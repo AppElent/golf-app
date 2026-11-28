@@ -45,8 +45,6 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 	{ value: "nl", label: "Nederlands" },
 ];
 
-/** The policy page on the web app; App Store Connect links the same URL. */
-
 export function ProfileScreen() {
 	const { t, locale, numbers, setLocale } = useI18n();
 	const router = useRouter();

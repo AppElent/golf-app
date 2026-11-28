@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { legalPageUrl } from "./legal";
 
 describe("legalPageUrl", () => {
-	it("points at Foundry's section of the shared policy per language", () => {
+	it("points at Fairway's section of the shared policy per language", () => {
 		expect(legalPageUrl("privacy", "nl")).toBe(
 			"https://appelent.nl/privacy#app-fairway",
 		);
