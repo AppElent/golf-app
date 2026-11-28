@@ -1,5 +1,6 @@
 import { useAuth, useUser } from "@clerk/expo";
 import type { Units } from "@fairway/core/format";
+import { legalPageUrl } from "@fairway/core/legal";
 import { useConvex, useMutation } from "convex/react";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
@@ -45,7 +46,6 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 ];
 
 /** The policy page on the web app; App Store Connect links the same URL. */
-const PRIVACY_POLICY_URL = "https://fairway.appelent.nl/privacy";
 
 export function ProfileScreen() {
 	const { t, locale, numbers, setLocale } = useI18n();
@@ -252,7 +252,7 @@ export function ProfileScreen() {
 					external
 					accessibilityHint={t.profile.opensInBrowser}
 					onPress={() => {
-						void openInBrowser(PRIVACY_POLICY_URL, {
+						void openInBrowser(legalPageUrl("privacy", locale), {
 							title: t.profile.privacy,
 							message: t.profile.browserFailed,
 						});

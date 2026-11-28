@@ -7,8 +7,8 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import BottomNav from "../components/BottomNav";
-import { isPublicPath } from "../components/LegalPage";
 import { useLargeScreenRoute } from "../components/large-screen";
+import { isPublicPath } from "../components/public-paths";
 import { ServiceWorker } from "../components/ServiceWorker";
 import { AuthGate } from "../integrations/clerk/auth-gate";
 import ClerkProvider from "../integrations/clerk/provider";

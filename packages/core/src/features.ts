@@ -122,8 +122,9 @@ export const FEATURES = defineFeatures([
 		kind: "floor",
 		status: "parity",
 		platforms: ["web", "mobile"],
-		// Mobile opens the public web page from the Profile tab.
-		routes: { web: ["privacy"] },
+		// Both link to the shared policy on appelent.nl (APP-630); the web's old
+		// /privacy answers 301 there from src/server.ts.
+		routes: {},
 	},
 	{
 		id: "account-profile",
@@ -305,21 +306,12 @@ export const FEATURES = defineFeatures([
 		routes: { web: ["index"] },
 	},
 	{
-		id: "support",
-		kind: "product",
-		status: "exclusive",
-		platforms: ["web"],
-		reason:
-			"A public page the App Store listing links to. The phone reports problems in-app instead (problem-report).",
-		routes: { web: ["support"] },
-	},
-	{
 		id: "problem-report",
 		kind: "product",
 		status: "exclusive",
 		platforms: ["mobile"],
 		reason:
-			"Sends a Sentry user-feedback report from the device. Web users reach the support page.",
+			"Sends a Sentry user-feedback report from the device. Web users reach the support page on appelent.nl.",
 		routes: {},
 	},
 ]);

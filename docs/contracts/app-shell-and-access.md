@@ -52,10 +52,13 @@ signing in with Clerk.
   cursor). They read the caller from the Clerk token only, answer a caller
   without data or session with `null` or an empty export, and write nothing.
   `deleteAppData` follows APP-392.
-- **Public pages:** the paths in `PUBLIC_PATHS` (`src/components/LegalPage.tsx`),
-  `/` ("Open the Fairway app"), `/privacy` and `/support`, render without
-  `AuthGate` and without the tab bar, so anyone, App Store Connect and the phone
-  app can open them. They read no user data.
+- **Public pages:** the paths in `PUBLIC_PATHS` (`src/components/public-paths.ts`),
+  today only `/` ("Open the Fairway app"), render without `AuthGate` and
+  without the tab bar, so anyone can open them. They read no user data.
+- **Privacy and support:** the shared policy and support page live on
+  appelent.nl (APP-630). `/privacy` and `/support` answer a 301 there from the
+  Worker (`src/server.ts`, `src/lib/legal-redirect.ts`), in the visitor's
+  language; the phone's Profile opens `legalPageUrl` directly.
 - **Retired paths:** `/play`, `/card`, `/rounds/new` and `/progress` answer a
   301 to `/` from the Worker (`src/server.ts`), before the app renders.
   `isPublicPath` matches them exactly (case-sensitive, trailing slashes ignored).

@@ -11,6 +11,7 @@
 		"./course-suggestion": "./src/course-suggestion.ts",
 		"./data-export": "./src/data-export.ts",
 		"./features": "./src/features.ts",
+		"./legal": "./src/legal.ts",
 		"./format": "./src/format.ts",
 		"./geo": "./src/geo.ts",
 		"./handicap": "./src/handicap.ts",
