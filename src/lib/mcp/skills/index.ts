@@ -1,0 +1,61 @@
+import {
+	memorySkillFiles,
+	type SkillCatalog,
+	SkillsExtension,
+} from "@modelcontextprotocol/server/ext/skills";
+import { MCP_SCOPES } from "../auth";
+
+/**
+ * Which scope a skill needs to be listed. A skill never grants access: tools,
+ * scopes, and the backend still decide. Skills about writes are listed only
+ * with the write scope, as their tools are.
+ */
+export const SKILL_SCOPES = {
+	"log-a-past-round": "write",
+	"review-my-game": "read",
+} as const satisfies Record<string, "read" | "write">;
+
+export type SkillName = keyof typeof SKILL_SCOPES;
+
+/** Every file under `skills/<name>/`, bundled at build time (Workers have no file system). */
+const FILES = import.meta.glob<string>("./*/**/*.md", {
+	query: "?raw",
+	import: "default",
+	eager: true,
+});
+
+/** `./review-my-game/SKILL.md` → `review-my-game/SKILL.md`. */
+export function skillFiles(): Record<string, string> {
+	const files: Record<string, string> = {};
+	for (const [path, text] of Object.entries(FILES))
+		files[path.replace(/^\.\//, "")] = text;
+	return files;
+}
+
+export function skillNamesFor(scopes: ReadonlySet<string>): SkillName[] {
+	return (Object.keys(SKILL_SCOPES) as SkillName[]).filter((name) =>
+		scopes.has(MCP_SCOPES[SKILL_SCOPES[name]]),
+	);
+}
+
+/** One catalog per scope set, built once per isolate; they hold no user data. */
+const catalogs = new Map<string, Promise<SkillCatalog>>();
+
+export function skillCatalogFor(
+	scopes: ReadonlySet<string>,
+): Promise<SkillCatalog> | undefined {
+	const names = skillNamesFor(scopes);
+	if (names.length === 0) return undefined;
+	const key = names.join(",");
+	let catalog = catalogs.get(key);
+	if (!catalog) {
+		const files = Object.fromEntries(
+			Object.entries(skillFiles()).filter(([path]) =>
+				names.includes(path.split("/")[0] as SkillName),
+			),
+		);
+		catalog = SkillsExtension.load(memorySkillFiles(files), { strict: true });
+		catalogs.set(key, catalog);
+	}
+	return catalog;
+}

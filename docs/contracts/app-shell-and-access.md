@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing sign-in, the web app shell, or who may read or write a user's data in Convex.
-version: 1.5.0
+version: 1.6.0
 status: current
 ---
 
@@ -81,6 +81,16 @@ signing in with Clerk.
   someone else's (`findOwnRound`), because Convex re-runs subscriptions
   without an identity when the Clerk token lapses and a play screen can
   outlive a discarded round (APP-249).
+- **Connected apps (MCP):** `/mcp` on the Worker lets an MCP client act for
+  the golfer with a Clerk OAuth token ([MCP runbook](../runbooks/mcp.md)).
+  Convex trusts those tokens per endpoint URL (`auth.config.ts`) and
+  `getIdentity` (`convex/lib.ts`, the only reader of `ctx.auth`) enforces
+  their scopes: no Fairway scope, no access; `fairway:read` only, no writes.
+  A connected app never deletes the account and has no delete tools. It can
+  log a past round (`rounds.logPast`, at most once per idempotency key,
+  `mcpReceipts`) and correct a round's scores or notes (`rounds.amend`).
+  Round notes and receipts are the golfer's: account deletion and the Clerk
+  webhook purge both, the export carries the notes but not the receipts.
 - **Admin-only functions:** seeds and the course catalog sync are internal
   functions, callable only with an admin key. Catalog courses are read-only to
   users ([course catalog](../runbooks/course-catalog.md#users)).

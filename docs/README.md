@@ -8,6 +8,7 @@
 - `runbooks/previews.md` — PR previews and mobile PR builds.
 - `runbooks/mobile.md` — running, building and releasing the Fairway mobile app.
 - `runbooks/course-catalog.md` — the course dataset: adding courses, handling suggestions.
+- `runbooks/mcp.md` — the Fairway MCP server: endpoints, OAuth, tools, skills, Clerk setup.
 - `runbooks/sentry.md` — error reporting for web, Worker SSR, Convex and mobile: project, policy, uploads, the Convex forwarder.
 - `brand/` — the Fairway logo and icon set.
 - `plans/golf-companion-app-overview.md` — the original product overview.

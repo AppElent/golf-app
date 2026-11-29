@@ -27,6 +27,9 @@ export interface RoundTeam {
 /** The account owner is always the first player of a round. */
 export const OWNER_INDEX = 0;
 
+/** The most characters a round's notes keep. */
+export const ROUND_NOTES_MAX = 500;
+
 /** Where a tee shot that missed the fairway ended up. */
 export type MissSide = "left" | "right";
 

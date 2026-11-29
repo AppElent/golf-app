@@ -16,7 +16,14 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
 	const { request } = event;
-	if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) {
+	const url = new URL(request.url);
+	// The MCP endpoint and its OAuth discovery are never cached or served offline.
+	if (
+		request.method !== "GET" ||
+		url.origin !== self.location.origin ||
+		url.pathname === "/mcp" ||
+		url.pathname.startsWith("/.well-known/")
+	) {
 		return;
 	}
 	event.respondWith(

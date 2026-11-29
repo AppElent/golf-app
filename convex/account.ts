@@ -8,7 +8,7 @@ import {
 	type QueryCtx,
 	query,
 } from "./_generated/server";
-import { getOptionalUserId, getUserId } from "./lib";
+import { getOptionalUserId, getUserId, rejectConnectedApps } from "./lib";
 import {
 	type CatalogIds,
 	childTables,
@@ -45,6 +45,7 @@ export const viewer = query({
 export const deleteMyData = mutation({
 	args: { expectedSubject: v.optional(v.string()) },
 	handler: async (ctx, { expectedSubject }): Promise<{ done: boolean }> => {
+		await rejectConnectedApps(ctx);
 		const userId = await getUserId(ctx);
 		if (expectedSubject === undefined) {
 			while (!(await purgeUserData(ctx, userId)).done) {}

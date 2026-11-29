@@ -12,6 +12,7 @@ import {
 	OWNER_INDEX,
 	ownerRoundStats,
 	playerStrokes,
+	ROUND_NOTES_MAX,
 	type RoundFormat,
 	type RoundTeam,
 	type ScoreUpdate,
@@ -25,14 +26,16 @@ import {
 	sideCount,
 	validTeams,
 } from "@fairway/core/round-formats";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { canSee } from "./courses";
 import { getOptionalUserId, getUserId } from "./lib";
+import { withRoundReceipt } from "./receipts";
 import {
 	formatOptions,
+	holeScoreFields,
 	roundFormat,
 	roundTeam,
 	scoreUpdateFields,
@@ -209,6 +212,62 @@ function assertFormat(round: {
 }
 
 /**
+ * What starting or logging a round checks: players, format, a visible course
+ * and its own tee, and par + stroke index on every selected hole (scoring
+ * math needs them). Returns the players with each playing handicap computed
+ * server-side from the tee's CR/slope and the selected holes' par total.
+ */
+async function checkSetup(
+	ctx: QueryCtx,
+	userId: string,
+	args: {
+		courseId: Id<"courses">;
+		teeId: Id<"tees">;
+		holeRefs: string[];
+		format: RoundFormat;
+		formatOptions?: FormatOptions;
+		teams?: RoundTeam[];
+		players: { name: string; handicapIndex?: number }[];
+	},
+) {
+	if (args.players.length === 0) {
+		throw new Error("A round needs at least one player.");
+	}
+	assertFormat(args);
+	if (args.holeRefs.length === 0) {
+		throw new Error("A round needs at least one hole.");
+	}
+
+	const course = await ctx.db.get(args.courseId);
+	if (!course || course.retired || !canSee(course, userId)) {
+		throw new Error("Course not found.");
+	}
+	const tee = await ctx.db.get(args.teeId);
+	if (!tee || tee.courseId !== args.courseId || tee.retired) {
+		throw new Error("Tee does not belong to this course.");
+	}
+
+	const { par, incomplete } = checkHoleRefs(
+		args.holeRefs,
+		(await courseHoles(ctx, args.courseId)).filter((h) => !h.retired),
+	);
+	if (incomplete.length > 0) {
+		throw new Error(
+			`Holes missing par/stroke index: ${incomplete.join(", ")}. Complete them in the course editor first.`,
+		);
+	}
+
+	return args.players.map((p) => ({
+		name: p.name,
+		handicapIndex: p.handicapIndex,
+		playingHandicap:
+			p.handicapIndex === undefined
+				? undefined
+				: roundPlayingHandicap(p.handicapIndex, tee, par, args.holeRefs.length),
+	}));
+}
+
+/**
  * Start a round. Validates every selected hole has par + stroke index
  * (scoring math needs them) and computes each player's playing handicap
  * server-side from the tee's CR/slope and the selected holes' par total.
@@ -239,13 +298,6 @@ export const start = mutation({
 				"An active round already exists — finish or abandon it first.",
 			);
 		}
-		if (args.players.length === 0) {
-			throw new Error("A round needs at least one player.");
-		}
-		assertFormat(args);
-		if (args.holeRefs.length === 0) {
-			throw new Error("A round needs at least one hole.");
-		}
 		if (
 			startHoleIndex !== undefined &&
 			!(
@@ -256,39 +308,7 @@ export const start = mutation({
 		) {
 			throw new Error("startHoleIndex out of range.");
 		}
-
-		const course = await ctx.db.get(args.courseId);
-		if (!course || course.retired || !canSee(course, userId)) {
-			throw new Error("Course not found.");
-		}
-		const tee = await ctx.db.get(args.teeId);
-		if (!tee || tee.courseId !== args.courseId || tee.retired) {
-			throw new Error("Tee does not belong to this course.");
-		}
-
-		const { par, incomplete } = checkHoleRefs(
-			args.holeRefs,
-			(await courseHoles(ctx, args.courseId)).filter((h) => !h.retired),
-		);
-		if (incomplete.length > 0) {
-			throw new Error(
-				`Holes missing par/stroke index: ${incomplete.join(", ")}. Complete them in the course editor first.`,
-			);
-		}
-
-		const players = args.players.map((p) => ({
-			name: p.name,
-			handicapIndex: p.handicapIndex,
-			playingHandicap:
-				p.handicapIndex === undefined
-					? undefined
-					: roundPlayingHandicap(
-							p.handicapIndex,
-							tee,
-							par,
-							args.holeRefs.length,
-						),
-		}));
+		const players = await checkSetup(ctx, userId, args);
 
 		if (simulated) {
 			const previous = await findSimulation(ctx, userId);
@@ -556,6 +576,30 @@ export const abandon = mutation({
 });
 
 /**
+ * The owner's WHS score differential for a round as it is stored now, or
+ * null where the round cannot count for one.
+ */
+async function ownerDifferential(ctx: QueryCtx, round: Doc<"rounds">) {
+	const [tee, allHoles, scores] = await Promise.all([
+		ctx.db.get(round.teeId),
+		courseHoles(ctx, round.courseId),
+		roundScores(ctx, round._id),
+	]);
+	if (!tee) throw new Error("Tee not found.");
+	const holes = holesOfRound(round, allHoles);
+	const owner = round.players[OWNER_INDEX];
+	return owner.playingHandicap === undefined || !countsForPlayer(round.format)
+		? null
+		: roundDifferential({
+				holes,
+				strokes: playerStrokes(holes.length, scores, OWNER_INDEX),
+				playingHandicap: owner.playingHandicap,
+				handicapIndex: owner.handicapIndex,
+				tee,
+			});
+}
+
+/**
  * Finish the round: stamp the owner's WHS score differential, where the round
  * can count for one. Totals are computed from holeScores when read. A simulated
  * round is deleted instead, so it never reaches history or the handicap.
@@ -568,25 +612,7 @@ export const finish = mutation({
 			await deleteRoundData(ctx, roundId);
 			return;
 		}
-		const [tee, allHoles, scores] = await Promise.all([
-			ctx.db.get(round.teeId),
-			courseHoles(ctx, round.courseId),
-			roundScores(ctx, round._id),
-		]);
-		if (!tee) throw new Error("Tee not found.");
-
-		const holes = holesOfRound(round, allHoles);
-		const owner = round.players[OWNER_INDEX];
-		const differential =
-			owner.playingHandicap === undefined || !countsForPlayer(round.format)
-				? null
-				: roundDifferential({
-						holes,
-						strokes: playerStrokes(holes.length, scores, OWNER_INDEX),
-						playingHandicap: owner.playingHandicap,
-						handicapIndex: owner.handicapIndex,
-						tee,
-					});
+		const differential = await ownerDifferential(ctx, round);
 
 		await ctx.db.patch(roundId, {
 			status: "finished",
@@ -682,4 +708,156 @@ export const holeResults = query({
 		}
 		return results;
 	},
+});
+
+/**
+ * Runs a connected-app write with its refusals as `ConvexError`s: production
+ * Convex hides a plain `Error`'s text from clients, and the agent needs to
+ * read why ("Course not found.", a hole without par) to fix the call.
+ */
+async function withReadableErrors<T>(run: () => Promise<T>): Promise<T> {
+	try {
+		return await run();
+	} catch (error) {
+		if (error instanceof ConvexError || !(error instanceof Error)) throw error;
+		throw new ConvexError({ code: "invalid", message: error.message });
+	}
+}
+
+/** Trimmed notes to store, `undefined` to clear; refuses overlong text. */
+function cleanNotes(notes: string) {
+	const text = notes.trim();
+	if (text.length > ROUND_NOTES_MAX) {
+		throw new Error(`Notes can be at most ${ROUND_NOTES_MAX} characters.`);
+	}
+	return text || undefined;
+}
+
+/** Each hole once, and only holes the round has. */
+function assertScoredHoles(round: Doc<"rounds">, holeIndexes: number[]) {
+	const seen = new Set<number>();
+	for (const holeIndex of holeIndexes) {
+		if (!Number.isInteger(holeIndex))
+			throw new Error("holeIndex out of range.");
+		assertHoleOfRound(round, holeIndex);
+		if (seen.has(holeIndex)) throw new Error("Duplicate holeIndex.");
+		seen.add(holeIndex);
+	}
+}
+
+/**
+ * Record a round the user already played, finished at once with their own
+ * scores (player 0 only, stroke or stableford) and the WHS differential, as
+ * `finish` stamps it. Connected apps (MCP) log rounds this way: it never
+ * touches the active round, and `operationId` makes a retry return the same
+ * round (`receipts.ts`). The owner plays off `handicapIndex`, else the
+ * profile handicap.
+ */
+export const logPast = mutation({
+	args: {
+		operationId: v.string(),
+		courseId: v.id("courses"),
+		teeId: v.id("tees"),
+		holeRefs: v.array(v.string()),
+		loopLabel: v.optional(v.string()),
+		format: v.union(v.literal("stroke"), v.literal("stableford")),
+		startedAt: v.number(),
+		playerName: v.string(),
+		handicapIndex: v.optional(v.number()),
+		scores: v.array(v.object({ holeIndex: v.number(), ...holeScoreFields })),
+		notes: v.optional(v.string()),
+	},
+	handler: async (ctx, { operationId, ...args }) => {
+		const userId = await getUserId(ctx);
+		return await withReadableErrors(() =>
+			withRoundReceipt(ctx, userId, operationId, args, async () => {
+				if (!Number.isFinite(args.startedAt) || args.startedAt > Date.now()) {
+					throw new Error("A past round cannot start in the future.");
+				}
+				if (args.scores.length === 0) {
+					throw new Error("A past round needs at least one score.");
+				}
+				const settings = await ctx.db
+					.query("userSettings")
+					.withIndex("by_user", (q) => q.eq("userId", userId))
+					.first();
+				const handicapIndex = args.handicapIndex ?? settings?.handicapIndex;
+				const name = args.playerName.trim() || "You";
+				const players = await checkSetup(ctx, userId, {
+					...args,
+					players: [{ name, handicapIndex }],
+				});
+				const notes =
+					args.notes === undefined ? undefined : cleanNotes(args.notes);
+				const roundId = await ctx.db.insert("rounds", {
+					userId,
+					courseId: args.courseId,
+					teeId: args.teeId,
+					holeRefs: args.holeRefs,
+					loopLabel: args.loopLabel,
+					startedAt: args.startedAt,
+					format: args.format,
+					status: "active",
+					players,
+					currentHoleIndex: 0,
+					...(notes ? { notes } : {}),
+				});
+				const round = await ctx.db.get(roundId);
+				if (!round) throw new Error("Round not found.");
+				assertScoredHoles(
+					round,
+					args.scores.map((score) => score.holeIndex),
+				);
+				for (const { holeIndex, ...fields } of args.scores) {
+					await writeScore(ctx, round, holeIndex, OWNER_INDEX, fields);
+				}
+				await ctx.db.patch(roundId, {
+					status: "finished",
+					scoreDifferential: await ownerDifferential(ctx, round),
+				});
+				return roundId;
+			}),
+		);
+	},
+});
+
+/**
+ * Correct the owner's results on holes of one of their rounds (active or
+ * finished) and/or its notes (`null` clears them). Per-field semantics as in
+ * `setScore`. A finished round's differential is stamped again from the new
+ * scores. Simulated rounds are not the user's record and read as not found.
+ */
+export const amend = mutation({
+	args: {
+		roundId: v.id("rounds"),
+		scores: v.optional(
+			v.array(v.object({ holeIndex: v.number(), ...scoreUpdateFields })),
+		),
+		notes: v.optional(v.union(v.string(), v.null())),
+	},
+	handler: (ctx, { roundId, scores = [], notes }) =>
+		withReadableErrors(async () => {
+			const round = await requireOwnRound(ctx, roundId);
+			if (round.simulated) throw new Error("Round not found.");
+			if (scores.length === 0 && notes === undefined) {
+				throw new Error("Nothing to change.");
+			}
+			assertScoredHoles(
+				round,
+				scores.map((score) => score.holeIndex),
+			);
+			for (const { holeIndex, ...fields } of scores) {
+				await writeScore(ctx, round, holeIndex, OWNER_INDEX, fields);
+			}
+			if (notes !== undefined) {
+				await ctx.db.patch(roundId, {
+					notes: notes === null ? undefined : cleanNotes(notes),
+				});
+			}
+			if (round.status === "finished" && scores.length > 0) {
+				await ctx.db.patch(roundId, {
+					scoreDifferential: await ownerDifferential(ctx, round),
+				});
+			}
+		}),
 });

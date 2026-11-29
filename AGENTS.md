@@ -19,6 +19,7 @@ Before the task, read the matching project doc:
 | Deploying, or changing the deploy workflows | [Deploy](docs/runbooks/deploy.md) |
 | Using or changing PR previews or mobile PR builds | [Previews](docs/runbooks/previews.md) |
 | Changing error reporting, source maps, or the Convex forwarder | [Sentry](docs/runbooks/sentry.md) |
+| Connecting to or changing the MCP server (`/mcp`, `src/lib/mcp/`) | [MCP](docs/runbooks/mcp.md) |
 | Upgrading dependencies | `upgrade-dependencies` skill; never weaken or skip a test to make an upgrade pass — stop and report |
 | Reviewing the app, or capturing a user-led review session | `review-app` skill |
 | Watching a PR through CI and review | `babysit-pr` skill |

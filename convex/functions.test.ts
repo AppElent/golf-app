@@ -1337,7 +1337,8 @@ type Who = Awaited<ReturnType<typeof setup>>["alice"];
 type Course = Awaited<ReturnType<typeof setup>>["course"];
 
 /** A row in every user-owned table: settings, clubs, a scored round with
- *  a shot, two course copies (tees, holes, geometry) and a suggestion. */
+ *  a shot, a past round with notes logged by a connected app (and its
+ *  receipt), two course copies (tees, holes, geometry) and a suggestion. */
 async function fillEveryTable(who: Who, course: Course, name: string) {
 	const catalogId = course.course._id;
 	await who.mutation(api.settings.update, {
@@ -1370,7 +1371,34 @@ async function fillEveryTable(who: Who, course: Course, name: string) {
 		courseId: catalogId,
 		message: `${name}: hole 1 is a par 4`,
 	});
-	return { roundId, copyId };
+	const pastId = await who.mutation(
+		api.rounds.logPast,
+		pastRound(course, { notes: `${name}: windy` }),
+	);
+	return { roundId, copyId, pastId };
+}
+
+/** `rounds.logPast` args for a 9-hole stroke round played a week ago. */
+function pastRound(
+	course: Course,
+	overrides: Partial<FunctionArgs<typeof api.rounds.logPast>> = {},
+): FunctionArgs<typeof api.rounds.logPast> {
+	const holes = course.holes.slice(0, 9);
+	return {
+		operationId: "mcp:op-1",
+		courseId: course.course._id,
+		teeId: course.tees[0]._id,
+		holeRefs: holes.flatMap((h) => (h.ref ? [h.ref] : [])),
+		format: "stroke",
+		startedAt: Date.now() - 7 * 86_400_000,
+		playerName: "Alice",
+		scores: holes.map((hole, holeIndex) => ({
+			holeIndex,
+			strokes: (hole.par ?? 4) + 1,
+			putts: 2,
+		})),
+		...overrides,
+	};
 }
 
 describe("data export", () => {
@@ -1402,7 +1430,11 @@ describe("data export", () => {
 
 	it("exports a row of every user-owned table, and nobody else's", async () => {
 		const { t, alice, bob, course } = await setup();
-		const { roundId, copyId } = await fillEveryTable(alice, course, "Alice");
+		const { roundId, copyId, pastId } = await fillEveryTable(
+			alice,
+			course,
+			"Alice",
+		);
 		await fillEveryTable(bob, course, "Bob");
 
 		const data = await exportOf(alice);
@@ -1411,15 +1443,25 @@ describe("data export", () => {
 		expect(data.version).toBe(1);
 		expect(Date.parse(data.exportedAt)).not.toBeNaN();
 		for (const [table, treatment] of Object.entries(USER_DATA)) {
-			if (treatment.kind === "shared") continue;
+			if (treatment.kind === "shared" || treatment.kind === "receipt") continue;
 			expect(data.tables[table]?.length, table).toBeGreaterThan(0);
 		}
+		// Idempotency receipts are bookkeeping, not the user's data.
+		expect(data.tables.mcpReceipts).toBeUndefined();
 		// Two copies, one per page: the walk goes past the first page.
 		expect(data.tables.courses).toHaveLength(2);
-		expect(data.tables.rounds).toEqual([
-			expect.objectContaining({ _id: roundId }),
-		]);
-		expect(data.tables.holeScores).toEqual([
+		expect(data.tables.rounds).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ _id: roundId }),
+				expect.objectContaining({ _id: pastId, notes: "Alice: windy" }),
+			]),
+		);
+		expect(data.tables.rounds).toHaveLength(2);
+		expect(
+			data.tables.holeScores.filter(
+				(s) => (s as { roundId: string }).roundId === roundId,
+			),
+		).toEqual([
 			expect.objectContaining({
 				roundId,
 				strokes: 5,
@@ -1478,7 +1520,7 @@ describe("data export", () => {
 
 		const data = await exportOf(alice);
 		for (const [table, treatment] of Object.entries(USER_DATA)) {
-			if (treatment.kind === "shared") continue;
+			if (treatment.kind === "shared" || treatment.kind === "receipt") continue;
 			expect(data.tables[table], table).toEqual([]);
 		}
 		expect(rowIds(await exportOf(bob)).length).toBeGreaterThan(0);
@@ -1598,7 +1640,7 @@ describe("account portal", () => {
 			contract: 1,
 			lastActiveAt: null,
 			counts: [
-				{ key: "rounds", count: 1, more: false },
+				{ key: "rounds", count: 2, more: false },
 				{ key: "shots", count: 1, more: false },
 				{ key: "clubs", count: 1, more: false },
 				{ key: "courseCopies", count: 2, more: false },
@@ -1625,7 +1667,10 @@ describe("account portal", () => {
 			expect.arrayContaining(inApp.catalog.courses),
 		);
 		expect(new Set(tables.catalogTees)).toEqual(new Set(inApp.catalog.tees));
-		expect(tables.rounds).toEqual([expect.objectContaining({ _id: roundId })]);
+		expect(tables.rounds).toEqual(
+			expect.arrayContaining([expect.objectContaining({ _id: roundId })]),
+		);
+		expect(tables.mcpReceipts).toBeUndefined();
 		expect(tables.courses).toEqual(
 			expect.arrayContaining([expect.objectContaining({ _id: copyId })]),
 		);
@@ -2106,5 +2151,254 @@ describe("simulated rounds", () => {
 		const hole = course.holes.find((h) => h.ref === "1");
 		expect(active?.holes[0].lengthMeters).toBe(hole?.lengths?.white);
 		expect(active?.holes[0].lengthMeters).not.toBe(hole?.lengthMeters);
+	});
+});
+
+describe("past rounds from a connected app", () => {
+	type Test = Awaited<ReturnType<typeof setup>>["t"];
+	const holeScoresOf = (t: Test, roundId: string) =>
+		t.run((ctx) =>
+			ctx.db
+				.query("holeScores")
+				.filter((q) => q.eq(q.field("roundId"), roundId))
+				.collect(),
+		);
+	const roundsOf = (t: Test, userId: string) =>
+		t.run((ctx) =>
+			ctx.db
+				.query("rounds")
+				.withIndex("by_user", (q) => q.eq("userId", userId))
+				.collect(),
+		);
+
+	it("logs a finished round with its scores, differential and notes", async () => {
+		const { t, alice, course } = await setup();
+		await alice.mutation(api.settings.update, { handicapIndex: 14.2 });
+		const args = pastRound(course, { notes: "  Windy back nine  " });
+
+		const roundId = await alice.mutation(api.rounds.logPast, args);
+
+		const detail = await alice.query(api.rounds.detail, { roundId });
+		expect(detail?.round).toMatchObject({
+			status: "finished",
+			startedAt: args.startedAt,
+			notes: "Windy back nine",
+			players: [
+				expect.objectContaining({ name: "Alice", handicapIndex: 14.2 }),
+			],
+		});
+		expect(typeof detail?.round.scoreDifferential).toBe("number");
+		expect(await holeScoresOf(t, roundId)).toHaveLength(9);
+		expect(await alice.query(api.rounds.active, {})).toBeNull();
+		const [row] = await alice.query(api.rounds.history, {});
+		expect(row._id).toBe(roundId);
+	});
+
+	it("makes one round per idempotency key and refuses a reused key", async () => {
+		const { t, alice, bob, course } = await setup();
+		const args = pastRound(course);
+		const first = await alice.mutation(api.rounds.logPast, args);
+		expect(await alice.mutation(api.rounds.logPast, args)).toBe(first);
+		expect(await roundsOf(t, ALICE.subject)).toHaveLength(1);
+		expect(await holeScoresOf(t, first)).toHaveLength(9);
+
+		const conflict = await alice
+			.mutation(api.rounds.logPast, { ...args, notes: "other" })
+			.catch((e: unknown) => e);
+		expect(conflict).toBeInstanceOf(ConvexError);
+		expect((conflict as ConvexError<{ code: string }>).data.code).toBe(
+			"operationConflict",
+		);
+
+		// Keys are per user: Bob's same key is his own round.
+		const bobs = await bob.mutation(api.rounds.logPast, args);
+		expect(bobs).not.toBe(first);
+	});
+
+	it("logs the round again when its key's round was deleted", async () => {
+		const { t, alice, course } = await setup();
+		const args = pastRound(course);
+		const first = await alice.mutation(api.rounds.logPast, args);
+		await t.run(async (ctx) => {
+			for (const score of await ctx.db
+				.query("holeScores")
+				.filter((q) => q.eq(q.field("roundId"), first))
+				.collect())
+				await ctx.db.delete(score._id);
+			await ctx.db.delete(first);
+		});
+
+		const again = await alice.mutation(api.rounds.logPast, args);
+
+		expect(again).not.toBe(first);
+		expect(await alice.mutation(api.rounds.logPast, args)).toBe(again);
+	});
+
+	it("refuses a round in the future, without scores, or on a bad setup", async () => {
+		const { alice, bob, course } = await setup();
+		const copyId = await bob.mutation(api.courses.fork, {
+			courseId: course.course._id,
+		});
+		const refusals: [
+			Partial<FunctionArgs<typeof api.rounds.logPast>>,
+			string,
+		][] = [
+			[{ startedAt: Date.now() + 86_400_000 }, "cannot start in the future"],
+			[{ scores: [] }, "at least one score"],
+			[{ notes: "x".repeat(501) }, "500"],
+			[{ scores: [{ holeIndex: 9, strokes: 4 }] }, ""],
+			[
+				{
+					scores: [
+						{ holeIndex: 0, strokes: 4 },
+						{ holeIndex: 0, strokes: 5 },
+					],
+				},
+				"",
+			],
+			[{ courseId: copyId }, ""],
+			[{ holeRefs: ["nope"] }, ""],
+			[{ operationId: "" }, "idempotency key"],
+		];
+		for (const [override, message] of refusals) {
+			const refused = await alice
+				.mutation(
+					api.rounds.logPast,
+					pastRound(course, { operationId: `mcp:${message}`, ...override }),
+				)
+				.catch((e: unknown) => e);
+			expect(refused, JSON.stringify(override)).toBeInstanceOf(ConvexError);
+			expect(
+				(refused as ConvexError<{ message: string }>).data.message,
+			).toContain(message);
+		}
+		expect(await alice.query(api.rounds.history, {})).toEqual([]);
+	});
+
+	it("amends scores and notes, recomputing the differential", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await alice.mutation(
+			api.rounds.logPast,
+			pastRound(course, { notes: "first", handicapIndex: 18 }),
+		);
+		const before = await alice.query(api.rounds.detail, { roundId });
+
+		await alice.mutation(api.rounds.amend, {
+			roundId,
+			scores: [{ holeIndex: 0, strokes: 9, putts: null }],
+			notes: "second",
+		});
+
+		const after = await alice.query(api.rounds.detail, { roundId });
+		expect(after?.round.notes).toBe("second");
+		expect(after?.round.scoreDifferential).toBeGreaterThan(
+			before?.round.scoreDifferential ?? Infinity,
+		);
+		const hole1 = (await holeScoresOf(t, roundId)).find(
+			(s) => s.holeIndex === 0,
+		);
+		expect(hole1).toMatchObject({ strokes: 9 });
+		expect(hole1?.putts).toBeUndefined();
+
+		await alice.mutation(api.rounds.amend, { roundId, notes: null });
+		const cleared = await alice.query(api.rounds.detail, { roundId });
+		expect(cleared?.round.notes).toBeUndefined();
+	});
+
+	it("refuses to amend a simulation, another user's round, or nothing", async () => {
+		const { alice, bob, course } = await setup();
+		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));
+		const simulation = await alice.mutation(api.rounds.start, {
+			courseId: course.course._id,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : [])),
+			format: "stroke",
+			players: [{ name: "Alice" }],
+			simulated: true,
+		});
+		const refusals = [
+			[bob, { roundId, notes: "mine now" }, "Round not found."],
+			[alice, { roundId: simulation, notes: "x" }, "Round not found."],
+			[alice, { roundId }, "Nothing to change."],
+			[alice, { roundId, notes: "x".repeat(501) }, "500"],
+		] as const;
+		for (const [who, args, message] of refusals) {
+			const refused = await who
+				.mutation(api.rounds.amend, args)
+				.catch((e: unknown) => e);
+			expect(refused).toBeInstanceOf(ConvexError);
+			expect(
+				(refused as ConvexError<{ message: string }>).data.message,
+			).toContain(message);
+		}
+		const detail = await alice.query(api.rounds.detail, { roundId });
+		expect(detail?.round.notes).toBeUndefined();
+	});
+});
+
+describe("connected app scopes", () => {
+	const app = (scope: string) => ({
+		...ALICE,
+		client_id: "client_claude",
+		scope,
+	});
+	const codeOf = (e: unknown) => (e as ConvexError<{ code: string }>).data.code;
+
+	it("lets a read-only app read but not write", async () => {
+		const { t, alice, course } = await setup();
+		await alice.mutation(api.rounds.logPast, pastRound(course));
+		const reader = t.withIdentity(app("openid fairway:read"));
+
+		expect(await reader.query(api.rounds.history, {})).toHaveLength(1);
+		const refused = await reader
+			.mutation(api.rounds.logPast, pastRound(course, { operationId: "mcp:2" }))
+			.catch((e: unknown) => e);
+		expect(codeOf(refused)).toBe("readOnly");
+		expect(await alice.query(api.rounds.history, {})).toHaveLength(1);
+	});
+
+	it("lets a write app write", async () => {
+		const { t, course } = await setup();
+		const writer = t.withIdentity(app("fairway:read fairway:write"));
+		const roundId = await writer.mutation(
+			api.rounds.logPast,
+			pastRound(course),
+		);
+		expect(await writer.query(api.rounds.detail, { roundId })).not.toBeNull();
+	});
+
+	it("refuses an app without a Fairway scope, even to read", async () => {
+		const { t } = await setup();
+		const other = t.withIdentity(app("openid profile email"));
+		const refused = await other
+			.query(api.rounds.history, {})
+			.catch((e: unknown) => e);
+		expect(codeOf(refused)).toBe("unauthenticated");
+	});
+
+	it("never lets a connected app delete the account", async () => {
+		const { t, alice, course } = await setup();
+		await fillEveryTable(alice, course, "Alice");
+		const writer = t.withIdentity(app("fairway:read fairway:write"));
+		const refused = await writer
+			.mutation(api.account.deleteMyData, {})
+			.catch((e: unknown) => e);
+		expect(codeOf(refused)).toBe("readOnly");
+		expect(await alice.query(api.rounds.history, {})).toHaveLength(1);
+	});
+
+	it("reads ctx.auth only in lib.ts, where the scopes are checked", () => {
+		const sources = import.meta.glob(
+			["./**/*.ts", "!./**/*.test.ts", "!./_generated/**"],
+			{
+				query: "?raw",
+				import: "default",
+				eager: true,
+			},
+		) as Record<string, string>;
+		const readers = Object.entries(sources)
+			.filter(([, text]) => /ctx\.auth\b|\.auth\.getUserIdentity/.test(text))
+			.map(([path]) => path);
+		expect(readers).toEqual(["./lib.ts"]);
 	});
 });
