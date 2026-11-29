@@ -51,6 +51,8 @@ export function FlightRow({
 	const styles = useThemedStyles(createStyles);
 	const narrow = useWindowDimensions().width < NARROW_WIDTH;
 	const [expanded, setExpanded] = useState(false);
+	// Once a name needs its own line it keeps it, so the row never flips back.
+	const [stacked, setStacked] = useState(false);
 	const other = isOtherResult(draft, par);
 
 	const set = (patch: ScoreDraftPatch) => {
@@ -69,38 +71,58 @@ export function FlightRow({
 
 	return (
 		<View>
-			<View style={[styles.row, narrow && styles.rowNarrow]}>
-				<PlayerAvatar name={name} initial={initial} size={narrow ? 28 : 34} />
-				<View style={styles.text}>
-					<AppText
-						variant="control"
-						// A long guest name wraps; past two lines it truncates, and
-						// VoiceOver still reads all of it.
-						numberOfLines={2}
-						accessibilityLabel={name}
-						maxFontSizeMultiplier={CIRCLE_FONT_SCALE}
-					>
-						{name}
-					</AppText>
-					{members ? (
+			<View
+				style={[
+					styles.row,
+					narrow && styles.rowNarrow,
+					stacked && styles.rowStacked,
+				]}
+			>
+				<View
+					style={[
+						styles.identity,
+						narrow && styles.identityNarrow,
+						!stacked && styles.identityInline,
+					]}
+				>
+					<PlayerAvatar name={name} initial={initial} size={narrow ? 28 : 34} />
+					<View style={styles.text}>
 						<AppText
-							variant="caption"
-							numberOfLines={2}
+							variant="control"
+							// A long guest name wraps between words. When a word does
+							// not fit beside the buttons, the name takes a line of
+							// its own above them instead of being cut mid-word.
+							numberOfLines={stacked ? 2 : undefined}
+							onTextLayout={(event) => {
+								const lines = event.nativeEvent.lines.map((l) => l.text);
+								if (!stacked && (lines.length > 2 || splitsWord(lines)))
+									setStacked(true);
+							}}
+							accessibilityLabel={name}
 							maxFontSizeMultiplier={CIRCLE_FONT_SCALE}
 						>
-							{members}
+							{name}
 						</AppText>
-					) : null}
-					{detail ? (
-						<AppText
-							variant="caption"
-							// "+2 strokes · net 3 · 4 pt" beside the buttons.
-							numberOfLines={3}
-							maxFontSizeMultiplier={CIRCLE_FONT_SCALE}
-						>
-							{detail}
-						</AppText>
-					) : null}
+						{members ? (
+							<AppText
+								variant="caption"
+								numberOfLines={2}
+								maxFontSizeMultiplier={CIRCLE_FONT_SCALE}
+							>
+								{members}
+							</AppText>
+						) : null}
+						{detail ? (
+							<AppText
+								variant="caption"
+								// "+2 strokes · net 3 · 4 pt" beside the buttons.
+								numberOfLines={3}
+								maxFontSizeMultiplier={CIRCLE_FONT_SCALE}
+							>
+								{detail}
+							</AppText>
+						) : null}
+					</View>
 				</View>
 				<View
 					style={styles.buttons}
@@ -222,6 +244,16 @@ export function FlightRow({
 	);
 }
 
+/**
+ * Whether wrapping broke a word across lines ("Maximili" / "aan"): a line
+ * that ends in a letter, not a space or hyphen, followed by another line.
+ */
+export function splitsWord(lines: readonly string[]): boolean {
+	return lines.some(
+		(line, i) => i < lines.length - 1 && /[^\s\-‐–]$/.test(line),
+	);
+}
+
 const HIT_SLOP = { top: 10, bottom: 10, left: 2, right: 2 };
 
 const createStyles = (colors: Tokens) =>
@@ -236,6 +268,21 @@ const createStyles = (colors: Tokens) =>
 			paddingVertical: spacing.xs,
 		},
 		rowNarrow: { gap: 6, paddingLeft: spacing.sm, paddingRight: spacing.sm },
+		// The name on its own line, the buttons under it on the right.
+		rowStacked: {
+			flexDirection: "column",
+			alignItems: "flex-end",
+			paddingVertical: spacing.sm,
+		},
+		identity: {
+			alignSelf: "stretch",
+			minWidth: 0,
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 10,
+		},
+		identityNarrow: { gap: 6 },
+		identityInline: { flex: 1 },
 		text: { flex: 1, minWidth: 0, gap: 1 },
 		buttons: { flexDirection: "row", gap: spacing.xs },
 		button: {

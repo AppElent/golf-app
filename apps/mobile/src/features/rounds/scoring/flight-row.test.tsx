@@ -6,7 +6,7 @@ import {
 	writePreference,
 } from "../../../prefs/local-preference";
 import { AppearanceProvider } from "../../../theme";
-import { FlightRow } from "./flight-row";
+import { FlightRow, splitsWord } from "./flight-row";
 import type { ScoreDraft } from "./score-model";
 
 const empty: ScoreDraft = {
@@ -66,15 +66,15 @@ describe("a selected score says a second tap clears it (APP-915)", () => {
 	});
 });
 
-describe("a long guest name (APP-893)", () => {
-	it("wraps to two lines and is read in full", async () => {
-		const name = "Maximiliaan van Oldenbarnevelt-Hoogstraten";
+describe("a long guest name (APP-893, APP-1021)", () => {
+	const name = "Maximiliaan van Oldenbarnevelt-Hoogstraten";
+	const renderRow = async (rowName: string) => {
 		writePreference(PREFERENCE_KEYS.locale, "en");
 		await render(
 			<AppearanceProvider>
 				<LocaleProvider>
 					<FlightRow
-						name={name}
+						name={rowName}
 						par={4}
 						draft={empty}
 						detail=""
@@ -83,8 +83,42 @@ describe("a long guest name (APP-893)", () => {
 				</LocaleProvider>
 			</AppearanceProvider>,
 		);
-		const label = screen.getByLabelText(name);
-		expect(label.props.numberOfLines).toBe(2);
-		expect(label.props.children).toBe(name);
+		return screen.getByLabelText(rowName);
+	};
+	const layout = (
+		label: ReturnType<typeof screen.getByLabelText>,
+		lines: string[],
+	) =>
+		fireEvent(label, "textLayout", {
+			nativeEvent: { lines: lines.map((text) => ({ text })) },
+		});
+
+	it("wraps between words beside the buttons and is read in full", async () => {
+		const label = await renderRow("Jan de Vries");
+		await layout(label, ["Jan de ", "Vries"]);
+		expect(
+			screen.getByLabelText("Jan de Vries").props.numberOfLines,
+		).toBeUndefined();
+		expect(label.props.children).toBe("Jan de Vries");
+	});
+
+	it("takes its own line above the buttons when a word would be cut", async () => {
+		const label = await renderRow(name);
+		await layout(label, ["Maximili", "aan van ", "Oldenbarn"]);
+		const stacked = screen.getByLabelText(name);
+		// Its own line: two lines at full size, never shrunk.
+		expect(stacked.props.numberOfLines).toBe(2);
+		expect(stacked.props.adjustsFontSizeToFit).toBeUndefined();
+		expect(stacked.props.children).toBe(name);
+	});
+});
+
+describe("splitsWord", () => {
+	it("is true only when a line ends inside a word", () => {
+		expect(splitsWord(["Maximili", "aan"])).toBe(true);
+		expect(
+			splitsWord(["Maximiliaan van ", "Oldenbarnevelt-", "Hoogstraten"]),
+		).toBe(false);
+		expect(splitsWord(["Piet"])).toBe(false);
 	});
 });

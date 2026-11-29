@@ -15,8 +15,10 @@ import type { CardHole, CardPlayerRow } from "./scorecard-model";
 
 const CELL = 28;
 const DOT = 4;
-/** Room above a score box for the stroke dots and a gap. */
-const DOTS_ROOM = DOT + 2;
+/** Clear space between the stroke dots and a score box, so a boxed bogey never touches them. */
+const DOTS_GAP = 3;
+/** Room above a score box for the stroke dots and the gap. */
+const DOTS_ROOM = DOT + DOTS_GAP;
 
 export function ScorecardGrid({
 	holes,
@@ -307,7 +309,7 @@ const createStyles = (colors: Tokens) =>
 		// Above the score box, never on it: the box starts at DOTS_ROOM.
 		dots: {
 			position: "absolute",
-			top: 1,
+			top: 0,
 			left: 0,
 			right: 0,
 			flexDirection: "row",
