@@ -108,7 +108,7 @@ Project facts (identity, env, builds): [mobile runbook](docs/runbooks/mobile.md)
   so a URL from another tier matches no token there. The Worker serves `/mcp`
   only on those hosts (`MCP_ENDPOINTS`, kept equal by `route.test.ts`); a new
   endpoint is a code change in both ([MCP runbook](docs/runbooks/mcp.md)).
-- **Receipts:** `mcpReceipts` (idempotency for `log_past_round`) is a
+- **Receipts:** `mcpReceipts` (idempotency for both MCP write tools) is a
   `receipt` kind in `convex/userData.ts`: purged with the account, left out of
   the data export.
 

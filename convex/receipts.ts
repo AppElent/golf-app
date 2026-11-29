@@ -50,7 +50,7 @@ export async function withRoundReceipt(
 			throw new ConvexError({
 				code: "operationConflict",
 				message:
-					"This idempotency key was already used for a different round. Use a new key for a new round.",
+					"This idempotency key was already used for a different write. Use a fresh key for each new write.",
 			});
 		}
 		if (await ctx.db.get(receipt.roundId)) return receipt.roundId;
