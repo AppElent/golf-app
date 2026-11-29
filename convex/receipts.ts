@@ -18,10 +18,12 @@ export function canonicalJson(value: unknown): string {
 }
 
 /**
- * Creates a round at most once per idempotency key (mcp standard). A retry
- * with the same key and input returns the first round; the same key with
- * other input is refused. When that round was deleted since, the retry makes
- * it again and the receipt points at the new one.
+ * Runs a round write at most once per idempotency key (mcp standard). A
+ * retry with the same key and input returns the first result's round without
+ * writing again, so it cannot undo a later change; the same key with other
+ * input is refused. When that round was deleted since, the retry runs again:
+ * a logged round is made anew (the receipt points at it), a correction finds
+ * no round and fails.
  */
 export async function withRoundReceipt(
 	ctx: MutationCtx,

@@ -50,6 +50,14 @@ const updateScore = z.object({
 
 const notes = z.string().max(ROUND_NOTES_MAX);
 
+const idempotencyKey = z
+	.string()
+	.min(1)
+	.max(100)
+	.describe(
+		"A fresh UUID for this write; reuse it only to retry this same call",
+	);
+
 /** `hole` (from 1) to Convex's `holeIndex` (from 0). */
 function toHoleIndex<T extends { hole: number }>({ hole, ...fields }: T) {
 	return { holeIndex: hole - 1, ...fields };
@@ -68,13 +76,7 @@ export const writeTools = [
 		access: "write",
 		annotations: { idempotentHint: true },
 		input: {
-			idempotencyKey: z
-				.string()
-				.min(1)
-				.max(100)
-				.describe(
-					"A fresh UUID for this round; reuse it only to retry this same call",
-				),
+			idempotencyKey,
 			courseId: z.string().min(1),
 			teeId: z.string().min(1),
 			holeRefs: z
@@ -136,10 +138,11 @@ export const writeTools = [
 		name: "update_round",
 		title: "Update round",
 		description:
-			"Correct the user's own scores on holes of one of their rounds, or its notes. Fields left out keep their value; null clears strokes, putts, fir, firMiss, gir or bunker; notes null clears the notes. A finished round's score differential is recomputed.",
+			"Correct the user's own scores on holes of one of their rounds, or its notes. Fields left out keep their value; null clears strokes, putts, fir, firMiss, gir or bunker; notes null clears the notes. A finished round's score differential is recomputed. A retry with the same idempotencyKey changes nothing again.",
 		access: "write",
 		annotations: { idempotentHint: true },
 		input: {
+			idempotencyKey,
 			roundId: z.string().min(1).describe("From list_rounds"),
 			scores: z.array(updateScore).max(36).optional(),
 			notes: notes.nullable().optional(),
@@ -159,11 +162,12 @@ export const writeTools = [
 			];
 			return `Update ${changes.join(" and ")} of the round at ${round.course.name} on ${day}?`;
 		},
-		async run({ roundId, scores = [], notes }, { backend }) {
+		async run({ idempotencyKey, roundId, scores = [], notes }, { backend }) {
 			if (scores.length === 0 && notes === undefined)
 				throw new ToolInputError("Give scores or notes to change.");
 			await loadRound(backend, roundId);
 			await backend.mutation(api.rounds.amend, {
+				operationId: `mcp:${idempotencyKey}`,
 				roundId: roundId as Id<"rounds">,
 				scores: scores.map(toHoleIndex),
 				notes,

@@ -2,7 +2,7 @@
 name: log-a-past-round
 description: Use when the user tells Fairway about a golf round they already played and wants it recorded, or wants to correct a recorded round's scores or notes.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Log a past round
@@ -21,7 +21,8 @@ metadata:
    without strokes, or no handicap index).
 
 To correct a round afterwards, find it with `list_rounds`, check it with
-`get_round`, and send only the changed holes or the notes to `update_round`.
+`get_round`, and send only the changed holes or the notes to `update_round`,
+with a fresh UUID as `idempotencyKey`.
 
 Use the scores the user gave. When you would have to guess one, such as a
 missing hole or the start time, ask first.

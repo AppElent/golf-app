@@ -51,9 +51,11 @@ authorization server, and the client signs the user in with PKCE.
    (`route.test.ts` checks).
 5. Convex enforces the scopes again, because a client could call it directly
    with the token. `getIdentity` in `convex/lib.ts` treats an identity with
-   `client_id` as a connected app: without a Fairway scope it is refused,
-   and without `fairway:write` every mutation and action is refused.
-   `account.deleteMyData` refuses every connected app. Use `getIdentity`,
+   `client_id` as a connected app: without a Fairway scope it is refused.
+   Mutations and actions refuse it too, except the two the write tools make
+   (`rounds.logPast`, `rounds.amend`, which pass `{ connectedApps: "write" }`
+   and still need `fairway:write`). So a token sent straight to Convex can
+   delete or change nothing the tools cannot. Use `getIdentity`,
    `getUserId` or `getOptionalUserId`, never `ctx.auth` directly
    (`functions.test.ts` guards this).
 
@@ -75,13 +77,15 @@ own origin, and localhost. Server-side clients send none.
 
 Rules:
 
-- `log_past_round` takes an `idempotencyKey`. Convex stores it as
-  `mcp:<key>` in `mcpReceipts` (`convex/receipts.ts`) with the input: a retry
-  with the same key and input returns the first round, the same key with other
-  input is refused (`operationConflict`), and a retry after that round was
+- Both write tools take an `idempotencyKey`. Convex stores it as
+  `mcp:<key>` in `mcpReceipts` (`convex/receipts.ts`) with the input (not the
+  player name, which comes from the profile): a retry with the same key and
+  input returns the first result without writing again, so a retried
+  correction cannot undo a change made since; the same key with other input
+  is refused (`operationConflict`). A retried log after that round was
   deleted logs it again. Receipts are deleted with the account and are not in
   the data export.
-- `update_round` sets fields absolutely, so a retry is harmless; it has no key.
+- `update_round` stores `gir` as sent; the phone's sheet derives it instead.
 - Round notes (`rounds.notes`, at most 500 characters, `ROUND_NOTES_MAX`)
   are written only through MCP today; the app does not show them yet. They are
   in the data export.
@@ -100,8 +104,10 @@ Rules:
 
 To add a tool, add it to `src/lib/mcp/tools/` with `defineTool`, set
 `access`, and add cases to `src/lib/mcp/handler.test.ts`. A write whose values
-an agent often infers sets `confirm`. A new create tool needs an idempotency
-key (`withRoundReceipt` or a new receipt kind in `convex/userData.ts`).
+an agent often infers sets `confirm`. A write tool's Convex mutation passes
+`{ connectedApps: "write" }` to `getUserId`, takes an idempotency key
+(`withRoundReceipt`, or a new receipt kind in `convex/userData.ts`), and
+throws `Refusal` for messages the agent may read.
 
 ## Skills
 
@@ -111,12 +117,12 @@ keep only the general rules.
 
 | Skill               | Scope           | Tools it walks through                                                                            |
 | ------------------- | --------------- | ------------------------------------------------------------------------------------------------- |
-| `log-a-past-round`  | `fairway:write` | `get_current_user`, `list_courses`, `get_course`, `log_past_round`; `list_rounds`, `get_round`, `update_round` |
+| `log-a-past-round`  | `fairway:read` and `fairway:write` | `get_current_user`, `list_courses`, `get_course`, `log_past_round`; `list_rounds`, `get_round`, `update_round` |
 | `review-my-game`    | `fairway:read`  | `get_current_user`, `get_stats`, `list_rounds`, `get_round`                                       |
 
 - Each skill is `src/lib/mcp/skills/<name>/SKILL.md`; its scope is in
-  `SKILL_SCOPES` (`src/lib/mcp/skills/index.ts`). A write skill is listed and
-  readable only with `fairway:write`.
+  `SKILL_SCOPES` (`src/lib/mcp/skills/index.ts`): every scope its tools
+  need, so the write skill is listed and readable only with both.
 - Biome skips these files: reformatting the frontmatter breaks the catalog.
 - Change a skill in the same PR as the tools it names, and bump its
   `metadata.version`.

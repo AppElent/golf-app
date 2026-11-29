@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { McpAccess } from "./auth";
 import { type FairwayMcpOptions, handleFairwayMcpRequest } from "./handler";
 import { INSTRUCTIONS } from "./server";
-import { SKILL_SCOPES, skillFiles } from "./skills";
+import { SKILL_SCOPES, skillFiles, skillNamesFor } from "./skills";
 import type { FairwayBackend } from "./tools/define";
 
 const ORIGIN = "https://fairway.example";
@@ -389,7 +389,7 @@ describe("Fairway MCP endpoint", () => {
 		const { backend, calls } = fakeBackend();
 		const reply = await callTool(
 			"update_round",
-			{ roundId: "round_1", notes: "x" },
+			{ idempotencyKey: "u-1", roundId: "round_1", notes: "x" },
 			{ backend, scopes: READ },
 		);
 		expect(reply.error?.code).toBe(-32602);
@@ -654,6 +654,7 @@ describe("Fairway MCP write tools", () => {
 		const reply = await callTool(
 			"update_round",
 			{
+				idempotencyKey: "u-1",
 				roundId: "round_1",
 				scores: [{ hole: 2, strokes: 6, putts: null }],
 				notes: null,
@@ -664,6 +665,7 @@ describe("Fairway MCP write tools", () => {
 			roundId: "round_1",
 		});
 		expect(calls.find((call) => call.name === "rounds:amend")?.args).toEqual({
+			operationId: "mcp:u-1",
 			roundId: "round_1",
 			scores: [{ holeIndex: 1, strokes: 6, putts: null }],
 			notes: null,
@@ -674,7 +676,7 @@ describe("Fairway MCP write tools", () => {
 		const { backend, calls } = fakeBackend();
 		const reply = await callTool(
 			"update_round",
-			{ roundId: "round_1" },
+			{ idempotencyKey: "u-1", roundId: "round_1" },
 			{ backend },
 		);
 		expect(reply.result?.isError).toBe(true);
@@ -696,12 +698,13 @@ describe("Fairway MCP skills", () => {
 			)
 		).result?.skills.map((skill) => skill.frontmatter.name) ?? [];
 
-	it("lists the write skill only with the write scope", async () => {
+	it("lists the write skill only with read and write, which its tools need", async () => {
 		expect((await listSkills(READ_WRITE)).sort()).toEqual(
 			Object.keys(SKILL_SCOPES).sort(),
 		);
 		expect(await listSkills(READ)).toEqual(["review-my-game"]);
-		expect(await listSkills(WRITE)).toEqual(["log-a-past-round"]);
+		// A write-only grant hides the lookups the skill starts with.
+		expect(skillNamesFor(new Set(WRITE))).toEqual([]);
 	});
 
 	it("refuses to read the write skill with a read-only grant", async () => {
@@ -804,6 +807,7 @@ describe("Fairway MCP elicitation", () => {
 				{
 					name: "update_round",
 					arguments: {
+						idempotencyKey: "u-1",
 						roundId: "round_1",
 						scores: [{ hole: 2, strokes: 6 }],
 						notes: "Rain",

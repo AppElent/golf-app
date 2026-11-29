@@ -17,7 +17,7 @@ export const FAIRWAY_MCP_TOOLS: readonly AnyToolDefinition[] = [
 export const INSTRUCTIONS = `Fairway is the user's golf companion: their rounds with scores per hole, the courses they play, and their handicap.
 - IDs come from list tools; never invent them.
 - Times are ISO 8601. Distances are meters.
-- Create tools that take an idempotencyKey need a fresh UUID per intended write; reuse it only to retry that same write.
+- Write tools take an idempotencyKey: a fresh UUID per intended write; reuse it only to retry that same write.
 - Fairway's skills cover logging a past round and reviewing the user's game; load the matching one first.
 - Confirm with the user before saving anything they did not clearly ask for, and confirm values you inferred before you save them, unless the client asks the user for you. Agents cannot delete data; deletions happen in the app.`;
 

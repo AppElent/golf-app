@@ -85,10 +85,11 @@ signing in with Clerk.
   the golfer with a Clerk OAuth token ([MCP runbook](../runbooks/mcp.md)).
   Convex trusts those tokens per endpoint URL (`auth.config.ts`) and
   `getIdentity` (`convex/lib.ts`, the only reader of `ctx.auth`) enforces
-  their scopes: no Fairway scope, no access; `fairway:read` only, no writes.
-  A connected app never deletes the account and has no delete tools. It can
-  log a past round (`rounds.logPast`, at most once per idempotency key,
-  `mcpReceipts`) and correct a round's scores or notes (`rounds.amend`).
+  their scopes: no Fairway scope, no access; reads with either scope. Its
+  only writes are logging a past round (`rounds.logPast`) and correcting a
+  round's scores or notes (`rounds.amend`), each with `fairway:write` and at
+  most once per idempotency key (`mcpReceipts`); every other mutation,
+  account deletion included, refuses it.
   Round notes and receipts are the golfer's: account deletion and the Clerk
   webhook purge both, the export carries the notes but not the receipts.
 - **Admin-only functions:** seeds and the course catalog sync are internal

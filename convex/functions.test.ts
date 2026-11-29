@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { TableNames } from "./_generated/dataModel";
 import { COUNT_KEYS, type PortalExportPage } from "./accountPortal";
+import { Refusal, withReadableErrors } from "./rounds";
 import schema from "./schema";
 import * as seed from "./seed";
 import * as seedPreview from "./seedPreview";
@@ -2284,6 +2285,7 @@ describe("past rounds from a connected app", () => {
 		const before = await alice.query(api.rounds.detail, { roundId });
 
 		await alice.mutation(api.rounds.amend, {
+			operationId: "mcp:fix-1",
 			roundId,
 			scores: [{ holeIndex: 0, strokes: 9, putts: null }],
 			notes: "second",
@@ -2300,9 +2302,90 @@ describe("past rounds from a connected app", () => {
 		expect(hole1).toMatchObject({ strokes: 9 });
 		expect(hole1?.putts).toBeUndefined();
 
-		await alice.mutation(api.rounds.amend, { roundId, notes: null });
+		await alice.mutation(api.rounds.amend, {
+			operationId: "mcp:fix-2",
+			roundId,
+			notes: null,
+		});
 		const cleared = await alice.query(api.rounds.detail, { roundId });
 		expect(cleared?.round.notes).toBeUndefined();
+	});
+
+	it("stores gir as sent, even when nothing it rests on changes", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await alice.mutation(
+			api.rounds.logPast,
+			pastRound(course, {
+				scores: [{ holeIndex: 0, strokes: 9, putts: 2, gir: true }],
+			}),
+		);
+		const gir = async () =>
+			(await holeScoresOf(t, roundId)).find((s) => s.holeIndex === 0)?.gir;
+		expect(await gir()).toBe(true);
+
+		await alice.mutation(api.rounds.amend, {
+			operationId: "mcp:gir",
+			roundId,
+			scores: [{ holeIndex: 0, gir: null }],
+		});
+
+		expect(await gir()).toBeUndefined();
+	});
+
+	it("makes a retried correction a no-op that keeps later changes", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));
+		const fix = {
+			operationId: "mcp:fix",
+			roundId,
+			scores: [{ holeIndex: 0, strokes: 6 }],
+		};
+		await alice.mutation(api.rounds.amend, fix);
+		// The golfer corrects the hole again in the app.
+		await alice.mutation(api.rounds.amend, {
+			...fix,
+			operationId: "mcp:later",
+			scores: [{ holeIndex: 0, strokes: 5 }],
+		});
+
+		await alice.mutation(api.rounds.amend, fix);
+
+		const hole1 = (await holeScoresOf(t, roundId)).find(
+			(s) => s.holeIndex === 0,
+		);
+		expect(hole1?.strokes).toBe(5);
+		const conflict = await alice
+			.mutation(api.rounds.amend, { ...fix, notes: "other" })
+			.catch((e: unknown) => e);
+		expect((conflict as ConvexError<{ code: string }>).data.code).toBe(
+			"operationConflict",
+		);
+	});
+
+	it("treats a retry whose profile name changed as the same round", async () => {
+		const { t, alice, course } = await setup();
+		const args = pastRound(course);
+		const first = await alice.mutation(api.rounds.logPast, args);
+		const retry = await alice.mutation(api.rounds.logPast, {
+			...args,
+			playerName: "You",
+		});
+		expect(retry).toBe(first);
+		expect(await roundsOf(t, ALICE.subject)).toHaveLength(1);
+	});
+
+	it("shows a connected app only the refusals Fairway wrote", async () => {
+		await expect(
+			withReadableErrors(async () => {
+				throw new Refusal("Course not found.");
+			}),
+		).rejects.toMatchObject({
+			data: { code: "invalid", message: "Course not found." },
+		});
+		const fault = await withReadableErrors(async () => {
+			throw new Error("Internal: index by_x missing");
+		}).catch((e: unknown) => e);
+		expect(fault).not.toBeInstanceOf(ConvexError);
 	});
 
 	it("refuses to amend a simulation, another user's round, or nothing", async () => {
@@ -2322,9 +2405,9 @@ describe("past rounds from a connected app", () => {
 			[alice, { roundId }, "Nothing to change."],
 			[alice, { roundId, notes: "x".repeat(501) }, "500"],
 		] as const;
-		for (const [who, args, message] of refusals) {
+		for (const [index, [who, args, message]] of refusals.entries()) {
 			const refused = await who
-				.mutation(api.rounds.amend, args)
+				.mutation(api.rounds.amend, { operationId: `mcp:${index}`, ...args })
 				.catch((e: unknown) => e);
 			expect(refused).toBeInstanceOf(ConvexError);
 			expect(
@@ -2374,6 +2457,45 @@ describe("connected app scopes", () => {
 			.query(api.rounds.history, {})
 			.catch((e: unknown) => e);
 		expect(codeOf(refused)).toBe("unauthenticated");
+	});
+
+	it("lets a write app make only the writes its tools make", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "7i",
+			carryMeters: 150,
+		});
+		const copyId = await alice.mutation(api.courses.fork, {
+			courseId: course.course._id,
+		});
+		const writer = t.withIdentity(app("fairway:read fairway:write"));
+		const refused = [
+			writer.mutation(api.rounds.remove, { roundId }),
+			writer.mutation(api.clubs.remove, { clubId }),
+			writer.mutation(api.courses.remove, { courseId: copyId }),
+			writer.mutation(api.settings.update, { units: "yd" }),
+			writer.mutation(api.rounds.start, {
+				courseId: course.course._id,
+				teeId: course.tees[0]._id,
+				holeRefs: [course.holes[0].ref ?? ""],
+				format: "stroke",
+				players: [{ name: "Alice" }],
+			}),
+		];
+		for (const write of refused) {
+			expect(codeOf(await write.catch((e: unknown) => e))).toBe("readOnly");
+		}
+		expect(await alice.query(api.rounds.history, {})).toHaveLength(1);
+		expect(await alice.query(api.clubs.list, {})).toHaveLength(1);
+		expect(await alice.query(api.settings.get, {})).toMatchObject({
+			units: "m",
+		});
+		await writer.mutation(api.rounds.amend, {
+			operationId: "mcp:ok",
+			roundId,
+			notes: "fine",
+		});
 	});
 
 	it("never lets a connected app delete the account", async () => {

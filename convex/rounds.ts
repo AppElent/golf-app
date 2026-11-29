@@ -166,11 +166,18 @@ export async function findOwnRound(ctx: QueryCtx, roundId: Id<"rounds">) {
 	return round && round.userId === userId ? round : null;
 }
 
+/**
+ * Fairway refusing a call on purpose, with a message written for the caller
+ * ("Course not found."). Thrown like any `Error`; `withReadableErrors` passes
+ * only these to a connected app, so an unexpected fault stays hidden.
+ */
+export class Refusal extends Error {}
+
 /** The round, if it is the signed-in user's. */
 export async function requireOwnRound(ctx: QueryCtx, roundId: Id<"rounds">) {
 	await getUserId(ctx);
 	const round = await findOwnRound(ctx, roundId);
-	if (!round) throw new Error("Round not found.");
+	if (!round) throw new Refusal("Round not found.");
 	return round;
 }
 
@@ -183,7 +190,7 @@ export async function requireActiveRound(ctx: QueryCtx, roundId: Id<"rounds">) {
 
 export function assertHoleOfRound(round: Doc<"rounds">, holeIndex: number) {
 	if (holeIndex < 0 || holeIndex >= round.holeRefs.length) {
-		throw new Error("holeIndex out of range.");
+		throw new Refusal("holeIndex out of range.");
 	}
 }
 
@@ -231,20 +238,20 @@ async function checkSetup(
 	},
 ) {
 	if (args.players.length === 0) {
-		throw new Error("A round needs at least one player.");
+		throw new Refusal("A round needs at least one player.");
 	}
 	assertFormat(args);
 	if (args.holeRefs.length === 0) {
-		throw new Error("A round needs at least one hole.");
+		throw new Refusal("A round needs at least one hole.");
 	}
 
 	const course = await ctx.db.get(args.courseId);
 	if (!course || course.retired || !canSee(course, userId)) {
-		throw new Error("Course not found.");
+		throw new Refusal("Course not found.");
 	}
 	const tee = await ctx.db.get(args.teeId);
 	if (!tee || tee.courseId !== args.courseId || tee.retired) {
-		throw new Error("Tee does not belong to this course.");
+		throw new Refusal("Tee does not belong to this course.");
 	}
 
 	const { par, incomplete } = checkHoleRefs(
@@ -252,7 +259,7 @@ async function checkSetup(
 		(await courseHoles(ctx, args.courseId)).filter((h) => !h.retired),
 	);
 	if (incomplete.length > 0) {
-		throw new Error(
+		throw new Refusal(
 			`Holes missing par/stroke index: ${incomplete.join(", ")}. Complete them in the course editor first.`,
 		);
 	}
@@ -405,6 +412,8 @@ async function writeScore(
 	fields: ScoreUpdate,
 	/** The result is the sheet's untouched starting par: keep a stored one. */
 	startingPar = false,
+	/** Store `gir` as sent (connected apps), not derived as the sheet's is. */
+	explicitGir = false,
 ) {
 	assertHoleOfRound(round, holeIndex);
 	if (playerIndex < 0 || playerIndex >= sideCount(round)) {
@@ -447,7 +456,11 @@ async function writeScore(
 	// A save with both derived its GIR from them (older builds may have set it
 	// by hand), so it keeps that GIR.
 	const sent = (key: keyof ScoreUpdate) => key in set || key in cleared;
-	if (fields.gir !== undefined && !(sent("strokes") && sent("putts"))) {
+	if (
+		!explicitGir &&
+		fields.gir !== undefined &&
+		!(sent("strokes") && sent("putts"))
+	) {
 		const value = <K extends "strokes" | "putts">(key: K) =>
 			key in cleared ? undefined : (set[key] ?? existing?.[key]);
 		const strokes = value("strokes") as number | undefined;
@@ -715,20 +728,23 @@ export const holeResults = query({
  * Convex hides a plain `Error`'s text from clients, and the agent needs to
  * read why ("Course not found.", a hole without par) to fix the call.
  */
-async function withReadableErrors<T>(run: () => Promise<T>): Promise<T> {
+export async function withReadableErrors<T>(run: () => Promise<T>): Promise<T> {
 	try {
 		return await run();
 	} catch (error) {
-		if (error instanceof ConvexError || !(error instanceof Error)) throw error;
+		if (!(error instanceof Refusal)) throw error;
 		throw new ConvexError({ code: "invalid", message: error.message });
 	}
 }
+
+/** The writes the MCP tools make; every other mutation refuses connected apps. */
+const CONNECTED_WRITE = { connectedApps: "write" } as const;
 
 /** Trimmed notes to store, `undefined` to clear; refuses overlong text. */
 function cleanNotes(notes: string) {
 	const text = notes.trim();
 	if (text.length > ROUND_NOTES_MAX) {
-		throw new Error(`Notes can be at most ${ROUND_NOTES_MAX} characters.`);
+		throw new Refusal(`Notes can be at most ${ROUND_NOTES_MAX} characters.`);
 	}
 	return text || undefined;
 }
@@ -738,9 +754,9 @@ function assertScoredHoles(round: Doc<"rounds">, holeIndexes: number[]) {
 	const seen = new Set<number>();
 	for (const holeIndex of holeIndexes) {
 		if (!Number.isInteger(holeIndex))
-			throw new Error("holeIndex out of range.");
+			throw new Refusal("holeIndex out of range.");
 		assertHoleOfRound(round, holeIndex);
-		if (seen.has(holeIndex)) throw new Error("Duplicate holeIndex.");
+		if (seen.has(holeIndex)) throw new Refusal("Duplicate holeIndex.");
 		seen.add(holeIndex);
 	}
 }
@@ -768,14 +784,18 @@ export const logPast = mutation({
 		notes: v.optional(v.string()),
 	},
 	handler: async (ctx, { operationId, ...args }) => {
-		const userId = await getUserId(ctx);
+		const userId = await getUserId(ctx, CONNECTED_WRITE);
+		// The name comes from the caller's profile, not the request: a retry
+		// that read it differently is still the same round.
+		const { playerName: _, ...request } = args;
+		const payload = { kind: "logPast", ...request };
 		return await withReadableErrors(() =>
-			withRoundReceipt(ctx, userId, operationId, args, async () => {
+			withRoundReceipt(ctx, userId, operationId, payload, async () => {
 				if (!Number.isFinite(args.startedAt) || args.startedAt > Date.now()) {
-					throw new Error("A past round cannot start in the future.");
+					throw new Refusal("A past round cannot start in the future.");
 				}
 				if (args.scores.length === 0) {
-					throw new Error("A past round needs at least one score.");
+					throw new Refusal("A past round needs at least one score.");
 				}
 				const settings = await ctx.db
 					.query("userSettings")
@@ -809,7 +829,15 @@ export const logPast = mutation({
 					args.scores.map((score) => score.holeIndex),
 				);
 				for (const { holeIndex, ...fields } of args.scores) {
-					await writeScore(ctx, round, holeIndex, OWNER_INDEX, fields);
+					await writeScore(
+						ctx,
+						round,
+						holeIndex,
+						OWNER_INDEX,
+						fields,
+						false,
+						true,
+					);
 				}
 				await ctx.db.patch(roundId, {
 					status: "finished",
@@ -824,40 +852,59 @@ export const logPast = mutation({
 /**
  * Correct the owner's results on holes of one of their rounds (active or
  * finished) and/or its notes (`null` clears them). Per-field semantics as in
- * `setScore`. A finished round's differential is stamped again from the new
- * scores. Simulated rounds are not the user's record and read as not found.
+ * `setScore`, except that `gir` is stored as sent. A finished round's
+ * differential is stamped again from the new scores. Simulated rounds are
+ * not the user's record and read as not found. `operationId` makes a retry a
+ * no-op, so it cannot undo a change made since (`receipts.ts`).
  */
 export const amend = mutation({
 	args: {
+		operationId: v.string(),
 		roundId: v.id("rounds"),
 		scores: v.optional(
 			v.array(v.object({ holeIndex: v.number(), ...scoreUpdateFields })),
 		),
 		notes: v.optional(v.union(v.string(), v.null())),
 	},
-	handler: (ctx, { roundId, scores = [], notes }) =>
-		withReadableErrors(async () => {
-			const round = await requireOwnRound(ctx, roundId);
-			if (round.simulated) throw new Error("Round not found.");
-			if (scores.length === 0 && notes === undefined) {
-				throw new Error("Nothing to change.");
-			}
-			assertScoredHoles(
-				round,
-				scores.map((score) => score.holeIndex),
-			);
-			for (const { holeIndex, ...fields } of scores) {
-				await writeScore(ctx, round, holeIndex, OWNER_INDEX, fields);
-			}
-			if (notes !== undefined) {
-				await ctx.db.patch(roundId, {
-					notes: notes === null ? undefined : cleanNotes(notes),
-				});
-			}
-			if (round.status === "finished" && scores.length > 0) {
-				await ctx.db.patch(roundId, {
-					scoreDifferential: await ownerDifferential(ctx, round),
-				});
-			}
-		}),
+	handler: async (ctx, { operationId, roundId, scores = [], notes }) => {
+		const userId = await getUserId(ctx, CONNECTED_WRITE);
+		const payload = { kind: "amend", roundId, scores, notes };
+		await withReadableErrors(() =>
+			withRoundReceipt(ctx, userId, operationId, payload, async () => {
+				const round = await ctx.db.get(roundId);
+				if (!round || round.userId !== userId || round.simulated) {
+					throw new Refusal("Round not found.");
+				}
+				if (scores.length === 0 && notes === undefined) {
+					throw new Refusal("Nothing to change.");
+				}
+				assertScoredHoles(
+					round,
+					scores.map((score) => score.holeIndex),
+				);
+				for (const { holeIndex, ...fields } of scores) {
+					await writeScore(
+						ctx,
+						round,
+						holeIndex,
+						OWNER_INDEX,
+						fields,
+						false,
+						true,
+					);
+				}
+				if (notes !== undefined) {
+					await ctx.db.patch(roundId, {
+						notes: notes === null ? undefined : cleanNotes(notes),
+					});
+				}
+				if (round.status === "finished" && scores.length > 0) {
+					await ctx.db.patch(roundId, {
+						scoreDifferential: await ownerDifferential(ctx, round),
+					});
+				}
+				return roundId;
+			}),
+		);
+	},
 });
