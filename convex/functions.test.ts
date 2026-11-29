@@ -722,7 +722,7 @@ describe("rounds", () => {
 		await alice.mutation(api.rounds.saveHole, {
 			roundId,
 			holeIndex: 0,
-			scores: [{ playerIndex: 1, strokes: null, nr: true }],
+			scores: [{ playerIndex: 1, nr: true }],
 		});
 		// The sheet saves what it changed: the owner's starting par and Dave
 		// (that it leaves Carol out is score-model.test.ts, APP-894).
@@ -735,8 +735,7 @@ describe("rounds", () => {
 			],
 			advanceTo: 1,
 		});
-		expect(await scoreOf(1)).toMatchObject({ nr: true });
-		expect(await scoreOf(1)).not.toHaveProperty("strokes");
+		expect(await scoreOf(1)).toMatchObject({ nr: true, strokes: 5 });
 		expect(await scoreOf(0)).toMatchObject({ strokes: 4 });
 		expect(await scoreOf(2)).toMatchObject({ strokes: 6 });
 	});
