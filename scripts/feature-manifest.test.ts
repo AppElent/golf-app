@@ -36,12 +36,12 @@ describe("drift", () => {
 	});
 
 	it("fails on a pattern that matches no route", () => {
-		const withoutPrivacy = {
+		const withoutHome = {
 			...routes,
-			web: routes.web.filter((route) => route !== "privacy"),
+			web: routes.web.filter((route) => route !== "index"),
 		};
-		expect(checkFeatureManifest(FEATURES, withoutPrivacy)).toEqual([
-			'privacy: web pattern "privacy" matches no route',
+		expect(checkFeatureManifest(FEATURES, withoutHome)).toEqual([
+			'open-the-app: web pattern "index" matches no route',
 		]);
 	});
 

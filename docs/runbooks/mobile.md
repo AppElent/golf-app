@@ -343,8 +343,8 @@ still blocks App Review. Review needs these fields:
 
 | Field | Value |
 | --- | --- |
-| Privacy Policy URL (App Information) | `https://fairway.appelent.nl/privacy` |
-| Support URL, Marketing URL | `https://fairway.appelent.nl/support`, `https://fairway.appelent.nl` |
+| Privacy Policy URL (App Information) | `https://appelent.nl/en/privacy#app-fairway` (English), `https://appelent.nl/privacy#app-fairway` (Dutch) |
+| Support URL, Marketing URL | `https://appelent.nl/en/support` (Dutch: `https://appelent.nl/support`), `https://fairway.appelent.nl` |
 | Feedback email | `privacy@appelent.nl` (Cloudflare Email Routing forwards it) |
 | Sign-in for review | `appreview@appelent.nl` in production Clerk, shared with the other Appelent apps; its password is set in the Clerk dashboard |
 | Review notes | The catalog covers Dutch courses only; Profile → Course simulator plays a course from anywhere |
@@ -353,7 +353,7 @@ still blocks App Review. Review needs these fields:
 | Pricing and availability | Free, every territory, new territories included |
 | Content rights | Uses third-party content with the rights to it: the OpenStreetMap course layouts (ODbL), credited as "© OpenStreetMap contributors" under every hole map on web and phone. Keep that credit wherever OSM data is drawn |
 
-Profile links to the policy page (`src/routes/privacy.tsx`). Profile → Delete
+Profile links to the shared policy on appelent.nl (`packages/core/src/legal.ts`). Profile → Delete
 account deletes the shared Appelent Clerk user, so a review that tests it removes
 the reviewer for every Appelent app: recreate it before the next submission.
 

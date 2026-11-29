@@ -74,9 +74,9 @@ sign-in screen. `data-export` is `parity` since APP-121 and `account-deletion`
 since APP-118: both export and delete from the Profile tab; the web deletes
 through the same `deleteMyData` mutation, then the Clerk user.
 
-`privacy` is `parity`: the web serves `/privacy` publicly, and the phone opens
-that page from the Profile tab. `support` is a web page the App Store listing
-links to; the phone reports problems in-app through Sentry user feedback.
+`privacy` is `parity`: since APP-630 the web and the phone link to the shared
+policy on appelent.nl, and the web's old `/privacy` and `/support` answer 301
+there. Support lives on appelent.nl too; the phone reports problems in-app through Sentry user feedback.
 
 **Share targets: none.** Sharing a round sends an image and text from the
 phone, not a link, and no web page is meant to be sent to someone. So Fairway

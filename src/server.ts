@@ -7,6 +7,7 @@
 import * as Sentry from "@sentry/cloudflare";
 import handler from "@tanstack/react-start/server-entry";
 import { isRetiredPath } from "./components/app-links";
+import { legalRedirect } from "./lib/legal-redirect";
 import {
 	isLocalReportingUrl,
 	sentryEnvironment,
@@ -63,6 +64,9 @@ export default {
 		// The web's round screens were retired (APP-235); old links land on
 		// "Open the Fairway app".
 		const url = new URL(request.url);
+		// The privacy policy and support page moved to appelent.nl (APP-630).
+		const legal = legalRedirect(request);
+		if (legal) return legal;
 		if (isRetiredPath(url.pathname)) {
 			return Response.redirect(new URL("/", url).href, 301);
 		}

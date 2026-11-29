@@ -63,7 +63,7 @@ describe("large-screen routes", () => {
 	});
 
 	it("map every route id back to its route file", () => {
-		expect(routeFiles.length).toBeGreaterThan(5);
+		expect(routeFiles.length).toBeGreaterThan(3);
 		for (const { file, id } of routeFiles) {
 			expect(id, file).toBeDefined();
 			expect(routeFileOf(id as string)).toBe(file);
