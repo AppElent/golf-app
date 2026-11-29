@@ -724,7 +724,8 @@ describe("rounds", () => {
 			holeIndex: 0,
 			scores: [{ playerIndex: 1, strokes: null, nr: true }],
 		});
-		// The sheet saves what it changed: the owner's starting par and Dave.
+		// The sheet saves what it changed: the owner's starting par and Dave
+		// (that it leaves Carol out is score-model.test.ts, APP-894).
 		await alice.mutation(api.rounds.saveHole, {
 			roundId,
 			holeIndex: 0,
