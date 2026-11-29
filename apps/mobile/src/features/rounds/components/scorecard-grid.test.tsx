@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { type Locale, LocaleProvider } from "../../../i18n";
 import {
 	PREFERENCE_KEYS,
@@ -51,5 +52,24 @@ describe("ScorecardGrid stroke dots", () => {
 		await renderIn("nl");
 		expect(screen.getByHintText("Jan geeft 1 slag terug")).toBeTruthy();
 		expect(screen.getByHintText("Piet krijgt 2 slagen")).toBeTruthy();
+	});
+
+	it("keeps clear space between the dots and a boxed score (APP-1021)", async () => {
+		await renderIn("en");
+		// Piet's 5 on hole 1 is a boxed bogey under two dots.
+		const dots = screen.getAllByTestId("stroke-dots")[0];
+		const dot = StyleSheet.flatten(
+			screen.getAllByTestId("stroke-dot")[0].props.style,
+		);
+		// The score cell: the nearest ancestor that pads its score below the dots.
+		let cell = dots.parent;
+		while (
+			cell &&
+			StyleSheet.flatten(cell.props.style)?.paddingTop === undefined
+		)
+			cell = cell.parent;
+		const { paddingTop } = StyleSheet.flatten(cell?.props.style);
+		const dotsBottom = StyleSheet.flatten(dots.props.style).top + dot.height;
+		expect(paddingTop - dotsBottom).toBeGreaterThanOrEqual(3);
 	});
 });
