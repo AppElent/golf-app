@@ -699,6 +699,47 @@ describe("rounds", () => {
 		expect(await scoreOf(0)).toMatchObject({ strokes: 4 });
 	});
 
+	it("keeps a guest another device picked up when the sheet saves (APP-1023)", async () => {
+		const { alice, course } = await setup();
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId: course.course._id,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : [])),
+			format: "stroke",
+			players: [{ name: "Alice" }, { name: "Carol" }, { name: "Dave" }],
+		});
+		const scoreOf = async (playerIndex: number) =>
+			(await alice.query(api.rounds.active, {}))?.scores.find(
+				(s) => s.holeIndex === 0 && s.playerIndex === playerIndex,
+			);
+		// This phone opened the sheet on Carol's 5…
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 1, strokes: 5, nr: false }],
+		});
+		// …and another device then picked her up.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 1, nr: true }],
+		});
+		// The sheet saves what it changed: the owner's starting par and Dave
+		// (that it leaves Carol out is score-model.test.ts, APP-894).
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, startingPar: true, strokes: 4, nr: false },
+				{ playerIndex: 2, strokes: 6, nr: false },
+			],
+			advanceTo: 1,
+		});
+		expect(await scoreOf(1)).toMatchObject({ nr: true, strokes: 5 });
+		expect(await scoreOf(0)).toMatchObject({ strokes: 4 });
+		expect(await scoreOf(2)).toMatchObject({ strokes: 6 });
+	});
+
 	it("clears a guest's stored score with null (APP-894)", async () => {
 		const { alice, course } = await setup();
 		const roundId = await alice.mutation(api.rounds.start, {
