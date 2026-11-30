@@ -1,4 +1,5 @@
-import { useAuth, useUser } from "@clerk/expo";
+import { useAuth, useClerk, useUser } from "@clerk/expo";
+import { hasRecentSignIn } from "@fairway/core/account-deletion";
 import { useMutation } from "convex/react";
 import { Stack } from "expo-router";
 import { useState } from "react";
@@ -20,13 +21,17 @@ import {
 /**
  * Account deletion's choice step (Profile → Delete account): Fairway's data
  * only, keeping the shared AppElent login, or the whole AppElent account.
- * Each choice then asks once more in a system alert.
+ * Each choice then asks once more in a system alert. Deleting needs a
+ * sign-in from the last 5 minutes; an older one deletes nothing and offers to
+ * sign out, so signing in again gives a fresh one (Clerk's verify dialog is
+ * web-only).
  */
 export function DeleteAccountScreen() {
 	const { t } = useI18n();
 	const toast = useToast();
 	const confirm = useConfirm();
 	const { signOut } = useAuth();
+	const clerk = useClerk();
 	const { user } = useUser();
 	const deleteMyData = useMutation(api.account.deleteMyData);
 	const [deleting, setDeleting] = useState<DeletionChoice | null>(null);
@@ -43,8 +48,14 @@ export function DeleteAccountScreen() {
 			destructive: true,
 		});
 		if (!ok) return;
+		// The account and session the golfer confirmed in; a switch since stops it.
+		const sessionId = clerk.session?.id;
 		setDeleting(choice);
 		const result = await runAccountDeletion(choice, {
+			hasRecentSignIn: async () => {
+				if (!sessionId) throw new Error("No session to delete from.");
+				return hasRecentSignIn(clerk, { userId: user.id, sessionId });
+			},
 			deleteBatch: () => deleteMyData({ expectedSubject: user.id }),
 			// The saved round copy and its account marker go with the data.
 			clearLocalCopy: clearLastKnown,
@@ -59,12 +70,24 @@ export function DeleteAccountScreen() {
 			return;
 		}
 		setDeleting(null);
+		if (result === "sign-in") {
+			// Nothing was deleted. Cancelling keeps the golfer signed in here.
+			const signOutNow = await confirm({
+				title: t.profile.deleteSignInTitle,
+				message: t.profile.deleteSignInMessage,
+				confirmLabel: t.profile.deleteSignInConfirm,
+			});
+			// As Profile's own sign-out; the auth stack replaces this screen.
+			if (signOutNow) void signOut();
+			return;
+		}
 		toast.error(
-			result === "data"
-				? t.profile.deleteError
-				: result === "sign-out"
-					? t.profile.deleteSignOutError
-					: t.profile.deleteLoginError,
+			{
+				check: t.profile.deleteCheckError,
+				data: t.profile.deleteError,
+				"sign-out": t.profile.deleteSignOutError,
+				login: t.profile.deleteLoginError,
+			}[result],
 		);
 	}
 

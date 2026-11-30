@@ -208,6 +208,12 @@ export const profileEn = {
 	deleteAppDoneTitle: "Your Fairway data is deleted",
 	deleteAppDoneMessage:
 		"Your AppElent login still works in Gather, Foundry and Arcade Club. Signing in here again starts a fresh, empty Fairway profile.",
+	deleteSignInTitle: "Sign in again to delete",
+	deleteSignInMessage:
+		"For your safety, deleting needs a sign-in from the last few minutes. Nothing was deleted. Sign out, sign in again, then delete.",
+	deleteSignInConfirm: "Sign out",
+	deleteCheckError:
+		"Couldn't check your sign-in. Nothing was deleted. Check your connection and try again.",
 	deleteError:
 		"Couldn't finish deleting your Fairway data. Your login wasn't touched. Check your connection and try again.",
 	deleteSignOutError:
@@ -277,6 +283,12 @@ export const profileNl: typeof profileEn = {
 	deleteAppDoneTitle: "Je Fairway-gegevens zijn verwijderd",
 	deleteAppDoneMessage:
 		"Je AppElent-login werkt nog in Gather, Foundry en Arcade Club. Log je hier opnieuw in, dan begin je met een nieuw, leeg Fairway-profiel.",
+	deleteSignInTitle: "Log opnieuw in om te verwijderen",
+	deleteSignInMessage:
+		"Voor je veiligheid moet je de afgelopen minuten zijn ingelogd om te verwijderen. Er is niets verwijderd. Log uit, log opnieuw in en verwijder dan.",
+	deleteSignInConfirm: "Uitloggen",
+	deleteCheckError:
+		"Je login kon niet worden gecontroleerd. Er is niets verwijderd. Controleer je verbinding en probeer opnieuw.",
 	deleteError:
 		"Je Fairway-gegevens zijn niet helemaal verwijderd. Je login is niet aangeraakt. Controleer je verbinding en probeer opnieuw.",
 	deleteSignOutError:

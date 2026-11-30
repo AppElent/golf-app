@@ -11,23 +11,56 @@ const mocks = vi.hoisted(() => ({
 	signOut: vi.fn<(options?: { redirectUrl?: string }) => Promise<void>>(),
 	deleteUser: vi.fn<() => Promise<void>>(),
 	deleteMyData: vi.fn<(args: object) => Promise<{ done: boolean }>>(),
+	reload: vi.fn<() => Promise<void>>(),
+	checkAuthorization: vi.fn<(params: object) => boolean>(),
+	/** What the golfer does in Clerk's verify dialog. */
+	dialog: "verify" as "verify" | "cancel" | "fail",
 	email: "golfer@example.com" as string | undefined,
 }));
-vi.mock("@clerk/react", () => ({
-	useClerk: () => ({ signOut: mocks.signOut }),
-	useUser: () => ({
-		user: mocks.email
-			? {
-					id: "user_golfer",
-					primaryEmailAddress: { emailAddress: mocks.email },
-					delete: mocks.deleteUser,
+vi.mock("@clerk/react", async () => {
+	const { ClerkRuntimeError } = await import("@clerk/react/errors");
+	const isHint = (value: unknown) =>
+		typeof value === "object" && value !== null && "clerk_error" in value;
+	return {
+		useClerk: () => ({
+			signOut: mocks.signOut,
+			user: mocks.email ? { id: "user_golfer" } : null,
+			session: mocks.email
+				? {
+						id: "sess_1",
+						reload: mocks.reload,
+						checkAuthorization: mocks.checkAuthorization,
+					}
+				: null,
+		}),
+		useUser: () => ({
+			user: mocks.email
+				? {
+						id: "user_golfer",
+						primaryEmailAddress: { emailAddress: mocks.email },
+						delete: mocks.deleteUser,
+					}
+				: null,
+		}),
+		// Clerk's verify dialog, as `mocks.dialog` says: a hint opens it, then
+		// the call runs again (verified) or throws (cancelled).
+		useReverification:
+			<A extends unknown[], R>(fetcher: (...a: A) => Promise<R>) =>
+			async (...args: A) => {
+				const first = await fetcher(...args);
+				if (!isHint(first)) return first;
+				if (mocks.dialog === "cancel") {
+					throw new ClerkRuntimeError("The user cancelled.", {
+						code: "reverification_cancelled",
+					});
 				}
-			: null,
-	}),
-	// Clerk's reverification modal is not under test: pass the call through.
-	useReverification: <A extends unknown[], R>(fetcher: (...a: A) => R) =>
-		fetcher,
-}));
+				if (mocks.dialog === "verify") {
+					mocks.checkAuthorization.mockReturnValue(true);
+				}
+				return fetcher(...args);
+			},
+	};
+});
 vi.mock("convex/react", () => ({
 	useMutation: () => mocks.deleteMyData,
 }));
@@ -41,6 +74,9 @@ beforeEach(() => {
 	mocks.deleteMyData.mockResolvedValue({ done: true });
 	window.sessionStorage.clear();
 	mocks.deleteUser.mockResolvedValue(undefined);
+	mocks.reload.mockResolvedValue(undefined);
+	mocks.checkAuthorization.mockReturnValue(true);
+	mocks.dialog = "verify";
 });
 afterEach(cleanup);
 
@@ -263,6 +299,103 @@ describe("account deletion", () => {
 			expect(mocks.deleteMyData).toHaveBeenCalledTimes(2);
 			expect(mocks.deleteUser).toHaveBeenCalledTimes(2);
 			expect(screen.queryByRole("alert")).toBeNull();
+		});
+	});
+	describe("recent sign-in", () => {
+		const nothingDeleted = () => {
+			expect(mocks.deleteMyData).not.toHaveBeenCalled();
+			expect(mocks.deleteUser).not.toHaveBeenCalled();
+			expect(mocks.signOut).not.toHaveBeenCalled();
+		};
+
+		it.each([
+			["app", APP],
+			["account", ACCOUNT],
+		] as const)(
+			"%s: checks a 5-minute sign-in on a fresh session before deleting",
+			async (_, choice) => {
+				render(<AccountSection />);
+				open();
+				choose(choice);
+				await act(async () => fireEvent.click(confirmButton()));
+
+				expect(mocks.checkAuthorization).toHaveBeenCalledWith({
+					reverification: { level: "second_factor", afterMinutes: 5 },
+				});
+				expect(mocks.reload.mock.invocationCallOrder[0]).toBeLessThan(
+					mocks.checkAuthorization.mock.invocationCallOrder[0],
+				);
+				expect(
+					mocks.checkAuthorization.mock.invocationCallOrder[0],
+				).toBeLessThan(mocks.deleteMyData.mock.invocationCallOrder[0]);
+			},
+		);
+
+		it("an old sign-in confirmed in Clerk's dialog deletes, the Clerk user last", async () => {
+			mocks.checkAuthorization.mockReturnValue(false);
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(mocks.checkAuthorization).toHaveBeenCalledTimes(2);
+			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
+			expect(mocks.deleteUser).toHaveBeenCalledTimes(1);
+			expect(mocks.deleteMyData.mock.invocationCallOrder[0]).toBeLessThan(
+				mocks.deleteUser.mock.invocationCallOrder[0],
+			);
+			expect(screen.queryByRole("alert")).toBeNull();
+		});
+
+		it.each([
+			["app", APP],
+			["account", ACCOUNT],
+		] as const)(
+			"%s: closing Clerk's dialog deletes nothing and says so",
+			async (_, choice) => {
+				mocks.checkAuthorization.mockReturnValue(false);
+				mocks.dialog = "cancel";
+				render(<AccountSection />);
+				open();
+				choose(choice);
+				await act(async () => fireEvent.click(confirmButton()));
+
+				nothingDeleted();
+				expect(screen.getByRole("alert").textContent).toMatch(
+					/^nothing was deleted\. confirm it's you/i,
+				);
+				// The golfer can try again from the same panel.
+				expect((confirmButton() as HTMLButtonElement).disabled).toBe(false);
+			},
+		);
+
+		it("a sign-in Clerk still finds too old deletes nothing and says to sign in again", async () => {
+			mocks.checkAuthorization.mockReturnValue(false);
+			mocks.dialog = "fail";
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			nothingDeleted();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/nothing was deleted.*sign in again/i,
+			);
+		});
+
+		it("a check that fails deletes nothing and says so", async () => {
+			mocks.reload.mockRejectedValueOnce(new Error("offline"));
+			render(<AccountSection />);
+			open();
+			choose(APP);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			nothingDeleted();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/couldn't check your sign-in\. nothing was deleted/i,
+			);
+			await act(async () => fireEvent.click(confirmButton()));
+			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
 		});
 	});
 });

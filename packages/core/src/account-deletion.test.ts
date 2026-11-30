@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { deleteInBatches } from "./account-deletion";
+import {
+	AccountChangedError,
+	deleteInBatches,
+	hasRecentSignIn,
+} from "./account-deletion";
 
 describe("deleteInBatches", () => {
 	it("repeats the batch until the server says done", async () => {
@@ -25,5 +29,62 @@ describe("deleteInBatches", () => {
 		const batch = vi.fn(async () => ({ done: false }));
 		await expect(deleteInBatches(batch, 3)).rejects.toThrow("did not finish");
 		expect(batch).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe("hasRecentSignIn", () => {
+	const account = { userId: "user_1", sessionId: "sess_1" };
+	function clerk(recent: boolean) {
+		const live = {
+			user: { id: "user_1" } as { id: string } | null,
+			session: {
+				id: "sess_1",
+				reload: vi.fn(async () => {}),
+				checkAuthorization: vi.fn(() => recent),
+			},
+		};
+		return live;
+	}
+
+	it("reloads the session, then asks Clerk for a sign-in within 5 minutes", async () => {
+		const live = clerk(true);
+		await expect(hasRecentSignIn(live, account)).resolves.toBe(true);
+		expect(live.session.reload).toHaveBeenCalledTimes(1);
+		expect(live.session.checkAuthorization).toHaveBeenCalledWith({
+			reverification: { level: "second_factor", afterMinutes: 5 },
+		});
+		expect(live.session.reload.mock.invocationCallOrder[0]).toBeLessThan(
+			live.session.checkAuthorization.mock.invocationCallOrder[0],
+		);
+	});
+
+	it("says an old sign-in is too old", async () => {
+		await expect(hasRecentSignIn(clerk(false), account)).resolves.toBe(false);
+	});
+
+	it("refuses once another account is signed in", async () => {
+		const live = clerk(true);
+		live.user = { id: "user_2" };
+		await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
+			AccountChangedError,
+		);
+		expect(live.session.reload).not.toHaveBeenCalled();
+	});
+
+	it("refuses when the account changes while the session reloads", async () => {
+		const live = clerk(true);
+		live.session.reload.mockImplementation(async () => {
+			live.user = null;
+		});
+		await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
+			AccountChangedError,
+		);
+		expect(live.session.checkAuthorization).not.toHaveBeenCalled();
+	});
+
+	it("fails when Clerk can't reload the session", async () => {
+		const live = clerk(true);
+		live.session.reload.mockRejectedValue(new Error("offline"));
+		await expect(hasRecentSignIn(live, account)).rejects.toThrow("offline");
 	});
 });
