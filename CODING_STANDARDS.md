@@ -98,6 +98,20 @@ Project decisions below select implementations and explain deviations from share
 
 Project facts (identity, env, builds): [mobile runbook](docs/runbooks/mobile.md).
 
+### MCP server (`src/lib/mcp`, APP-1030)
+
+- **Exception — [MCP](docs/standards/mcp.md) step 5:** the endpoint URLs Convex
+  trusts are fixed in `convex/auth.config.ts` (`MCP_RESOURCE_URLS`:
+  production and `http://localhost:3000/mcp`), not read from an env var.
+  Reason: Eric's choice, so no Convex variable has to be set on every
+  deployment before a push. Each deployment trusts only its own Clerk issuer,
+  so a URL from another tier matches no token there. The Worker serves `/mcp`
+  only on those hosts (`MCP_ENDPOINTS`, kept equal by `route.test.ts`); a new
+  endpoint is a code change in both ([MCP runbook](docs/runbooks/mcp.md)).
+- **Receipts:** `mcpReceipts` (idempotency for both MCP write tools) is a
+  `receipt` kind in `convex/userData.ts`: purged with the account, left out of
+  the data export.
+
 ### Baseline and toolkit (recorded 2026-11-01)
 
 - **Exception — CI triggers:** `ci.yml` runs on `pull_request` and

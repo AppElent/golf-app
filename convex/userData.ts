@@ -46,9 +46,17 @@ export type Child<T extends TableNames> = {
 	};
 }[IndexOf<T>];
 
+/** Bookkeeping the user's writes leave (idempotency receipts): read by an
+ *  index on their user id and purged with the account, but never exported or
+ *  counted, because it holds nothing the user entered. */
+export type Receipt<T extends TableNames> = {
+	[I in IndexOf<T>]: { kind: "receipt"; index: I; field: LeadField<T, I> };
+}[IndexOf<T>];
+
 export type Treatment<T extends TableNames> =
 	| Owned<T>
 	| Child<T>
+	| Receipt<T>
 	| { kind: "shared"; reason: string };
 
 export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
@@ -118,11 +126,21 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		kind: "shared",
 		reason: "Job-failure bookkeeping (convex/jobFailures.ts), no account data.",
 	},
+	mcpReceipts: {
+		kind: "receipt",
+		index: "by_user_and_operation",
+		field: "userId",
+	},
 };
 
 /** Tables read by the user's id, in export order. */
 export const OWNED_TABLES = (Object.keys(USER_DATA) as TableNames[]).filter(
 	(table) => USER_DATA[table].kind === "owned",
+);
+
+/** Receipt tables: purged after the owned tables, never exported. */
+export const RECEIPT_TABLES = (Object.keys(USER_DATA) as TableNames[]).filter(
+	(table) => USER_DATA[table].kind === "receipt",
 );
 
 /** The tables read under `parent`, page by page with it. */
@@ -163,8 +181,8 @@ export const PURGE_BATCH = 1000;
 
 /**
  * Delete up to `PURGE_BATCH` of one user's rows, walking `USER_DATA`: each
- * owned row after the rows under it, tables in registry order. `done` once
- * nothing of theirs is left. The only purge: "Delete Fairway data only",
+ * owned row after the rows under it, tables in registry order, receipts
+ * last. `done` once nothing of theirs is left. The only purge: "Delete Fairway data only",
  * whole-account deletion and the Clerk `user.deleted` webhook all run it.
  * Shared rows (catalog courses) are never read by an owner index, so they stay.
  */
@@ -174,8 +192,8 @@ export async function purgeUserData(
 	budget = PURGE_BATCH,
 ): Promise<{ done: boolean }> {
 	let left = budget;
-	for (const table of OWNED_TABLES) {
-		const owned = USER_DATA[table] as Owned<TableNames>;
+	for (const table of [...OWNED_TABLES, ...RECEIPT_TABLES]) {
+		const owned = USER_DATA[table] as Owned<TableNames> | Receipt<TableNames>;
 		const children = childTables(table).map((child) => ({
 			table: child,
 			treatment: USER_DATA[child] as Child<TableNames>,

@@ -18,6 +18,7 @@ import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as jobFailures from "../jobFailures.js";
 import type * as lib from "../lib.js";
+import type * as receipts from "../receipts.js";
 import type * as rounds from "../rounds.js";
 import type * as seed from "../seed.js";
 import type * as seedPreview from "../seedPreview.js";
@@ -43,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   jobFailures: typeof jobFailures;
   lib: typeof lib;
+  receipts: typeof receipts;
   rounds: typeof rounds;
   seed: typeof seed;
   seedPreview: typeof seedPreview;

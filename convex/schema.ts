@@ -131,9 +131,22 @@ export default defineSchema({
 		// A practice run in simulation mode: at most one per user, separate from
 		// the real active round, deleted when finished, and never in any stats.
 		simulated: v.optional(v.boolean()),
+		// The golfer's own words about the round, at most 500 characters.
+		// Written by connected apps (MCP) for now; the app does not show it yet.
+		notes: v.optional(v.string()),
 	})
 		.index("by_user", ["userId"])
 		.index("by_tee", ["teeId"]),
+
+	// One per round a connected app (MCP) logged: its idempotency key
+	// (`mcp:<key>`) and input, so a retry returns the same round
+	// (docs/runbooks/mcp.md). Deleted with the account, never exported.
+	mcpReceipts: defineTable({
+		userId: v.string(),
+		operationId: v.string(),
+		payload: v.string(),
+		roundId: v.id("rounds"),
+	}).index("by_user_and_operation", ["userId", "operationId"]),
 
 	holeScores: defineTable({
 		roundId: v.id("rounds"),

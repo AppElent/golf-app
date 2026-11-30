@@ -8,6 +8,7 @@ import * as Sentry from "@sentry/cloudflare";
 import handler from "@tanstack/react-start/server-entry";
 import { isRetiredPath } from "./components/app-links";
 import { legalRedirect } from "./lib/legal-redirect";
+import { mcpResponse } from "./lib/mcp/route";
 import {
 	isLocalReportingUrl,
 	sentryEnvironment,
@@ -38,6 +39,8 @@ const instrumentedHandler = Sentry.withSentry(
 	},
 	{
 		async fetch(request: Request, _env: SentryEnv, _ctx: ExecutionContext) {
+			const mcp = mcpResponse(request);
+			if (mcp) return mcp;
 			const response = await handler.fetch(request);
 			// Start can turn an SSR error into a 500 response instead of throwing.
 			if (response.status >= 500) {
@@ -70,7 +73,9 @@ export default {
 		if (isRetiredPath(url.pathname)) {
 			return Response.redirect(new URL("/", url).href, 301);
 		}
-		if (isLocalReportingUrl(request.url)) return handler.fetch(request);
+		if (isLocalReportingUrl(request.url)) {
+			return mcpResponse(request) ?? handler.fetch(request);
+		}
 		return instrumentedHandler.fetch(request, env, ctx);
 	},
 };
