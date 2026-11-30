@@ -42,7 +42,7 @@ const FAILURE_TEXT: Record<Failure, string> = {
 	check:
 		"Couldn't check your sign-in. Nothing was deleted. Check your connection and try again.",
 	finish:
-		"Your Fairway data is already deleted; nothing more was. Confirm it's you, or sign out and sign in again, then delete again to finish.",
+		"Deleting your Fairway data already started, and nothing more was deleted. Confirm it's you, or sign out and sign in again, then delete again to finish.",
 	changed:
 		"Another account is signed in now, so nothing more was deleted. Don't delete again unless you mean that account.",
 	"sign-out": "Couldn't sign out. Check your connection and try again.",

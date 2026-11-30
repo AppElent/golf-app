@@ -216,9 +216,9 @@ export const profileEn = {
 		"Couldn't check your sign-in. Nothing was deleted. Check your connection and try again.",
 	deleteFinishTitle: "Sign in again to finish",
 	deleteFinishMessage:
-		"Your Fairway data is already deleted. Sign out, sign in again, then delete again to finish.",
+		"Deleting your Fairway data already started, and nothing more was deleted. Sign out, sign in again, then delete again to finish.",
 	deleteFinishCheckError:
-		"Couldn't check your sign-in. Your Fairway data is already deleted; check your connection and try again to finish.",
+		"Couldn't check your sign-in. Deleting your Fairway data already started, and nothing more was deleted. Check your connection and try again to finish.",
 	deleteChangedError:
 		"Another account is signed in now, so nothing more was deleted. Don't delete again unless you mean that account.",
 	deleteError:
@@ -298,9 +298,9 @@ export const profileNl: typeof profileEn = {
 		"We konden niet controleren wanneer je bent ingelogd. Er is niets verwijderd. Controleer je verbinding en probeer opnieuw.",
 	deleteFinishTitle: "Log opnieuw in om af te ronden",
 	deleteFinishMessage:
-		"Je Fairway-gegevens zijn al verwijderd. Log uit, log opnieuw in en verwijder nog een keer om het af te ronden.",
+		"Het verwijderen van je Fairway-gegevens is al begonnen; er is niets meer verwijderd. Log uit, log opnieuw in en verwijder nog een keer om het af te ronden.",
 	deleteFinishCheckError:
-		"We konden niet controleren wanneer je bent ingelogd. Je Fairway-gegevens zijn al verwijderd; controleer je verbinding en probeer opnieuw om het af te ronden.",
+		"We konden niet controleren wanneer je bent ingelogd. Het verwijderen van je Fairway-gegevens is al begonnen; er is niets meer verwijderd. Controleer je verbinding en probeer opnieuw om het af te ronden.",
 	deleteChangedError:
 		"Er is nu een ander account ingelogd, dus er is niets meer verwijderd. Verwijder niet opnieuw, tenzij je dat account bedoelt.",
 	deleteError:

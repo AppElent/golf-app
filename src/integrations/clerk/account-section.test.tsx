@@ -453,7 +453,7 @@ describe("account deletion", () => {
 			await act(async () => answer());
 		});
 
-		it("a retry after the data went says the data is already deleted", async () => {
+		it("a retry after the data went says deleting already started", async () => {
 			// The data goes, then Clerk won't delete the login.
 			mocks.deleteUser.mockRejectedValueOnce(new Error("offline"));
 			render(<AccountSection />);
@@ -469,7 +469,7 @@ describe("account deletion", () => {
 			mocks.dialog = "cancel";
 			await act(async () => fireEvent.click(confirmButton()));
 			const alert = screen.getByRole("alert").textContent ?? "";
-			expect(alert).toMatch(/fairway data is already deleted/i);
+			expect(alert).toMatch(/deleting your fairway data already started/i);
 			expect(alert).not.toMatch(/^nothing was deleted|keep everything/i);
 			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
 		});
@@ -510,7 +510,7 @@ describe("account deletion", () => {
 			);
 		});
 
-		it("a retry after part of the data went says it is already deleted", async () => {
+		it("a retry after part of the data went also says deleting already started", async () => {
 			mocks.deleteMyData
 				.mockResolvedValueOnce({ done: false })
 				.mockRejectedValueOnce(new Error("offline"));
@@ -523,7 +523,7 @@ describe("account deletion", () => {
 			mocks.dialog = "cancel";
 			await act(async () => fireEvent.click(confirmButton()));
 			expect(screen.getByRole("alert").textContent).toMatch(
-				/fairway data is already deleted/i,
+				/deleting your fairway data already started/i,
 			);
 		});
 

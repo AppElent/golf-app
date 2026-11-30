@@ -148,7 +148,7 @@ describe("DeleteAccountScreen", () => {
 		);
 	});
 
-	it("a retry after the data went says the data is already deleted", async () => {
+	it("a retry after the data went says deleting already started", async () => {
 		// The data goes, then Clerk won't delete the login.
 		mockDeleteUser.mockRejectedValueOnce(new Error("offline"));
 		await deleteWhole();
@@ -165,7 +165,7 @@ describe("DeleteAccountScreen", () => {
 		expect(mockConfirm).toHaveBeenLastCalledWith(
 			expect.objectContaining({
 				title: "Sign in again to finish",
-				message: expect.stringMatching(/already deleted/i),
+				message: expect.stringMatching(/already started/i),
 			}),
 		);
 		expect(mockDeleteMyData).toHaveBeenCalledTimes(1);
