@@ -27,6 +27,14 @@ vi.mock("@clerk/react", async () => {
 	const { ClerkRuntimeError } = await import("@clerk/react/errors");
 	const isHint = (value: unknown) =>
 		typeof value === "object" && value !== null && "clerk_error" in value;
+	const liveSession = {
+		id: "sess_1",
+		get factorVerificationAge() {
+			return mocks.fva;
+		},
+		reload: () => mocks.reload(),
+		checkAuthorization: (params: object) => mocks.checkAuthorization(params),
+	};
 	const liveClerk = {
 		signOut: (...args: [{ redirectUrl?: string }?]) => mocks.signOut(...args),
 		get user() {
@@ -35,14 +43,7 @@ vi.mock("@clerk/react", async () => {
 				: null;
 		},
 		get session() {
-			return mocks.email
-				? {
-						id: "sess_1",
-						factorVerificationAge: mocks.fva,
-						reload: mocks.reload,
-						checkAuthorization: mocks.checkAuthorization,
-					}
-				: null;
+			return mocks.email ? liveSession : null;
 		},
 	};
 	return {

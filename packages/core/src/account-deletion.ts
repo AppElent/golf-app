@@ -108,21 +108,23 @@ export class StaleSessionError extends Error {
  * "invalid" (a bot user agent, webdriver, some in-app browsers), `reload()`
  * resolves with the session it already had. A server answer always brings a
  * new `factorVerificationAge` array, so the same array means the sign-in age
- * is stale. A stale `null` never passes `checkAuthorization` anyway.
+ * is stale. A stale `null` never passes `checkAuthorization` anyway. The age
+ * is read from the object that was reloaded.
  */
 export async function hasRecentSignIn(
 	clerk: LiveClerk,
 	account: DeletingAccount,
 ): Promise<boolean> {
 	assertSameAccount(clerk, account);
-	const before = clerk.session?.factorVerificationAge;
-	await clerk.session?.reload();
+	// This session object, not `clerk.session`: Clerk can swap in a new object
+	// for the same session (a touch on window focus) while the reload runs.
+	const session = clerk.session;
+	if (!session) return false;
+	const before = session.factorVerificationAge;
+	await session.reload();
 	assertSameAccount(clerk, account);
-	if (before && clerk.session?.factorVerificationAge === before) {
+	if (before && session.factorVerificationAge === before) {
 		throw new StaleSessionError();
 	}
-	return (
-		clerk.session?.checkAuthorization({ reverification: RECENT_SIGN_IN }) ??
-		false
-	);
+	return session.checkAuthorization({ reverification: RECENT_SIGN_IN });
 }

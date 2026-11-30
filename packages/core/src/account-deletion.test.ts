@@ -105,6 +105,23 @@ describe("hasRecentSignIn", () => {
 		expect(live.session.checkAuthorization).not.toHaveBeenCalled();
 	});
 
+	it("reads the reloaded session, not one Clerk swapped in meanwhile", async () => {
+		const live = clerk(true);
+		const reloaded = live.session;
+		// A focus touch puts a fresh object for the same session in place while
+		// the reload falls back to its cached copy.
+		reloaded.reload.mockImplementation(async () => {
+			live.session = {
+				...reloaded,
+				factorVerificationAge: [0, -1],
+				checkAuthorization: vi.fn(() => true),
+			};
+		});
+		await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
+			StaleSessionError,
+		);
+	});
+
 	it("lets a session without a sign-in age through to Clerk's own check", async () => {
 		const live = clerk(false);
 		live.session.factorVerificationAge = null;
