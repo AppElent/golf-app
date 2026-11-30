@@ -494,6 +494,39 @@ describe("account deletion", () => {
 			expect(screen.queryByRole("region")).toBeNull();
 		});
 
+		it("Fairway data only: doesn't sign out another account that signed in during the last batch", async () => {
+			mocks.deleteMyData.mockImplementation(async () => {
+				mocks.liveUserId = "user_other";
+				return { done: true };
+			});
+			render(<AccountSection />);
+			open();
+			choose(APP);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(mocks.signOut).not.toHaveBeenCalled();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/another account is signed in now/i,
+			);
+		});
+
+		it("a retry after part of the data went says it is already deleted", async () => {
+			mocks.deleteMyData
+				.mockResolvedValueOnce({ done: false })
+				.mockRejectedValueOnce(new Error("offline"));
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			mocks.checkAuthorization.mockReturnValue(false);
+			mocks.dialog = "cancel";
+			await act(async () => fireEvent.click(confirmButton()));
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/fairway data is already deleted/i,
+			);
+		});
+
 		it("says the login is left when the golfer closes Clerk's dialog at the last step", async () => {
 			// The window lapsed while the data went: Clerk asks again for the login.
 			mocks.dialog = "cancel";

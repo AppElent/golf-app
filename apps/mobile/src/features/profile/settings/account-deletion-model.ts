@@ -69,8 +69,8 @@ export async function runAccountDeletion(
 	if (choice === "app") {
 		try {
 			await steps.signOut();
-		} catch {
-			return "sign-out";
+		} catch (caught) {
+			return isAccountChanged(caught) ? "changed" : "sign-out";
 		}
 		return "done";
 	}

@@ -62,10 +62,19 @@ export function DeleteAccountScreen() {
 				if (!account) throw new Error("No session to delete from.");
 				return hasRecentSignIn(clerk, account);
 			},
-			deleteBatch: () => deleteMyData({ expectedSubject: user.id }),
+			deleteBatch: async () => {
+				const batch = await deleteMyData({ expectedSubject: user.id });
+				// Some data is gone from the first batch on.
+				dataGoneFor.current = user.id;
+				return batch;
+			},
 			// The saved round copy and its account marker go with the data.
 			clearLocalCopy: clearLastKnown,
-			signOut: () => signOut(),
+			signOut: async () => {
+				// Another account signed in while the last batch ran: leave it be.
+				if (account) assertSameAccount(clerk, account);
+				await signOut();
+			},
 			// Clerk deletes whoever is signed in now: only the one confirmed.
 			deleteLogin: async () => {
 				if (!account) throw new Error("No session to delete from.");
@@ -81,9 +90,6 @@ export function DeleteAccountScreen() {
 			return;
 		}
 		setDeleting(null);
-		if (result === "sign-out" || result === "login") {
-			dataGoneFor.current = user.id;
-		}
 		// A retry stopped before deleting more: the data may already be gone.
 		const finishing = dataGoneFor.current === user.id;
 		if (result === "sign-in") {

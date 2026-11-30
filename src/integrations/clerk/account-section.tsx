@@ -149,13 +149,24 @@ export function AccountSection() {
 		// App data first, while the session can still authenticate with Convex,
 		// batch by batch; a different signed-in account is refused.
 		try {
-			await deleteInBatches(() => deleteMyData({ expectedSubject: user.id }));
+			await deleteInBatches(async () => {
+				const batch = await deleteMyData({ expectedSubject: user.id });
+				// Some data is gone from the first batch on.
+				dataGoneFor.current = user.id;
+				return batch;
+			});
 		} catch (caught) {
 			// The login is untouched; a retry deletes what is left.
 			stop(isAccountChanged(caught) ? "changed" : "data");
 			return;
 		}
-		dataGoneFor.current = user.id;
+		try {
+			// Another account signed in while the last batch ran: leave it be.
+			assertSameAccount(clerk, account);
+		} catch {
+			stop("changed");
+			return;
+		}
 		if (choice === "app") {
 			// The shared login stays: no user.delete(), no Apple revocation.
 			// The sign-in card says what happened (AuthGate). The public `/`
