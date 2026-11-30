@@ -402,7 +402,7 @@ after reading the contact sheets; never `--replace` an existing set without Eric
   console arguments scrubbed (`options.ts`). Reports from preview/production
   builds; a development bundle stays silent unless
   `EXPO_PUBLIC_SENTRY_DEBUG=1`. "Report a problem" opens Sentry User Feedback
-  when reporting is on, otherwise shows an explanation. Convex backend errors
-  go through the shared incident inbox's log forwarder in [Sentry](sentry.md).
+  when reporting is on, otherwise shows an explanation. Failed Convex crons
+  and scheduled jobs report themselves, see [Sentry](sentry.md).
 - Courses: the catalog is read-only on the phone; round setup links to
   "Suggest a correction". See [course catalog](course-catalog.md).

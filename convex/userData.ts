@@ -110,6 +110,14 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		index: "by_course",
 		field: "courseId",
 	},
+	jobFailureCursor: {
+		kind: "shared",
+		reason: "Job-failure bookkeeping (convex/jobFailures.ts), no account data.",
+	},
+	jobFailureWatch: {
+		kind: "shared",
+		reason: "Job-failure bookkeeping (convex/jobFailures.ts), no account data.",
+	},
 };
 
 /** Tables read by the user's id, in export order. */

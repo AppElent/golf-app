@@ -18,7 +18,7 @@ Every surface reports to one Sentry project, `appelent/fairway`, with one DSN
 | --- | --- | --- | --- |
 | Browser | `fairway-web` | `src/instrument.client.ts`, `src/client.tsx`, `src/router.tsx` | React render/query errors (`onUncaughtError`/`onCaughtError`/`onRecoverableError`), failed Convex mutations/actions returned to this browser, route navigation traces |
 | Worker SSR | `fairway-web-server` | `src/server.ts` (`wrangler.jsonc` `main`) | Uncaught Worker exceptions and SSR responses ≥ 500 that TanStack Start turned into a response, request traces |
-| Convex | `fairway-convex` | `scripts/convex-sentry.mjs` (`pnpm sentry:convex`) | Failed function executions, including scheduled ones — production only, from the shared incident inbox (see below) |
+| Convex | `fairway-convex` | `convex/jobFailures.ts`; `scripts/convex-sentry.mjs` (`pnpm sentry:convex`) for manual runs | Failed crons and scheduled jobs in production (see [Production](#production)) |
 | Mobile | `fairway-mobile` | `apps/mobile/src/monitoring/` | See the [mobile runbook](mobile.md) |
 
 One project because it is one product with one team and low volume: a broken
@@ -126,28 +126,38 @@ stop the reader for that deployment first to avoid duplicates.
 
 ### Production
 
-Production failures are forwarded by the shared
-[incident inbox](https://github.com/AppElent/developer-home/blob/main/services/incident-inbox/README.md) in `AppElent/developer-home`, not by this repo's
-script (since 17 Nov 2026). One launchd agent on Eric's always-on Mac,
-`com.appelent.incident-inbox` (run from `~/Developer/.services/developer-home`),
-reads `eric-jansen:golf:prod` with the logged-in Convex CLI and sends failed executions to this
-app's Sentry project with the same `app=fairway-convex` tag and
-`environment=production`. Its incident poll then files each new Sentry issue in
-Linear (team `APP`, labels `app:fairway` and Source `convex`). Events are grouped
-by throwing function and message, so one helper failing under several queries
-is one Sentry issue; the `func` tag still names the query.
+Since 30 Nov 2026 the deployment reports its own failed crons and scheduled
+jobs (APP-1032); the incident inbox on Eric's Mac that forwarded production
+failures is off. `convex/jobFailures.ts` runs every cron's target through
+`jobFailures.runCron`, which makes each run a scheduled job. Its hourly
+`report` cron reads the jobs created since its last run from
+`_scheduled_functions` and watches each one that has not succeeded
+(`jobFailureWatch`, cursor in `jobFailureCursor`) until it succeeds or its
+failure reaches this app's Sentry project, so a job scheduled weeks ahead or a
+delivery Sentry refused is still reported. Tag `app=fairway-convex`, `func` = the
+function, `environment=production`, one Sentry issue per failing function. It
+sends the function name and a built-in error class (else `Error`): never the
+message or stack
+(Convex puts argument keys, IDs and values in it) or arguments; the full error
+stays in the Convex dashboard. The
+first run reads every retained job, so jobs queued before the change are
+watched too, but sends no failure older than itself. A failure
+of `runCron` or `report` itself shows only in the Convex dashboard's logs. The
+Maintainer's hourly incident check files new Sentry issues in Linear.
 
-- Log: `~/Library/Logs/incident-inbox.log`. A healthy start logs
-  `convex fairway: reading eric-jansen:golf:prod`.
-- Restart: `launchctl kickstart -k "gui/$(id -u)/com.appelent.incident-inbox"`.
-- Deployment, tag and DSN (`SENTRY_DSN_FAIRWAY`) are set in the inbox's `config.mjs` and
-  its env file; change them there, not here.
+- Variable: `SENTRY_DSN` on `giddy-pelican-141` (production; staging runs on it too), the same public value
+  as `VITE_SENTRY_DSN`. Without it `report` sends nothing. Set it alone with
+  `npx convex env set --prod SENTRY_DSN '<dsn>'`; `env.manifest.ts` routes
+  Infisical `sentry-dsn` there for `pnpm env:apply production --only convex`.
+- A new cron goes through `internal.jobFailures.runCron` with
+  `viaScheduler(target, args)`; `convex/jobFailures.test.ts` fails otherwise.
+- Failures of queries, mutations and actions a client calls reach Sentry
+  only when the client lets the error through to its own reporting.
+  A failure the UI catches and shows (a form's error state) is not reported
+  (APP-1044).
 
-Do not run `pnpm sentry:convex` against production while the inbox runs:
-Sentry would get each failure twice. The old per-app agent
-`com.appelent.convex-sentry.fairway`, its clone `~/Developer/.services/golf-app`
-and the `convex-sentry-run` wrapper are retired
-([APP-98](https://linear.app/appelent/issue/APP-98), [APP-222](https://linear.app/appelent/issue/APP-222)).
+Do not run `pnpm sentry:convex` against production: Sentry would get each
+scheduled failure twice.
 
 ## Acceptance (not yet done)
 
