@@ -58,7 +58,7 @@ describe("privacy", () => {
 				category: "console",
 				data: { arguments: ["Ann"] },
 			}),
-		).toEqual({ category: "console" });
+		).toBeNull();
 	});
 
 	it("drops the user and query strings from events", () => {
@@ -71,14 +71,15 @@ describe("privacy", () => {
 		expect(event.request).toEqual({ url: "fairway://round" });
 	});
 
-	it("strips console arguments and URL queries from breadcrumbs", () => {
+	it("drops console breadcrumbs and strips URL queries from the rest", () => {
+		// The Convex client logs a failed call's server error, names included.
 		expect(
 			sanitizeBreadcrumb({
 				category: "console",
-				message: "m",
-				data: { arguments: ["Ann"] },
+				message:
+					"[CONVEX M(rounds:setScore)] Server Error\nUncaught TypeError: Anna de Vries",
 			}),
-		).toEqual({ category: "console", message: "m" });
+		).toBeNull();
 		expect(
 			sanitizeBreadcrumb({
 				category: "fetch",

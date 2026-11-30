@@ -9,9 +9,12 @@
  * work in dev.
  */
 import { useAuth } from "@clerk/expo";
+import { reportConvexCallFailures } from "@fairway/core/convex-failures";
 import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { getFunctionName } from "convex/server";
 import type { ReactNode } from "react";
+import { reportConvexCallFailure } from "../monitoring/report";
 
 const CONVEX_URL = process.env.EXPO_PUBLIC_CONVEX_URL;
 
@@ -26,6 +29,11 @@ if (!CONVEX_URL) {
 // this runtime.
 const convex = new ConvexReactClient(CONVEX_URL, {
 	unsavedChangesWarning: false,
+});
+// A failed call the UI catches and only shows still reaches Sentry (APP-1054).
+reportConvexCallFailures(convex, {
+	functionName: getFunctionName,
+	report: reportConvexCallFailure,
 });
 
 export function AppConvexProvider({ children }: { children: ReactNode }) {

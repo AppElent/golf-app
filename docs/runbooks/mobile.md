@@ -399,7 +399,7 @@ after reading the contact sheets; never `--replace` an existing set without Eric
   Always" prompt answers late; `background-location-preference.ts` re-reads for 15 s.
 - Monitoring: Sentry project `appelent/fairway` (`src/monitoring/`). Errors
   only — no tracing, replay, sessions or screenshots — with user, request and
-  console arguments scrubbed (`options.ts`). Reports from preview/production
+  console breadcrumbs dropped (`options.ts`). Reports from preview/production
   builds; a development bundle stays silent unless
   `EXPO_PUBLIC_SENTRY_DEBUG=1`. "Report a problem" opens Sentry User Feedback
   when reporting is on, otherwise shows an explanation. Failed Convex crons
