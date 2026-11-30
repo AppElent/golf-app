@@ -84,7 +84,7 @@ installed preview app) is written from `staging`: `pnpm env:apply staging --only
   submits.
 - Updates: after each production deploy, **Deploy** runs **Mobile Update**
   (`.github/workflows/mobile-update.yml`). When the app changed since the
-  `ota-preview` tag (formerly `mobile-ota/preview`), it publishes to channel `preview` per platform if
+  `ota-preview` tag, it publishes to channel `preview` per platform if
   an earlier update or a finished EAS build there has the same runtime
   fingerprint; otherwise the run summary says a `preview-internal` rebuild is
   due. A local build is not recorded on EAS: after installing one, run the

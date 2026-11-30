@@ -6,7 +6,7 @@ name: Mobile Update
 # the update must not land before the functions it calls.
 #
 # Skipped when nothing the app bundles changed since the last publish (the
-# `ota-preview` tag, formerly `mobile-ota/preview`), so a web-only release does not show "Update
+# `ota-preview` tag), so a web-only release does not show "Update
 # ready" for nothing.
 #
 # Gated by the runtime fingerprint, per platform: an update is published only
@@ -49,8 +49,6 @@ jobs:
       APP_VARIANT: preview
       CHANNEL: preview
       TAG: ota-preview
-      # Read when ota-preview does not exist yet; the first publish replaces it.
-      LEGACY_TAG: mobile-ota/preview
       FORCE: ${{ inputs.force && 'true' || 'false' }}
       # Android is paused until the repository variable ANDROID_ENABLED is
       # `true` (developer-home standards/releases.md, "Android pause").
@@ -76,7 +74,6 @@ jobs:
         working-directory: .
         run: |
           base=$TAG
-          git rev-parse -q --verify "refs/tags/$base" >/dev/null || base=$LEGACY_TAG
           if [ "$FORCE" != true ] && git rev-parse -q --verify "refs/tags/$base" >/dev/null &&
             git diff --quiet "$base" HEAD -- apps/mobile packages/core pnpm-lock.yaml; then
             echo "Nothing the app bundles changed since \`$base\`; no update published." >> "$GITHUB_STEP_SUMMARY"
