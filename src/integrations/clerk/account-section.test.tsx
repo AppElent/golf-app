@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
 	email: "golfer@example.com" as string | undefined,
 	/** Who Clerk has signed in right now; another tab can switch it. */
 	liveUserId: "user_golfer",
+	/** The session's sign-in age; a reload from the server replaces it. */
+	fva: [1, -1] as readonly number[],
 	/** Clerk refuses the retried delete too: it hands back its hint. */
 	refuseDeleteRetry: false,
 }));
@@ -36,6 +38,7 @@ vi.mock("@clerk/react", async () => {
 			return mocks.email
 				? {
 						id: "sess_1",
+						factorVerificationAge: mocks.fva,
 						reload: mocks.reload,
 						checkAuthorization: mocks.checkAuthorization,
 					}
@@ -87,7 +90,9 @@ beforeEach(() => {
 	mocks.deleteMyData.mockResolvedValue({ done: true });
 	window.sessionStorage.clear();
 	mocks.deleteUser.mockResolvedValue(undefined);
-	mocks.reload.mockResolvedValue(undefined);
+	mocks.reload.mockImplementation(async () => {
+		mocks.fva = [0, -1];
+	});
 	mocks.checkAuthorization.mockReturnValue(true);
 	mocks.dialog = "verify";
 	mocks.liveUserId = "user_golfer";
@@ -429,6 +434,25 @@ describe("account deletion", () => {
 			expect(screen.getByRole("alert").textContent).toMatch(
 				/your appelent login wasn't/i,
 			);
+		});
+
+		it("says the login is left when the golfer closes Clerk's dialog at the last step", async () => {
+			// The window lapsed while the data went: Clerk asks again for the login.
+			mocks.dialog = "cancel";
+			mocks.deleteUser.mockResolvedValueOnce(
+				// biome-ignore lint/suspicious/noExplicitAny: Clerk's hint, as the API sends it.
+				{ clerk_error: { reason: "reverification-error" } } as any,
+			);
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/fairway data was deleted, but your appelent login wasn't\. try again/i,
+			);
+			expect((confirmButton() as HTMLButtonElement).disabled).toBe(false);
 		});
 
 		it("says the login is left when Clerk refuses the retried delete too", async () => {

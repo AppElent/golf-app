@@ -12,6 +12,8 @@ const mockConfirm = jest.fn(async (_options: { title: string }) => true);
 const mockToastError = jest.fn((_message: string) => {});
 const mockClearLastKnown = jest.fn();
 let mockLiveUserId = "user_golfer";
+/** The session's sign-in age; a reload from the server replaces it. */
+let mockFva: readonly number[] = [1, -1];
 
 jest.mock("convex/react", () => ({ useMutation: () => mockDeleteMyData }));
 jest.mock("@clerk/expo", () => {
@@ -22,6 +24,9 @@ jest.mock("@clerk/expo", () => {
 		},
 		session: {
 			id: "sess_1",
+			get factorVerificationAge() {
+				return mockFva;
+			},
 			reload: () => mockReload(),
 			checkAuthorization: (params: unknown) => mockCheckAuthorization(params),
 		},
@@ -53,6 +58,9 @@ jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
 beforeEach(() => {
 	jest.clearAllMocks();
 	mockLiveUserId = "user_golfer";
+	mockReload.mockImplementation(async () => {
+		mockFva = [0, -1];
+	});
 	mockCheckAuthorization.mockReturnValue(true);
 	mockConfirm.mockResolvedValue(true);
 });

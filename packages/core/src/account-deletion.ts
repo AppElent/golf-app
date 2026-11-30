@@ -53,6 +53,8 @@ export type LiveClerk = {
 	readonly user?: { id: string } | null;
 	readonly session?: {
 		id: string;
+		/** Clerk replaces it with every session it reads from the server. */
+		readonly factorVerificationAge: readonly number[] | null;
 		reload: () => Promise<unknown>;
 		checkAuthorization: (params: {
 			reverification: typeof RECENT_SIGN_IN;
@@ -77,23 +79,12 @@ export function assertSameAccount(clerk: LiveClerk, account: DeletingAccount) {
 	}
 }
 
-/** Thrown when the browser is offline, so the session can't be reloaded. */
-export class OfflineError extends Error {
+/** Thrown when Clerk answered a reload from its own copy, not the server. */
+export class StaleSessionError extends Error {
 	constructor() {
-		super("Offline: the sign-in can't be checked.");
-		this.name = "OfflineError";
+		super("Clerk couldn't reload the session.");
+		this.name = "StaleSessionError";
 	}
-}
-
-/**
- * Clerk's `reload()` resolves with the session it already has, instead of
- * failing, when a request fails while `navigator.onLine` is false: the sign-in
- * age would then be stale. Off a browser (React Native) `onLine` is not a
- * boolean and Clerk throws instead.
- */
-function assertOnline() {
-	const { navigator } = globalThis as { navigator?: { onLine?: unknown } };
-	if (navigator?.onLine === false) throw new OfflineError();
 }
 
 /**
@@ -101,17 +92,25 @@ function assertOnline() {
  * user. Reloads the session first: the sign-in age is only as fresh as the
  * last reload, so a long-open page or app could otherwise pass long after the
  * window. Checks the account before and after, since another tab can sign in
- * to another account meanwhile, and that the reload reached Clerk.
+ * to another account meanwhile.
+ *
+ * When a reload's request fails and Clerk judges the browser offline or
+ * "invalid" (a bot user agent, webdriver, some in-app browsers), `reload()`
+ * resolves with the session it already had. A server answer always brings a
+ * new `factorVerificationAge` array, so the same array means the sign-in age
+ * is stale. A stale `null` never passes `checkAuthorization` anyway.
  */
 export async function hasRecentSignIn(
 	clerk: LiveClerk,
 	account: DeletingAccount,
 ): Promise<boolean> {
 	assertSameAccount(clerk, account);
-	assertOnline();
+	const before = clerk.session?.factorVerificationAge;
 	await clerk.session?.reload();
-	assertOnline();
 	assertSameAccount(clerk, account);
+	if (before && clerk.session?.factorVerificationAge === before) {
+		throw new StaleSessionError();
+	}
 	return (
 		clerk.session?.checkAuthorization({ reverification: RECENT_SIGN_IN }) ??
 		false

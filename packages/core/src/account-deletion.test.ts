@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	AccountChangedError,
 	deleteInBatches,
 	hasRecentSignIn,
-	OfflineError,
+	StaleSessionError,
 } from "./account-deletion";
 
 describe("deleteInBatches", () => {
@@ -40,10 +40,15 @@ describe("hasRecentSignIn", () => {
 			user: { id: "user_1" } as { id: string } | null,
 			session: {
 				id: "sess_1",
+				factorVerificationAge: [1, -1] as readonly number[] | null,
 				reload: vi.fn(async () => {}),
 				checkAuthorization: vi.fn(() => recent),
 			},
 		};
+		// A server answer brings a new array, as Clerk's `fromJSON` does.
+		live.session.reload.mockImplementation(async () => {
+			live.session.factorVerificationAge = [0, -1];
+		});
 		return live;
 	}
 
@@ -89,44 +94,20 @@ describe("hasRecentSignIn", () => {
 		await expect(hasRecentSignIn(live, account)).rejects.toThrow("offline");
 	});
 
-	describe("offline", () => {
-		const online = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-		let onLine = true;
-		beforeEach(() => {
-			onLine = true;
-			Object.defineProperty(globalThis, "navigator", {
-				configurable: true,
-				value: {
-					get onLine() {
-						return onLine;
-					},
-				},
-			});
-		});
-		afterEach(() => {
-			if (online) Object.defineProperty(globalThis, "navigator", online);
-			else Reflect.deleteProperty(globalThis, "navigator");
-		});
+	it("refuses a reload Clerk answered from its own copy", async () => {
+		const live = clerk(true);
+		// Offline or an "invalid" browser: Clerk resolves with what it had.
+		live.session.reload.mockImplementation(async () => {});
+		await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
+			StaleSessionError,
+		);
+		expect(live.session.checkAuthorization).not.toHaveBeenCalled();
+	});
 
-		it("refuses before reloading", async () => {
-			onLine = false;
-			const live = clerk(true);
-			await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
-				OfflineError,
-			);
-			expect(live.session.reload).not.toHaveBeenCalled();
-		});
-
-		it("refuses a reload Clerk answered from its stale copy", async () => {
-			const live = clerk(true);
-			// Clerk resolves with the session it had when the request fails offline.
-			live.session.reload.mockImplementation(async () => {
-				onLine = false;
-			});
-			await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
-				OfflineError,
-			);
-			expect(live.session.checkAuthorization).not.toHaveBeenCalled();
-		});
+	it("lets a session without a sign-in age through to Clerk's own check", async () => {
+		const live = clerk(false);
+		live.session.factorVerificationAge = null;
+		live.session.reload.mockImplementation(async () => {});
+		await expect(hasRecentSignIn(live, account)).resolves.toBe(false);
 	});
 });
