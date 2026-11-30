@@ -500,7 +500,13 @@ describe("Fairway MCP read tools", () => {
 			}),
 		]);
 		expect(result.more).toBe(true);
-		expect(calls[0].args).toEqual({ limit: 200, teamRounds: true });
+		// The period goes to Convex, which bounds it before the 200-round scan.
+		expect(calls[0].args).toEqual({
+			from: Date.parse("2026-11-01"),
+			to: Date.parse("2026-11-20") + 86_400_000 - 1,
+			limit: 200,
+			teamRounds: true,
+		});
 	});
 
 	it("list_rounds refuses a bad date", async () => {

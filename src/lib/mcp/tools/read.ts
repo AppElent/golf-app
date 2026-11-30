@@ -58,8 +58,15 @@ function dateRange(from: string | undefined, to: string | undefined) {
 			: parseTimestamp(to, "to") +
 				(/^\d{4}-\d{2}-\d{2}$/.test(to) ? 86_400_000 - 1 : 0);
 	if (start > end) throw new ToolInputError("from must not be after to.");
-	return (row: { startedAt: number }) =>
-		row.startedAt >= start && row.startedAt <= end;
+	return {
+		// Convex bounds the period before HISTORY_SCAN, so older rounds stay reachable.
+		bounds: {
+			...(from === undefined ? {} : { from: start }),
+			...(to === undefined ? {} : { to: end }),
+		},
+		inRange: (row: { startedAt: number }) =>
+			row.startedAt >= start && row.startedAt <= end,
+	};
 }
 
 function roundSummary(row: HistoryRow) {
@@ -246,8 +253,9 @@ export const readTools = [
 			limit: z.number().int().min(1).max(100).optional().describe("Default 20"),
 		},
 		async run({ from, to, limit = 20 }, { backend }) {
-			const inRange = dateRange(from, to);
+			const { bounds, inRange } = dateRange(from, to);
 			const rows = await backend.query(api.rounds.history, {
+				...bounds,
 				limit: HISTORY_SCAN,
 				teamRounds: true,
 			});
@@ -273,13 +281,13 @@ export const readTools = [
 		name: "get_stats",
 		title: "Get stats",
 		description:
-			"Stats over the user's finished rounds in a period (default: all, up to the latest 200): rounds per month, average score and score to par per 18 and per 9 holes, putts per 18, fairways and greens hit, the best round, and the handicap summary.",
+			"Stats over the user's finished rounds in a period (default: all; at most the latest 200 in the period): rounds per month, average score and score to par per 18 and per 9 holes, putts per 18, fairways and greens hit, the best round, and the handicap summary.",
 		access: "read",
 		input: { from: dateInput, to: dateInput },
 		async run({ from, to }, { backend }) {
-			const inRange = dateRange(from, to);
+			const { bounds, inRange } = dateRange(from, to);
 			const [rows, handicap] = await Promise.all([
-				backend.query(api.rounds.history, { limit: HISTORY_SCAN }),
+				backend.query(api.rounds.history, { ...bounds, limit: HISTORY_SCAN }),
 				handicapSummary(backend),
 			]);
 			const rounds = rows.filter(inRange);

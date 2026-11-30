@@ -2172,6 +2172,40 @@ describe("past rounds from a connected app", () => {
 				.collect(),
 		);
 
+	it("bounds history by date before its limit, so older rounds stay reachable", async () => {
+		const { alice, course } = await setup();
+		const day = 86_400_000;
+		const base = Date.UTC(2026, 0, 1);
+		for (let i = 0; i < 4; i++) {
+			await alice.mutation(
+				api.rounds.logPast,
+				pastRound(course, {
+					operationId: `mcp:h-${i}`,
+					startedAt: base + i * day,
+				}),
+			);
+		}
+
+		const latest = await alice.query(api.rounds.history, { limit: 2 });
+		expect(latest.map((r) => r.startedAt)).toEqual([
+			base + 3 * day,
+			base + 2 * day,
+		]);
+		const older = await alice.query(api.rounds.history, {
+			limit: 2,
+			to: base + day,
+		});
+		expect(older.map((r) => r.startedAt)).toEqual([base + day, base]);
+		const window = await alice.query(api.rounds.history, {
+			from: base + day,
+			to: base + 2 * day,
+		});
+		expect(window.map((r) => r.startedAt)).toEqual([
+			base + 2 * day,
+			base + day,
+		]);
+	});
+
 	it("logs a finished round with its scores, differential and notes", async () => {
 		const { t, alice, course } = await setup();
 		await alice.mutation(api.settings.update, { handicapIndex: 14.2 });

@@ -75,13 +75,20 @@ function findSimulation(ctx: QueryCtx, userId: string) {
 async function finishedRounds(
 	ctx: QueryCtx,
 	userId: string,
-	{ limit = WHS_WINDOW, teamRounds = false } = {},
+	{
+		limit = WHS_WINDOW,
+		teamRounds = false,
+		from = -Infinity,
+		to = Infinity,
+	}: { limit?: number; teamRounds?: boolean; from?: number; to?: number } = {},
 ) {
-	const rounds = await ctx.db
-		.query("rounds")
-		.withIndex("by_user", (q) => q.eq("userId", userId))
-		.filter((q) => q.eq(q.field("status"), "finished"))
-		.collect();
+	const rounds = (
+		await ctx.db
+			.query("rounds")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.filter((q) => q.eq(q.field("status"), "finished"))
+			.collect()
+	).filter((round) => round.startedAt >= from && round.startedAt <= to);
 	rounds.sort((a, b) => b.startedAt - a.startedAt);
 	let counted = 0;
 	return rounds.filter((round) => {
@@ -644,6 +651,10 @@ export const history = query({
 	args: {
 		limit: v.optional(v.number()),
 		teamRounds: v.optional(v.boolean()),
+		/** Started at or after this time (ms), applied before `limit`. */
+		from: v.optional(v.number()),
+		/** Started at or before this time (ms), applied before `limit`. */
+		to: v.optional(v.number()),
 	},
 	handler: async (ctx, args) => {
 		const userId = await getOptionalUserId(ctx);
