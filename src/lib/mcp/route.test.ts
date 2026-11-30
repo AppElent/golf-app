@@ -9,6 +9,11 @@ afterEach(() => {
 
 describe("mcpResponse", () => {
 	it("serves the endpoint and discovery on the trusted hosts", async () => {
+		// pk_test_ + base64("clerk.example$"): CI has no env file.
+		vi.stubEnv(
+			"VITE_CLERK_PUBLISHABLE_KEY",
+			`pk_test_${btoa("clerk.example$")}`,
+		);
 		for (const endpoint of MCP_ENDPOINTS) {
 			const origin = new URL(endpoint).origin;
 			const mcp = await mcpResponse(
