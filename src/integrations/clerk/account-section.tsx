@@ -1,16 +1,22 @@
 import { useClerk, useReverification, useUser } from "@clerk/react";
-import { deleteInBatches } from "@fairway/core/account-deletion";
+import { isReverificationCancelledError } from "@clerk/react/errors";
+import {
+	assertSameAccount,
+	type DeletingAccount,
+	deleteInBatches,
+	hasRecentSignIn,
+	isAccountChanged,
+	NEEDS_RECENT_SIGN_IN,
+} from "@fairway/core/account-deletion";
 import { ACCOUNT_PORTAL_URL } from "@fairway/core/account-portal";
 import { useMutation } from "convex/react";
 import { ExternalLink } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import { ConfirmPanel } from "../../components/ConfirmPanel";
 import { CONTROL } from "../../components/classes";
 import { Section } from "../../components/Page";
 import { forgetDataDeleted, rememberDataDeleted } from "./data-deleted-notice";
-
-type ClerkUser = NonNullable<ReturnType<typeof useUser>["user"]>;
 
 /** What the golfer chose to delete. The login is shared by every AppElent
  *  app, so "app" keeps it and "account" deletes it everywhere. */
@@ -18,9 +24,27 @@ type Choice = "app" | "account";
 
 type Step = "closed" | "choose" | Choice;
 
-type Failure = "sign-out" | "data" | "account";
+type Failure =
+	| "cancelled"
+	| "sign-in"
+	| "check"
+	| "finish"
+	| "changed"
+	| "sign-out"
+	| "data"
+	| "account";
 
 const FAILURE_TEXT: Record<Failure, string> = {
+	cancelled:
+		"Nothing was deleted. Confirm it's you to delete, or cancel to keep everything.",
+	"sign-in":
+		"Nothing was deleted: your sign-in is too old to delete with. Sign out, sign in again, then delete.",
+	check:
+		"Couldn't check your sign-in. Nothing was deleted. Check your connection and try again.",
+	finish:
+		"Deleting your Fairway data already started, and nothing more was deleted. Confirm it's you, or sign out and sign in again, then delete again to finish.",
+	changed:
+		"Another account is signed in now, so nothing more was deleted. Don't delete again unless you mean that account.",
 	"sign-out": "Couldn't sign out. Check your connection and try again.",
 	data: "Couldn't finish deleting your Fairway data. Your login wasn't touched. Check your connection and try again.",
 	account:
@@ -52,14 +76,35 @@ const CONFIRM: Record<
  *  is deleted; on a protected path `AuthGate` then shows the sign-in card. */
 export function AccountSection() {
 	const { user } = useUser();
-	const { signOut } = useClerk();
+	const clerk = useClerk();
+	const { signOut } = clerk;
 	const deleteMyData = useMutation(api.account.deleteMyData);
-	// Clerk may ask the golfer to confirm who they are before it deletes them.
-	const deleteUser = useReverification((u: ClerkUser) => u.delete());
-	const [busy, setBusy] = useState<"signing-out" | "deleting" | null>(null);
+	// A sign-in from the last 5 minutes before anything is deleted: an older one
+	// opens Clerk's verify dialog, and Clerk runs this again after it.
+	const checkSignIn = useReverification(async (account: DeletingAccount) =>
+		(await hasRecentSignIn(clerk, account)) ? true : NEEDS_RECENT_SIGN_IN,
+	);
+	// The window can still lapse during a long deletion: Clerk asks again. Clerk
+	// deletes whoever is signed in now, so the account is checked each time.
+	const deleteUser = useReverification(async (account: DeletingAccount) => {
+		assertSameAccount(clerk, account);
+		return clerk.user?.delete();
+	});
+	const [busy, setBusy] = useState<
+		"signing-out" | "checking" | "deleting" | null
+	>(null);
 	const [step, setStep] = useState<Step>("closed");
 	const [failed, setFailed] = useState<Failure | null>(null);
 	const email = user?.primaryEmailAddress?.emailAddress;
+	/** The Clerk user whose Fairway data a run deleted, with more left to do. */
+	const dataGoneFor = useRef<string | null>(null);
+
+	// Another account signed in (another tab): its deletion starts afresh.
+	const userId = user?.id;
+	useEffect(() => {
+		if (userId === undefined) return;
+		setStep("closed");
+	}, [userId]);
 
 	const deleteButton = useRef<HTMLButtonElement>(null);
 
@@ -81,16 +126,45 @@ export function AccountSection() {
 
 	async function onDelete(choice: Choice) {
 		if (!user) return;
-		setBusy("deleting");
+		setBusy("checking");
 		setFailed(null);
+		const dataGone = dataGoneFor.current === user.id;
+		const stop = (failure: Failure) => {
+			setFailed(failure);
+			setBusy(null);
+			// Deleting again would delete the other account: leave the panel.
+			if (failure === "changed") setStep("closed");
+		};
+		const sessionId = clerk.session?.id;
+		const stopped = sessionId
+			? await confirmRecentSignIn({ userId: user.id, sessionId })
+			: "check";
+		if (stopped || !sessionId) {
+			// Nothing (more) was deleted.
+			stop(dataGone && stopped !== "changed" ? "finish" : (stopped ?? "check"));
+			return;
+		}
+		const account = { userId: user.id, sessionId };
+		setBusy("deleting");
 		// App data first, while the session can still authenticate with Convex,
 		// batch by batch; a different signed-in account is refused.
 		try {
-			await deleteInBatches(() => deleteMyData({ expectedSubject: user.id }));
-		} catch {
+			await deleteInBatches(async () => {
+				const batch = await deleteMyData({ expectedSubject: user.id });
+				// Some data is gone from the first batch on.
+				dataGoneFor.current = user.id;
+				return batch;
+			});
+		} catch (caught) {
 			// The login is untouched; a retry deletes what is left.
-			setFailed("data");
-			setBusy(null);
+			stop(isAccountChanged(caught) ? "changed" : "data");
+			return;
+		}
+		try {
+			// Another account signed in while the last batch ran: leave it be.
+			assertSameAccount(clerk, account);
+		} catch {
+			stop("changed");
 			return;
 		}
 		if (choice === "app") {
@@ -103,17 +177,29 @@ export function AccountSection() {
 			} catch {
 				// Data is gone; signing out is all that is left to retry.
 				forgetDataDeleted();
-				setFailed("sign-out");
-				setBusy(null);
+				stop("sign-out");
 			}
 			return;
 		}
 		try {
-			await deleteUser(user);
-		} catch {
+			// Clerk hands back its refusal hint when the retry is refused too.
+			if (isClerkHint(await deleteUser(account))) throw new Error("refused");
+		} catch (caught) {
 			// Still signed in. A retry deletes no more data and tries Clerk again.
-			setFailed("account");
-			setBusy(null);
+			stop(isAccountChanged(caught) ? "changed" : "account");
+		}
+	}
+
+	/** `null` once the sign-in is recent; otherwise why nothing was deleted. */
+	async function confirmRecentSignIn(
+		account: DeletingAccount,
+	): Promise<"cancelled" | "sign-in" | "check" | "changed" | null> {
+		try {
+			// Clerk returns its retry hint as is: anything but `true` is still old.
+			return (await checkSignIn(account)) === true ? null : "sign-in";
+		} catch (caught) {
+			if (isReverificationCancelledError(caught)) return "cancelled";
+			return isAccountChanged(caught) ? "changed" : "check";
 		}
 	}
 
@@ -194,7 +280,11 @@ export function AccountSection() {
 					title={CONFIRM[step].title}
 					description={CONFIRM[step].body}
 					confirmLabel={
-						busy === "deleting" ? CONFIRM[step].busy : CONFIRM[step].action
+						busy === "checking"
+							? "Checking your sign-in…"
+							: busy === "deleting"
+								? CONFIRM[step].busy
+								: CONFIRM[step].action
 					}
 					onConfirm={() => onDelete(step)}
 					onCancel={() => goTo("closed")}
@@ -220,4 +310,9 @@ export function AccountSection() {
 			) : null}
 		</Section>
 	);
+}
+
+/** Clerk's reverification hint, which `useReverification` hands back on a second refusal. */
+function isClerkHint(value: unknown) {
+	return typeof value === "object" && value !== null && "clerk_error" in value;
 }

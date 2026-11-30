@@ -208,6 +208,19 @@ export const profileEn = {
 	deleteAppDoneTitle: "Your Fairway data is deleted",
 	deleteAppDoneMessage:
 		"Your AppElent login still works in Gather, Foundry and Arcade Club. Signing in here again starts a fresh, empty Fairway profile.",
+	deleteSignInTitle: "Sign in again to delete",
+	deleteSignInMessage:
+		"For your safety, deleting needs a sign-in from the last few minutes. Nothing was deleted. Sign out, sign in again, then delete.",
+	deleteSignInConfirm: "Sign out",
+	deleteCheckError:
+		"Couldn't check your sign-in. Nothing was deleted. Check your connection and try again.",
+	deleteFinishTitle: "Sign in again to finish",
+	deleteFinishMessage:
+		"Deleting your Fairway data already started, and nothing more was deleted. Sign out, sign in again, then delete again to finish.",
+	deleteFinishCheckError:
+		"Couldn't check your sign-in. Deleting your Fairway data already started, and nothing more was deleted. Check your connection and try again to finish.",
+	deleteChangedError:
+		"Another account is signed in now, so nothing more was deleted. Don't delete again unless you mean that account.",
 	deleteError:
 		"Couldn't finish deleting your Fairway data. Your login wasn't touched. Check your connection and try again.",
 	deleteSignOutError:
@@ -277,6 +290,19 @@ export const profileNl: typeof profileEn = {
 	deleteAppDoneTitle: "Je Fairway-gegevens zijn verwijderd",
 	deleteAppDoneMessage:
 		"Je AppElent-login werkt nog in Gather, Foundry en Arcade Club. Log je hier opnieuw in, dan begin je met een nieuw, leeg Fairway-profiel.",
+	deleteSignInTitle: "Log opnieuw in om te verwijderen",
+	deleteSignInMessage:
+		"Voor je veiligheid moet je de afgelopen minuten zijn ingelogd om te verwijderen. Er is niets verwijderd. Log uit, log opnieuw in en verwijder dan.",
+	deleteSignInConfirm: "Uitloggen",
+	deleteCheckError:
+		"We konden niet controleren wanneer je bent ingelogd. Er is niets verwijderd. Controleer je verbinding en probeer opnieuw.",
+	deleteFinishTitle: "Log opnieuw in om af te ronden",
+	deleteFinishMessage:
+		"Het verwijderen van je Fairway-gegevens is al begonnen; er is niets meer verwijderd. Log uit, log opnieuw in en verwijder nog een keer om het af te ronden.",
+	deleteFinishCheckError:
+		"We konden niet controleren wanneer je bent ingelogd. Het verwijderen van je Fairway-gegevens is al begonnen; er is niets meer verwijderd. Controleer je verbinding en probeer opnieuw om het af te ronden.",
+	deleteChangedError:
+		"Er is nu een ander account ingelogd, dus er is niets meer verwijderd. Verwijder niet opnieuw, tenzij je dat account bedoelt.",
 	deleteError:
 		"Je Fairway-gegevens zijn niet helemaal verwijderd. Je login is niet aangeraakt. Controleer je verbinding en probeer opnieuw.",
 	deleteSignOutError:

@@ -11,23 +11,73 @@ const mocks = vi.hoisted(() => ({
 	signOut: vi.fn<(options?: { redirectUrl?: string }) => Promise<void>>(),
 	deleteUser: vi.fn<() => Promise<void>>(),
 	deleteMyData: vi.fn<(args: object) => Promise<{ done: boolean }>>(),
+	reload: vi.fn<() => Promise<void>>(),
+	checkAuthorization: vi.fn<(params: object) => boolean>(),
+	/** What the golfer does in Clerk's verify dialog. */
+	dialog: "verify" as "verify" | "cancel" | "fail",
 	email: "golfer@example.com" as string | undefined,
+	/** Who Clerk has signed in right now; another tab can switch it. */
+	liveUserId: "user_golfer",
+	/** The session's sign-in age; a reload from the server replaces it. */
+	fva: [1, -1] as readonly number[],
+	/** Clerk refuses the retried delete too: it hands back its hint. */
+	refuseDeleteRetry: false,
 }));
-vi.mock("@clerk/react", () => ({
-	useClerk: () => ({ signOut: mocks.signOut }),
-	useUser: () => ({
-		user: mocks.email
-			? {
-					id: "user_golfer",
-					primaryEmailAddress: { emailAddress: mocks.email },
-					delete: mocks.deleteUser,
+vi.mock("@clerk/react", async () => {
+	const { ClerkRuntimeError } = await import("@clerk/react/errors");
+	const isHint = (value: unknown) =>
+		typeof value === "object" && value !== null && "clerk_error" in value;
+	const liveSession = {
+		id: "sess_1",
+		get factorVerificationAge() {
+			return mocks.fva;
+		},
+		reload: () => mocks.reload(),
+		checkAuthorization: (params: object) => mocks.checkAuthorization(params),
+	};
+	const liveClerk = {
+		signOut: (...args: [{ redirectUrl?: string }?]) => mocks.signOut(...args),
+		get user() {
+			return mocks.email
+				? { id: mocks.liveUserId, delete: mocks.deleteUser }
+				: null;
+		},
+		get session() {
+			return mocks.email ? liveSession : null;
+		},
+	};
+	return {
+		// One live client, as Clerk's: its user and session change under it.
+		useClerk: () => liveClerk,
+		useUser: () => ({
+			user: mocks.email
+				? {
+						id: "user_golfer",
+						primaryEmailAddress: { emailAddress: mocks.email },
+						delete: mocks.deleteUser,
+					}
+				: null,
+		}),
+		// Clerk's verify dialog, as `mocks.dialog` says: a hint opens it, then
+		// the call runs again (verified) or throws (cancelled).
+		useReverification:
+			<A extends unknown[], R>(fetcher: (...a: A) => Promise<R>) =>
+			async (...args: A) => {
+				const first = await fetcher(...args);
+				if (!isHint(first)) return first;
+				if (mocks.refuseDeleteRetry) return first;
+				if (mocks.dialog === "cancel") {
+					throw new ClerkRuntimeError("The user cancelled.", {
+						code: "reverification_cancelled",
+					});
 				}
-			: null,
-	}),
-	// Clerk's reverification modal is not under test: pass the call through.
-	useReverification: <A extends unknown[], R>(fetcher: (...a: A) => R) =>
-		fetcher,
-}));
+				if (mocks.dialog === "verify") {
+					mocks.checkAuthorization.mockReturnValue(true);
+				}
+				return fetcher(...args);
+			},
+	};
+});
 vi.mock("convex/react", () => ({
 	useMutation: () => mocks.deleteMyData,
 }));
@@ -41,6 +91,13 @@ beforeEach(() => {
 	mocks.deleteMyData.mockResolvedValue({ done: true });
 	window.sessionStorage.clear();
 	mocks.deleteUser.mockResolvedValue(undefined);
+	mocks.reload.mockImplementation(async () => {
+		mocks.fva = [0, -1];
+	});
+	mocks.checkAuthorization.mockReturnValue(true);
+	mocks.dialog = "verify";
+	mocks.liveUserId = "user_golfer";
+	mocks.refuseDeleteRetry = false;
 });
 afterEach(cleanup);
 
@@ -114,7 +171,7 @@ describe("account deletion", () => {
 	const ACCOUNT = /^delete my whole appelent account/i;
 	const confirmButton = () =>
 		screen.getByRole("button", {
-			name: /^(delete fairway data|delete appelent account|deleting…)$/i,
+			name: /^(delete fairway data|delete appelent account|deleting…|checking your sign-in…)$/i,
 		});
 
 	it("offers Fairway data first, then the whole account, naming the other apps", () => {
@@ -263,6 +320,248 @@ describe("account deletion", () => {
 			expect(mocks.deleteMyData).toHaveBeenCalledTimes(2);
 			expect(mocks.deleteUser).toHaveBeenCalledTimes(2);
 			expect(screen.queryByRole("alert")).toBeNull();
+		});
+	});
+	describe("recent sign-in", () => {
+		const nothingDeleted = () => {
+			expect(mocks.deleteMyData).not.toHaveBeenCalled();
+			expect(mocks.deleteUser).not.toHaveBeenCalled();
+			expect(mocks.signOut).not.toHaveBeenCalled();
+		};
+
+		it.each([
+			["app", APP],
+			["account", ACCOUNT],
+		] as const)(
+			"%s: checks a 5-minute sign-in on a fresh session before deleting",
+			async (_, choice) => {
+				render(<AccountSection />);
+				open();
+				choose(choice);
+				await act(async () => fireEvent.click(confirmButton()));
+
+				expect(mocks.checkAuthorization).toHaveBeenCalledWith({
+					reverification: { level: "second_factor", afterMinutes: 5 },
+				});
+				expect(mocks.reload.mock.invocationCallOrder[0]).toBeLessThan(
+					mocks.checkAuthorization.mock.invocationCallOrder[0],
+				);
+				expect(
+					mocks.checkAuthorization.mock.invocationCallOrder[0],
+				).toBeLessThan(mocks.deleteMyData.mock.invocationCallOrder[0]);
+			},
+		);
+
+		it("an old sign-in confirmed in Clerk's dialog deletes, the Clerk user last", async () => {
+			mocks.checkAuthorization.mockReturnValue(false);
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(mocks.checkAuthorization).toHaveBeenCalledTimes(2);
+			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
+			expect(mocks.deleteUser).toHaveBeenCalledTimes(1);
+			expect(mocks.deleteMyData.mock.invocationCallOrder[0]).toBeLessThan(
+				mocks.deleteUser.mock.invocationCallOrder[0],
+			);
+			expect(screen.queryByRole("alert")).toBeNull();
+		});
+
+		it.each([
+			["app", APP],
+			["account", ACCOUNT],
+		] as const)(
+			"%s: closing Clerk's dialog deletes nothing and says so",
+			async (_, choice) => {
+				mocks.checkAuthorization.mockReturnValue(false);
+				mocks.dialog = "cancel";
+				render(<AccountSection />);
+				open();
+				choose(choice);
+				await act(async () => fireEvent.click(confirmButton()));
+
+				nothingDeleted();
+				expect(screen.getByRole("alert").textContent).toMatch(
+					/^nothing was deleted\. confirm it's you/i,
+				);
+				// The golfer can try again from the same panel.
+				expect((confirmButton() as HTMLButtonElement).disabled).toBe(false);
+			},
+		);
+
+		it("a sign-in Clerk still finds too old deletes nothing and says to sign in again", async () => {
+			mocks.checkAuthorization.mockReturnValue(false);
+			mocks.dialog = "fail";
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			nothingDeleted();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/nothing was deleted.*sign in again/i,
+			);
+		});
+
+		it("a check that fails deletes nothing and says so", async () => {
+			mocks.reload.mockRejectedValueOnce(new Error("offline"));
+			render(<AccountSection />);
+			open();
+			choose(APP);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			nothingDeleted();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/couldn't check your sign-in\. nothing was deleted/i,
+			);
+			await act(async () => fireEvent.click(confirmButton()));
+			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
+		});
+
+		it("an account switch during the check deletes nothing and says so", async () => {
+			mocks.reload.mockImplementationOnce(async () => {
+				mocks.liveUserId = "user_other";
+			});
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			nothingDeleted();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/another account is signed in now/i,
+			);
+		});
+
+		it("shows it is checking, not deleting, while Clerk's dialog is open", async () => {
+			let answer = () => {};
+			mocks.reload.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						answer = () => {
+							mocks.fva = [0, -1];
+							resolve();
+						};
+					}),
+			);
+			render(<AccountSection />);
+			open();
+			choose(APP);
+			await act(async () => fireEvent.click(confirmButton()));
+			expect(confirmButton().textContent).toBe("Checking your sign-in…");
+			await act(async () => answer());
+		});
+
+		it("a retry after the data went says deleting already started", async () => {
+			// The data goes, then Clerk won't delete the login.
+			mocks.deleteUser.mockRejectedValueOnce(new Error("offline"));
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/fairway data was deleted/i,
+			);
+
+			// Back later: the sign-in is too old, and the golfer closes the dialog.
+			mocks.checkAuthorization.mockReturnValue(false);
+			mocks.dialog = "cancel";
+			await act(async () => fireEvent.click(confirmButton()));
+			const alert = screen.getByRole("alert").textContent ?? "";
+			expect(alert).toMatch(/deleting your fairway data already started/i);
+			expect(alert).not.toMatch(/^nothing was deleted|keep everything/i);
+			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
+		});
+	});
+	describe("deleting the Clerk user", () => {
+		it("deletes nobody once another account is signed in, and doesn't advise deleting again", async () => {
+			mocks.deleteMyData.mockImplementation(async () => {
+				// Another tab signs in to another account while the data goes.
+				mocks.liveUserId = "user_other";
+				return { done: true };
+			});
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(mocks.deleteUser).not.toHaveBeenCalled();
+			const alert = screen.getByRole("alert").textContent ?? "";
+			expect(alert).toMatch(/another account is signed in now/i);
+			expect(alert).not.toMatch(/try again/i);
+			// No button left that would delete the other account.
+			expect(screen.queryByRole("region")).toBeNull();
+		});
+
+		it("Fairway data only: doesn't sign out another account that signed in during the last batch", async () => {
+			mocks.deleteMyData.mockImplementation(async () => {
+				mocks.liveUserId = "user_other";
+				return { done: true };
+			});
+			render(<AccountSection />);
+			open();
+			choose(APP);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(mocks.signOut).not.toHaveBeenCalled();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/another account is signed in now/i,
+			);
+		});
+
+		it("a retry after part of the data went also says deleting already started", async () => {
+			mocks.deleteMyData
+				.mockResolvedValueOnce({ done: false })
+				.mockRejectedValueOnce(new Error("offline"));
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			mocks.checkAuthorization.mockReturnValue(false);
+			mocks.dialog = "cancel";
+			await act(async () => fireEvent.click(confirmButton()));
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/deleting your fairway data already started/i,
+			);
+		});
+
+		it("says the login is left when the golfer closes Clerk's dialog at the last step", async () => {
+			// The window lapsed while the data went: Clerk asks again for the login.
+			mocks.dialog = "cancel";
+			mocks.deleteUser.mockResolvedValueOnce(
+				// biome-ignore lint/suspicious/noExplicitAny: Clerk's hint, as the API sends it.
+				{ clerk_error: { reason: "reverification-error" } } as any,
+			);
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/fairway data was deleted, but your appelent login wasn't\. try again/i,
+			);
+			expect((confirmButton() as HTMLButtonElement).disabled).toBe(false);
+		});
+
+		it("says the login is left when Clerk refuses the retried delete too", async () => {
+			mocks.refuseDeleteRetry = true;
+			mocks.deleteUser.mockResolvedValueOnce(
+				// biome-ignore lint/suspicious/noExplicitAny: Clerk's hint, as the API sends it.
+				{ clerk_error: { reason: "reverification-error" } } as any,
+			);
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/your appelent login wasn't/i,
+			);
+			// Not stuck on "Deleting…".
+			expect((confirmButton() as HTMLButtonElement).disabled).toBe(false);
 		});
 	});
 });

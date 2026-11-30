@@ -1,7 +1,11 @@
-import { useAuth, useUser } from "@clerk/expo";
+import { useAuth, useClerk, useUser } from "@clerk/expo";
+import {
+	assertSameAccount,
+	hasRecentSignIn,
+} from "@fairway/core/account-deletion";
 import { useMutation } from "convex/react";
 import { Stack } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { api } from "../../../convex/api";
 import { clearLastKnown } from "../../../convex/last-known";
@@ -20,16 +24,22 @@ import {
 /**
  * Account deletion's choice step (Profile → Delete account): Fairway's data
  * only, keeping the shared AppElent login, or the whole AppElent account.
- * Each choice then asks once more in a system alert.
+ * Each choice then asks once more in a system alert. Deleting needs a
+ * sign-in from the last 5 minutes; an older one deletes nothing and offers to
+ * sign out, so signing in again gives a fresh one (Clerk's verify dialog is
+ * web-only).
  */
 export function DeleteAccountScreen() {
 	const { t } = useI18n();
 	const toast = useToast();
 	const confirm = useConfirm();
 	const { signOut } = useAuth();
+	const clerk = useClerk();
 	const { user } = useUser();
 	const deleteMyData = useMutation(api.account.deleteMyData);
 	const [deleting, setDeleting] = useState<DeletionChoice | null>(null);
+	/** The Clerk user whose Fairway data a run deleted, with more left to do. */
+	const dataGoneFor = useRef<string | null>(null);
 
 	async function onDelete(choice: DeletionChoice) {
 		if (!user) return;
@@ -43,13 +53,34 @@ export function DeleteAccountScreen() {
 			destructive: true,
 		});
 		if (!ok) return;
+		// The account and session the golfer confirmed in; a switch since stops it.
+		const sessionId = clerk.session?.id;
+		const account = sessionId ? { userId: user.id, sessionId } : null;
 		setDeleting(choice);
 		const result = await runAccountDeletion(choice, {
-			deleteBatch: () => deleteMyData({ expectedSubject: user.id }),
+			hasRecentSignIn: async () => {
+				if (!account) throw new Error("No session to delete from.");
+				return hasRecentSignIn(clerk, account);
+			},
+			deleteBatch: async () => {
+				const batch = await deleteMyData({ expectedSubject: user.id });
+				// Some data is gone from the first batch on.
+				dataGoneFor.current = user.id;
+				return batch;
+			},
 			// The saved round copy and its account marker go with the data.
 			clearLocalCopy: clearLastKnown,
-			signOut: () => signOut(),
-			deleteLogin: () => user.delete(),
+			signOut: async () => {
+				// Another account signed in while the last batch ran: leave it be.
+				if (account) assertSameAccount(clerk, account);
+				await signOut();
+			},
+			// Clerk deletes whoever is signed in now: only the one confirmed.
+			deleteLogin: async () => {
+				if (!account) throw new Error("No session to delete from.");
+				assertSameAccount(clerk, account);
+				return clerk.user?.delete();
+			},
 		});
 		if (result === "done") {
 			// Signed out or deleted: the auth stack replaces this screen.
@@ -59,12 +90,33 @@ export function DeleteAccountScreen() {
 			return;
 		}
 		setDeleting(null);
+		// A retry stopped before deleting more: the data may already be gone.
+		const finishing = dataGoneFor.current === user.id;
+		if (result === "sign-in") {
+			// Nothing (more) was deleted. Cancelling keeps the golfer signed in.
+			const signOutNow = await confirm({
+				title: finishing
+					? t.profile.deleteFinishTitle
+					: t.profile.deleteSignInTitle,
+				message: finishing
+					? t.profile.deleteFinishMessage
+					: t.profile.deleteSignInMessage,
+				confirmLabel: t.profile.deleteSignInConfirm,
+			});
+			// As Profile's own sign-out; the auth stack replaces this screen.
+			if (signOutNow) void signOut();
+			return;
+		}
 		toast.error(
-			result === "data"
-				? t.profile.deleteError
-				: result === "sign-out"
-					? t.profile.deleteSignOutError
-					: t.profile.deleteLoginError,
+			{
+				check: finishing
+					? t.profile.deleteFinishCheckError
+					: t.profile.deleteCheckError,
+				changed: t.profile.deleteChangedError,
+				data: t.profile.deleteError,
+				"sign-out": t.profile.deleteSignOutError,
+				login: t.profile.deleteLoginError,
+			}[result],
 		);
 	}
 
