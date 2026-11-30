@@ -4,6 +4,7 @@ import {
 	deleteInBatches,
 	hasRecentSignIn,
 	isAccountChanged,
+	RELOAD_BUDGET_MS,
 	StaleSessionError,
 } from "./account-deletion";
 
@@ -120,6 +121,22 @@ describe("hasRecentSignIn", () => {
 		await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
 			StaleSessionError,
 		);
+	});
+
+	it("refuses a reload that took too long, even after a touch answered", async () => {
+		const live = clerk(true);
+		const start = Date.now();
+		const now = vi.spyOn(Date, "now").mockReturnValue(start);
+		// A touch replaced the age, then the reload hung offline while asleep.
+		live.session.reload.mockImplementation(async () => {
+			live.session.factorVerificationAge = [4, -1];
+			now.mockReturnValue(start + RELOAD_BUDGET_MS + 1);
+		});
+		await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
+			StaleSessionError,
+		);
+		expect(live.session.checkAuthorization).not.toHaveBeenCalled();
+		now.mockRestore();
 	});
 
 	it("lets a session without a sign-in age through to Clerk's own check", async () => {

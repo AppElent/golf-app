@@ -89,7 +89,14 @@ export function isAccountChanged(error: unknown): boolean {
 	return data?.code === "accountChanged";
 }
 
-/** Thrown when Clerk answered a reload from its own copy, not the server. */
+/**
+ * How long a reload may take before its answer counts as stale. Clerk can also
+ * update the session from a focus touch that answered while the reload ran;
+ * bounding the reload bounds that answer's age too, well inside the 5 minutes.
+ */
+export const RELOAD_BUDGET_MS = 30_000;
+
+/** Thrown when Clerk answered a reload from its own copy, or too slowly. */
 export class StaleSessionError extends Error {
 	constructor() {
 		super("Clerk couldn't reload the session.");
@@ -109,7 +116,9 @@ export class StaleSessionError extends Error {
  * resolves with the session it already had. A server answer always brings a
  * new `factorVerificationAge` array, so the same array means the sign-in age
  * is stale. A stale `null` never passes `checkAuthorization` anyway. The age
- * is read from the object that was reloaded.
+ * is read from the object that was reloaded. A touch can still replace that
+ * array while a reload hangs (a laptop asleep offline), so a reload slower than
+ * `RELOAD_BUDGET_MS` counts as stale as well.
  */
 export async function hasRecentSignIn(
 	clerk: LiveClerk,
@@ -121,9 +130,13 @@ export async function hasRecentSignIn(
 	const session = clerk.session;
 	if (!session) return false;
 	const before = session.factorVerificationAge;
+	const started = Date.now();
 	await session.reload();
 	assertSameAccount(clerk, account);
-	if (before && session.factorVerificationAge === before) {
+	if (
+		(before && session.factorVerificationAge === before) ||
+		Date.now() - started > RELOAD_BUDGET_MS
+	) {
 		throw new StaleSessionError();
 	}
 	return session.checkAuthorization({ reverification: RECENT_SIGN_IN });
