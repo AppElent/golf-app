@@ -1,0 +1,77 @@
+const mockCaptureException = jest.fn();
+const mockProcessors: Array<(event: Record<string, unknown>) => unknown> = [];
+const mockWithScope = jest.fn((callback: (scope: unknown) => void) =>
+	callback({
+		addEventProcessor: (processor: (typeof mockProcessors)[number]) =>
+			mockProcessors.push(processor),
+	}),
+);
+jest.mock("@sentry/react-native", () => ({
+	captureException: (error: unknown) => mockCaptureException(error),
+	withScope: (callback: (scope: unknown) => void) => mockWithScope(callback),
+}));
+jest.mock("./init", () => ({ sentryEnabled: true }));
+
+import { reportConvexCallFailure, reportError } from "./report";
+
+beforeEach(() => {
+	mockCaptureException.mockReset();
+	mockWithScope.mockClear();
+	mockProcessors.length = 0;
+});
+
+describe("reportError", () => {
+	it("reports an error once, with its original stack", () => {
+		const error = new Error("boom");
+		reportError(error);
+		reportError(error);
+		expect(mockCaptureException).toHaveBeenCalledTimes(1);
+		expect(mockCaptureException).toHaveBeenCalledWith(error);
+	});
+
+	it("never throws into the UI path", () => {
+		mockCaptureException.mockImplementationOnce(() => {
+			throw new Error("sdk down");
+		});
+		expect(() => reportError(new Error("x"))).not.toThrow();
+	});
+});
+
+describe("reportConvexCallFailure", () => {
+	it("sends the function name and error class once, never the message", () => {
+		const error = new Error(
+			"[CONVEX M(rounds:setScore)] [Request ID: 1] Server Error\nUncaught TypeError: Anna de Vries",
+		);
+		reportConvexCallFailure(error, {
+			func: "rounds:setScore",
+			kind: "mutation",
+			errorClass: "TypeError",
+		});
+		// An error boundary catching the same error later sends nothing more.
+		reportError(error);
+
+		expect(mockCaptureException).toHaveBeenCalledTimes(1);
+		expect(mockCaptureException).toHaveBeenCalledWith(error);
+		const event = mockProcessors[0]?.({
+			tags: { app: "fairway-mobile" },
+			exception: { values: [{ type: "Error", value: error.message }] },
+		});
+		expect(JSON.stringify(event)).not.toContain("Vries");
+		expect(event).toMatchObject({
+			tags: {
+				app: "fairway-mobile",
+				func: "rounds:setScore",
+				func_type: "mutation",
+			},
+			fingerprint: ["convex-call-failure", "rounds:setScore"],
+			exception: {
+				values: [
+					{
+						type: "ConvexCallFailed",
+						value: "rounds:setScore: TypeError (message withheld)",
+					},
+				],
+			},
+		});
+	});
+});

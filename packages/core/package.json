@@ -8,6 +8,7 @@
 		"./account-deletion": "./src/account-deletion.ts",
 		"./account-portal": "./src/account-portal.ts",
 		"./club-suggest": "./src/club-suggest.ts",
+		"./convex-failures": "./src/convex-failures.ts",
 		"./course-suggestion": "./src/course-suggestion.ts",
 		"./data-export": "./src/data-export.ts",
 		"./features": "./src/features.ts",

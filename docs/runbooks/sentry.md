@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when changing Fairway's Sentry coverage, project binding, sampling, or source-map uploads.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Sentry (Fairway)
@@ -16,10 +16,10 @@ Every surface reports to one Sentry project, `appelent/fairway`, with one DSN
 
 | Surface | `app` tag | Code | Coverage |
 | --- | --- | --- | --- |
-| Browser | `fairway-web` | `src/instrument.client.ts`, `src/client.tsx`, `src/router.tsx` | React render/query errors (`onUncaughtError`/`onCaughtError`/`onRecoverableError`), failed Convex mutations/actions returned to this browser, route navigation traces |
+| Browser | `fairway-web` | `src/instrument.client.ts`, `src/client.tsx`, `src/router.tsx` | React render/query errors (`onUncaughtError`/`onCaughtError`/`onRecoverableError`), failed Convex calls (see [Policy](#policy)), route navigation traces |
 | Worker SSR | `fairway-web-server` | `src/server.ts` (`wrangler.jsonc` `main`) | Uncaught Worker exceptions and SSR responses ≥ 500 that TanStack Start turned into a response, request traces |
 | Convex | `fairway-convex` | `convex/jobFailures.ts`; `scripts/convex-sentry.mjs` (`pnpm sentry:convex`) for manual runs | Failed crons and scheduled jobs in production (see [Production](#production)) |
-| Mobile | `fairway-mobile` | `apps/mobile/src/monitoring/` | See the [mobile runbook](mobile.md) |
+| Mobile | `fairway-mobile` | `apps/mobile/src/monitoring/`, `apps/mobile/src/convex/provider.tsx` | Failed Convex calls (see [Policy](#policy)); the rest in the [mobile runbook](mobile.md) |
 
 One project because it is one product with one team and low volume: a broken
 Convex function shows up next to the web and phone errors it causes, and there
@@ -55,6 +55,18 @@ Revisit if a surface's volume or alerting needs to diverge.
   scores and positions must never reach an event.
 - **Expected errors**: a `ConvexError` is shown by the UI and is not reported.
   Plain `Error`s thrown by Convex functions are.
+- **Caught Convex call failures**
+  (APP-1054): both apps wrap their `ConvexReactClient` with
+  `reportConvexCallFailures` (`packages/core/src/convex-failures.ts`), so a
+  failed `query`, `mutation` or `action` (what `useMutation`/`useAction` call)
+  is reported even when the UI catches it and only shows an error state. The
+  event carries the function name and error class only: type
+  `ConvexCallFailed`, value `<fn>: <class> (message withheld)`, tags
+  `func`/`func_type`, one Sentry issue per function, the client stack kept.
+  `ConvexError`s and an action dropped by a lost connection are left out. The
+  SDK marks the error captured, so an error boundary does not send it again
+  with its message. A `useQuery` subscription error goes through React error
+  handling instead. `convex/jobFailures.ts` uses the same `withholdMessage`.
 - **Trace headers** go to same-origin requests only; Convex and Clerk get none.
 
 ### Sampling and cost
