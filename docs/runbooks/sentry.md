@@ -163,10 +163,9 @@ Maintainer's hourly incident check files new Sentry issues in Linear.
   Infisical `sentry-dsn` there for `pnpm env:apply production --only convex`.
 - A new cron goes through `internal.jobFailures.runCron` with
   `viaScheduler(target, args)`; `convex/jobFailures.test.ts` fails otherwise.
-- Failures of queries, mutations and actions a client calls reach Sentry
-  only when the client lets the error through to its own reporting.
-  A failure the UI catches and shows (a form's error state) is not reported
-  (APP-1044).
+- Failures of queries, mutations and actions a client calls are reported by
+  the client, including ones the UI catches and shows (APP-1054; see
+  [Policy](#policy)).
 
 Do not run `pnpm sentry:convex` against production: Sentry would get each
 scheduled failure twice.

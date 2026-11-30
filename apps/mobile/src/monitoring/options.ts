@@ -113,15 +113,13 @@ export function feedbackLabels(text: Messages["feedback"]) {
 }
 
 /**
- * Breadcrumbs keep their shape without query strings; console breadcrumbs
- * keep the message but not its arguments, which can hold player names or
- * positions on the course.
+ * Breadcrumbs keep their shape without query strings. Console breadcrumbs are
+ * dropped, as on the web: their message can hold player names or positions,
+ * and the Convex client logs a failed call's full server error there before a
+ * caught failure is reported with its message withheld (APP-1054).
  */
 export function sanitizeBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
-	if (breadcrumb.category === "console") {
-		const { data: _data, ...rest } = breadcrumb;
-		return rest;
-	}
+	if (breadcrumb.category === "console") return null;
 	if (!breadcrumb.data) return breadcrumb;
 	const data = { ...breadcrumb.data };
 	for (const key of ["url", "from", "to"]) {
