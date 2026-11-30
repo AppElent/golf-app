@@ -1,6 +1,7 @@
 import { useClerk, useReverification, useUser } from "@clerk/react";
 import { isReverificationCancelledError } from "@clerk/react/errors";
 import {
+	assertSameAccount,
 	type DeletingAccount,
 	deleteInBatches,
 	hasRecentSignIn,
@@ -15,8 +16,6 @@ import { ConfirmPanel } from "../../components/ConfirmPanel";
 import { CONTROL } from "../../components/classes";
 import { Section } from "../../components/Page";
 import { forgetDataDeleted, rememberDataDeleted } from "./data-deleted-notice";
-
-type ClerkUser = NonNullable<ReturnType<typeof useUser>["user"]>;
 
 /** What the golfer chose to delete. The login is shared by every AppElent
  *  app, so "app" keeps it and "account" deletes it everywhere. */
@@ -78,8 +77,12 @@ export function AccountSection() {
 	const checkSignIn = useReverification(async (account: DeletingAccount) =>
 		(await hasRecentSignIn(clerk, account)) ? true : NEEDS_RECENT_SIGN_IN,
 	);
-	// The window can still lapse during a long deletion: Clerk asks again.
-	const deleteUser = useReverification((u: ClerkUser) => u.delete());
+	// The window can still lapse during a long deletion: Clerk asks again. Clerk
+	// deletes whoever is signed in now, so the account is checked each time.
+	const deleteUser = useReverification(async (account: DeletingAccount) => {
+		assertSameAccount(clerk, account);
+		return clerk.user?.delete();
+	});
 	const [busy, setBusy] = useState<"signing-out" | "deleting" | null>(null);
 	const [step, setStep] = useState<Step>("closed");
 	const [failed, setFailed] = useState<Failure | null>(null);
@@ -107,8 +110,10 @@ export function AccountSection() {
 		if (!user) return;
 		setBusy("deleting");
 		setFailed(null);
-		const stopped = await confirmRecentSignIn(user.id);
-		if (stopped) {
+		const sessionId = clerk.session?.id;
+		const account = sessionId ? { userId: user.id, sessionId } : null;
+		const stopped = account ? await confirmRecentSignIn(account) : "check";
+		if (stopped || !account) {
 			// Nothing was deleted.
 			setFailed(stopped);
 			setBusy(null);
@@ -140,7 +145,8 @@ export function AccountSection() {
 			return;
 		}
 		try {
-			await deleteUser(user);
+			// Clerk hands back its refusal hint when the retry is refused too.
+			if (isClerkHint(await deleteUser(account))) throw new Error("refused");
 		} catch {
 			// Still signed in. A retry deletes no more data and tries Clerk again.
 			setFailed("account");
@@ -150,15 +156,11 @@ export function AccountSection() {
 
 	/** `null` once the sign-in is recent; otherwise why nothing was deleted. */
 	async function confirmRecentSignIn(
-		userId: string,
+		account: DeletingAccount,
 	): Promise<"cancelled" | "sign-in" | "check" | null> {
-		const sessionId = clerk.session?.id;
-		if (!sessionId) return "check";
 		try {
 			// Clerk returns its retry hint as is: anything but `true` is still old.
-			return (await checkSignIn({ userId, sessionId })) === true
-				? null
-				: "sign-in";
+			return (await checkSignIn(account)) === true ? null : "sign-in";
 		} catch (caught) {
 			return isReverificationCancelledError(caught) ? "cancelled" : "check";
 		}
@@ -267,4 +269,9 @@ export function AccountSection() {
 			) : null}
 		</Section>
 	);
+}
+
+/** Clerk's reverification hint, which `useReverification` hands back on a second refusal. */
+function isClerkHint(value: unknown) {
+	return typeof value === "object" && value !== null && "clerk_error" in value;
 }

@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	AccountChangedError,
 	deleteInBatches,
 	hasRecentSignIn,
+	OfflineError,
 } from "./account-deletion";
 
 describe("deleteInBatches", () => {
@@ -86,5 +87,46 @@ describe("hasRecentSignIn", () => {
 		const live = clerk(true);
 		live.session.reload.mockRejectedValue(new Error("offline"));
 		await expect(hasRecentSignIn(live, account)).rejects.toThrow("offline");
+	});
+
+	describe("offline", () => {
+		const online = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+		let onLine = true;
+		beforeEach(() => {
+			onLine = true;
+			Object.defineProperty(globalThis, "navigator", {
+				configurable: true,
+				value: {
+					get onLine() {
+						return onLine;
+					},
+				},
+			});
+		});
+		afterEach(() => {
+			if (online) Object.defineProperty(globalThis, "navigator", online);
+			else Reflect.deleteProperty(globalThis, "navigator");
+		});
+
+		it("refuses before reloading", async () => {
+			onLine = false;
+			const live = clerk(true);
+			await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
+				OfflineError,
+			);
+			expect(live.session.reload).not.toHaveBeenCalled();
+		});
+
+		it("refuses a reload Clerk answered from its stale copy", async () => {
+			const live = clerk(true);
+			// Clerk resolves with the session it had when the request fails offline.
+			live.session.reload.mockImplementation(async () => {
+				onLine = false;
+			});
+			await expect(hasRecentSignIn(live, account)).rejects.toBeInstanceOf(
+				OfflineError,
+			);
+			expect(live.session.checkAuthorization).not.toHaveBeenCalled();
+		});
 	});
 });

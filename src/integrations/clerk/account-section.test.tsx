@@ -16,23 +16,35 @@ const mocks = vi.hoisted(() => ({
 	/** What the golfer does in Clerk's verify dialog. */
 	dialog: "verify" as "verify" | "cancel" | "fail",
 	email: "golfer@example.com" as string | undefined,
+	/** Who Clerk has signed in right now; another tab can switch it. */
+	liveUserId: "user_golfer",
+	/** Clerk refuses the retried delete too: it hands back its hint. */
+	refuseDeleteRetry: false,
 }));
 vi.mock("@clerk/react", async () => {
 	const { ClerkRuntimeError } = await import("@clerk/react/errors");
 	const isHint = (value: unknown) =>
 		typeof value === "object" && value !== null && "clerk_error" in value;
-	return {
-		useClerk: () => ({
-			signOut: mocks.signOut,
-			user: mocks.email ? { id: "user_golfer" } : null,
-			session: mocks.email
+	const liveClerk = {
+		signOut: (...args: [{ redirectUrl?: string }?]) => mocks.signOut(...args),
+		get user() {
+			return mocks.email
+				? { id: mocks.liveUserId, delete: mocks.deleteUser }
+				: null;
+		},
+		get session() {
+			return mocks.email
 				? {
 						id: "sess_1",
 						reload: mocks.reload,
 						checkAuthorization: mocks.checkAuthorization,
 					}
-				: null,
-		}),
+				: null;
+		},
+	};
+	return {
+		// One live client, as Clerk's: its user and session change under it.
+		useClerk: () => liveClerk,
 		useUser: () => ({
 			user: mocks.email
 				? {
@@ -49,6 +61,7 @@ vi.mock("@clerk/react", async () => {
 			async (...args: A) => {
 				const first = await fetcher(...args);
 				if (!isHint(first)) return first;
+				if (mocks.refuseDeleteRetry) return first;
 				if (mocks.dialog === "cancel") {
 					throw new ClerkRuntimeError("The user cancelled.", {
 						code: "reverification_cancelled",
@@ -77,6 +90,8 @@ beforeEach(() => {
 	mocks.reload.mockResolvedValue(undefined);
 	mocks.checkAuthorization.mockReturnValue(true);
 	mocks.dialog = "verify";
+	mocks.liveUserId = "user_golfer";
+	mocks.refuseDeleteRetry = false;
 });
 afterEach(cleanup);
 
@@ -396,6 +411,42 @@ describe("account deletion", () => {
 			);
 			await act(async () => fireEvent.click(confirmButton()));
 			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
+		});
+	});
+	describe("deleting the Clerk user", () => {
+		it("deletes nobody once another account is signed in", async () => {
+			mocks.deleteMyData.mockImplementation(async () => {
+				// Another tab signs in to another account while the data goes.
+				mocks.liveUserId = "user_other";
+				return { done: true };
+			});
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(mocks.deleteUser).not.toHaveBeenCalled();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/your appelent login wasn't/i,
+			);
+		});
+
+		it("says the login is left when Clerk refuses the retried delete too", async () => {
+			mocks.refuseDeleteRetry = true;
+			mocks.deleteUser.mockResolvedValueOnce(
+				// biome-ignore lint/suspicious/noExplicitAny: Clerk's hint, as the API sends it.
+				{ clerk_error: { reason: "reverification-error" } } as any,
+			);
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/your appelent login wasn't/i,
+			);
+			// Not stuck on "Deleting…".
+			expect((confirmButton() as HTMLButtonElement).disabled).toBe(false);
 		});
 	});
 });

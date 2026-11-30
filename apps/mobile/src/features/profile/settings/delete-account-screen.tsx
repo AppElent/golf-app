@@ -1,5 +1,8 @@
 import { useAuth, useClerk, useUser } from "@clerk/expo";
-import { hasRecentSignIn } from "@fairway/core/account-deletion";
+import {
+	assertSameAccount,
+	hasRecentSignIn,
+} from "@fairway/core/account-deletion";
 import { useMutation } from "convex/react";
 import { Stack } from "expo-router";
 import { useState } from "react";
@@ -50,17 +53,23 @@ export function DeleteAccountScreen() {
 		if (!ok) return;
 		// The account and session the golfer confirmed in; a switch since stops it.
 		const sessionId = clerk.session?.id;
+		const account = sessionId ? { userId: user.id, sessionId } : null;
 		setDeleting(choice);
 		const result = await runAccountDeletion(choice, {
 			hasRecentSignIn: async () => {
-				if (!sessionId) throw new Error("No session to delete from.");
-				return hasRecentSignIn(clerk, { userId: user.id, sessionId });
+				if (!account) throw new Error("No session to delete from.");
+				return hasRecentSignIn(clerk, account);
 			},
 			deleteBatch: () => deleteMyData({ expectedSubject: user.id }),
 			// The saved round copy and its account marker go with the data.
 			clearLocalCopy: clearLastKnown,
 			signOut: () => signOut(),
-			deleteLogin: () => user.delete(),
+			// Clerk deletes whoever is signed in now: only the one confirmed.
+			deleteLogin: async () => {
+				if (!account) throw new Error("No session to delete from.");
+				assertSameAccount(clerk, account);
+				return clerk.user?.delete();
+			},
 		});
 		if (result === "done") {
 			// Signed out or deleted: the auth stack replaces this screen.

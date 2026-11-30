@@ -77,19 +77,40 @@ export function assertSameAccount(clerk: LiveClerk, account: DeletingAccount) {
 	}
 }
 
+/** Thrown when the browser is offline, so the session can't be reloaded. */
+export class OfflineError extends Error {
+	constructor() {
+		super("Offline: the sign-in can't be checked.");
+		this.name = "OfflineError";
+	}
+}
+
+/**
+ * Clerk's `reload()` resolves with the session it already has, instead of
+ * failing, when a request fails while `navigator.onLine` is false: the sign-in
+ * age would then be stale. Off a browser (React Native) `onLine` is not a
+ * boolean and Clerk throws instead.
+ */
+function assertOnline() {
+	const { navigator } = globalThis as { navigator?: { onLine?: unknown } };
+	if (navigator?.onLine === false) throw new OfflineError();
+}
+
 /**
  * Whether the session's sign-in is recent enough for Clerk to delete the
  * user. Reloads the session first: the sign-in age is only as fresh as the
  * last reload, so a long-open page or app could otherwise pass long after the
  * window. Checks the account before and after, since another tab can sign in
- * to another account meanwhile.
+ * to another account meanwhile, and that the reload reached Clerk.
  */
 export async function hasRecentSignIn(
 	clerk: LiveClerk,
 	account: DeletingAccount,
 ): Promise<boolean> {
 	assertSameAccount(clerk, account);
+	assertOnline();
 	await clerk.session?.reload();
+	assertOnline();
 	assertSameAccount(clerk, account);
 	return (
 		clerk.session?.checkAuthorization({ reverification: RECENT_SIGN_IN }) ??
