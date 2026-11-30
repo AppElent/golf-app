@@ -1,3 +1,4 @@
+import { AccountChangedError } from "@fairway/core/account-deletion";
 import {
 	type DeletionSteps,
 	runAccountDeletion,
@@ -104,4 +105,22 @@ describe("runAccountDeletion", () => {
 			expect(all.deleteLogin).not.toHaveBeenCalled();
 		},
 	);
+
+	it("an account switch at any step says so, so nobody deletes the other account", async () => {
+		const switched = () =>
+			jest.fn(async () => {
+				throw new AccountChangedError();
+			});
+		for (const step of ["hasRecentSignIn", "deleteLogin"] as const) {
+			const { all } = steps({ [step]: switched() });
+			await expect(runAccountDeletion("account", all)).resolves.toBe("changed");
+		}
+		const { all } = steps({
+			deleteBatch: jest.fn(async () => {
+				throw { data: { code: "accountChanged" } };
+			}),
+		});
+		await expect(runAccountDeletion("account", all)).resolves.toBe("changed");
+		expect(all.deleteLogin).not.toHaveBeenCalled();
+	});
 });

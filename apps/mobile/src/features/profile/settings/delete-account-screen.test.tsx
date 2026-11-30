@@ -144,7 +144,50 @@ describe("DeleteAccountScreen", () => {
 		await deleteWhole();
 		expect(mockDeleteUser).not.toHaveBeenCalled();
 		expect(mockToastError).toHaveBeenCalledWith(
+			expect.stringMatching(/another account is signed in now/i),
+		);
+	});
+
+	it("a retry after the data went says the data is already deleted", async () => {
+		// The data goes, then Clerk won't delete the login.
+		mockDeleteUser.mockRejectedValueOnce(new Error("offline"));
+		await deleteWhole();
+		expect(mockToastError).toHaveBeenCalledWith(
 			expect.stringMatching(/your appelent login isn't/i),
+		);
+
+		// Back later: the sign-in is too old.
+		mockCheckAuthorization.mockReturnValue(false);
+		mockConfirm.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+		await fireEvent.press(
+			screen.getByRole("button", { name: /delete my whole appelent account/i }),
+		);
+		expect(mockConfirm).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				title: "Sign in again to finish",
+				message: expect.stringMatching(/already deleted/i),
+			}),
+		);
+		expect(mockDeleteMyData).toHaveBeenCalledTimes(1);
+	});
+
+	it("Fairway data only: an old sign-in deletes nothing", async () => {
+		mockCheckAuthorization.mockReturnValue(false);
+		mockConfirm.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+		await render(
+			<AppearanceProvider>
+				<LocaleProvider>
+					<DeleteAccountScreen />
+				</LocaleProvider>
+			</AppearanceProvider>,
+		);
+		await fireEvent.press(
+			screen.getByRole("button", { name: /delete fairway data only/i }),
+		);
+		nothingDeleted();
+		expect(mockSignOut).not.toHaveBeenCalled();
+		expect(mockConfirm).toHaveBeenLastCalledWith(
+			expect.objectContaining({ title: "Sign in again to delete" }),
 		);
 	});
 });

@@ -3,6 +3,12 @@
  * standard): the client repeats the call until the server says `done`. Shared
  * by "Delete Fairway data only" and "Delete my whole AppElent account" on the
  * web and the phone.
+ *
+ * Clerk deletes a user only after a recent sign-in ("strict"
+ * reverification). Both clients check it before the first batch, so a stale
+ * session can't delete the data and then fail on the login, and nobody else
+ * holding the device can delete either. The Arcade Club reference
+ * (`AppElent/games` `packages/core/src/account-deletion.ts`) does the same.
  */
 
 /** More batches than any real account needs; past it something is wrong. */
@@ -17,14 +23,6 @@ export async function deleteInBatches(
 	}
 	throw new Error("Account deletion did not finish.");
 }
-
-/**
- * Clerk deletes a user only after a recent sign-in ("strict"
- * reverification). Both clients check it before the first batch, so a stale
- * session can't delete the data and then fail on the login, and nobody else
- * holding the device can delete either. The Arcade Club reference
- * (`AppElent/games` `packages/core/src/account-deletion.ts`) does the same.
- */
 
 /** How recent the sign-in must be: half Clerk's 10-minute "strict" window, so it doesn't lapse while the data is deleted. */
 export const RECENT_SIGN_IN = {
@@ -70,6 +68,7 @@ export class AccountChangedError extends Error {
 	}
 }
 
+/** Throws `AccountChangedError` once another account or session is signed in. */
 export function assertSameAccount(clerk: LiveClerk, account: DeletingAccount) {
 	if (
 		clerk.user?.id !== account.userId ||
@@ -77,6 +76,17 @@ export function assertSameAccount(clerk: LiveClerk, account: DeletingAccount) {
 	) {
 		throw new AccountChangedError();
 	}
+}
+
+/**
+ * Whether deleting stopped because another account is signed in: Clerk's
+ * (`assertSameAccount`) or Convex's (`deleteMyData`'s `expectedSubject`).
+ * Deleting again would delete that other account, so it must not be advised.
+ */
+export function isAccountChanged(error: unknown): boolean {
+	if (error instanceof AccountChangedError) return true;
+	const data = (error as { data?: { code?: unknown } } | null)?.data;
+	return data?.code === "accountChanged";
 }
 
 /** Thrown when Clerk answered a reload from its own copy, not the server. */

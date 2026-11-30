@@ -3,6 +3,7 @@ import {
 	AccountChangedError,
 	deleteInBatches,
 	hasRecentSignIn,
+	isAccountChanged,
 	StaleSessionError,
 } from "./account-deletion";
 
@@ -109,5 +110,14 @@ describe("hasRecentSignIn", () => {
 		live.session.factorVerificationAge = null;
 		live.session.reload.mockImplementation(async () => {});
 		await expect(hasRecentSignIn(live, account)).resolves.toBe(false);
+	});
+});
+
+describe("isAccountChanged", () => {
+	it("spots Clerk's and Convex's account switch, nothing else", () => {
+		expect(isAccountChanged(new AccountChangedError())).toBe(true);
+		expect(isAccountChanged({ data: { code: "accountChanged" } })).toBe(true);
+		expect(isAccountChanged(new Error("offline"))).toBe(false);
+		expect(isAccountChanged(null)).toBe(false);
 	});
 });

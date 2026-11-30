@@ -170,7 +170,7 @@ describe("account deletion", () => {
 	const ACCOUNT = /^delete my whole appelent account/i;
 	const confirmButton = () =>
 		screen.getByRole("button", {
-			name: /^(delete fairway data|delete appelent account|deleting…)$/i,
+			name: /^(delete fairway data|delete appelent account|deleting…|checking your sign-in…)$/i,
 		});
 
 	it("offers Fairway data first, then the whole account, naming the other apps", () => {
@@ -417,9 +417,64 @@ describe("account deletion", () => {
 			await act(async () => fireEvent.click(confirmButton()));
 			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
 		});
+
+		it("an account switch during the check deletes nothing and says so", async () => {
+			mocks.reload.mockImplementationOnce(async () => {
+				mocks.liveUserId = "user_other";
+			});
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+
+			nothingDeleted();
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/another account is signed in now/i,
+			);
+		});
+
+		it("shows it is checking, not deleting, while Clerk's dialog is open", async () => {
+			let answer = () => {};
+			mocks.reload.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						answer = () => {
+							mocks.fva = [0, -1];
+							resolve();
+						};
+					}),
+			);
+			render(<AccountSection />);
+			open();
+			choose(APP);
+			await act(async () => fireEvent.click(confirmButton()));
+			expect(confirmButton().textContent).toBe("Checking your sign-in…");
+			await act(async () => answer());
+		});
+
+		it("a retry after the data went says the data is already deleted", async () => {
+			// The data goes, then Clerk won't delete the login.
+			mocks.deleteUser.mockRejectedValueOnce(new Error("offline"));
+			render(<AccountSection />);
+			open();
+			choose(ACCOUNT);
+			await act(async () => fireEvent.click(confirmButton()));
+			expect(screen.getByRole("alert").textContent).toMatch(
+				/fairway data was deleted/i,
+			);
+
+			// Back later: the sign-in is too old, and the golfer closes the dialog.
+			mocks.checkAuthorization.mockReturnValue(false);
+			mocks.dialog = "cancel";
+			await act(async () => fireEvent.click(confirmButton()));
+			const alert = screen.getByRole("alert").textContent ?? "";
+			expect(alert).toMatch(/fairway data is already deleted/i);
+			expect(alert).not.toMatch(/^nothing was deleted|keep everything/i);
+			expect(mocks.deleteMyData).toHaveBeenCalledTimes(1);
+		});
 	});
 	describe("deleting the Clerk user", () => {
-		it("deletes nobody once another account is signed in", async () => {
+		it("deletes nobody once another account is signed in, and doesn't advise deleting again", async () => {
 			mocks.deleteMyData.mockImplementation(async () => {
 				// Another tab signs in to another account while the data goes.
 				mocks.liveUserId = "user_other";
@@ -431,9 +486,11 @@ describe("account deletion", () => {
 			await act(async () => fireEvent.click(confirmButton()));
 
 			expect(mocks.deleteUser).not.toHaveBeenCalled();
-			expect(screen.getByRole("alert").textContent).toMatch(
-				/your appelent login wasn't/i,
-			);
+			const alert = screen.getByRole("alert").textContent ?? "";
+			expect(alert).toMatch(/another account is signed in now/i);
+			expect(alert).not.toMatch(/try again/i);
+			// No button left that would delete the other account.
+			expect(screen.queryByRole("region")).toBeNull();
 		});
 
 		it("says the login is left when the golfer closes Clerk's dialog at the last step", async () => {

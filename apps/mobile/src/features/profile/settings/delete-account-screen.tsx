@@ -5,7 +5,7 @@ import {
 } from "@fairway/core/account-deletion";
 import { useMutation } from "convex/react";
 import { Stack } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { api } from "../../../convex/api";
 import { clearLastKnown } from "../../../convex/last-known";
@@ -38,6 +38,8 @@ export function DeleteAccountScreen() {
 	const { user } = useUser();
 	const deleteMyData = useMutation(api.account.deleteMyData);
 	const [deleting, setDeleting] = useState<DeletionChoice | null>(null);
+	/** The Clerk user whose Fairway data a run deleted, with more left to do. */
+	const dataGoneFor = useRef<string | null>(null);
 
 	async function onDelete(choice: DeletionChoice) {
 		if (!user) return;
@@ -79,11 +81,20 @@ export function DeleteAccountScreen() {
 			return;
 		}
 		setDeleting(null);
+		if (result === "sign-out" || result === "login") {
+			dataGoneFor.current = user.id;
+		}
+		// A retry stopped before deleting more: the data may already be gone.
+		const finishing = dataGoneFor.current === user.id;
 		if (result === "sign-in") {
-			// Nothing was deleted. Cancelling keeps the golfer signed in here.
+			// Nothing (more) was deleted. Cancelling keeps the golfer signed in.
 			const signOutNow = await confirm({
-				title: t.profile.deleteSignInTitle,
-				message: t.profile.deleteSignInMessage,
+				title: finishing
+					? t.profile.deleteFinishTitle
+					: t.profile.deleteSignInTitle,
+				message: finishing
+					? t.profile.deleteFinishMessage
+					: t.profile.deleteSignInMessage,
 				confirmLabel: t.profile.deleteSignInConfirm,
 			});
 			// As Profile's own sign-out; the auth stack replaces this screen.
@@ -92,7 +103,10 @@ export function DeleteAccountScreen() {
 		}
 		toast.error(
 			{
-				check: t.profile.deleteCheckError,
+				check: finishing
+					? t.profile.deleteFinishCheckError
+					: t.profile.deleteCheckError,
+				changed: t.profile.deleteChangedError,
 				data: t.profile.deleteError,
 				"sign-out": t.profile.deleteSignOutError,
 				login: t.profile.deleteLoginError,
