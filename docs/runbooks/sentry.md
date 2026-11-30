@@ -152,7 +152,9 @@ Maintainer's hourly incident check files new Sentry issues in Linear.
 - A new cron goes through `internal.jobFailures.runCron` with
   `viaScheduler(target, args)`; `convex/jobFailures.test.ts` fails otherwise.
 - Failures of queries, mutations and actions a client calls reach Sentry
-  through the client's own reporting.
+  only when the client lets the error through to its own reporting.
+  A failure the UI catches and shows (a form's error state) is not reported
+  (APP-1044).
 
 Do not run `pnpm sentry:convex` against production: Sentry would get each
 scheduled failure twice.
