@@ -11,9 +11,11 @@ packages:
 minimumReleaseAge: 4320
 # Exempt a package only with a dated reason; remove it once the version ages out.
 minimumReleaseAgeExclude:
-  # 2026-12-01 (APP-1077): critical alert 110's fix, published 2026-11-28 18:48 UTC.
-  # Only this version is exempt; remove the entry after 2026-12-01 18:48 UTC.
-  - cross-spawn@7.1.0
+  # 2026-12-01 (APP-1077): cross-spawn 7.1.2 carries critical alert 110's fix plus
+  # 7.1.1's follow-up fix (GHSA-w3gc-668g-rf8f) and 7.1.2's regression fix; it was
+  # published 2026-11-29 03:57 UTC. Only this version is exempt; remove the entry
+  # after 2026-12-02 03:57 UTC.
+  - cross-spawn@7.1.2
 
 # pnpm 11 build-script ledger. Scripts are denied by default, and an install
 # with an unlisted script fails with ERR_PNPM_IGNORED_BUILDS. `true` only for
@@ -83,7 +85,8 @@ overrides:
 
 # APP-1077 (2026-12-01): security floor for Dependabot alert 110 (critical,
 # GHSA-ghv9-86vm-4v8m). @expo/spawn-async, @react-native/debugger-shell,
-# execa 5, foreground-child, and password-prompt ask for cross-spawn ^7.0.x;
-# 7.1.0 is the in-major fix. Build/dev tooling only; remove once no parent
-# resolves below it.
-  "cross-spawn@>=7 <7.1.0": "^7.1.0"
+# execa 5, foreground-child, and password-prompt ask for cross-spawn ^7.0.x.
+# 7.1.0 fixes alert 110; 7.1.1 fixes the follow-up GHSA-w3gc-668g-rf8f and 7.1.2
+# the batch-file %~dp0 regression 7.1.0 introduced, so the floor is 7.1.2. All
+# Windows-only. Build/dev tooling only; remove once no parent resolves below it.
+  "cross-spawn@>=7 <7.1.2": "^7.1.2"
