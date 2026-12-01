@@ -10,8 +10,10 @@ packages:
 # .github/dependabot.yml's cooldown (7 days) must stay at or above it.
 minimumReleaseAge: 4320
 # Exempt a package only with a dated reason; remove it once the version ages out.
-# minimumReleaseAgeExclude:
-#   - some-package # 2026-11-01: security fix not yet 3 days old
+minimumReleaseAgeExclude:
+  # 2026-12-01 (APP-1077): critical alert 110's fix, published 2026-11-28 18:48 UTC.
+  # Only this version is exempt; remove the entry after 2026-12-01 18:48 UTC.
+  - cross-spawn@7.1.0
 
 # pnpm 11 build-script ledger. Scripts are denied by default, and an install
 # with an unlisted script fails with ERR_PNPM_IGNORED_BUILDS. `true` only for
@@ -78,3 +80,10 @@ overrides:
   # ask for uuid 7/8/9 and call only v1(), v4(), validate(), and version(), all
   # unchanged in CommonJS uuid 11.1.1.
   "uuid@<11.1.1": "^11.1.1"
+
+# APP-1077 (2026-12-01): security floor for Dependabot alert 110 (critical,
+# GHSA-ghv9-86vm-4v8m). @expo/spawn-async, @react-native/debugger-shell,
+# execa 5, foreground-child, and password-prompt ask for cross-spawn ^7.0.x;
+# 7.1.0 is the in-major fix. Build/dev tooling only; remove once no parent
+# resolves below it.
+  "cross-spawn@>=7 <7.1.0": "^7.1.0"
