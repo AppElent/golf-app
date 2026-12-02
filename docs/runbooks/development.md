@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running Fairway locally, running its checks, or adding an environment variable.
-version: 1.3.0
+version: 1.4.0
 ---
 
 # Local development
@@ -93,6 +93,34 @@ arguments `main` gives it.
   worktree ([workspaces](../standards/workspaces.md)). If a branch did push
   there (`pnpm dev:watch` or `convex dev` from the branch), push `main` back
   when done.
+
+## Regenerate `convex/_generated`
+
+To refresh the committed Convex codegen (for example after a Convex upgrade)
+without touching any shared deployment, use an anonymous local backend. Run
+each command on its own, as written (the agent guard allows only these shapes):
+
+```bash
+CONVEX_AGENT_MODE=anonymous npx convex env set CLERK_JWT_ISSUER_DOMAIN https://placeholder.clerk.accounts.dev
+CONVEX_AGENT_MODE=anonymous npx convex dev --once
+```
+
+- **Why the first command:** `convex/auth.config.ts` reads
+  `CLERK_JWT_ISSUER_DOMAIN`, and Convex refuses to push an auth config whose
+  variable is unset (`Environment variable CLERK_JWT_ISSUER_DOMAIN is used in
+  auth config file but its value was not set`). A new anonymous deployment has
+  no variables, and `pnpm env:apply local --only file` writes only local files.
+  Any value works for codegen, because the anonymous deployment is local and
+  throwaway; signed-in calls against it will not work with the placeholder.
+- **What it changes:** `convex/_generated` (commit that) and `.env.local`, where
+  `convex dev` points `CONVEX_DEPLOYMENT` and `VITE_CONVEX_URL` at the local
+  backend. `.env.local` stays uncommitted. `pnpm env:apply local --only file`
+  rewrites `VITE_CONVEX_URL` but not `CONVEX_DEPLOYMENT`, so a worktree that
+  later needs the shared dev deployment uses the explicit
+  `CONVEX_DEPLOYMENT=dev:amiable-cuttlefish-923` commands above.
+- **What it does not do:** it never touches the shared dev deployment
+  `dev:amiable-cuttlefish-923`, and it is not a substitute for the post-merge
+  dev push above.
 
 ## Environment
 
