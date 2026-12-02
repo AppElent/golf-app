@@ -13,7 +13,7 @@
 // base, mobile-update-production's soaked commit) edits that copy too, with
 // `--if-listed`, because an older commit may not list the package.
 // Only node built-ins: this runs before the install.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -51,7 +51,8 @@ function escape(text) {
 	return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// realpath: argv[1] keeps a symlinked path (macOS /var, $RUNNER_TEMP), the URL does not.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const args = process.argv.slice(2);
 	let file = "pnpm-workspace.yaml";
 	let ifListed = false;
