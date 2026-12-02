@@ -42,9 +42,36 @@ on the production step of the same run, and the standard's backward-compatibilit
 rule (expand, then contract) is the only guard for installed apps.
 
 A manual **Run workflow** on another branch deploys that branch to staging
-only. Production always deploys from `main`. There is no `dev` environment and
-no local deploy script: local work runs against your worktree's own Convex
-deployment (`appelent.json` `workspace.backend`).
+only. Production always deploys from `main`. There is no local deploy script:
+local work runs against your worktree's own Convex deployment
+(`appelent.json` `workspace.backend`), by default the shared dev deployment.
+
+## Convex dev
+
+**Convex dev** (`.github/workflows/convex-dev.yml`) keeps the shared dev
+deployment `dev:amiable-cuttlefish-923` on `main`'s functions, so dev clients,
+simulators and local web never run older functions than `main`. It runs on a
+push to `main` that changes `convex/**`, `packages/core/**`, the lockfile or the
+workflow itself, and by **Run workflow** on `main` (any other branch fails at
+the ref guard).
+
+- It is its own workflow: it never waits for, blocks, or cancels staging or
+  production, and its failure leaves them untouched.
+- Runs queue in group `deploy-dev` (`cancel-in-progress: false`), so an older
+  `main` never overwrites a newer one.
+- It runs in the `dev` GitHub Environment (deployment branch `main` only) and
+  reads `CONVEX_DEPLOY_KEY` there: a **development** deploy key, from
+  `convex-deploy-key` in Infisical `dev`. Before installing anything it fails
+  with an `::error::` when the key is missing or is not a `dev:` key for
+  `amiable-cuttlefish-923`, so it can never reach production, a preview, or
+  another dev deployment.
+- It runs `convex deploy` (with a `dev:` key that targets the dev deployment),
+  then lists `convex function-spec` in the run summary.
+
+When it fails, start a new run on `main` (Run workflow; "Re-run jobs" would
+redeploy that run's older commit over a newer `main`). The manual push in
+[development](development.md#shared-dev-deployment) is the fallback. It pushes
+functions only; it does not run `courseCatalog:sync`.
 
 ## Auth
 
@@ -69,12 +96,14 @@ pnpm env:plan staging                 # review, then
 pnpm env:apply staging --only github
 pnpm env:apply production --only github
 pnpm env:apply preview --only github
+pnpm env:apply dev --only github
 ```
 
 Staging and production both read Infisical `prod`. Only production gets
 `CONVEX_DEPLOY_KEY` (`convex-deploy-key` in Infisical `prod`); staging gets the
 production `VITE_CONVEX_URL` instead. `convex-deploy-key` in Infisical `staging`
-is the preview key PR previews use.
+is the preview key PR previews use, and `convex-deploy-key` in Infisical `dev`
+is the development key **Convex dev** uses.
 
 ## One-time setup
 
@@ -84,6 +113,11 @@ is the preview key PR previews use.
    in Infisical `prod` under `/fairway` as `convex-deploy-key`.
 2. GitHub Environments `staging` (no protection) and `production` (branch:
    `main`, no required reviewers or wait timer), then the `env:apply` commands above.
+3. Development deploy key for **Convex dev**: Convex dashboard → the shared dev
+   deployment `amiable-cuttlefish-923` → Settings → Generate Development Deploy
+   Key. It starts with `dev:`. Store it in Infisical `dev` under `/fairway` as
+   `convex-deploy-key`, create the GitHub Environment `dev` with `main` as its
+   only deployment branch, then run `pnpm env:apply dev --only github`.
 
 ## Versions
 
@@ -121,6 +155,10 @@ and Sentry carry the commit.
 - **Check environment fails**: the named value is missing on that GitHub
   Environment, or production's `CONVEX_DEPLOY_KEY` is not a `prod:` key. Run
   `pnpm env:plan <environment>`, fix Infisical, and apply again.
+- **Convex dev fails at Check dev key**: the `dev` Environment has no
+  `CONVEX_DEPLOY_KEY`, or it is not a `dev:` key for `amiable-cuttlefish-923`. Fix `convex-deploy-key` in
+  Infisical `dev`, run `pnpm env:apply dev --only github`, and start a new run
+  on `main`.
 - **Catalog sync fails after the Convex deploy**: functions are live, the
   Worker is not flipped. Fix and re-run the job; the sync is idempotent.
   `deployment:functions:runInternalMutations` means the deploy key is scoped
