@@ -63,7 +63,8 @@
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "test": "jest --passWithNoTests",
-    "e2e:preview-sign-in": "maestro test .maestro/preview-sign-in.yaml"
+    "e2e:preview-sign-in": "maestro test .maestro/preview-sign-in.yaml",
+    "eas-build-pre-install": "node ../../scripts/ci-skip-builds.mjs --file ../../pnpm-workspace.yaml --if-listed node-datachannel"
   },
   "private": true,
   "runMobile": {

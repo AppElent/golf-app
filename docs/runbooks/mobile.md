@@ -85,6 +85,20 @@ installed preview app) is written from `staging`: `pnpm env:apply staging --only
   `eas build --local` on the runner and spend no EAS Build credits.
 - Cloud EAS builds and store submissions are manual release steps; nothing in CI
   submits.
+- Every EAS build, cloud or `--local`, first runs the `eas-build-pre-install`
+  script in `apps/mobile/package.json` (APP-1124). It sets node-datachannel to
+  `false` in the build's copy of `pnpm-workspace.yaml`
+  (`scripts/ci-skip-builds.mjs --if-listed`), so the install skips its prebuilt
+  download from GitHub Releases, which can be refused. Only Expo Device Hub on
+  a dev machine needs that binary. EAS runs the hook with `pnpm run` before
+  `node_modules` exists, so each eas.json profile sets
+  `pnpm_config_verify_deps_before_run=false`; without it pnpm installs first
+  and the hook comes too late. The committed file keeps `true`, and the runtime
+  fingerprint ignores both (`PackageJsonScriptsAll`, `EasJson`). In a cloud
+  build's log, check the "Pre-install hook" and "Install dependencies" phases.
+  `--if-listed` keeps the hook quiet when the ledger line is missing, so after
+  renaming or reformatting that line, check the hook still logs
+  "allowBuilds skips node-datachannel".
 - Updates: after each production deploy, **Deploy** runs **Mobile Update**
   (`.github/workflows/mobile-update.yml`). When the app changed since the
   `ota-preview` tag, it publishes to channel `preview` per platform if
