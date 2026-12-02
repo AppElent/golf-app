@@ -95,8 +95,8 @@ arguments `main` gives it.
   the **Convex dev** run for the merge commit is green. Only when it failed (and
   a new run on `main` fails too) does it run the manual push from updated `main`.
 - **Before runtime proof:** anyone starting a dev-client, simulator or local web
-  run checks that the latest **Convex dev** run is green for `main`'s head
-  commit, and only otherwise starts a new run (or the manual push) first.
+  run checks that the latest **Convex dev** run on `main` is green, and only
+  otherwise starts a new run (or the manual push) first.
 - **Feature branches:** a branch must not leave its unmerged functions on the
   shared deployment. To try backend changes, use a `cloud` (or `local`)
   worktree ([workspaces](../standards/workspaces.md)). If a branch did push

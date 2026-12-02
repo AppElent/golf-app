@@ -62,8 +62,9 @@ the ref guard).
 - It runs in the `dev` GitHub Environment (deployment branch `main` only) and
   reads `CONVEX_DEPLOY_KEY` there: a **development** deploy key, from
   `convex-deploy-key` in Infisical `dev`. Before installing anything it fails
-  with an `::error::` when the key is missing or does not start with `dev:`, so
-  it can never reach production or a preview deployment.
+  with an `::error::` when the key is missing or is not a `dev:` key for
+  `amiable-cuttlefish-923`, so it can never reach production, a preview, or
+  another dev deployment.
 - It runs `convex deploy` (with a `dev:` key that targets the dev deployment),
   then lists `convex function-spec` in the run summary.
 
@@ -155,7 +156,7 @@ and Sentry carry the commit.
   Environment, or production's `CONVEX_DEPLOY_KEY` is not a `prod:` key. Run
   `pnpm env:plan <environment>`, fix Infisical, and apply again.
 - **Convex dev fails at Check dev key**: the `dev` Environment has no
-  `CONVEX_DEPLOY_KEY`, or it is not a `dev:` key. Fix `convex-deploy-key` in
+  `CONVEX_DEPLOY_KEY`, or it is not a `dev:` key for `amiable-cuttlefish-923`. Fix `convex-deploy-key` in
   Infisical `dev`, run `pnpm env:apply dev --only github`, and start a new run
   on `main`.
 - **Catalog sync fails after the Convex deploy**: functions are live, the
