@@ -101,11 +101,17 @@ without touching any shared deployment, use an anonymous local backend. Run
 each command on its own, as written (the agent guard allows only these shapes):
 
 ```bash
+CONVEX_AGENT_MODE=anonymous npx convex dev --once
 CONVEX_AGENT_MODE=anonymous npx convex env set CLERK_JWT_ISSUER_DOMAIN https://placeholder.clerk.accounts.dev
 CONVEX_AGENT_MODE=anonymous npx convex dev --once
 ```
 
-- **Why the first command:** `convex/auth.config.ts` reads
+In a fresh worktree the first `dev --once` configures the anonymous deployment
+and then stops on the missing issuer; that is expected, because `env set` needs
+a configured deployment. The second `dev --once` finishes codegen. Once the
+deployment has the variable, later runs need only the last command.
+
+- **Why `env set`:** `convex/auth.config.ts` reads
   `CLERK_JWT_ISSUER_DOMAIN`, and Convex refuses to push an auth config whose
   variable is unset (`Environment variable CLERK_JWT_ISSUER_DOMAIN is used in
   auth config file but its value was not set`). A new anonymous deployment has
