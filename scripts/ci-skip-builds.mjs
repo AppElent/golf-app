@@ -25,7 +25,10 @@ export function skipBuilds(workspaceYaml, packages, { ifListed = false } = {}) {
 	const lines = workspaceYaml.split("\n");
 	const start = lines.indexOf("allowBuilds:");
 	if (start === -1) {
-		if (ifListed) return workspaceYaml;
+		if (ifListed) {
+			console.log("No allowBuilds block; nothing to skip");
+			return workspaceYaml;
+		}
 		throw new Error("pnpm-workspace.yaml has no allowBuilds");
 	}
 	let end = start + 1;
@@ -35,7 +38,10 @@ export function skipBuilds(workspaceYaml, packages, { ifListed = false } = {}) {
 		const key = new RegExp(`^(\\s+)("${escape(name)}"|${escape(name)}):\\s*true\\b.*$`);
 		const matches = [];
 		for (let i = start + 1; i < end; i++) if (key.test(lines[i])) matches.push(i);
-		if (matches.length === 0 && ifListed) continue;
+		if (matches.length === 0 && ifListed) {
+			console.log(`allowBuilds lists no "${name}: true"; nothing to skip`);
+			continue;
+		}
 		if (matches.length !== 1) {
 			throw new Error(
 				`allowBuilds has ${matches.length} "${name}: true" entries; expected 1. Update .github/actions/setup when the ledger changes.`,

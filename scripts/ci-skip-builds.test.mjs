@@ -1,8 +1,19 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { skipBuilds } from "./ci-skip-builds.mjs";
 
-const workspace = readFileSync("pnpm-workspace.yaml", "utf8");
+// A fixture, not the real file: in CI the setup action has already edited it.
+const workspace = `packages:
+  - "apps/*"
+
+allowBuilds:
+  esbuild: true # bundler binary
+  node-datachannel: true # Expo Device Hub's Android streaming binary
+  "@sentry/cli": true # downloads sentry-cli
+  core-js: false # postinstall is a sponsorship notice
+
+overrides:
+  "tar@<7.5.21": "^7.5.21"
+`;
 
 describe("skipBuilds", () => {
 	it("turns node-datachannel's build off and leaves every other line alone", () => {
