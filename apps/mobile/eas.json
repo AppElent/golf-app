@@ -22,8 +22,11 @@
 			"autoIncrement": true,
 			"channel": "preview",
 			"environment": "preview",
-			"env": { "APP_VARIANT": "preview", "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
-				"pnpm_config_verify_deps_before_run": "false" }
+			"env": {
+				"APP_VARIANT": "preview",
+				"SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+				"pnpm_config_verify_deps_before_run": "false"
+			}
 		},
 		"preview-internal": {
 			"extends": "preview",
@@ -45,8 +48,11 @@
 			"autoIncrement": true,
 			"channel": "production",
 			"environment": "production",
-			"env": { "APP_VARIANT": "production", "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
-				"pnpm_config_verify_deps_before_run": "false" }
+			"env": {
+				"APP_VARIANT": "production",
+				"SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+				"pnpm_config_verify_deps_before_run": "false"
+			}
 		}
 	},
 	"submit": {

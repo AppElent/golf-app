@@ -51,7 +51,7 @@ export function skipBuilds(workspaceYaml, packages, { ifListed = false } = {}) {
 		}
 		if (matches.length !== 1) {
 			throw new Error(
-				`allowBuilds has ${matches.length} "${name}: true" entries; expected 1. Update .github/actions/setup when the ledger changes.`,
+				`allowBuilds has ${matches.length} "${name}: true" entries; expected 1. Update its callers (.github/actions/setup, apps/mobile eas-build-pre-install) when the ledger changes.`,
 			);
 		}
 		const i = matches[0];

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,14 +94,21 @@ describe("EAS pre-install hook", () => {
 		const cwd = join(dir, "apps", "mobile");
 		mkdirSync(join(dir, "scripts"), { recursive: true });
 		mkdirSync(cwd, { recursive: true });
-		copyFileSync(fileURLToPath(new URL("./ci-skip-builds.mjs", import.meta.url)), join(dir, "scripts", "ci-skip-builds.mjs"));
+		copyFileSync(
+			fileURLToPath(new URL("./ci-skip-builds.mjs", import.meta.url)),
+			join(dir, "scripts", "ci-skip-builds.mjs"),
+		);
 		writeFileSync(join(dir, "pnpm-workspace.yaml"), workspace);
 		const run = () => execSync(hook, { cwd, encoding: "utf8" });
 
-		run();
-		const once = readFileSync(join(dir, "pnpm-workspace.yaml"), "utf8");
-		expect(once).toBe(skipBuilds(workspace, ["node-datachannel"]));
-		run();
-		expect(readFileSync(join(dir, "pnpm-workspace.yaml"), "utf8")).toBe(once);
+		try {
+			run();
+			const once = readFileSync(join(dir, "pnpm-workspace.yaml"), "utf8");
+			expect(once).toBe(skipBuilds(workspace, ["node-datachannel"]));
+			run();
+			expect(readFileSync(join(dir, "pnpm-workspace.yaml"), "utf8")).toBe(once);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

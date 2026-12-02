@@ -96,6 +96,9 @@ installed preview app) is written from `staging`: `pnpm env:apply staging --only
   and the hook comes too late. The committed file keeps `true`, and the runtime
   fingerprint ignores both (`PackageJsonScriptsAll`, `EasJson`). In a cloud
   build's log, check the "Pre-install hook" and "Install dependencies" phases.
+  `--if-listed` keeps the hook quiet when the ledger line is missing, so after
+  renaming or reformatting that line, check the hook still logs
+  "allowBuilds skips node-datachannel".
 - Updates: after each production deploy, **Deploy** runs **Mobile Update**
   (`.github/workflows/mobile-update.yml`). When the app changed since the
   `ota-preview` tag, it publishes to channel `preview` per platform if
