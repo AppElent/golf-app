@@ -1,3 +1,9 @@
+// @vitest-environment node
+import { execSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { skipBuilds } from "./ci-skip-builds.mjs";
 
@@ -23,14 +29,14 @@ describe("skipBuilds", () => {
 		expect(after).toHaveLength(before.length);
 		const changed = after.filter((line, i) => line !== before[i]);
 		expect(changed).toEqual([
-			"  node-datachannel: false # skipped in CI (APP-1088)",
+			"  node-datachannel: false # skipped by scripts/ci-skip-builds.mjs (APP-1088)",
 		]);
 	});
 
 	it("handles quoted scoped names", () => {
 		const yaml = 'allowBuilds:\n  "@sentry/cli": true # binary\n  esbuild: true\n';
 		expect(skipBuilds(yaml, ["@sentry/cli"])).toBe(
-			'allowBuilds:\n  "@sentry/cli": false # skipped in CI (APP-1088)\n  esbuild: true\n',
+			'allowBuilds:\n  "@sentry/cli": false # skipped by scripts/ci-skip-builds.mjs (APP-1088)\n  esbuild: true\n',
 		);
 	});
 
@@ -52,8 +58,50 @@ describe("skipBuilds", () => {
 		);
 	});
 
+	it("with ifListed, leaves an already skipped entry alone, so the EAS hook can run twice", () => {
+		const once = skipBuilds(workspace, ["node-datachannel"], { ifListed: true });
+		expect(skipBuilds(once, ["node-datachannel"], { ifListed: true })).toBe(once);
+	});
+
 	it("does not match a package whose name only starts with the requested one", () => {
 		const yaml = "allowBuilds:\n  esbuild-wasm: true\n";
 		expect(() => skipBuilds(yaml, ["esbuild"])).toThrow();
+	});
+});
+
+// APP-1124: EAS runs `pnpm run eas-build-pre-install` in apps/mobile before the
+// install. Without pnpm_config_verify_deps_before_run=false, pnpm installs
+// first and runs node-datachannel's build script before the hook can skip it.
+describe("EAS pre-install hook", () => {
+	const mobile = fileURLToPath(new URL("../apps/mobile/", import.meta.url));
+	const hook = JSON.parse(readFileSync(join(mobile, "package.json"), "utf8")).scripts[
+		"eas-build-pre-install"
+	];
+	const eas = JSON.parse(readFileSync(join(mobile, "eas.json"), "utf8"));
+
+	it("turns off verifyDepsBeforeRun in every build profile", () => {
+		const env = (name) => {
+			const profile = eas.build[name];
+			return { ...(profile.extends ? env(profile.extends) : {}), ...profile.env };
+		};
+		for (const name of Object.keys(eas.build)) {
+			expect(env(name).pnpm_config_verify_deps_before_run, name).toBe("false");
+		}
+	});
+
+	it("skips node-datachannel in the root workspace file, and is a no-op the second time", () => {
+		const dir = mkdtempSync(join(tmpdir(), "eas-hook-"));
+		const cwd = join(dir, "apps", "mobile");
+		mkdirSync(join(dir, "scripts"), { recursive: true });
+		mkdirSync(cwd, { recursive: true });
+		copyFileSync(fileURLToPath(new URL("./ci-skip-builds.mjs", import.meta.url)), join(dir, "scripts", "ci-skip-builds.mjs"));
+		writeFileSync(join(dir, "pnpm-workspace.yaml"), workspace);
+		const run = () => execSync(hook, { cwd, encoding: "utf8" });
+
+		run();
+		const once = readFileSync(join(dir, "pnpm-workspace.yaml"), "utf8");
+		expect(once).toBe(skipBuilds(workspace, ["node-datachannel"]));
+		run();
+		expect(readFileSync(join(dir, "pnpm-workspace.yaml"), "utf8")).toBe(once);
 	});
 });
