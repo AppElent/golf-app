@@ -50,6 +50,8 @@ jobs:
       - name: Install base
         run: |
           if [ -f .base/apps/mobile/package.json ]; then
+            # APP-1088: the base's own ledger, as the setup action did for HEAD.
+            node scripts/ci-skip-builds.mjs --file .base/pnpm-workspace.yaml --if-listed node-datachannel
             cd .base && pnpm install --frozen-lockfile --prefer-offline
           fi
 

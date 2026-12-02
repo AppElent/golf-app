@@ -166,7 +166,13 @@ jobs:
         env:
           COMMIT: ${{ steps.soaked.outputs.commit }}
         run: |
+          # APP-1088: the setup action edited pnpm-workspace.yaml, which would
+          # block the checkout. Drop the edit, then apply it to the soaked
+          # commit's ledger with HEAD's script (older commits lack it).
+          cp scripts/ci-skip-builds.mjs "$RUNNER_TEMP/"
+          git checkout --quiet -- pnpm-workspace.yaml
           git checkout --quiet "$COMMIT"
+          node "$RUNNER_TEMP/ci-skip-builds.mjs" --if-listed node-datachannel
           pnpm install --frozen-lockfile --prefer-offline
 
       - name: Fingerprints cover native modules
