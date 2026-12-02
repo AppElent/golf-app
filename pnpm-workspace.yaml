@@ -25,7 +25,7 @@ allowBuilds:
   esbuild: true # bundler binary
   workerd: true # Cloudflare Workers runtime for wrangler and the Vite plugin
   sharp: true # wrangler/miniflare image binary, needed by the local dev server
-  node-datachannel: true # Expo Device Hub's Android streaming binary
+  node-datachannel: true # Expo Device Hub's Android streaming binary; CI turns it off (scripts/ci-skip-builds.mjs)
   "@sentry/cli": true # downloads sentry-cli for source-map and debug-symbol upload
   lefthook: true # postinstall installs the git hooks
   "@clerk/shared": false # postinstall is a telemetry notice

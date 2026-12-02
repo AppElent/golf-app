@@ -1,0 +1,52 @@
+// CI only (APP-1088): turn `allowBuilds` entries off in pnpm-workspace.yaml
+// before `pnpm install`, for packages whose build script CI never needs.
+//
+//   node scripts/ci-skip-builds.mjs <package>...
+//
+// pnpm 11 reads `allowBuilds` only from pnpm-workspace.yaml (no env or CLI
+// override), so `.github/actions/setup` edits the checkout's copy. Leave the
+// edit in place for the whole job: with `verifyDepsBeforeRun: install`,
+// restoring it makes the next `pnpm run` reinstall and run the script after
+// all. `false` keeps the package listed, so the install does not fail with
+// ERR_PNPM_IGNORED_BUILDS, and the lockfile and the runtime fingerprint stay
+// the same. Only node built-ins: this runs before the install.
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/** Returns `workspaceYaml` with each named `allowBuilds` entry set to `false`. */
+export function skipBuilds(workspaceYaml, packages) {
+	const lines = workspaceYaml.split("\n");
+	const start = lines.indexOf("allowBuilds:");
+	if (start === -1) throw new Error("pnpm-workspace.yaml has no allowBuilds");
+	let end = start + 1;
+	while (end < lines.length && /^\s+\S/.test(lines[end])) end++;
+
+	for (const name of packages) {
+		const key = new RegExp(`^(\\s+)("${escape(name)}"|${escape(name)}):\\s*true\\b.*$`);
+		const matches = [];
+		for (let i = start + 1; i < end; i++) if (key.test(lines[i])) matches.push(i);
+		if (matches.length !== 1) {
+			throw new Error(
+				`allowBuilds has ${matches.length} "${name}: true" entries; expected 1. Update .github/actions/setup when the ledger changes.`,
+			);
+		}
+		const i = matches[0];
+		lines[i] = lines[i].replace(key, "$1$2: false # skipped in CI (APP-1088)");
+	}
+	return lines.join("\n");
+}
+
+function escape(text) {
+	return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+	const packages = process.argv.slice(2);
+	if (packages.length === 0) {
+		console.error("Usage: node scripts/ci-skip-builds.mjs <package>...");
+		process.exit(1);
+	}
+	const file = "pnpm-workspace.yaml";
+	writeFileSync(file, skipBuilds(readFileSync(file, "utf8"), packages));
+	console.log(`allowBuilds: skipped ${packages.join(", ")} for this CI job`);
+}
