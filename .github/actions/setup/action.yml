@@ -7,7 +7,7 @@ runs:
     - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
     # The one Node version for CI, deploys and mobile workflows.
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-      with: { node-version: 22 } # TEMP APP-1088 proof: no store cache
+      with: { node-version: 22, cache: pnpm }
     # APP-1088: node-datachannel (Expo Device Hub, dev machines only) downloads
     # its binary from GitHub Releases on a store-cache miss, and a refused
     # download fails the whole install. CI never loads it. The edit stays for
