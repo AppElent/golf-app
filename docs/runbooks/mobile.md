@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 1.4.0
+version: 1.4.1
 ---
 
 # Mobile app (Fairway)
@@ -25,6 +25,9 @@ On an iOS simulator, run and drive the dev client with `node scripts/run-mobile.
   (`app.json` → `extra.eas.projectId`).
 - Convex: the same deployment as the web app (project "golf"; dev
   `dev:amiable-cuttlefish-923`). The phone needs the cloud URL, never localhost.
+  That dev deployment is shared and can lag `main`: before a dev-client or
+  simulator run, push `main` to it
+  ([shared dev deployment](development.md#shared-dev-deployment)).
 - Clerk: the web app's Clerk application; native sign-in uses `@clerk/expo`.
 
 ## Local development

@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running Fairway locally, running its checks, or adding an environment variable.
-version: 1.2.0
+version: 1.3.0
 ---
 
 # Local development
@@ -22,7 +22,7 @@ Jest.
 
 ```bash
 pnpm dev              # Vite dev server only, port 3000
-pnpm dev:watch        # Convex dev (watching) + Vite; use when editing convex/
+pnpm dev:watch        # Convex dev (watching) + Vite; pushes this checkout to the shared dev deployment (below)
 pnpm generate-routes  # route tree codegen
 pnpm check            # Biome + mobile structure + repo layout checks
 pnpm lint:fix         # biome check --write
@@ -63,6 +63,36 @@ production), push a throwaway public action that calls it with
 `pnpm exec convex run <file>:<name> --identity '{"subject":"user_…"}'`, then
 delete the file and push again. A deployment made by
 `node scripts/workspace.mjs prepare` is disposable and fits.
+
+## Shared dev deployment
+
+Every worktree uses one dev Convex deployment, `dev:amiable-cuttlefish-923`
+([workspaces](../standards/workspaces.md), default `backend.mode: "none"`), and the
+web dev server, dev clients and simulator runs all talk to it. Nothing pushes
+`main` there on its own, so it drifts behind the app code and a dev client
+built from `main` fails (for example `ArgumentValidationError` on a field that
+`main` added). Keep it on `main` with the dev push Eric approved
+([agent permissions](../standards/agent-permissions.md#fairway-golf-app-dev-convex-push)).
+It needs no deploy key and cannot reach production. From an up-to-date checkout
+or worktree of `origin/main`:
+
+```bash
+env -u CONVEX_DEPLOY_KEY CONVEX_DEPLOYMENT=dev:amiable-cuttlefish-923 pnpm exec convex dev --once
+env -u CONVEX_DEPLOY_KEY CONVEX_DEPLOYMENT=dev:amiable-cuttlefish-923 pnpm exec convex function-spec
+```
+
+The second command is read-only: check that the function you need has the
+arguments `main` gives it.
+
+- **After a merge:** the agent that merges a PR touching `convex/` runs the
+  push from updated `main` as a post-merge step.
+- **Before runtime proof:** anyone starting a dev-client, simulator or local web
+  run first runs the push from `main`, so the deployment matches `main`.
+- **Feature branches:** a branch must not leave its unmerged functions on the
+  shared deployment. To try backend changes, use a `cloud` (or `local`)
+  worktree ([workspaces](../standards/workspaces.md)). If a branch did push
+  there (`pnpm dev:watch` or `convex dev` from the branch), push `main` back
+  when done.
 
 ## Environment
 
