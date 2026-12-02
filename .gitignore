@@ -22,3 +22,6 @@ CLAUDE.local.md
 /test-results
 /playwright-report
 e2e/.auth
+
+# Agent screenshots; pnpm worktrees moves them to ~/Developer/.screenshots
+.screenshots/
