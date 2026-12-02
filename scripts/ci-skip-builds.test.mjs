@@ -30,6 +30,17 @@ describe("skipBuilds", () => {
 		expect(() => skipBuilds(outside, ["node-datachannel"])).toThrow();
 	});
 
+	it("with ifListed, leaves an older workspace without the entry alone", () => {
+		const older = "allowBuilds:\n  esbuild: true\n";
+		expect(skipBuilds(older, ["node-datachannel"], { ifListed: true })).toBe(older);
+		expect(skipBuilds("packages: []\n", ["node-datachannel"], { ifListed: true })).toBe(
+			"packages: []\n",
+		);
+		expect(skipBuilds(workspace, ["node-datachannel"], { ifListed: true })).toBe(
+			skipBuilds(workspace, ["node-datachannel"]),
+		);
+	});
+
 	it("does not match a package whose name only starts with the requested one", () => {
 		const yaml = "allowBuilds:\n  esbuild-wasm: true\n";
 		expect(() => skipBuilds(yaml, ["esbuild"])).toThrow();
