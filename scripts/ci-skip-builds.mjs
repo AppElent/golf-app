@@ -72,6 +72,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
 		console.error("Usage: node scripts/ci-skip-builds.mjs [--file <path>] [--if-listed] <package>...");
 		process.exit(1);
 	}
-	writeFileSync(file, skipBuilds(readFileSync(file, "utf8"), packages, { ifListed }));
-	console.log(`${file}: allowBuilds skips ${packages.join(", ")} for this CI job`);
+	const before = readFileSync(file, "utf8");
+	const after = skipBuilds(before, packages, { ifListed });
+	if (after !== before) {
+		writeFileSync(file, after);
+		console.log(`${file}: allowBuilds skips ${packages.join(", ")} for this CI job`);
+	}
 }
