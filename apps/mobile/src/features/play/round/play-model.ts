@@ -11,9 +11,11 @@ import {
 	type HoleScore,
 	hasResult,
 	OWNER_INDEX,
+	playerStrokes,
 	type RecordedScore,
 	scoreAt,
 } from "@fairway/core/round";
+import { formatVsPar, vsPar } from "@fairway/core/scoring";
 import type { LiveHole } from "../../live/hole/live-hole";
 import { nextHole } from "../../rounds/scoring/score-model";
 
@@ -115,6 +117,8 @@ export function lockScreenHole({
 	title,
 	holeRef,
 	detail,
+	par,
+	score,
 	units,
 	labels,
 	url,
@@ -124,6 +128,10 @@ export function lockScreenHole({
 	title: string;
 	holeRef: string;
 	detail: string;
+	/** "Par 4". */
+	par: string;
+	/** From `scoreSoFar`. */
+	score: string;
 	units: Units;
 	labels: { front: string; center: string; back: string };
 	url: string;
@@ -135,6 +143,8 @@ export function lockScreenHole({
 			hole: title,
 			holeShort: holeLabel(holeRef),
 			detail,
+			par,
+			score,
 			unit: units,
 			frontLabel: labels.front,
 			centerLabel: labels.center,
@@ -144,6 +154,19 @@ export function lockScreenHole({
 		url,
 		accepts: (fix) => isOnHole(fix, anchors),
 	};
+}
+
+/**
+ * The owner's score so far against par ("+3", "E", "−1"), over the holes
+ * with strokes; "" before any. Picked-up holes don't count, as on the card.
+ */
+export function scoreSoFar(
+	holes: readonly { par: number }[],
+	scores: readonly HoleScore[],
+): string {
+	const strokes = playerStrokes(holes.length, scores, OWNER_INDEX);
+	if (strokes.every((s) => s === null)) return "";
+	return formatVsPar(vsPar(holes, strokes));
 }
 
 /**

@@ -38,7 +38,10 @@ const supported = () => Platform.OS === "ios";
 
 type FixSource = "foreground" | "background";
 
-/** The hole being played, or null to end the activity. */
+/**
+ * The hole being played, or null to end the activity. Called again with the
+ * same hole when its props change (a hole scored): that shows at once.
+ */
 export function setLiveHole(next: LiveHole | null) {
 	if (!supported()) return;
 	if (!next) {
@@ -71,7 +74,7 @@ function show(position: LatLng, trigger: FixSource | "hole") {
 	};
 	// iOS starts activities only from the foreground.
 	if (!activity && trigger === "background") return;
-	const key = `${props.hole}|${props.front}|${props.center}|${props.back}`;
+	const key = `${props.hole}|${props.score}|${props.front}|${props.center}|${props.back}`;
 	const now = Date.now();
 	if (key === lastShown) return;
 	if (

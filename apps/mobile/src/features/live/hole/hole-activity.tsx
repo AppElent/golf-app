@@ -21,6 +21,10 @@ export type HoleActivityProps = {
 	holeShort: string;
 	/** "Par 4 · De Oosterhoutse". */
 	detail: string;
+	/** "Par 4": the watch's room. */
+	par: string;
+	/** The owner's score so far against par ("+3", "E"), "" before any. */
+	score: string;
 	front: string;
 	center: string;
 	back: string;
@@ -71,7 +75,102 @@ const HoleActivity = (
 			</Text>
 		</VStack>
 	);
+	const smallSide = (label: string, value: string) => (
+		<VStack spacing={0}>
+			<Text
+				modifiers={[
+					font({ size: 10, weight: "semibold" }),
+					foregroundStyle(muted),
+					lineLimit(1),
+				]}
+			>
+				{label}
+			</Text>
+			<Text
+				modifiers={[
+					font({ size: 17, weight: "semibold" }),
+					monospacedDigit(),
+					lineLimit(1),
+					fixedSize(),
+				]}
+			>
+				{value}
+			</Text>
+		</VStack>
+	);
 	return {
+		// The Apple Watch Smart Stack (and CarPlay): two short rows.
+		bannerSmall: (
+			<VStack
+				alignment="leading"
+				spacing={4}
+				modifiers={[padding({ horizontal: 10, vertical: 8 })]}
+			>
+				<HStack alignment="firstTextBaseline" spacing={6}>
+					<Text modifiers={[font({ size: 15, weight: "bold" }), lineLimit(1)]}>
+						{props.hole}
+					</Text>
+					<Text
+						modifiers={[
+							font({ size: 13 }),
+							foregroundStyle(muted),
+							lineLimit(1),
+						]}
+					>
+						{props.par}
+					</Text>
+					<Spacer />
+					<Text
+						modifiers={[
+							font({ size: 15, weight: "bold" }),
+							monospacedDigit(),
+							lineLimit(1),
+							fixedSize(),
+						]}
+					>
+						{props.score}
+					</Text>
+				</HStack>
+				<HStack alignment="bottom">
+					{smallSide(props.frontLabel, props.front)}
+					<Spacer />
+					<VStack spacing={0}>
+						<Text
+							modifiers={[
+								font({ size: 10, weight: "semibold" }),
+								foregroundStyle(accent),
+								lineLimit(1),
+							]}
+						>
+							{props.centerLabel}
+						</Text>
+						<HStack alignment="lastTextBaseline" spacing={2}>
+							<Text
+								modifiers={[
+									font({ size: 24, weight: "heavy" }),
+									monospacedDigit(),
+									foregroundStyle(accent),
+									lineLimit(1),
+									fixedSize(),
+								]}
+							>
+								{props.center}
+							</Text>
+							<Text
+								modifiers={[
+									font({ size: 11, weight: "semibold" }),
+									foregroundStyle(accent),
+								]}
+							>
+								{props.unit}
+							</Text>
+						</HStack>
+					</VStack>
+					<Spacer />
+					{smallSide(props.backLabel, props.back)}
+				</HStack>
+			</VStack>
+		),
 		banner: (
 			<HStack modifiers={[padding({ horizontal: 16, vertical: 12 })]}>
 				<VStack alignment="leading" spacing={2}>

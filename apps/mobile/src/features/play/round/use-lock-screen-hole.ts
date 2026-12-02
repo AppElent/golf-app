@@ -19,6 +19,7 @@ export function useLockScreenHole({
 	meta,
 	holeTitle,
 	courseName,
+	score,
 	units,
 	position,
 	enabled,
@@ -27,6 +28,8 @@ export function useLockScreenHole({
 	meta: { ref: string; par: number; strokeIndex: number } | undefined;
 	holeTitle: string;
 	courseName: string;
+	/** The owner's score so far, from `scoreSoFar`. */
+	score: string;
 	units: Units;
 	position: LatLng | null;
 	enabled: boolean;
@@ -36,7 +39,7 @@ export function useLockScreenHole({
 		{ title: t.play.trackingTitle, body: t.play.trackingBody },
 		enabled,
 	);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: per hole and language
+	// biome-ignore lint/correctness/useExhaustiveDependencies: per hole, score and language
 	useEffect(() => {
 		if (!anchors || !meta || !enabled) return;
 		setLiveHole(
@@ -46,12 +49,14 @@ export function useLockScreenHole({
 				title: holeTitle,
 				holeRef: meta.ref,
 				detail: `${fmt(t.play.holeMeta, { par: meta.par, si: meta.strokeIndex })} · ${courseName}`,
+				par: fmt(t.play.holePar, { par: meta.par }),
+				score,
 				units,
 				labels: t.play,
 				url: Linking.createURL("/play"),
 			}),
 		);
-	}, [anchors, holeTitle, units, t, enabled]);
+	}, [anchors, holeTitle, score, units, t, enabled]);
 	useEffect(() => () => setLiveHole(null), []);
 	// Real fixes only: the tee fallback would read as where the player stands.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: on a new fix only

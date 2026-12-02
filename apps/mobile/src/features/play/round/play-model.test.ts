@@ -10,6 +10,7 @@ import {
 	nextTeeAction,
 	nextTeeHole,
 	playerPosition,
+	scoreSoFar,
 } from "./play-model";
 
 const tee = { lat: 52, lng: 5.9 };
@@ -141,6 +142,8 @@ describe("lockScreenHole", () => {
 		title: "Hole 6",
 		holeRef: "(6)",
 		detail: "Par 4 · Welderen",
+		par: "Par 4",
+		score: "+2",
 		units: "yd" as const,
 		labels: { front: "F", center: "C", back: "B" },
 		url: "fairway://play",
@@ -155,6 +158,8 @@ describe("lockScreenHole", () => {
 			hole: "Hole 6",
 			holeShort: "6",
 			detail: "Par 4 · Welderen",
+			par: "Par 4",
+			score: "+2",
 			unit: "yd",
 			frontLabel: "F",
 			centerLabel: "C",
@@ -167,6 +172,39 @@ describe("lockScreenHole", () => {
 		const hole = lockScreenHole(input);
 		expect(hole?.accepts({ lat: 52.001, lng: 5 })).toBe(true);
 		expect(hole?.accepts({ lat: 51.9, lng: 5 })).toBe(false);
+	});
+});
+
+describe("scoreSoFar", () => {
+	const holes = [{ par: 4 }, { par: 3 }, { par: 5 }];
+
+	it("is empty before the owner has strokes on any hole", () => {
+		expect(scoreSoFar(holes, [])).toBe("");
+		expect(
+			scoreSoFar(holes, [
+				{ holeIndex: 0, playerIndex: 1, strokes: 5 },
+				{ holeIndex: 1, playerIndex: 0, nr: true },
+			]),
+		).toBe("");
+	});
+
+	it("counts only the owner's scored holes against their par", () => {
+		const scores = [
+			{ holeIndex: 0, playerIndex: 0, strokes: 6 },
+			{ holeIndex: 1, playerIndex: 0, strokes: 3 },
+			{ holeIndex: 1, playerIndex: 1, strokes: 9 },
+			{ holeIndex: 2, playerIndex: 0, nr: true },
+		];
+		expect(scoreSoFar(holes, scores)).toBe("+2");
+	});
+
+	it("reads even and under par as on the scorecard", () => {
+		expect(
+			scoreSoFar(holes, [{ holeIndex: 0, playerIndex: 0, strokes: 4 }]),
+		).toBe("E");
+		expect(
+			scoreSoFar(holes, [{ holeIndex: 2, playerIndex: 0, strokes: 3 }]),
+		).toBe("−2");
 	});
 });
 

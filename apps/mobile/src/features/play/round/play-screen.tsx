@@ -43,6 +43,7 @@ import {
 	nextTeeAction,
 	nextTeeHole,
 	playerPosition,
+	scoreSoFar,
 } from "./play-model";
 import { PlayNextTeeOffer } from "./play-next-tee-offer";
 import { PlaySimulationBanner } from "./play-simulation-banner";
@@ -194,6 +195,7 @@ export function PlayHole({
 		meta,
 		holeTitle,
 		courseName: active.course.name,
+		score: scoreSoFar(holes, active.scores),
 		units,
 		position: gps.position,
 		enabled: !simulated,
