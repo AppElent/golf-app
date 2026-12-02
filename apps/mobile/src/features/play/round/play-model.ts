@@ -157,8 +157,9 @@ export function lockScreenHole({
 }
 
 /**
- * The owner's score so far against par ("+3", "E", "−1"), over the holes
- * with strokes; "" before any. Picked-up holes don't count, as on the card.
+ * The owner's gross score so far against par ("+3", "E", "−1"), over the
+ * holes with strokes; "" before any. Picked-up holes don't count, as on the
+ * card. In a scramble player 0 is the owner's team. Any format: gross to par.
  */
 export function scoreSoFar(
 	holes: readonly { par: number }[],

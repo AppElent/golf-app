@@ -23,7 +23,7 @@ export type HoleActivityProps = {
 	detail: string;
 	/** "Par 4": the watch's room. */
 	par: string;
-	/** The owner's score so far against par ("+3", "E"), "" before any. */
+	/** Gross score so far against par ("+3", "E"), "" before any: the owner's, or their team's in a scramble. */
 	score: string;
 	front: string;
 	center: string;
