@@ -57,7 +57,7 @@ describe("convex-dev.yml", () => {
 		expect(workflow).toMatch(/run: pnpm exec convex deploy$/m);
 	});
 
-	it("checks the key before checkout and accepts only a dev: key", () => {
+	it("checks the key before checkout and accepts only the shared dev deployment's key", () => {
 		expect(workflow.indexOf("- name: Check dev key")).toBeLessThan(workflow.indexOf("actions/checkout@"));
 		const script = stepScript("Check dev key");
 		const cases = [
@@ -67,13 +67,15 @@ describe("convex-dev.yml", () => {
 			{ key: "prod:giddy-pelican-141|secret", ok: false },
 			{ key: "preview:eric-jansen:golf|secret", ok: false },
 			{ key: " dev:leading-space|secret", ok: false },
+			{ key: "dev:someone-elses-123|secret", ok: false },
+			{ key: "dev:amiable-cuttlefish-923", ok: false },
 		];
 		for (const { key, ok } of cases) {
 			const result = run(script, key === undefined ? {} : { CONVEX_DEPLOY_KEY: key });
 			expect(result.status === 0, `key ${JSON.stringify(key)}: ${result.stdout}${result.stderr}`).toBe(ok);
 			if (!ok) {
 				expect(result.stdout).toMatch(
-					/^::error::CONVEX_DEPLOY_KEY in the dev Environment is missing or not a dev: key\.$/m,
+					/^::error::CONVEX_DEPLOY_KEY in the dev Environment is missing or not a dev: key for amiable-cuttlefish-923\.$/m,
 				);
 				if (key) expect(result.stdout).not.toContain(key);
 			}

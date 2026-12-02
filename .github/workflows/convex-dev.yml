@@ -9,7 +9,8 @@
 # CONVEX_DEPLOY_KEY, from Infisical dev, written by
 # `pnpm env:apply dev --only github`.
 #
-# Adapted from the template: no convex.json in this repo, and the install uses
+# Adapted from the template: no convex.json in this repo, the key check pins
+# the shared deployment, and the install uses
 # the shared setup action (which skips node-datachannel's build, APP-1088).
 # convex/ imports @fairway/core as source, so no build step runs before deploy.
 name: Convex dev
@@ -48,11 +49,13 @@ jobs:
 
       # The deploy key alone picks the deployment, and an Environment without
       # its own key silently inherits a repository one, so check the prefix.
+      # Stricter than the template: the key must name the shared deployment,
+      # so a personal dev key cannot pass either.
       - name: Check dev key
         run: |
           case "$CONVEX_DEPLOY_KEY" in
-            dev:*) ;;
-            *) echo "::error::CONVEX_DEPLOY_KEY in the dev Environment is missing or not a dev: key."; exit 1 ;;
+            "dev:amiable-cuttlefish-923|"*) ;;
+            *) echo "::error::CONVEX_DEPLOY_KEY in the dev Environment is missing or not a dev: key for amiable-cuttlefish-923."; exit 1 ;;
           esac
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

@@ -67,8 +67,10 @@ the ref guard).
 - It runs `convex deploy` (with a `dev:` key that targets the dev deployment),
   then lists `convex function-spec` in the run summary.
 
-When it fails, re-run it from `main`; the manual push in
-[development](development.md#shared-dev-deployment) is the fallback.
+When it fails, start a new run on `main` (Run workflow; "Re-run jobs" would
+redeploy that run's older commit over a newer `main`). The manual push in
+[development](development.md#shared-dev-deployment) is the fallback. It pushes
+functions only; it does not run `courseCatalog:sync`.
 
 ## Auth
 
@@ -154,8 +156,8 @@ and Sentry carry the commit.
   `pnpm env:plan <environment>`, fix Infisical, and apply again.
 - **Convex dev fails at Check dev key**: the `dev` Environment has no
   `CONVEX_DEPLOY_KEY`, or it is not a `dev:` key. Fix `convex-deploy-key` in
-  Infisical `dev`, run `pnpm env:apply dev --only github`, and re-run the
-  workflow from `main`.
+  Infisical `dev`, run `pnpm env:apply dev --only github`, and start a new run
+  on `main`.
 - **Catalog sync fails after the Convex deploy**: functions are live, the
   Worker is not flipped. Fix and re-run the job; the sync is idempotent.
   `deployment:functions:runInternalMutations` means the deploy key is scoped

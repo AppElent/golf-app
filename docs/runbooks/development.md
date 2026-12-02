@@ -77,8 +77,8 @@ dev.
 
 When that run failed or did not run, dev drifts behind the app code and a dev
 client built from `main` fails (for example `ArgumentValidationError` on a field
-that `main` added). Re-run **Convex dev** from `main` (Actions → Convex dev →
-Run workflow). As the fallback, push by hand with the dev push Eric approved
+that `main` added). Start a new **Convex dev** run on `main` (Actions → Convex dev →
+Run workflow; not "Re-run jobs", which redeploys that run's older commit). As the fallback, push by hand with the dev push Eric approved
 ([agent permissions](../standards/agent-permissions.md#fairway-golf-app-dev-convex-push)).
 It needs no deploy key and cannot reach production. From an up-to-date checkout
 or worktree of `origin/main`:
@@ -93,14 +93,19 @@ arguments `main` gives it.
 
 - **After a merge:** the agent that merges a PR touching `convex/` checks that
   the **Convex dev** run for the merge commit is green. Only when it failed (and
-  a re-run fails too) does it run the manual push from updated `main`.
+  a new run on `main` fails too) does it run the manual push from updated `main`.
 - **Before runtime proof:** anyone starting a dev-client, simulator or local web
-  run first runs the push from `main`, so the deployment matches `main`.
+  run checks that the latest **Convex dev** run is green for `main`'s head
+  commit, and only otherwise starts a new run (or the manual push) first.
 - **Feature branches:** a branch must not leave its unmerged functions on the
   shared deployment. To try backend changes, use a `cloud` (or `local`)
   worktree ([workspaces](../standards/workspaces.md)). If a branch did push
   there (`pnpm dev:watch` or `convex dev` from the branch), push `main` back
-  when done.
+  when done. The next **Convex dev** run also overwrites a branch's push, and a
+  branch's push overwrites CI's, so the deployment shows whichever came last.
+- **Course catalog:** **Convex dev** pushes functions only; it does not run
+  `courseCatalog:sync` as production does. Run that by hand on dev when you
+  need the catalog to match the code.
 
 ## Regenerate `convex/_generated`
 
