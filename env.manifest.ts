@@ -17,14 +17,14 @@ export const ENV_CONFIG = {
 	source: { paths: ["/", "/fairway"] },
 	convex: {
 		project: "eric-jansen:golf",
-		deployments: { production: "giddy-pelican-141" },
+		deployments: { dev: "amiable-cuttlefish-923", production: "giddy-pelican-141" },
 	},
 	worker: { name: "golf-app" },
 	mobile: { path: "apps/mobile" },
 	github: { repository: "AppElent/golf-app" },
 };
 
-export const ENVIRONMENTS = ["local", "preview", "staging", "production"] as const;
+export const ENVIRONMENTS = ["local", "dev", "preview", "staging", "production"] as const;
 
 const WEB_DEPLOYED = ["preview", "staging", "production"];
 // Installed apps: the preview app reads staging, the store app production.
@@ -106,9 +106,11 @@ export const ENTRIES = [
 		key: "convexDeployKey",
 		infisicalKey: "convex-deploy-key",
 		description:
-			"Deploy key: preview kind in Infisical staging (PR previews), production kind in prod. Absent from staging by design: a merge must not change the production backend.",
+			"Deploy key: development kind in Infisical dev (convex-dev.yml pushes main to the shared dev deployment), preview kind in Infisical staging (PR previews), production kind in prod. Absent from staging by design: a merge must not change the production backend. Never in local: a deploy key in .env.local makes the local Convex guard deny every command.",
 		secret: true,
-		lands: { workflow: { name: "CONVEX_DEPLOY_KEY", environments: ["preview", "production"] } },
+		lands: {
+			workflow: { name: "CONVEX_DEPLOY_KEY", environments: ["dev", "preview", "production"] },
+		},
 	},
 
 	// ---------- Test login (Clerk development instance only) ----------

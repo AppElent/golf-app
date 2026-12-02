@@ -68,10 +68,17 @@ delete the file and push again. A deployment made by
 
 Every worktree uses one dev Convex deployment, `dev:amiable-cuttlefish-923`
 ([workspaces](../standards/workspaces.md), default `backend.mode: "none"`), and the
-web dev server, dev clients and simulator runs all talk to it. Nothing pushes
-`main` there on its own, so it drifts behind the app code and a dev client
-built from `main` fails (for example `ArgumentValidationError` on a field that
-`main` added). Keep it on `main` with the dev push Eric approved
+web dev server, dev clients and simulator runs all talk to it. CI keeps it on
+`main`: **Convex dev** (`.github/workflows/convex-dev.yml`) pushes `main`'s
+functions there after every merge that changes `convex/`, `packages/core/` or
+the lockfile, with the dev deploy key in the `dev` GitHub Environment
+([deploy](deploy.md#convex-dev)). Its run summary lists the functions now on
+dev.
+
+When that run failed or did not run, dev drifts behind the app code and a dev
+client built from `main` fails (for example `ArgumentValidationError` on a field
+that `main` added). Re-run **Convex dev** from `main` (Actions → Convex dev →
+Run workflow). As the fallback, push by hand with the dev push Eric approved
 ([agent permissions](../standards/agent-permissions.md#fairway-golf-app-dev-convex-push)).
 It needs no deploy key and cannot reach production. From an up-to-date checkout
 or worktree of `origin/main`:
@@ -84,8 +91,9 @@ env -u CONVEX_DEPLOY_KEY CONVEX_DEPLOYMENT=dev:amiable-cuttlefish-923 pnpm exec 
 The second command is read-only: check that the function you need has the
 arguments `main` gives it.
 
-- **After a merge:** the agent that merges a PR touching `convex/` runs the
-  push from updated `main` as a post-merge step.
+- **After a merge:** the agent that merges a PR touching `convex/` checks that
+  the **Convex dev** run for the merge commit is green. Only when it failed (and
+  a re-run fails too) does it run the manual push from updated `main`.
 - **Before runtime proof:** anyone starting a dev-client, simulator or local web
   run first runs the push from `main`, so the deployment matches `main`.
 - **Feature branches:** a branch must not leave its unmerged functions on the
@@ -125,8 +133,8 @@ deployment has the variable, later runs need only the last command.
   later needs the shared dev deployment uses the explicit
   `CONVEX_DEPLOYMENT=dev:amiable-cuttlefish-923` commands above.
 - **What it does not do:** it never touches the shared dev deployment
-  `dev:amiable-cuttlefish-923`, and it is not a substitute for the post-merge
-  dev push above.
+  `dev:amiable-cuttlefish-923`, and it is not a substitute for the
+  **Convex dev** push above.
 
 ## Environment
 
