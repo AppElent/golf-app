@@ -16,12 +16,14 @@ const anchors = {
 	tee: { lat: 52, lng: 5 },
 	green: { lat: 52.003, lng: 5 },
 } as HoleAnchors;
-const hole = (n: string) => ({
+const hole = (n: string, score = "") => ({
 	anchors,
 	props: {
 		hole: `Hole ${n}`,
 		holeShort: n,
-		detail: "Par 4",
+		detail: "Par 4 · Welderen",
+		par: "Par 4",
+		score,
 		unit: "m",
 		frontLabel: "F",
 		centerLabel: "C",
@@ -119,6 +121,28 @@ it("shows a new hole at once, only with a fix it accepts", () => {
 	expect(mockInstance.update).toHaveBeenCalledWith(
 		expect.objectContaining({ hole: "Hole 3" }),
 	);
+});
+
+it("carries par and the score so far into the activity", () => {
+	live.setLiveHole(hole("4", "+2"));
+	live.liveHolePosition(anchors.tee, "foreground");
+	expect(mockFactory.start).toHaveBeenCalledWith(
+		expect.objectContaining({ par: "Par 4", score: "+2", unit: "m" }),
+		"fairway://play",
+	);
+});
+
+it("shows a hole scored on the phone at once, on the same hole", () => {
+	live.setLiveHole(hole("4", ""));
+	live.liveHolePosition(anchors.tee, "foreground");
+	// Inside the throttle interval: a new score still lands at once.
+	live.setLiveHole(hole("4", "+1"));
+	expect(mockInstance.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ hole: "Hole 4", score: "+1" }),
+	);
+	mockInstance.update.mockClear();
+	live.setLiveHole(hole("4", "+1"));
+	expect(mockInstance.update).not.toHaveBeenCalled();
 });
 
 it("does nothing on Android", () => {

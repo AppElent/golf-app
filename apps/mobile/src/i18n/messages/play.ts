@@ -2,6 +2,7 @@
 export const playEn = {
 	hole: "Hole {n}",
 	holeMeta: "Par {par} · HCP {si}",
+	holePar: "Par {par}",
 	previousHole: "Previous hole",
 	nextHole: "Next hole",
 	close: "Close",
@@ -63,6 +64,7 @@ export const playEn = {
 export const playNl: typeof playEn = {
 	hole: "Hole {n}",
 	holeMeta: "Par {par} · HCP {si}",
+	holePar: "Par {par}",
 	previousHole: "Vorige hole",
 	nextHole: "Volgende hole",
 	close: "Sluiten",
