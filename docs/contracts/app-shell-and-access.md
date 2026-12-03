@@ -51,7 +51,10 @@ signing in with Clerk.
   `exportPage` (the in-app export's rows, page by page, behind an opaque
   cursor). They read the caller from the Clerk token only, answer a caller
   without data or session with `null` or an empty export, and write nothing.
-  `deleteAppData` follows APP-392.
+  `deleteAppData` deletes one batch per call with `purgeUserData`, the same
+  purge as `account.deleteMyData` and the Clerk webhook; it refuses connected
+  apps and a changed subject (`accountChanged`), has no blocker, and keeps the
+  login.
 - **Public pages:** the paths in `PUBLIC_PATHS` (`src/components/public-paths.ts`),
   today only `/` ("Open the Fairway app"), render without `AuthGate` and
   without the tab bar, so anyone can open them. They read no user data.
