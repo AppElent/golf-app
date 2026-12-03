@@ -54,7 +54,9 @@ overrides:
 # Dependabot (critical/high). Each stays inside the major the parent asks for.
 # Most come from eas-cli, Expo build tooling, jsdom and devtools, which run at
 # build or dev time only. Remove an entry once no parent resolves below it.
-  "tar@<7.5.21": "^7.5.21"
+  # APP-1146 (2026-12-03): alert 125 (GHSA-ph3c-p786-j4rp) raises the floor to
+  # 7.5.24. Stay on tar 7: eas-cli pins tar 7.5.7 and tar 8 breaks it (APP-1115).
+  "tar@<7.5.24": "^7.5.24"
   "@clerk/clerk-react@>=5 <5.61.6": "^5.61.6"
   "@xmldom/xmldom@<0.8.15": "^0.8.15"
   "joi@<17.13.9": "^17.13.9"
@@ -90,3 +92,13 @@ overrides:
 # the batch-file %~dp0 regression 7.1.0 introduced, so the floor is 7.1.2. All
 # Windows-only. Build/dev tooling only; remove once no parent resolves below it.
   "cross-spawn@>=7 <7.1.2": "^7.1.2"
+
+# APP-1146 (2026-12-03): security floors for Dependabot alerts 113 and 114
+# (GHSA-37g9-w4hg-h9qr). ws 7 comes from Metro, @react-native/dev-middleware,
+# react-native and react-devtools-core (Node-side dev tooling only); ws 8 from
+# convex's Node client, miniflare, @cloudflare/vite-plugin, @expo/cli,
+# @expo/ws-tunnel, expo-device-hub, jsdom, viem/isows and TanStack devtools. Each stays inside its major. Remove once no parent resolves below it.
+  # ws 8 first: pnpm rewrites a peer range with the first floor it overlaps,
+  # and isows asks for ws "*" while it resolves ws 8.
+  "ws@>=8 <8.23.0": "^8.23.0"
+  "ws@>=7 <7.5.14": "^7.5.14"
