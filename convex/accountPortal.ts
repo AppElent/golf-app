@@ -1,19 +1,25 @@
 import type { ExportStep } from "@fairway/core/data-export";
 import { ConvexError, v } from "convex/values";
 import type { TableNames } from "./_generated/dataModel";
-import { type QueryCtx, query } from "./_generated/server";
+import { mutation, type QueryCtx, query } from "./_generated/server";
 import { exportStep } from "./account";
-import { getOptionalUserId } from "./lib";
-import { loose, OWNED_TABLES, type Owned, USER_DATA } from "./userData";
+import { getOptionalUserId, getUserId, rejectConnectedApps } from "./lib";
+import {
+	loose,
+	OWNED_TABLES,
+	type Owned,
+	purgeUserData,
+	USER_DATA,
+} from "./userData";
 
 /**
  * The AppElent account portal contract (developer-home
  * `standards/account-portal.md`, contract 1): account.appelent.nl opens a
- * Convex client with the shared Clerk token and calls these to show and
- * export what Fairway holds for the signed-in person. Each function reads the
- * caller from the token only and wraps the registry in `userData.ts` and the
- * in-app export (`account.exportPage`); none writes. `deleteAppData` follows
- * once APP-392 lands.
+ * Convex client with the shared Clerk token and calls these to show, export
+ * and delete what Fairway holds for the signed-in person. Each function reads
+ * the caller from the token only and wraps the registry in `userData.ts`, the
+ * in-app export (`account.exportPage`) and the in-app purge
+ * (`purgeUserData`); only `deleteAppData` writes.
  */
 
 const CONTRACT = 1;
@@ -83,9 +89,9 @@ async function countOwned(ctx: QueryCtx, table: TableNames, userId: string) {
 }
 
 /**
- * Nothing stops Fairway's data from being deleted: `account.deleteMyData`
- * refuses no one, and an active round is the caller's own. Always null until
- * a real blocker exists.
+ * Nothing stops Fairway's data from being deleted: `account.deleteMyData` and
+ * `deleteAppData` refuse no one, and an active round is the caller's own.
+ * Always null until a real blocker exists.
  */
 export const deletionBlocker = query({
 	args: {},
@@ -183,3 +189,26 @@ function decodeCursor(cursor: string): ExportStep {
 	}
 	throw new ConvexError({ code: "invalidCursor" });
 }
+
+/**
+ * Deletes one bounded batch of the caller's Fairway data, the same purge as
+ * "Delete Fairway data only" (`account.deleteMyData`) and the Clerk
+ * `user.deleted` webhook; the portal repeats it until `done`. The Clerk login
+ * is never touched, and shared catalog courses stay. `expectedSubject` is the
+ * account the portal means to delete; another signed-in subject is refused
+ * (`accountChanged`), as are connected apps (`readOnly`): the portal uses the
+ * shared Clerk session token. A caller without Fairway data gets `done: true`
+ * and nothing is written. There is no deletion blocker (`deletionBlocker`).
+ */
+export const deleteAppData = mutation({
+	args: { expectedSubject: v.string() },
+	returns: v.object({ done: v.boolean() }),
+	handler: async (ctx, { expectedSubject }): Promise<{ done: boolean }> => {
+		await rejectConnectedApps(ctx);
+		const userId = await getUserId(ctx);
+		if (expectedSubject !== userId) {
+			throw new ConvexError({ code: "accountChanged" });
+		}
+		return await purgeUserData(ctx, userId);
+	},
+});

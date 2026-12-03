@@ -1773,6 +1773,120 @@ describe("account portal", () => {
 			).rejects.toThrow(ConvexError);
 		}
 	});
+
+	describe("deleteAppData", () => {
+		const codeOf = (e: unknown) =>
+			(e as ConvexError<{ code: string }>).data.code;
+
+		it("drains a populated caller batch by batch to done, then summary is null", async () => {
+			const { t, alice, bob, course } = await setup();
+			await fillEveryTable(bob, course, "Bob");
+			const bobOnly = await everything(t);
+			await fillEveryTable(alice, course, "Alice");
+			// More rows than one batch deletes, so the portal has to repeat.
+			await t.run(async (ctx) => {
+				for (let i = 0; i < PURGE_BATCH + 5; i += 1) {
+					await ctx.db.insert("clubs", {
+						userId: ALICE.subject,
+						name: `club ${i}`,
+						carryMeters: 100,
+						sortOrder: i,
+					});
+				}
+			});
+			expect(await alice.query(api.accountPortal.summary, {})).not.toBeNull();
+
+			let calls = 0;
+			for (let done = false; !done; ) {
+				calls += 1;
+				({ done } = await alice.mutation(api.accountPortal.deleteAppData, {
+					expectedSubject: ALICE.subject,
+				}));
+				if (calls > 20) throw new Error("deleteAppData did not finish.");
+			}
+			expect(calls).toBeGreaterThan(1);
+			expect(await alice.query(api.accountPortal.summary, {})).toBeNull();
+			expect(await drain(alice)).toEqual([
+				{ contract: 1, app: "fairway", tables: {}, next: null },
+			]);
+			// Only Bob's rows and the shared catalog remain.
+			expect(await everything(t)).toEqual(bobOnly);
+			// A repeat is a no-op, and signing in again starts empty.
+			expect(
+				await alice.mutation(api.accountPortal.deleteAppData, {
+					expectedSubject: ALICE.subject,
+				}),
+			).toEqual({ done: true });
+			expect(await alice.query(api.rounds.history, {})).toEqual([]);
+			expect(await alice.query(api.clubs.list, {})).toEqual([]);
+		});
+
+		it("answers a never-used caller done, writing nothing", async () => {
+			const { t, alice, bob, course } = await setup();
+			await fillEveryTable(bob, course, "Bob");
+			const before = await everything(t);
+			expect(
+				await alice.mutation(api.accountPortal.deleteAppData, {
+					expectedSubject: ALICE.subject,
+				}),
+			).toEqual({ done: true });
+			expect(await everything(t)).toEqual(before);
+			expect(await alice.query(api.accountPortal.summary, {})).toBeNull();
+		});
+
+		it("refuses another subject, deleting nothing", async () => {
+			const { t, alice, course } = await setup();
+			await fillEveryTable(alice, course, "Alice");
+			const before = await everything(t);
+			const refused = await alice
+				.mutation(api.accountPortal.deleteAppData, {
+					expectedSubject: BOB.subject,
+				})
+				.catch((e: unknown) => e);
+			expect(codeOf(refused)).toBe("accountChanged");
+			expect(await everything(t)).toEqual(before);
+		});
+
+		it("refuses a caller without a session", async () => {
+			const t = convexTest(schema, modules);
+			await expect(
+				t.mutation(api.accountPortal.deleteAppData, {
+					expectedSubject: ALICE.subject,
+				}),
+			).rejects.toThrow("Not signed in.");
+		});
+
+		it("refuses a connected app, even with write scope", async () => {
+			const { t, alice, course } = await setup();
+			await fillEveryTable(alice, course, "Alice");
+			const before = await everything(t);
+			const writer = t.withIdentity({
+				...ALICE,
+				client_id: "client_claude",
+				scope: "fairway:read fairway:write",
+			});
+			const refused = await writer
+				.mutation(api.accountPortal.deleteAppData, {
+					expectedSubject: ALICE.subject,
+				})
+				.catch((e: unknown) => e);
+			expect(codeOf(refused)).toBe("readOnly");
+			expect(await everything(t)).toEqual(before);
+		});
+
+		// Fairway has no deletion blocker: a caller mid-round may delete.
+		it("deletes a caller mid-round, active round included", async () => {
+			const { alice, course } = await setup();
+			await fillEveryTable(alice, course, "Alice");
+			expect(await alice.query(api.rounds.active, {})).not.toBeNull();
+			expect(
+				await alice.mutation(api.accountPortal.deleteAppData, {
+					expectedSubject: ALICE.subject,
+				}),
+			).toEqual({ done: true });
+			expect(await alice.query(api.rounds.active, {})).toBeNull();
+		});
+	});
 });
 
 describe("account deletion", () => {
