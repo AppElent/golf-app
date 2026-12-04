@@ -35,6 +35,8 @@ export function createWatchContextSender(
 			return;
 		}
 		if (last && JSON.stringify(last.context) === JSON.stringify(context)) {
+			// Back to what the watch has: an older held context must not follow.
+			held = null;
 			return;
 		}
 		held = context;

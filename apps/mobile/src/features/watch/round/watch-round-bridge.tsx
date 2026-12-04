@@ -20,7 +20,8 @@ import {
 	type ActiveRound,
 	useActiveRound,
 } from "../../rounds/use-active-round";
-import { planWatchEntry, readWatchEntry } from "./watch-entry";
+import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
+import { createWatchEntryRunner } from "./watch-entry-runner";
 import {
 	type WatchRound,
 	watchContext,
@@ -80,36 +81,21 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 function useWatchEntries(active: ActiveRound | null | undefined) {
 	const saveHole = useMutation(api.rounds.saveHole);
 	const setCurrentHole = useMutation(api.rounds.setCurrentHole);
-	const latest = useRef(active);
-	latest.current = active;
+	const { simulating } = useSimulationMode();
+	const latest = useRef({ active, simulating });
+	latest.current = { active, simulating };
 
 	useEffect(() => {
+		const handle = createWatchEntryRunner({
+			active: () => latest.current.active,
+			simulating: () => latest.current.simulating,
+			saveHole: (args) =>
+				saveHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
+			setCurrentHole: (args) =>
+				setCurrentHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
+		});
 		const subscription = addWatchMessageListener(async ({ id, message }) => {
-			const plan = planWatchEntry(readWatchEntry(message), latest.current);
-			try {
-				switch (plan.action) {
-					case "retry":
-						return replyToWatch(id, "retry");
-					case "reject":
-						return replyToWatch(id, "rejected");
-					case "saveHole":
-						await saveHole({
-							...plan.args,
-							roundId: plan.args.roundId as Id<"rounds">,
-						});
-						return replyToWatch(id, "saved");
-					case "setCurrentHole":
-						await setCurrentHole({
-							...plan.args,
-							roundId: plan.args.roundId as Id<"rounds">,
-						});
-						return replyToWatch(id, "saved");
-				}
-			} catch {
-				// Offline or a server error: the watch keeps the entry and
-				// sends it again. A round gone since is rejected next time.
-				replyToWatch(id, "retry");
-			}
+			replyToWatch(id, await handle(message));
 		});
 		return () => subscription?.remove();
 	}, [saveHole, setCurrentHole]);

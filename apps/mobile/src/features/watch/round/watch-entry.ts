@@ -81,13 +81,17 @@ export function planWatchEntry(
 		  }
 		| null
 		| undefined,
+	simulating = false,
 ): WatchEntryPlan {
 	if (!entry) return { action: "reject" };
 	if (active === undefined) return { action: "retry" };
 	if (!active || active.round._id !== entry.roundId) {
-		return { action: "reject" };
+		// In simulation mode the active round is the simulated one: a real
+		// round's entries wait for it to end (nothing is dropped, decision 2).
+		return { action: simulating ? "retry" : "reject" };
 	}
-	if (entry.holeIndex >= active.round.holeRefs.length) {
+	const hole = active.holes[entry.holeIndex];
+	if (entry.holeIndex >= active.round.holeRefs.length || !hole) {
 		return { action: "reject" };
 	}
 	const { roundId, holeIndex } = entry;
@@ -102,7 +106,7 @@ export function planWatchEntry(
 			scores: [
 				{
 					playerIndex: OWNER_INDEX,
-					...ownerUpdate(entry, active.holes[holeIndex]?.par ?? 0),
+					...ownerUpdate(entry, hole.par),
 				},
 			],
 		},

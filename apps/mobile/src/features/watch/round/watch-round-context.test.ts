@@ -155,6 +155,30 @@ describe("createWatchContextSender", () => {
 	beforeEach(() => jest.useFakeTimers());
 	afterEach(() => jest.useRealTimers());
 
+	it("drops a held distance once the context is back to what was sent", () => {
+		let now = 0;
+		const sent: unknown[] = [];
+		const sender = createWatchContextSender((c) => sent.push(c), {
+			now: () => now,
+			intervalMs: 5000,
+		});
+		const ctx = (center: number) =>
+			watchContext(
+				watchRound(source(), {
+					units: "m",
+					standing: null,
+					distances: distances({ numbers: { front: 1, center, back: 3 } }),
+				}),
+			);
+		sender.push(ctx(100));
+		now = 1000;
+		sender.push(ctx(90));
+		now = 2000;
+		sender.push(ctx(100));
+		jest.advanceTimersByTime(5000);
+		expect(sent).toEqual([ctx(100)]);
+	});
+
 	it("holds back a moving distance and still sends the last one", () => {
 		let now = 0;
 		const sent: unknown[] = [];

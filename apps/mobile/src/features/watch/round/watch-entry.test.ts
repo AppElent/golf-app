@@ -130,3 +130,19 @@ describe("planWatchEntry", () => {
 		expect(planWatchEntry(null, active)).toEqual({ action: "reject" });
 	});
 });
+
+describe("planWatchEntry edge cases", () => {
+	const entry = {
+		kind: "score" as const,
+		roundId: "r1",
+		holeIndex: 2,
+		strokes: 4,
+		putts: 2,
+		pickedUp: false,
+	};
+	it("rejects a hole the phone has no data for rather than guess its par", () => {
+		expect(
+			planWatchEntry(entry, { ...active, holes: active.holes.slice(0, 2) }),
+		).toEqual({ action: "reject" });
+	});
+});
