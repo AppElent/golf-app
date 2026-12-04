@@ -4,7 +4,7 @@
  * signed-in shell, so the watch follows the round from any screen; the play
  * screen adds its distances (`use-watch-distances.ts`).
  */
-import { useMutation } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { useEffect, useMemo, useRef } from "react";
 import { Platform } from "react-native";
 import {
@@ -82,8 +82,12 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 	const saveHole = useMutation(api.rounds.saveHole);
 	const setCurrentHole = useMutation(api.rounds.setCurrentHole);
 	const { simulating } = useSimulationMode();
-	const latest = useRef({ active, simulating });
-	latest.current = { active, simulating };
+	const { isAuthenticated, isLoading } = useConvexAuth();
+	// While the session refreshes, the server sees no user and the active
+	// round reads null: entries then wait instead of being refused.
+	const known = isAuthenticated && !isLoading ? active : undefined;
+	const latest = useRef({ active: known, simulating });
+	latest.current = { active: known, simulating };
 
 	useEffect(() => {
 		const handle = createWatchEntryRunner({
