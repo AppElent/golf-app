@@ -38,6 +38,8 @@ describe("createWatchEntryRunner", () => {
 		expect(await first).toBe("saved");
 		// The watch gave up on the first reply: its next resend learns it.
 		expect(await handle(score)).toBe("saved");
+		// That answer can be lost as well: it is given again, never saved twice.
+		expect(await handle(score)).toBe("saved");
 		expect(saveHole).toHaveBeenCalledTimes(1);
 	});
 

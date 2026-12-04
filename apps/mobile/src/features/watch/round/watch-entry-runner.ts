@@ -51,11 +51,10 @@ export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
 	): Promise<WatchReply> {
 		const id = typeof message.id === "string" ? message.id : null;
 		if (id) {
+			// Kept after it is read: that reply can be lost too. The limit
+			// below evicts it.
 			const done = settled.get(id);
-			if (done) {
-				settled.delete(id);
-				return done;
-			}
+			if (done) return done;
 			if (running.has(id)) return "retry";
 		}
 		const entry = readWatchEntry(message);
