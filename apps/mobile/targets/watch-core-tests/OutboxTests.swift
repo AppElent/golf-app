@@ -121,6 +121,12 @@ final class OutboxTests: XCTestCase {
   }
 }
 
+private actor PhoneBox {
+  var state: PhoneState?
+  init(_ state: PhoneState?) { self.state = state }
+  func set(_ state: PhoneState?) { self.state = state }
+}
+
 private actor Recorder {
   var values: [Int] = []
   func add(_ value: Int) { values.append(value) }
@@ -149,6 +155,34 @@ final class OutboxSendingTests: XCTestCase {
 
   func testNothingLeftSchedulesNoResend() {
     XCTAssertFalse(Outbox.resends(remaining: 0, phone: .playing(round)))
+  }
+
+  func testAReadinessCheckBeforeEachSendStopsTheRest() async throws {
+    let file = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString).appendingPathComponent("outbox.json")
+    defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+    let outbox = Outbox(file: file)
+    for hole in 0..<3 {
+      try await outbox.enqueueScore(
+        roundId: "r1", holeIndex: hole, score: ScoreEntry(strokes: 4, putts: nil, pickedUp: false))
+    }
+    // The phone signs out while the first entry is out: its "saved" answer
+    // comes back, and the rest wait on disk, unsent.
+    let phone = PhoneBox(.playing(round))
+    let sent = Recorder()
+    let outcome = await outbox.flush(when: { Outbox.sends(phone: await phone.state) }) { entry in
+      await sent.add(entry.holeIndex)
+      await phone.set(PhoneState.none)
+      return .saved
+    }
+    let order = await sent.values
+    XCTAssertEqual(order, [0])
+    XCTAssertEqual(outcome.saved.map(\.holeIndex), [0])
+    XCTAssertEqual(outcome.remaining, 2)
+    let now = await phone.state
+    XCTAssertFalse(Outbox.resends(remaining: outcome.remaining, phone: now))
+    let reopened = await Outbox(file: file).count
+    XCTAssertEqual(reopened, 2)
   }
 
   func testEntriesStayOnDiskWhileThePhoneHasNoRound() async throws {

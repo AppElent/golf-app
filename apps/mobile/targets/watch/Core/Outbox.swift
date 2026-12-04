@@ -91,8 +91,13 @@ public actor Outbox {
   public var count: Int { entries.count }
 
   /// Sends what waits, oldest first, until the outbox is empty, the phone
-  /// asks to retry, or `send` throws (the phone is out of reach).
-  public func flush(_ send: @Sendable (Entry) async throws -> Reply) async -> Outcome {
+  /// asks to retry, `send` throws (the phone is out of reach), or `ready`
+  /// says no. `ready` is asked before each send: the phone can lose its round
+  /// (sign-out) while one is out, and what is left then waits on disk.
+  public func flush(
+    when ready: @Sendable () async -> Bool = { true },
+    _ send: @Sendable (Entry) async throws -> Reply
+  ) async -> Outcome {
     var outcome = Outcome()
     guard !flushing else {
       outcome.remaining = entries.count
@@ -102,6 +107,7 @@ public actor Outbox {
     defer { flushing = false }
     var sent = Set<String>()
     while let entry = entries.first(where: { !sent.contains($0.id) }) {
+      guard await ready() else { break }
       sent.insert(entry.id)
       let reply: Reply
       do {
