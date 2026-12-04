@@ -48,6 +48,7 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@bacons/apple-targets": "5.0.0",
     "@testing-library/react-native": "^14.1.0",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
@@ -64,7 +65,15 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --passWithNoTests",
     "e2e:preview-sign-in": "maestro test .maestro/preview-sign-in.yaml",
-    "eas-build-pre-install": "node ../../scripts/ci-skip-builds.mjs --file ../../pnpm-workspace.yaml --if-listed node-datachannel"
+    "eas-build-pre-install": "node ../../scripts/ci-skip-builds.mjs --file ../../pnpm-workspace.yaml --if-listed node-datachannel",
+    "watch:test": "swift test --package-path targets --scratch-path node_modules/.cache/watch-core"
+  },
+  "expo": {
+    "autolinking": {
+      "exclude": [
+        "@bacons/apple-targets"
+      ]
+    }
   },
   "private": true,
   "runMobile": {

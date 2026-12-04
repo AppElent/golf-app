@@ -16,6 +16,7 @@ import { useConfirm } from "../../../ui/confirm-dialog";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
+import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import {
 	type DeletionChoice,
 	runAccountDeletion,
@@ -68,8 +69,12 @@ export function DeleteAccountScreen() {
 				dataGoneFor.current = user.id;
 				return batch;
 			},
-			// The saved round copy and its account marker go with the data.
-			clearLocalCopy: clearLastKnown,
+			// The saved round copy, its account marker and the watch's round go
+			// with the data.
+			clearLocalCopy: () => {
+				clearLastKnown();
+				clearWatchRound();
+			},
 			signOut: async () => {
 				// Another account signed in while the last batch ran: leave it be.
 				if (account) assertSameAccount(clerk, account);

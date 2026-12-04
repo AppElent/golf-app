@@ -7,6 +7,7 @@ import { haptics } from "../../../feedback/haptics";
 import { plural, useI18n } from "../../../i18n";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
+import { noteRoundFinished } from "../../watch/round/watch-round-store";
 import type { ActiveRound } from "../use-active-round";
 
 /** Confirm, finish the round, and show it. */
@@ -61,6 +62,7 @@ export function useFinishRound() {
 			errorFallback: t.scorecard.finishError,
 			onSuccess: () => {
 				haptics.saveConfirmed();
+				noteRoundFinished(roundId);
 				if (round.simulated) {
 					endSimulation();
 					router.dismissAll();

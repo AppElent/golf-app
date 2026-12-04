@@ -1,0 +1,576 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld pt": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        }
+      }
+    },
+    "%lld putts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld putt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld putts"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld putt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld putts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld score waiting · sends when your iPhone is back": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld score wacht · gaat mee zodra je iPhone er is"
+          }
+        }
+      }
+    },
+    "%lld strokes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld stroke"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld strokes"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slagen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld strokes · %lld holes": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld slagen · %2$lld holes"
+          }
+        }
+      }
+    },
+    "Albatross": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albatros"
+          }
+        }
+      }
+    },
+    "BACK": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ACHTER"
+          }
+        }
+      }
+    },
+    "Birdie": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Birdie"
+          }
+        }
+      }
+    },
+    "Bogey": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bogey"
+          }
+        }
+      }
+    },
+    "CENTER": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDDEN"
+          }
+        }
+      }
+    },
+    "CENTER · %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIDDEN · %@"
+          }
+        }
+      }
+    },
+    "Connecting to your iPhone…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden met je iPhone…"
+          }
+        }
+      }
+    },
+    "Double bogey": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dubbel bogey"
+          }
+        }
+      }
+    },
+    "Eagle": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eagle"
+          }
+        }
+      }
+    },
+    "FRONT": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VOOR"
+          }
+        }
+      }
+    },
+    "Finished on your iPhone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afgerond op je iPhone."
+          }
+        }
+      }
+    },
+    "Go to this hole": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naar deze hole"
+          }
+        }
+      }
+    },
+    "HOLE": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HOLE"
+          }
+        }
+      }
+    },
+    "Hole %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hole %@"
+          }
+        }
+      }
+    },
+    "Hole %@ · %lld strokes": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hole %@ · %lld slagen"
+          }
+        }
+      }
+    },
+    "Hole %@ · picked up": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hole %@ · opgeraapt"
+          }
+        }
+      }
+    },
+    "Less": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minder"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meer"
+          }
+        }
+      }
+    },
+    "No round in progress": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen ronde bezig"
+          }
+        }
+      }
+    },
+    "No score on this hole": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen score op deze hole"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "On the tee · Par %lld · SI %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Op de tee · Par %1$lld · HCP %2$lld"
+          }
+        }
+      }
+    },
+    "Other players · On your iPhone": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere spelers · Op je iPhone"
+          }
+        }
+      }
+    },
+    "PAR": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PAR"
+          }
+        }
+      }
+    },
+    "PT": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PT"
+          }
+        }
+      }
+    },
+    "PUTTS": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUTTS"
+          }
+        }
+      }
+    },
+    "Par": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par"
+          }
+        }
+      }
+    },
+    "Par %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par %lld"
+          }
+        }
+      }
+    },
+    "Par %lld · SI %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par %1$lld · HCP %2$lld"
+          }
+        }
+      }
+    },
+    "Par %lld · SI %lld · total %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par %1$lld · HCP %2$lld · totaal %3$@"
+          }
+        }
+      }
+    },
+    "Picked up": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opgeraapt"
+          }
+        }
+      }
+    },
+    "Round": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ronde"
+          }
+        }
+      }
+    },
+    "Round finished": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ronde klaar"
+          }
+        }
+      }
+    },
+    "STR": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SL"
+          }
+        }
+      }
+    },
+    "STROKES": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SLAGEN"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opslaan"
+          }
+        }
+      }
+    },
+    "Saved · %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opgeslagen · %@"
+          }
+        }
+      }
+    },
+    "Score hole %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Score hole %@"
+          }
+        }
+      }
+    },
+    "Score not saved": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Score niet bewaard"
+          }
+        }
+      }
+    },
+    "Score the flight on your iPhone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flight scoren doe je op je iPhone."
+          }
+        }
+      }
+    },
+    "Start a round on your iPhone. Your watch follows.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start een ronde op je iPhone. Het horloge volgt vanzelf."
+          }
+        }
+      }
+    },
+    "The round on your iPhone was finished or deleted.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De ronde op je iPhone is afgerond of verwijderd."
+          }
+        }
+      }
+    },
+    "Triple bogey": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triple bogey"
+          }
+        }
+      }
+    },
+    "Turn the Crown to change it.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draai de Crown om aan te passen."
+          }
+        }
+      }
+    },
+    "Waiting for iPhone · %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht op iPhone · %@"
+          }
+        }
+      }
+    },
+    "iPhone out of reach": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone buiten bereik"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -1,0 +1,127 @@
+import Foundation
+import XCTest
+
+@testable import FairwayWatchCore
+
+final class OutboxTests: XCTestCase {
+  private var directory: URL!
+
+  override func setUp() {
+    directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  }
+
+  override func tearDown() {
+    try? FileManager.default.removeItem(at: directory)
+  }
+
+  private var file: URL { directory.appendingPathComponent("outbox.json") }
+  private let five = ScoreEntry(strokes: 5, putts: 2, pickedUp: false)
+
+  func testSurvivesARestartUntilThePhoneSavesIt() async throws {
+    try await Outbox(file: file).enqueueScore(roundId: "r1", holeIndex: 6, score: five)
+    let reopened = Outbox(file: file)
+    let pending = await reopened.pending
+    XCTAssertEqual(pending.count, 1)
+    XCTAssertEqual(pending.first?.score, five)
+  }
+
+  func testOutOfReachKeepsEverything() async throws {
+    let outbox = Outbox(file: file)
+    try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: five)
+    struct Unreachable: Error {}
+    let outcome = await outbox.flush { _ in throw Unreachable() }
+    XCTAssertEqual(outcome.remaining, 1)
+    let retried = await outbox.flush { _ in .retry }
+    XCTAssertEqual(retried.remaining, 1)
+  }
+
+  func testSendsOldestFirstAndReportsRejections() async throws {
+    let outbox = Outbox(file: file)
+    try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: five)
+    try await outbox.enqueueScore(roundId: "r1", holeIndex: 7, score: five)
+    try await outbox.enqueueHole(roundId: "r1", holeIndex: 8)
+    let order = Recorder()
+    let outcome = await outbox.flush { entry in
+      await order.add(entry.holeIndex)
+      return entry.holeIndex == 7 ? .rejected : .saved
+    }
+    let sent = await order.values
+    XCTAssertEqual(sent, [6, 7, 8])
+    XCTAssertEqual(outcome.saved.map(\.holeIndex), [6, 8])
+    XCTAssertEqual(outcome.rejected.map(\.holeIndex), [7])
+    XCTAssertEqual(outcome.remaining, 0)
+    let reopened = await Outbox(file: file).count
+    XCTAssertEqual(reopened, 0)
+  }
+
+  func testALaterScoreForTheSameHoleReplacesTheWaitingOne() async throws {
+    let outbox = Outbox(file: file)
+    try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: five)
+    let picked = ScoreEntry(strokes: nil, putts: nil, pickedUp: true)
+    try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: picked)
+    try await outbox.enqueueHole(roundId: "r1", holeIndex: 2)
+    try await outbox.enqueueHole(roundId: "r1", holeIndex: 3)
+    let pending = await outbox.pending
+    XCTAssertEqual(pending.map(\.score), [picked, nil])
+    XCTAssertEqual(pending.last?.holeIndex, 3)
+  }
+
+  func testMessageAsThePhoneReadsIt() throws {
+    let entry = Outbox.Entry(
+      id: "e1", kind: .score, roundId: "r1", holeIndex: 6, score: five,
+      enteredAt: Date(timeIntervalSince1970: 10))
+    let message = entry.message
+    XCTAssertEqual(message["kind"] as? String, "score")
+    XCTAssertEqual(message["roundId"] as? String, "r1")
+    XCTAssertEqual(message["holeIndex"] as? Int, 6)
+    XCTAssertEqual(message["strokes"] as? Int, 5)
+    XCTAssertEqual(message["putts"] as? Int, 2)
+    XCTAssertNil(message["pickedUp"])
+    let picked = Outbox.Entry(
+      id: "e2", kind: .score, roundId: "r1", holeIndex: 6,
+      score: ScoreEntry(strokes: nil, putts: nil, pickedUp: true), enteredAt: Date())
+    XCTAssertEqual(picked.message["pickedUp"] as? Bool, true)
+    XCTAssertNil(picked.message["strokes"])
+  }
+
+  func testWaitingScoresShowOnTheRound() {
+    let round = WatchRound(
+      id: "r1", course: "", holeIndex: 0,
+      distances: Distances(front: 1, center: 2, back: 3, at: Date()),
+      holes: [WatchHole(label: "1", par: 4, si: 1), WatchHole(label: "2", par: 3, si: 2, putts: 1)])
+    let entries = [
+      Outbox.Entry(id: "a", kind: .score, roundId: "r1", holeIndex: 0, score: five, enteredAt: Date()),
+      Outbox.Entry(
+        id: "b", kind: .score, roundId: "r1", holeIndex: 1,
+        score: ScoreEntry(strokes: 3, putts: nil, pickedUp: false), enteredAt: Date()),
+      Outbox.Entry(id: "c", kind: .hole, roundId: "r1", holeIndex: 1, score: nil, enteredAt: Date()),
+      Outbox.Entry(id: "d", kind: .score, roundId: "r2", holeIndex: 0, score: nil, enteredAt: Date()),
+    ]
+    let shown = round.applying(entries)
+    XCTAssertEqual(shown.holes[0].strokes, 5)
+    XCTAssertEqual(shown.holes[1].strokes, 3)
+    XCTAssertEqual(shown.holes[1].putts, 1)
+    XCTAssertEqual(shown.holeIndex, 1)
+    XCTAssertNil(shown.distances)
+  }
+
+  func testComplicationSnapshot() {
+    let round = WatchRound(
+      id: "r1", course: "", holeIndex: 1,
+      distances: Distances(front: 128, center: 142, back: 156, at: Date()),
+      holes: [
+        WatchHole(label: "1", par: 4, si: 1, strokes: 7), WatchHole(label: "2", par: 4, si: 2),
+      ])
+    let snapshot = ComplicationSnapshot(round: round)
+    XCTAssertEqual(snapshot.hole, "2")
+    XCTAssertEqual(snapshot.score, "+3")
+    XCTAssertEqual(snapshot.center, 142)
+    XCTAssertEqual(snapshot.played, 1)
+    XCTAssertEqual(ComplicationSnapshot(round: nil), .none)
+  }
+}
+
+private actor Recorder {
+  var values: [Int] = []
+  func add(_ value: Int) { values.append(value) }
+}

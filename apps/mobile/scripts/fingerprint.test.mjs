@@ -117,6 +117,24 @@ describe("fingerprintErrors", () => {
 		]);
 	});
 
+	it("counts a local Expo module under modules/<name>/ (APP-1106)", () => {
+		const local = print("ios");
+		local.sources.push({
+			type: "dir",
+			filePath: "modules/watch-connectivity/ios",
+			reasons: ["expoAutolinkingIos"],
+			hash: "w",
+		});
+		expect(
+			fingerprintErrors("preview", "ios", local, ["watch-connectivity"]),
+		).toEqual([]);
+		expect(
+			fingerprintErrors("preview", "ios", print("ios"), ["watch-connectivity"]),
+		).toEqual([
+			"preview ios: Expo-autolinked watch-connectivity is not in the fingerprint",
+		]);
+	});
+
 	it("does not count autolinking sources without a hash", () => {
 		const unhashed = print("android");
 		unhashed.sources = unhashed.sources.map((s) =>
