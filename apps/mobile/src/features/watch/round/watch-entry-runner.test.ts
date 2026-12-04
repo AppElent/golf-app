@@ -23,14 +23,18 @@ function setup(save: () => Promise<unknown>) {
 	const state = { active: active as typeof active | null, simulating: false };
 	const saveHole = jest.fn(save);
 	const reportRejected = jest.fn();
-	const handle = createWatchEntryRunner({
+	let rev = 100;
+	const answer = createWatchEntryRunner({
 		active: () => state.active,
 		simulating: () => state.simulating,
 		saveHole,
 		setCurrentHole: jest.fn(async () => null),
 		reportRejected,
+		rev: () => ++rev,
 	});
-	return { state, saveHole, reportRejected, handle };
+	const handle = async (message: Record<string, unknown>) =>
+		(await answer(message)).result;
+	return { state, saveHole, reportRejected, handle, answer };
 }
 
 describe("createWatchEntryRunner", () => {
@@ -50,6 +54,27 @@ describe("createWatchEntryRunner", () => {
 		// That answer can be lost as well: it is given again, never saved twice.
 		expect(await handle(score)).toBe("saved");
 		expect(saveHole).toHaveBeenCalledTimes(1);
+	});
+
+	it("answers a save with the revision taken once it resolved, on every resend", async () => {
+		let settle: () => void = () => {};
+		const { answer } = setup(
+			() => new Promise<void>((resolve) => (settle = resolve)),
+		);
+		const first = answer(score);
+		// Still running: no revision yet.
+		expect(await answer(score)).toEqual({ result: "retry" });
+		settle();
+		expect(await first).toEqual({ result: "saved", rev: 101 });
+		// A resend learns the revision of the save, not a later one: contexts
+		// read since then already show it.
+		expect(await answer(score)).toEqual({ result: "saved", rev: 101 });
+	});
+
+	it("answers a refusal without a revision", async () => {
+		const { state, answer } = setup(async () => null);
+		state.active = null;
+		expect(await answer(score)).toEqual({ result: "rejected" });
 	});
 
 	it("keeps an entry when the mutation fails and the round still plays", async () => {

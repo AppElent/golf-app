@@ -54,6 +54,17 @@ final class OutboxTests: XCTestCase {
     XCTAssertEqual(reopened, 0)
   }
 
+  func testKeepsTheRevisionOfEachSave() async throws {
+    let outbox = Outbox(file: file)
+    let first = try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: five)
+    let second = try await outbox.enqueueScore(roundId: "r1", holeIndex: 7, score: five)
+    let outcome = await outbox.flush { entry in
+      entry.holeIndex == 6 ? Outbox.Answer(.saved, rev: 1_733_300_000_123) : .saved
+    }
+    XCTAssertEqual(outcome.saved.map(\.id), [first.id, second.id])
+    XCTAssertEqual(outcome.revs, [first.id: 1_733_300_000_123])
+  }
+
   func testALaterScoreForTheSameHoleReplacesTheWaitingOne() async throws {
     let outbox = Outbox(file: file)
     try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: five)

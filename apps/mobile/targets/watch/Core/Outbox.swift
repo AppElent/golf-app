@@ -43,8 +43,26 @@ public actor Outbox {
     case retry
   }
 
+  /// The phone's answer to one entry: `rev` comes with `saved`, the phone's
+  /// context revision once the save resolved (`ConfirmedEntry`).
+  public struct Answer: Equatable, Sendable {
+    public var reply: Reply
+    public var rev: Double?
+
+    public init(_ reply: Reply, rev: Double? = nil) {
+      self.reply = reply
+      self.rev = rev
+    }
+
+    public static let saved = Answer(.saved)
+    public static let rejected = Answer(.rejected)
+    public static let retry = Answer(.retry)
+  }
+
   public struct Outcome: Equatable, Sendable {
     public var saved: [Entry] = []
+    /// The revision of each saved entry the phone sent one with, by id.
+    public var revs: [String: Double] = [:]
     public var rejected: [Entry] = []
     /// Still waiting.
     public var remaining = 0
@@ -96,7 +114,7 @@ public actor Outbox {
   /// (sign-out) while one is out, and what is left then waits on disk.
   public func flush(
     when ready: @Sendable () async -> Bool = { true },
-    _ send: @Sendable (Entry) async throws -> Reply
+    _ send: @Sendable (Entry) async throws -> Answer
   ) async -> Outcome {
     var outcome = Outcome()
     guard !flushing else {
@@ -109,18 +127,19 @@ public actor Outbox {
     while let entry = entries.first(where: { !sent.contains($0.id) }) {
       guard await ready() else { break }
       sent.insert(entry.id)
-      let reply: Reply
+      let answer: Answer
       do {
-        reply = try await send(entry)
+        answer = try await send(entry)
       } catch {
         break
       }
-      if reply == .retry { break }
+      if answer.reply == .retry { break }
       // Replaced or removed while it was out: only this one goes.
       entries.removeAll { $0.id == entry.id }
       try? save()
-      if reply == .saved {
+      if answer.reply == .saved {
         outcome.saved.append(entry)
+        outcome.revs[entry.id] = answer.rev
       } else {
         outcome.rejected.append(entry)
       }

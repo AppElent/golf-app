@@ -1,66 +1,65 @@
 import Foundation
 
-/// An entry the phone saved, still shown on the watch until the phone's
-/// context carries it (APP-1200). A context the phone sent before the save
-/// can land after the "saved" answer; dropping the entry then would show the
-/// older score for a moment.
+/// An entry the phone saved, still shown on the watch until a context read
+/// after the save arrives (APP-1200). The context and the "saved" answer come
+/// on separate channels, so a context read before the save can land after
+/// the answer; dropping the entry then would show the older score for a
+/// moment.
 ///
-/// Time says nothing about which value is newer, so an entry goes only on a
-/// context that shows it, or shows a value the phone can only have after the
-/// save: neither what the phone showed before it nor an earlier save from the
-/// watch for the same hole.
+/// Score values cannot order the two (the phone can change a score and back);
+/// the phone's revisions do (`src/features/watch/round/watch-context-rev.ts`).
+/// The answer carries the revision taken once the save resolved; a context
+/// with a higher one was read after it and shows the save or anything newer.
 public struct ConfirmedEntry: Equatable, Sendable {
   public let entry: Outbox.Entry
-  /// The values a context sent before this save can show for its hole (or,
-  /// for a move, the current hole): the phone's at the save, and those of
-  /// the earlier saves this one replaced.
-  let stale: [WatchRound.Slot]
-  /// Earlier saves for the same hole this one replaced (a context can carry
-  /// one of them before it carries this one).
-  let earlier: [Outbox.Entry]
+  /// The phone's revision once it saved the entry; nil from a phone that
+  /// sends none.
+  public let rev: Double?
 
-  public init(entry: Outbox.Entry, stale: [WatchRound.Slot] = [], earlier: [Outbox.Entry] = []) {
+  public init(entry: Outbox.Entry, rev: Double?) {
     self.entry = entry
-    self.stale = stale
-    self.earlier = earlier
+    self.rev = rev
   }
 
-  /// `confirmed` with the entries the phone just saved, oldest first, while
-  /// the phone last said `phone`. A save replaces the earlier ones for the
-  /// same hole, which it supersedes; one the phone already shows is not kept.
+  /// `confirmed` with the entries the phone just saved, oldest first, with
+  /// their revisions by entry id, while the phone last said `phone` at
+  /// `phoneRev`. A save replaces the earlier ones for the same hole, which it
+  /// supersedes. One the phone's context already postdates is not kept: a
+  /// lost answer, given again on a resend, can come after that context.
   public static func adding(
-    _ saved: [Outbox.Entry], to confirmed: [ConfirmedEntry], phone: PhoneState?
+    _ saved: [Outbox.Entry], revs: [String: Double], to confirmed: [ConfirmedEntry],
+    phone: PhoneState?, phoneRev: Double?
   ) -> [ConfirmedEntry] {
-    let round = phone?.round
     var result = confirmed
     for entry in saved {
-      let replaced = result.filter { $0.entry.sameSlot(as: entry) }
       result.removeAll { $0.entry.sameSlot(as: entry) }
-      if let round, round.id == entry.roundId, round.shows(entry) { continue }
-      var stale = replaced.flatMap(\.stale)
-      if let round, round.id == entry.roundId { stale.append(round.slot(for: entry)) }
-      let earlier = replaced.flatMap { $0.earlier + [$0.entry] }
-      result.append(ConfirmedEntry(entry: entry, stale: stale, earlier: earlier))
+      let added = ConfirmedEntry(entry: entry, rev: revs[entry.id])
+      if phone?.round?.id == entry.roundId, added.isRetired(by: phoneRev) { continue }
+      result.append(added)
     }
     return result
   }
 
-  /// The confirmed entries still shown once the phone says `state`: an entry
-  /// stays while the round shows a value from before it (a context sent
-  /// before the save), and goes when the round shows it or anything newer,
-  /// or is another round or gone.
-  public static func remaining(_ confirmed: [ConfirmedEntry], after state: PhoneState?)
-    -> [ConfirmedEntry]
-  {
+  /// The confirmed entries still shown once the phone says `state` at `rev`:
+  /// an entry stays while the context may have been read before its save,
+  /// and goes once the context postdates it, or is another round or none.
+  /// What the context shows does not count: a context read before the save
+  /// can show the same value as a later phone edit.
+  public static func remaining(
+    _ confirmed: [ConfirmedEntry], after state: PhoneState?, rev: Double?
+  ) -> [ConfirmedEntry] {
     guard let round = state?.round else { return [] }
     return confirmed.filter {
-      $0.entry.roundId == round.id && !round.shows($0.entry) && $0.isStale(round)
+      $0.entry.roundId == round.id && !$0.isRetired(by: rev)
     }
   }
 
-  /// Whether `round` predates this save.
-  func isStale(_ round: WatchRound) -> Bool {
-    stale.contains(round.slot(for: entry)) || earlier.contains { round.shows($0) }
+  /// Whether a context at `contextRev` was read after this save. Without
+  /// both revisions the order is unknown: the context wins, as before
+  /// revisions, so nothing hides the phone's score for good.
+  func isRetired(by contextRev: Double?) -> Bool {
+    guard let rev, let contextRev else { return true }
+    return contextRev > rev
   }
 }
 
@@ -78,41 +77,5 @@ extension Outbox.Entry {
   /// Whether both set the same thing: a hole's score, or the current hole.
   func sameSlot(as other: Outbox.Entry) -> Bool {
     kind == other.kind && roundId == other.roundId && (kind == .hole || holeIndex == other.holeIndex)
-  }
-}
-
-extension WatchRound {
-  /// What a round shows for what an entry sets.
-  public enum Slot: Equatable, Sendable {
-    case currentHole(Int)
-    case score(strokes: Int?, putts: Int?, pickedUp: Bool)
-    case missing
-  }
-
-  func slot(for entry: Outbox.Entry) -> Slot {
-    switch entry.kind {
-    case .hole:
-      return .currentHole(holeIndex)
-    case .score:
-      guard holes.indices.contains(entry.holeIndex) else { return .missing }
-      let hole = holes[entry.holeIndex]
-      return .score(strokes: hole.strokes, putts: hole.putts, pickedUp: hole.pickedUp)
-    }
-  }
-
-  /// Whether the round already carries what the entry set: the hole it moved
-  /// to, or the strokes, putts or pick-up it saved.
-  public func shows(_ entry: Outbox.Entry) -> Bool {
-    switch entry.kind {
-    case .hole:
-      return holeIndex == entry.holeIndex
-    case .score:
-      guard holes.indices.contains(entry.holeIndex), let score = entry.score else { return true }
-      let hole = holes[entry.holeIndex]
-      if score.pickedUp { return hole.pickedUp }
-      // Putts the watch left empty are not sent: the phone keeps its own.
-      return !hole.pickedUp && hole.strokes == score.strokes
-        && (score.putts == nil || hole.putts == score.putts)
-    }
   }
 }

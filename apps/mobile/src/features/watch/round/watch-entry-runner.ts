@@ -8,6 +8,10 @@
  * An entry the server can never save is rejected and reported (APP-1200): the
  * watch sends its outbox oldest first, so one entry retried forever would
  * hold up every entry behind it.
+ *
+ * A "saved" answer carries the phone's context revision once the save
+ * resolved (`watch-context-rev.ts`): the watch keeps the entry on top of any
+ * context up to that revision, which may have been read before the save.
  */
 import { errorClass } from "@fairway/core/convex-failures";
 import type { WatchReply } from "../../../../modules/watch-connectivity";
@@ -32,7 +36,12 @@ export type WatchEntryRunnerDeps = {
 	setCurrentHole: (args: Move) => Promise<unknown>;
 	/** Sentry: an entry rejected because saving it can never succeed. */
 	reportRejected: (rejection: WatchEntryRejection) => void;
+	/** The context revision clock (`watch-context-rev.ts`). */
+	rev: () => number;
 };
+
+/** How the phone answers one entry; `rev` comes with "saved". */
+export type WatchAnswer = { result: WatchReply; rev?: number };
 
 const SETTLED_KEPT = 100;
 
@@ -77,35 +86,44 @@ export function classifyFailure(error: unknown): Failure {
 
 export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
 	const running = new Set<string>();
-	const settled = new Map<string, WatchReply>();
+	const settled = new Map<string, WatchAnswer>();
 	/** Server errors in a row, per entry id. */
 	const failures = new Map<string, number>();
 
-	async function run(plan: WatchEntryPlan): Promise<WatchReply> {
+	async function run(plan: WatchEntryPlan): Promise<WatchAnswer> {
 		switch (plan.action) {
 			case "retry":
-				return "retry";
+				return { result: "retry" };
 			case "reject":
-				return "rejected";
+				return { result: "rejected" };
 			case "saveHole":
 				await deps.saveHole(plan.args);
-				return "saved";
+				return saved();
 			case "setCurrentHole":
 				await deps.setCurrentHole(plan.args);
-				return "saved";
+				return saved();
 		}
+	}
+
+	/**
+	 * Taken once the mutation resolved: Convex resolves it after the query
+	 * results that include it, so every context read from here on shows it.
+	 * A resend gets this same answer, never a later revision.
+	 */
+	function saved(): WatchAnswer {
+		return { result: "saved", rev: deps.rev() };
 	}
 
 	return async function handle(
 		message: Record<string, unknown>,
-	): Promise<WatchReply> {
+	): Promise<WatchAnswer> {
 		const id = typeof message.id === "string" ? message.id : null;
 		if (id) {
 			// Kept after it is read: that reply can be lost too. The limit
 			// below evicts it.
 			const done = settled.get(id);
 			if (done) return done;
-			if (running.has(id)) return "retry";
+			if (running.has(id)) return { result: "retry" };
 		}
 		const entry = readWatchEntry(message);
 		const plan = planWatchEntry(entry, deps.active(), deps.simulating());
@@ -113,20 +131,20 @@ export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
 			return run(plan);
 		}
 		if (id) running.add(id);
-		let reply: WatchReply;
+		let answer: WatchAnswer;
 		try {
-			reply = await run(plan);
+			answer = await run(plan);
 		} catch (error) {
-			reply = afterFailure(id, entry, plan, error);
+			answer = { result: afterFailure(id, entry, plan, error) };
 		}
 		if (id) {
 			running.delete(id);
-			if (reply !== "retry") failures.delete(id);
+			if (answer.result !== "retry") failures.delete(id);
 			// This reply may come after the watch stopped waiting for it: the
 			// entry's next resend is answered with it.
-			if (reply !== "retry") remember(id, reply);
+			if (answer.result !== "retry") remember(id, answer);
 		}
-		return reply;
+		return answer;
 	};
 
 	function afterFailure(
@@ -158,8 +176,8 @@ export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
 		return reject("repeated");
 	}
 
-	function remember(id: string, reply: WatchReply) {
-		settled.set(id, reply);
+	function remember(id: string, answer: WatchAnswer) {
+		settled.set(id, answer);
 		// Entries answered in time are never sent again; keep only the latest.
 		if (settled.size > SETTLED_KEPT) {
 			const oldest = settled.keys().next().value;

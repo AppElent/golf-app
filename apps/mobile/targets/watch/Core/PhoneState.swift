@@ -106,6 +106,13 @@ public enum PhoneState: Equatable, Sendable {
     }
   }
 
+  /// When the phone read the round in `context` (`watch-context-rev.ts`):
+  /// orders it against the phone's "saved" answers. Nil from a phone that
+  /// sends none.
+  public static func revision(_ context: [String: Any]) -> Double? {
+    number(context["rev"])
+  }
+
   static func readRound(_ raw: [String: Any]) -> WatchRound? {
     guard let id = raw["id"] as? String, let holeIndex = int(raw["holeIndex"]),
       let rawHoles = raw["holes"] as? [[String: Any]]
@@ -145,6 +152,16 @@ public enum PhoneState: Equatable, Sendable {
       strokes: int(raw["strokes"]),
       putts: int(raw["putts"]),
       pickedUp: raw["pickedUp"] as? Bool ?? false)
+  }
+
+  /// A number of any size as a Double: a revision is past `Int` on a 32-bit
+  /// watch.
+  public static func number(_ value: Any?) -> Double? {
+    switch value {
+    case let d as Double where d.isFinite: return d
+    case let n as NSNumber: return n.doubleValue
+    default: return nil
+    }
   }
 
   /// WatchConnectivity hands numbers over as NSNumber: Int or Double.

@@ -8,6 +8,8 @@ import WidgetKit
 final class WatchStore: ObservableObject {
   /// Nil until the phone's first context arrives ("Verbinden met je iPhone…").
   @Published private(set) var phone: PhoneState?
+  /// When the phone read that round: orders it against "saved" answers.
+  private var phoneRev: Double?
   @Published private(set) var reachable = false
   /// In the outbox: entered here, not yet saved by the phone.
   @Published private(set) var pending: [Outbox.Entry] = []
@@ -71,9 +73,10 @@ final class WatchStore: ObservableObject {
       return nil
     }()
     phone = next
-    // A context sent before a save can land after its "saved" answer: a
-    // saved entry stays until a context shows it.
-    confirmed = ConfirmedEntry.remaining(confirmed, after: next)
+    phoneRev = PhoneState.revision(context)
+    // A context read before a save can land after its "saved" answer: a
+    // saved entry stays until a context read after the save arrives.
+    confirmed = ConfirmedEntry.remaining(confirmed, after: next, rev: phoneRev)
     if case .playing(let r) = next, let previousHole, previousHole != r.holeIndex {
       Haptics.holeChanged()
     }
@@ -139,7 +142,8 @@ final class WatchStore: ObservableObject {
         let message = SendableMessage(value: entry.message)
         return try await link.send(message.value)
       }
-      confirmed = ConfirmedEntry.adding(outcome.saved, to: confirmed, phone: phone)
+      confirmed = ConfirmedEntry.adding(
+        outcome.saved, revs: outcome.revs, to: confirmed, phone: phone, phoneRev: phoneRev)
       if let refused = outcome.rejected.last(where: { $0.kind == .score }) {
         self.refused = refused
         Haptics.failed()

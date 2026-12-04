@@ -31,105 +31,131 @@ final class ConfirmedEntryTests: XCTestCase {
       enteredAt: savedAt)
   }
 
-  /// Saved by the phone while its last context was `phone`.
-  private func saved(_ entries: [Outbox.Entry], phone: PhoneState? = .playing(WatchRound(
-    id: "r1", course: "Test", holeIndex: 0,
-    holes: [WatchHole(label: "1", par: 4, si: 1), WatchHole(label: "2", par: 3, si: 2)])))
+  /// `entries` saved by the phone at revision `rev`, while its last context
+  /// was `phone` at `phoneRev`.
+  private func saved(
+    _ entries: [Outbox.Entry], rev: Double?, to confirmed: [ConfirmedEntry] = [],
+    phone: PhoneState? = .playing(WatchRound(
+      id: "r1", course: "Test", holeIndex: 0,
+      holes: [WatchHole(label: "1", par: 4, si: 1), WatchHole(label: "2", par: 3, si: 2)])),
+    phoneRev: Double? = 10
+  ) -> [ConfirmedEntry] {
+    var revs: [String: Double] = [:]
+    for entry in entries { revs[entry.id] = rev }
+    return ConfirmedEntry.adding(entries, revs: revs, to: confirmed, phone: phone, phoneRev: phoneRev)
+  }
+
+  private func after(_ state: PhoneState?, rev: Double?, _ confirmed: [ConfirmedEntry])
     -> [ConfirmedEntry]
   {
-    ConfirmedEntry.adding(entries, to: [], phone: phone)
+    ConfirmedEntry.remaining(confirmed, after: state, rev: rev)
   }
 
-  private func after(_ state: PhoneState?, _ confirmed: [ConfirmedEntry]) -> [ConfirmedEntry] {
-    ConfirmedEntry.remaining(confirmed, after: state)
+  private func shown(_ state: WatchRound, _ confirmed: [ConfirmedEntry]) -> Int? {
+    state.applying(confirmed.map(\.entry)).holes[0].strokes
   }
 
-  func testAContextSentBeforeTheSaveKeepsTheEntry() {
-    let confirmed = saved([entry(5, putts: 2)])
-    let stale = PhoneState.playing(round(strokes: nil))
-    XCTAssertEqual(after(stale, confirmed), confirmed)
-    // Shown on top of the stale context: no older score flashes back.
-    let shown = round(strokes: nil).applying(confirmed.map(\.entry))
-    XCTAssertEqual(shown.holes[0].strokes, 5)
-    XCTAssertEqual(shown.holes[0].putts, 2)
+  func testADelayedContextFromBeforeTheSaveKeepsTheEntry() {
+    // The watch last saw 4. The phone queues a context showing 5, then the
+    // watch saves 6, and that context lands after the "saved" answer. It
+    // shows neither 4 nor an earlier watch save: only its revision says it
+    // predates the save.
+    let confirmed = saved([entry(6)], rev: 12, phone: .playing(round(strokes: 4)), phoneRev: 10)
+    let delayed = round(strokes: 5)
+    let kept = after(.playing(delayed), rev: 11, confirmed)
+    XCTAssertEqual(kept, confirmed)
+    XCTAssertEqual(shown(delayed, kept), 6)
+    // The context read after the save retires it.
+    XCTAssertEqual(after(.playing(round(strokes: 6)), rev: 13, kept), [])
   }
 
-  func testNoTimeLimitWhileOnlyTheStaleContextArrives() {
+  func testANewerPhoneEditBackToAnEarlierValueShows() {
+    // The context showing 6 is coalesced away; the phone then changes the
+    // hole back to 4, the value the watch saw before the save. Read after
+    // the save, it wins.
+    let confirmed = saved([entry(6)], rev: 12, phone: .playing(round(strokes: 4)), phoneRev: 10)
+    let edited = round(strokes: 4)
+    let kept = after(.playing(edited), rev: 14, confirmed)
+    XCTAssertEqual(kept, [])
+    XCTAssertEqual(shown(edited, kept), 4)
+  }
+
+  func testAContextFromBeforeTheSaveThatShowsItKeepsTheEntryHarmlessly() {
+    // The value alone retires nothing: a later stale context could still
+    // carry an older score. Shown on top, it shows the same.
+    let confirmed = saved([entry(5, putts: 2)], rev: 12)
+    let same = round(strokes: 5, putts: 2)
+    let kept = after(.playing(same), rev: 11, confirmed)
+    XCTAssertEqual(kept, confirmed)
+    XCTAssertEqual(shown(same, kept), 5)
+  }
+
+  func testNoTimeLimitWhileOnlyStaleContextsArrive() {
     // Connectivity lost right after "saved": the stale context is all the
-    // watch has, however long ago the save was. It keeps the saved score.
-    let confirmed = saved([entry(5)])
+    // watch has, however long ago the save was.
+    let confirmed = saved([entry(5)], rev: 12)
     var kept = confirmed
-    for _ in 0..<3 { kept = after(.playing(round(strokes: nil)), kept) }
+    for _ in 0..<3 { kept = after(.playing(round(strokes: nil)), rev: 10, kept) }
     XCTAssertEqual(kept, confirmed)
   }
 
-  func testAContextThatShowsTheValueDropsTheEntry() {
-    XCTAssertEqual(after(.playing(round(strokes: 5, putts: 2)), saved([entry(5, putts: 2)])), [])
-    // Putts the watch left empty: the phone's own putts count as shown.
-    XCTAssertEqual(after(.playing(round(strokes: 5, putts: 1)), saved([entry(5)])), [])
-    XCTAssertEqual(after(.finished(round(strokes: 5, putts: 2)), saved([entry(5, putts: 2)])), [])
+  func testAContextAtTheSavesRevisionPredatesIt() {
+    let confirmed = saved([entry(5)], rev: 12)
+    XCTAssertEqual(after(.playing(round(strokes: nil)), rev: 12, confirmed), confirmed)
+    XCTAssertEqual(after(.finished(round(strokes: 5)), rev: 13, confirmed), [])
   }
 
-  func testAnEntryThePhoneAlreadyShowsIsNotKept() {
-    XCTAssertEqual(saved([entry(5)], phone: .playing(round(strokes: 5))), [])
+  func testAnAnswerThatComesAfterANewerContextIsNotKept() {
+    // The first answer was lost; the resend's answer carries the save's
+    // revision, and the watch already has a context read after it.
+    XCTAssertEqual(saved([entry(5)], rev: 12, phone: .playing(round(strokes: 5)), phoneRev: 13), [])
+    // Before the phone's first context, it is kept until one arrives.
+    XCTAssertEqual(saved([entry(5)], rev: 12, phone: nil, phoneRev: nil).count, 1)
   }
 
-  func testAPickUpIsShownByAPickedUpHole() {
-    var picked = round()
-    picked.holes[0].pickedUp = true
-    XCTAssertEqual(after(.playing(picked), saved([entry(nil, pickedUp: true)])), [])
-    let notYet = saved([entry(nil, pickedUp: true)])
-    XCTAssertEqual(after(.playing(round(strokes: nil)), notYet), notYet)
-  }
-
-  func testAHoleMoveIsShownByTheCurrentHole() {
-    let moved = saved([move(to: 1)])
-    XCTAssertEqual(after(.playing(round(holeIndex: 0)), moved), moved)
-    XCTAssertEqual(after(.playing(round(holeIndex: 1)), moved), [])
+  func testAHoleMoveIsOrderedTheSameWay() {
+    let moved = saved([move(to: 1)], rev: 12)
+    XCTAssertEqual(after(.playing(round(holeIndex: 0)), rev: 11, moved), moved)
+    // The phone moved back to the first hole after the save: it shows.
+    XCTAssertEqual(after(.playing(round(holeIndex: 0)), rev: 13, moved), [])
   }
 
   func testAnotherRoundOrNoRoundDropsTheEntry() {
-    let confirmed = saved([entry(5)])
-    XCTAssertEqual(after(.playing(round(id: "r2")), confirmed), [])
-    XCTAssertEqual(after(PhoneState.none, confirmed), [])
-    XCTAssertEqual(after(nil, confirmed), [])
+    let confirmed = saved([entry(5)], rev: 12)
+    XCTAssertEqual(after(.playing(round(id: "r2")), rev: 11, confirmed), [])
+    XCTAssertEqual(after(PhoneState.none, rev: 11, confirmed), [])
+    XCTAssertEqual(after(nil, rev: nil, confirmed), [])
   }
 
-  func testANewerPhoneValueWins() {
-    // The phone changed the hole after the save: neither its value before
-    // the save nor the watch's, so the phone's shows.
-    XCTAssertEqual(after(.playing(round(strokes: 6)), saved([entry(5)])), [])
-    XCTAssertEqual(after(.playing(round(holeIndex: 1)), saved([move(to: 0)], phone: .playing(round(holeIndex: 2)))), [])
+  func testWithoutRevisionsTheContextWins() {
+    // A phone that sends no revisions: the order is unknown, so the next
+    // context shows, as before revisions.
+    XCTAssertEqual(saved([entry(5)], rev: nil, phone: .playing(round()), phoneRev: nil), [])
+    let confirmed = saved([entry(5)], rev: 12, phone: nil, phoneRev: nil)
+    XCTAssertEqual(after(.playing(round()), rev: nil, confirmed), [])
   }
 
   func testALaterSaveRetiresTheEarlierOneForThatHole() {
     // 5 then 6 on one hole, both saved before a context arrives.
-    let confirmed = saved([entry(5), entry(6)])
-    XCTAssertEqual(confirmed.map(\.entry.score?.strokes), [6])
-    // A context sent between the saves shows 5: 6 stays on top.
-    let between = after(.playing(round(strokes: 5)), confirmed)
-    XCTAssertEqual(between, confirmed)
-    XCTAssertEqual(round(strokes: 5).applying(between.map(\.entry)).holes[0].strokes, 6)
-    // The context showing 6 retires it, and nothing overlays 5.
-    XCTAssertEqual(after(.playing(round(strokes: 6)), between), [])
-  }
-
-  func testALaterSaveInAnotherFlushRetiresTheEarlierOne() {
-    let first = saved([entry(5)])
-    let both = ConfirmedEntry.adding([entry(6)], to: first, phone: .playing(round(strokes: nil)))
+    let first = saved([entry(5)], rev: 12)
+    let both = saved([entry(6)], rev: 14, to: first)
     XCTAssertEqual(both.map(\.entry.score?.strokes), [6])
-    XCTAssertEqual(after(.playing(round(strokes: nil)), both), both)
-    XCTAssertEqual(after(.playing(round(strokes: 5)), both), both)
-    XCTAssertEqual(after(.playing(round(strokes: 6)), both), [])
+    // A context read between the saves shows 5: 6 stays on top.
+    let between = after(.playing(round(strokes: 5)), rev: 13, both)
+    XCTAssertEqual(between, both)
+    XCTAssertEqual(shown(round(strokes: 5), between), 6)
+    XCTAssertEqual(after(.playing(round(strokes: 6)), rev: 15, between), [])
   }
 
   func testSavesForOtherHolesStay() {
     let otherHole = Outbox.Entry(
       id: "h2", kind: .score, roundId: "r1", holeIndex: 1,
       score: ScoreEntry(strokes: 3, putts: nil, pickedUp: false), enteredAt: savedAt)
-    let confirmed = saved([entry(5), otherHole])
-    XCTAssertEqual(confirmed.count, 2)
-    // Hole 1 shows 5; hole 2 still shows its value from before the save.
-    XCTAssertEqual(after(.playing(round(strokes: 5)), confirmed).map(\.entry.id), ["h2"])
+    let first = saved([entry(5)], rev: 12)
+    let both = ConfirmedEntry.adding(
+      [otherHole], revs: ["h2": 20], to: first, phone: .playing(round()), phoneRev: 10)
+    XCTAssertEqual(both.count, 2)
+    // Read after the first save, before the second.
+    XCTAssertEqual(after(.playing(round(strokes: 5)), rev: 15, both).map(\.entry.id), ["h2"])
   }
 }

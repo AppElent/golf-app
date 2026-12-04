@@ -455,9 +455,13 @@ to the iPhone; the iPhone writes to Convex.
   while the phone's context says no round (signed out); the last entry per
   hole wins, and the last write to reach Convex wins. The phone checks for a
   round before each send, so a sign-out while one entry is out stops the
-  rest. A saved entry stays shown until a context shows it or a value newer
-  than the save (`Core/ConfirmedEntry.swift`), with no time limit; a later
-  save for the same hole replaces it. The signed-out screens
+  rest. Contexts and `saved` answers travel on separate channels, so each
+  carries a revision from one phone clock (`watch-context-rev.ts`): a context
+  the revision taken when its round was read from Convex, a `saved` answer
+  the one taken once the mutation resolved. A saved entry stays shown until a
+  context with a higher revision arrives (`Core/ConfirmedEntry.swift`), with
+  no time limit; score values never decide it, and a later save for the same
+  hole replaces it. The signed-out screens
   send the no-round context on every mount, so a sign-out clear lost to an app
   kill goes on the next launch.
 - **Fingerprint.** `fingerprint.config.js` adds `targets/` as a source, so a
