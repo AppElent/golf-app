@@ -84,7 +84,7 @@ final class WatchStore: ObservableObject {
         draft.strokes = score.strokes
         draft.putts = score.putts
         draft.puttsTouched = true
-        save(draft, holeIndex: r.holeIndex)
+        save(draft, roundId: r.id, holeIndex: r.holeIndex)
       }
     #endif
     flush()
@@ -97,8 +97,9 @@ final class WatchStore: ObservableObject {
 
   // MARK: - To the phone
 
-  func save(_ draft: ScoreDraft, holeIndex: Int) {
-    guard let roundId = round?.id else { return }
+  /// Saves for the round the sheet was opened on; the phone refuses it when
+  /// that round is no longer the one being played.
+  func save(_ draft: ScoreDraft, roundId: String, holeIndex: Int) {
     Task {
       do {
         try await outbox.enqueueScore(roundId: roundId, holeIndex: holeIndex, score: draft.entry)

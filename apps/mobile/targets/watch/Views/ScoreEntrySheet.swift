@@ -1,5 +1,13 @@
 import SwiftUI
 
+/// The hole a score sheet was opened for, pinned with its round: a hole or
+/// round change from the phone while the sheet is open does not move the save.
+struct ScoringHole: Identifiable {
+  let round: WatchRound
+  let holeIndex: Int
+  var id: String { "\(round.id)#\(holeIndex)" }
+}
+
 /// Strokes and putts for one hole (design: Score entry, A2). The Crown, −
 /// and + change the focused field; Save hands the score to the outbox.
 struct ScoreEntrySheet: View {
@@ -58,7 +66,7 @@ struct ScoreEntrySheet: View {
           }
           .accessibilityLabel(Text("Less"))
           Button {
-            store.save(draft, holeIndex: holeIndex)
+            store.save(draft, roundId: round.id, holeIndex: holeIndex)
             dismiss()
           } label: {
             Text("Save")

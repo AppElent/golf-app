@@ -6,7 +6,7 @@ struct HoleScreen: View {
   @EnvironmentObject private var store: WatchStore
   @Environment(\.isLuminanceReduced) private var dimmed
   let round: WatchRound
-  @State private var scoring = false
+  @State private var scoring: ScoringHole?
 
   var body: some View {
     let hole = round.hole ?? WatchHole(label: "", par: 0, si: 0)
@@ -32,8 +32,8 @@ struct HoleScreen: View {
           .foregroundStyle(Theme.green)
       }
     }
-    .sheet(isPresented: $scoring) {
-      ScoreEntrySheet(round: round, holeIndex: round.holeIndex)
+    .sheet(item: $scoring) {
+      ScoreEntrySheet(round: $0.round, holeIndex: $0.holeIndex)
     }
   }
 
@@ -109,7 +109,7 @@ struct HoleScreen: View {
   @ViewBuilder private func pill(_ hole: WatchHole, totals: RoundTotals) -> some View {
     let total = RoundMath.formatVsPar(totals.toPar)
     Button {
-      scoring = true
+      scoring = ScoringHole(round: round, holeIndex: round.holeIndex)
     } label: {
       Group {
         if store.pendingEntry(holeIndex: round.holeIndex) != nil {

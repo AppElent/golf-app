@@ -6,7 +6,7 @@ struct ScorecardScreen: View {
   @EnvironmentObject private var store: WatchStore
   let round: WatchRound
   @State private var chosen: Int?
-  @State private var editing: Int?
+  @State private var editing: ScoringHole?
 
   var body: some View {
     let totals = RoundTotals(round.holes)
@@ -68,13 +68,13 @@ struct ScorecardScreen: View {
       isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }),
       presenting: chosen
     ) { index in
-      Button("Score hole \(round.holes[safe: index]?.label ?? "")") { editing = index }
+      Button("Score hole \(round.holes[safe: index]?.label ?? "")") { editing = ScoringHole(round: round, holeIndex: index) }
       if index != round.holeIndex {
         Button("Go to this hole") { store.goTo(holeIndex: index) }
       }
     }
-    .sheet(item: Binding(get: { editing.map(EditedHole.init) }, set: { editing = $0?.id })) {
-      ScoreEntrySheet(round: round, holeIndex: $0.id)
+    .sheet(item: $editing) {
+      ScoreEntrySheet(round: $0.round, holeIndex: $0.holeIndex)
     }
   }
 
@@ -86,8 +86,4 @@ struct ScorecardScreen: View {
       putts.frame(maxWidth: .infinity)
     }
   }
-}
-
-private struct EditedHole: Identifiable {
-  let id: Int
 }

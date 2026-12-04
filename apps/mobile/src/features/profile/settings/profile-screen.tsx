@@ -33,6 +33,7 @@ import {
 	backgroundLocationPreferred,
 	setBackgroundLocationPreferred,
 } from "../../location/background/background-location-preference";
+import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import { displayName } from "../account/account-model";
 import { AccountPortalRow } from "../account/account-portal-row";
 import { openInBrowser } from "../open-in-browser";
@@ -266,8 +267,10 @@ export function ProfileScreen() {
 					destructive
 					onPress={() => {
 						// Confirmed sign-out: delete the saved round copy and the
-						// account marker (convex-query-caching, offline copy).
+						// account marker (convex-query-caching, offline copy), and
+						// the watch forgets the round.
 						clearLastKnown();
+						clearWatchRound();
 						void signOut();
 					}}
 				/>
