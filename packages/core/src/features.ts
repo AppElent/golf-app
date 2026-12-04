@@ -217,6 +217,15 @@ export const FEATURES = defineFeatures([
 		routes: {},
 	},
 	{
+		id: "watch-round",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason:
+			"The Apple Watch companion pairs with the iPhone app and has no web counterpart.",
+		routes: {},
+	},
+	{
 		id: "stats",
 		kind: "product",
 		status: "exclusive",

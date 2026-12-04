@@ -423,3 +423,45 @@ after reading the contact sheets; never `--replace` an existing set without Eric
   and scheduled jobs report themselves, see [Sentry](sentry.md).
 - Courses: the catalog is read-only on the phone; round setup links to
   "Suggest a correction". See [course catalog](course-catalog.md).
+
+## Fairway Watch
+
+The watchOS companion (APP-1106, [design](../../designs/watch/play_final.md)):
+the round being played on the iPhone, its Front/Center/Back distances, and
+the owner's strokes and putts entered with the Digital Crown. It talks only
+to the iPhone; the iPhone writes to Convex.
+
+- **Code.** `apps/mobile/targets/watch/` (SwiftUI app) and
+  `targets/watch-widget/` (WidgetKit complications), linked into the Xcode
+  project at prebuild by `@bacons/apple-targets`. The iPhone side is the
+  `modules/watch-connectivity` native module and
+  `src/features/watch/round/` (`WatchRoundBridge`, mounted in the signed-in
+  layout).
+- **Identity.** The app's bundle ID plus `.watchkitapp` and
+  `.watchkitapp.complications`; both join the app's App Group
+  `group.<bundle ID>`. New App IDs need provisioning profiles with that group:
+  the first EAS build per variant after this change needs Eric's interactive
+  Apple login (`eas build` without `--non-interactive`, or
+  `eas credentials`), and preview builds need the watch added as an ad hoc
+  device (`eas device:create`).
+- **Protocol.** Phone → watch: `updateApplicationContext` with the whole
+  round (`watch-round-context.ts`, version `v: 1`), distances throttled to one
+  update per 5 s. Watch → phone: one message per entry
+  (`watch-entry.ts`), answered `saved`, `rejected` (the round is no longer the
+  active one) or `retry`. The watch keeps unanswered entries on disk
+  (`Core/Outbox.swift`) and sends them when the phone is back; the last entry
+  per hole wins, and the last write to reach Convex wins.
+- **Fingerprint.** `fingerprint.config.js` adds `targets/` as a source, so a
+  Swift-only change gets a new runtime version and needs a new build, never an
+  OTA.
+- **Tests.** `pnpm --filter @fairway/mobile watch:test` runs the watch's
+  Foundation-only core (`targets/Package.swift`) on the Mac; Jest covers the
+  phone side.
+- **Simulator.** Use a paired iPhone and Apple Watch simulator
+  (`xcrun simctl list pairs`). Build the dev client with Xcode (the watch app
+  is embedded), install the iPhone app, then install
+  `Debug-watchsimulator/watch.app` on the watch. Debug builds accept two
+  launch arguments, compiled out of Release: `-FairwayWatchContext <base64
+  JSON>` (a context as the phone sends it) and `-FairwayWatchScore "5,2"`
+  (saves strokes and putts on the current hole once the round arrives), since
+  the watch simulator takes no scripted taps.

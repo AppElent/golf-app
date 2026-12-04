@@ -1,0 +1,129 @@
+import Foundation
+
+/// What the watch entered and the phone has not saved yet, oldest first
+/// (design decision 2: nothing is dropped). Kept on disk, so an entry made
+/// with the phone out of reach survives the app closing, and sent when the
+/// phone is back. The phone answers each entry; only its answer removes it.
+public actor Outbox {
+  public struct Entry: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case score, hole }
+
+    public let id: String
+    public let kind: Kind
+    public let roundId: String
+    public let holeIndex: Int
+    public let score: ScoreEntry?
+    public let enteredAt: Date
+
+    /// The WatchConnectivity message (`readWatchEntry` on the phone).
+    public var message: [String: Any] {
+      var message: [String: Any] = [
+        "kind": kind.rawValue, "id": id, "roundId": roundId, "holeIndex": holeIndex,
+        "enteredAt": enteredAt.timeIntervalSince1970 * 1000,
+      ]
+      if let score {
+        if score.pickedUp {
+          message["pickedUp"] = true
+        } else {
+          if let strokes = score.strokes { message["strokes"] = strokes }
+          if let putts = score.putts { message["putts"] = putts }
+        }
+      }
+      return message
+    }
+  }
+
+  /// How the phone answered one entry.
+  public enum Reply: String, Sendable {
+    /// Saved to the round.
+    case saved
+    /// The round on the phone was finished or deleted: shown as an error.
+    case rejected
+    /// The phone could not save it now: it stays.
+    case retry
+  }
+
+  public struct Outcome: Equatable, Sendable {
+    public var saved: [Entry] = []
+    public var rejected: [Entry] = []
+    /// Still waiting.
+    public var remaining = 0
+  }
+
+  private let file: URL
+  private let now: @Sendable () -> Date
+  private var entries: [Entry]
+  private var flushing = false
+
+  public init(file: URL, now: @escaping @Sendable () -> Date = { Date() }) {
+    self.file = file
+    self.now = now
+    // An unreadable file is a lost outbox, not a broken app.
+    entries = LocalFile.read(file).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+  }
+
+  /// Queues a score. A score still waiting for the same hole is replaced:
+  /// only the last one entered matters.
+  @discardableResult
+  public func enqueueScore(roundId: String, holeIndex: Int, score: ScoreEntry) throws -> Entry {
+    try enqueue(kind: .score, roundId: roundId, holeIndex: holeIndex, score: score)
+  }
+
+  /// Queues a move to another hole ("Naar deze hole"); the last one wins.
+  @discardableResult
+  public func enqueueHole(roundId: String, holeIndex: Int) throws -> Entry {
+    try enqueue(kind: .hole, roundId: roundId, holeIndex: holeIndex, score: nil)
+  }
+
+  private func enqueue(kind: Entry.Kind, roundId: String, holeIndex: Int, score: ScoreEntry?) throws -> Entry {
+    let entry = Entry(
+      id: UUID().uuidString, kind: kind, roundId: roundId, holeIndex: holeIndex, score: score,
+      enteredAt: now())
+    entries.removeAll {
+      $0.kind == kind && $0.roundId == roundId && (kind == .hole || $0.holeIndex == holeIndex)
+    }
+    entries.append(entry)
+    try save()
+    return entry
+  }
+
+  public var pending: [Entry] { entries }
+  public var count: Int { entries.count }
+
+  /// Sends what waits, oldest first, until the outbox is empty, the phone
+  /// asks to retry, or `send` throws (the phone is out of reach).
+  public func flush(_ send: @Sendable (Entry) async throws -> Reply) async -> Outcome {
+    var outcome = Outcome()
+    guard !flushing else {
+      outcome.remaining = entries.count
+      return outcome
+    }
+    flushing = true
+    defer { flushing = false }
+    var sent = Set<String>()
+    while let entry = entries.first(where: { !sent.contains($0.id) }) {
+      sent.insert(entry.id)
+      let reply: Reply
+      do {
+        reply = try await send(entry)
+      } catch {
+        break
+      }
+      if reply == .retry { break }
+      // Replaced or removed while it was out: only this one goes.
+      entries.removeAll { $0.id == entry.id }
+      try? save()
+      if reply == .saved {
+        outcome.saved.append(entry)
+      } else {
+        outcome.rejected.append(entry)
+      }
+    }
+    outcome.remaining = entries.count
+    return outcome
+  }
+
+  private func save() throws {
+    try LocalFile.write(JSONEncoder().encode(entries), to: file)
+  }
+}

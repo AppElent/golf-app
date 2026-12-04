@@ -23,6 +23,7 @@ import { AppQueryCacheProvider } from "../../src/convex/query-cache";
 import { KeepOfflineRound } from "../../src/features/play/offline/keep-offline-round";
 import { PlayerEditorProvider } from "../../src/features/rounds/setup/player-editor-provider";
 import { SimulationModeProvider } from "../../src/features/simulation/mode/simulation-mode-provider";
+import { WatchRoundBridge } from "../../src/features/watch/round/watch-round-bridge";
 import {
 	isPresentedRoute,
 	useShakeToReportBlocker,
@@ -141,6 +142,7 @@ export default function AppLayout() {
 									</Stack>
 									<ResumePlayAfterOffline />
 									<KeepOfflineRound />
+									<WatchRoundBridge />
 								</View>
 							</PlayerEditorProvider>
 						</SimulationModeProvider>

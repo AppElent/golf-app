@@ -41,3 +41,9 @@ example
 # generated native folders
 /ios
 /android
+
+# Apple targets (APP-1106): generated at prebuild from each target's `icon`,
+# and the Mac-only Swift package's build output.
+targets/*/Assets.xcassets/AppIcon.appiconset/
+targets/.build/
+targets/.swiftpm/

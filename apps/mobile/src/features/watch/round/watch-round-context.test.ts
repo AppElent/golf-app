@@ -1,0 +1,184 @@
+import type { HoleScore } from "@fairway/core/round";
+import {
+	shouldSend,
+	type WatchDistances,
+	type WatchRoundSource,
+	watchContext,
+	watchRound,
+} from "./watch-round-context";
+import { createWatchContextSender } from "./watch-round-sender";
+
+const source = (
+	scores: HoleScore[] = [],
+	extra: Partial<WatchRoundSource["round"]> = {},
+): WatchRoundSource => ({
+	round: {
+		_id: "r1",
+		format: "stroke",
+		currentHoleIndex: 1,
+		players: [{ playingHandicap: 2 }],
+		...extra,
+	},
+	course: { name: "De Oosterhoutse" },
+	holes: [
+		{ ref: "1", par: 4, strokeIndex: 3 },
+		{ ref: "2", par: 3, strokeIndex: 1 },
+		{ ref: "3", par: 5, strokeIndex: 2 },
+	],
+	scores,
+});
+
+const distances = (over: Partial<WatchDistances> = {}): WatchDistances => ({
+	roundId: "r1",
+	holeIndex: 1,
+	numbers: { front: 128.4, center: 141.6, back: 155.9 },
+	at: 1000,
+	onTee: false,
+	...over,
+});
+
+describe("watchRound", () => {
+	it("sends each hole with the owner's score, handicap strokes and no nulls", () => {
+		const round = watchRound(
+			source([
+				{ holeIndex: 0, playerIndex: 0, strokes: 5, putts: 2 },
+				{ holeIndex: 1, playerIndex: 0, nr: true },
+				{ holeIndex: 2, playerIndex: 1, strokes: 4 },
+			]),
+			{ units: "m", standing: null, distances: null },
+		);
+		expect(round).toEqual({
+			id: "r1",
+			course: "De Oosterhoutse",
+			holeIndex: 1,
+			unit: "m",
+			holes: [
+				{ label: "1", par: 4, si: 3, received: 0, strokes: 5, putts: 2 },
+				{ label: "2", par: 3, si: 1, received: 1, pickedUp: true },
+				{ label: "3", par: 5, si: 2, received: 1 },
+			],
+		});
+		expect(JSON.stringify(round)).not.toContain("null");
+	});
+
+	it("rounds distances in the phone's unit, only for the hole being played", () => {
+		const opts = { units: "yd" as const, standing: null };
+		const here = watchRound(source(), { ...opts, distances: distances() });
+		expect(here.distances).toEqual({
+			front: 140,
+			center: 155,
+			back: 170,
+			at: 1000,
+		});
+		const other = watchRound(source(), {
+			...opts,
+			distances: distances({ holeIndex: 0 }),
+		});
+		expect(other.distances).toBeUndefined();
+		const otherRound = watchRound(source(), {
+			...opts,
+			distances: distances({ roundId: "r2" }),
+		});
+		expect(otherRound.distances).toBeUndefined();
+	});
+
+	it("marks Stableford, the next-tee offer and a game's standing", () => {
+		const round = watchRound(source([], { format: "stableford" }), {
+			units: "m",
+			standing: { title: "Eric 1 UP", sub: null },
+			distances: distances({ onTee: true }),
+		});
+		expect(round.stableford).toBe(true);
+		expect(round.onTee).toBe(true);
+		expect(round.standing).toEqual({ title: "Eric 1 UP" });
+	});
+
+	it("gives no handicap strokes in a scramble", () => {
+		const round = watchRound(source([], { format: "scramble" }), {
+			units: "m",
+			standing: null,
+			distances: null,
+		});
+		expect(round.holes.map((h) => h.received)).toEqual([0, 0, 0]);
+	});
+});
+
+describe("watchContext", () => {
+	const round = watchRound(source(), {
+		units: "m",
+		standing: null,
+		distances: null,
+	});
+
+	it("is none without a round", () => {
+		expect(watchContext(null)).toEqual({ v: 1, state: "none" });
+	});
+
+	it("keeps the round finished on this phone for its summary", () => {
+		expect(watchContext(round, true)).toMatchObject({
+			state: "finished",
+			round,
+		});
+		expect(watchContext(round)).toMatchObject({ state: "playing" });
+	});
+});
+
+describe("shouldSend", () => {
+	const at = (d?: Partial<WatchDistances>) =>
+		watchContext(
+			watchRound(source(), {
+				units: "m",
+				standing: null,
+				distances: d ? distances(d) : null,
+			}),
+		);
+
+	it("sends a hole or score change at once, moving distances at most every 5 s", () => {
+		const first = { context: at({}), at: 0 };
+		expect(shouldSend(null, at({}), 0)).toBe(true);
+		expect(shouldSend(first, at({}), 100)).toBe(false);
+		expect(
+			shouldSend(first, at({ numbers: { front: 1, center: 2, back: 3 } }), 100),
+		).toBe(false);
+		expect(
+			shouldSend(
+				first,
+				at({ numbers: { front: 1, center: 2, back: 3 } }),
+				5000,
+			),
+		).toBe(true);
+		expect(shouldSend(first, watchContext(null), 100)).toBe(true);
+	});
+});
+
+describe("createWatchContextSender", () => {
+	beforeEach(() => jest.useFakeTimers());
+	afterEach(() => jest.useRealTimers());
+
+	it("holds back a moving distance and still sends the last one", () => {
+		let now = 0;
+		const sent: unknown[] = [];
+		const sender = createWatchContextSender((c) => sent.push(c), {
+			now: () => now,
+			intervalMs: 5000,
+		});
+		const ctx = (center: number) =>
+			watchContext(
+				watchRound(source(), {
+					units: "m",
+					standing: null,
+					distances: distances({ numbers: { front: 1, center, back: 3 } }),
+				}),
+			);
+		sender.push(ctx(100));
+		now = 1000;
+		sender.push(ctx(90));
+		now = 2000;
+		sender.push(ctx(80));
+		expect(sent).toHaveLength(1);
+		now = 5000;
+		jest.advanceTimersByTime(4000);
+		expect(sent).toEqual([ctx(100), ctx(80)]);
+		sender.stop();
+	});
+});

@@ -1,0 +1,62 @@
+import Foundation
+import XCTest
+
+@testable import FairwayWatchCore
+
+final class PhoneStateTests: XCTestCase {
+  /// As `watchContext` builds it on the phone, after WatchConnectivity.
+  private func context(_ round: [String: Any], state: String = "playing") -> [String: Any] {
+    ["v": 1, "state": state, "round": round, "sentAt": 1_733_300_000.0]
+  }
+
+  private let round: [String: Any] = [
+    "id": "r1", "course": "De Oosterhoutse", "holeIndex": 1, "unit": "yd", "stableford": true,
+    "onTee": true,
+    "standing": ["title": "Eric 1 UP"],
+    "distances": ["front": 140, "center": 155, "back": 170, "at": 1_733_300_000_000.0],
+    "holes": [
+      ["label": "1", "par": 4, "si": 3, "received": 0, "strokes": 5, "putts": 2],
+      ["label": "2", "par": 3, "si": 1, "received": 1, "pickedUp": true],
+      ["label": "3", "par": 5, "si": 2, "received": 1],
+    ],
+  ]
+
+  func testReadsTheRoundThePhoneSends() throws {
+    guard case .playing(let r) = PhoneState.read(context(round)) else { return XCTFail("not playing") }
+    XCTAssertEqual(r.id, "r1")
+    XCTAssertEqual(r.hole?.label, "2")
+    XCTAssertEqual(r.unit, "yd")
+    XCTAssertTrue(r.stableford)
+    XCTAssertTrue(r.onTee)
+    XCTAssertEqual(r.standing, Standing(title: "Eric 1 UP", sub: nil))
+    XCTAssertEqual(r.distances?.center, 155)
+    XCTAssertEqual(r.distances?.at, Date(timeIntervalSince1970: 1_733_300_000))
+    XCTAssertEqual(r.holes[0], WatchHole(label: "1", par: 4, si: 3, strokes: 5, putts: 2))
+    XCTAssertTrue(r.holes[1].pickedUp)
+    XCTAssertNil(r.holes[2].strokes)
+  }
+
+  func testNumbersMayArriveAsDoubles() {
+    var r = round
+    r["holeIndex"] = 2.0
+    guard case .playing(let read) = PhoneState.read(context(r)) else { return XCTFail() }
+    XCTAssertEqual(read.holeIndex, 2)
+  }
+
+  func testNoneFinishedAndUnknown() {
+    XCTAssertEqual(PhoneState.read(["v": 1, "state": "none"]), PhoneState.none)
+    guard case .finished = PhoneState.read(context(round, state: "finished")) else { return XCTFail() }
+    XCTAssertNil(PhoneState.read(["v": 2, "state": "none"]))
+    XCTAssertNil(PhoneState.read(["state": "none"]))
+    XCTAssertNil(PhoneState.read(context(["id": "r1", "holeIndex": 0, "holes": []])))
+  }
+
+  func testWithoutDistancesOrStanding() {
+    var r = round
+    r["distances"] = nil
+    r["standing"] = nil
+    guard case .playing(let read) = PhoneState.read(context(r)) else { return XCTFail() }
+    XCTAssertNil(read.distances)
+    XCTAssertNil(read.standing)
+  }
+}

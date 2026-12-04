@@ -9,6 +9,11 @@
  */
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
+/** The Apple Developer team (docs/runbooks/mobile.md). `@bacons/apple-targets`
+ * signs the watch app and its complications with it; without it the plugin
+ * warns and those targets have no team (APP-1106). */
+const APPLE_TEAM_ID = "D8AMB5N29A";
+
 type AppVariant = "development" | "test" | "preview" | "production";
 
 const VARIANTS = {
@@ -55,6 +60,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 		ios: {
 			...config.ios,
 			bundleIdentifier: id,
+			appleTeamId: APPLE_TEAM_ID,
 			// The store icon follows the iOS 18+ dark and tinted home screens;
 			// badged install variants keep one icon so the label stays visible.
 			icon: icon

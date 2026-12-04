@@ -21,9 +21,9 @@
 // (expo-symbols) or only on Android (@sentry/react-native's Expo package) is
 // never expected on the other one. A fingerprint with no autolinked module at
 // all gets one error instead of one per module. Every WATCHED package must
-// also have a hashed source. A local Expo module (`modules/<name>`) or a
-// workspace package has no `node_modules/` path and would be reported
-// missing; teach `sourceKey` its path before adding one (none today).
+// also have a hashed source. A local Expo module counts with a hashed source
+// under `modules/<name>/` (`modules/watch-connectivity`, APP-1106); a
+// workspace package has no such path and would be reported missing.
 //
 // `diff` needs `<base>` installed (`pnpm install`), because native modules
 // are fingerprinted from node_modules.
@@ -178,7 +178,11 @@ export function fingerprintErrors(variant, platform, print, expected = []) {
 	} else {
 		const keys = autolinked.filter((s) => s.type !== "contents").map(sourceKey);
 		for (const name of expected) {
-			if (!keys.some((key) => key.startsWith(`node_modules/${name}/`))) {
+			// A package under node_modules, or a local Expo module (`modules/<name>`).
+			const prefixes = [`node_modules/${name}/`, `modules/${name}/`];
+			if (
+				!keys.some((key) => prefixes.some((prefix) => key.startsWith(prefix)))
+			) {
 				errors.push(
 					`${variant} ${platform}: Expo-autolinked ${name} is not in the fingerprint`,
 				);

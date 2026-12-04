@@ -31,6 +31,7 @@ import {
 	useDisplayedActiveRound,
 } from "../../rounds/use-active-round";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
+import { useWatchDistances } from "../../watch/round/use-watch-distances";
 import { hudLayout } from "../hud/hud-layout";
 import { PlayBottomBar } from "./play-bottom-bar";
 import { PlayClubTray } from "./play-club-tray";
@@ -220,6 +221,14 @@ export function PlayHole({
 		anchors,
 		nextAnchors,
 		holeIndex,
+	});
+
+	useWatchDistances({
+		roundId: round._id,
+		holeIndex,
+		anchors,
+		fix,
+		onTee: offerNext && nextIndex !== null,
 	});
 
 	const [greenView, setGreenView] = useHoleState(holeKey, () => false);

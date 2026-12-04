@@ -40,6 +40,8 @@
 			"expo-router",
 			"@clerk/expo",
 			"expo-widgets",
+			"@bacons/apple-targets",
+			"./plugins/with-extension-versions",
 			["expo-secure-store", { "faceIDPermission": false }],
 			["expo-localization", { "supportedLocales": ["en", "nl"] }],
 			"expo-sqlite",
