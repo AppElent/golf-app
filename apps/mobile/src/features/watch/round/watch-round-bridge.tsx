@@ -14,6 +14,7 @@ import {
 	watchSupported,
 } from "../../../../modules/watch-connectivity";
 import { api, type Id } from "../../../convex/api";
+import { reportWatchEntryRejected } from "../../../monitoring/report";
 import { useUnits } from "../../profile/use-units";
 import { useGame } from "../../rounds/formats/use-game";
 import {
@@ -97,6 +98,7 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 				saveHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
 			setCurrentHole: (args) =>
 				setCurrentHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
+			reportRejected: reportWatchEntryRejected,
 		});
 		const subscription = addWatchMessageListener(async ({ id, message }) => {
 			replyToWatch(id, await handle(message));

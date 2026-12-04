@@ -15,10 +15,13 @@ final class WatchStore: ObservableObject {
   @Published var refused: Outbox.Entry?
 
   /// Saved by the phone but not yet back in its context: still shown.
-  private var confirmed: [Outbox.Entry] = []
+  private var confirmed: [ConfirmedEntry] = [] {
+    didSet { scheduleConfirmedExpiry() }
+  }
   private let outbox: Outbox
   private var link: PhoneLink?
   private var retryTimer: Timer?
+  private var confirmedTimer: Timer?
   private var lastComplication: ComplicationSnapshot?
   #if DEBUG
     /// Simulator only (`-FairwayWatchScore "5,2"`): saves strokes and putts on
@@ -50,7 +53,7 @@ final class WatchStore: ObservableObject {
   /// The round as shown: the phone's, with the watch's entries applied.
   var round: WatchRound? {
     switch phone {
-    case .playing(let r), .finished(let r): return r.applying(confirmed + pending)
+    case .playing(let r), .finished(let r): return r.applying(confirmed.map(\.entry) + pending)
     default: return nil
     }
   }
@@ -71,8 +74,9 @@ final class WatchStore: ObservableObject {
       return nil
     }()
     phone = next
-    // The phone's context now carries what it saved.
-    confirmed = []
+    // A context sent before a save can land after its "saved" answer: a
+    // saved entry stays until a context shows it.
+    confirmed = ConfirmedEntry.remaining(confirmed, after: next, now: Date())
     if case .playing(let r) = next, let previousHole, previousHole != r.holeIndex {
       Haptics.holeChanged()
     }
@@ -122,19 +126,44 @@ final class WatchStore: ObservableObject {
   }
 
   func flush() {
+    // No round on the phone (signed out): entries wait on disk until one
+    // arrives, and nothing is sent every 30 s meanwhile.
+    guard Outbox.sends(phone: phone) else {
+      scheduleRetry(false)
+      return
+    }
     guard let link, !pending.isEmpty || retryTimer != nil else { return }
     Task {
       let outcome = await outbox.flush { entry in
         let message = SendableMessage(value: entry.message)
         return try await link.send(message.value)
       }
-      confirmed.append(contentsOf: outcome.saved)
+      let savedAt = Date()
+      confirmed.append(contentsOf: outcome.saved.map { ConfirmedEntry(entry: $0, at: savedAt) })
       if let refused = outcome.rejected.last(where: { $0.kind == .score }) {
         self.refused = refused
         Haptics.failed()
       }
       await refreshPending()
-      scheduleRetry(outcome.remaining > 0)
+      scheduleRetry(Outbox.resends(remaining: outcome.remaining, phone: phone))
+    }
+  }
+
+  /// A saved entry the phone's context never showed goes after the grace:
+  /// the phone's newer value for that hole is then shown.
+  private func scheduleConfirmedExpiry() {
+    confirmedTimer?.invalidate()
+    confirmedTimer = nil
+    guard let oldest = confirmed.map(\.at).min() else { return }
+    let wait = max(0, oldest.addingTimeInterval(ConfirmedEntry.grace).timeIntervalSinceNow)
+    confirmedTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+      Task { @MainActor in
+        guard let self else { return }
+        // `round` reads `confirmed`, which is not published itself.
+        self.objectWillChange.send()
+        self.confirmed = ConfirmedEntry.remaining(self.confirmed, after: self.phone, now: Date())
+        self.updateComplication()
+      }
     }
   }
 

@@ -1,4 +1,8 @@
-import { createWatchEntryRunner } from "./watch-entry-runner";
+import {
+	classifyFailure,
+	createWatchEntryRunner,
+	MAX_SERVER_FAILURES,
+} from "./watch-entry-runner";
 
 const active = {
 	round: { _id: "r1", holeRefs: ["1", "2", "3"] },
@@ -12,16 +16,21 @@ const score = {
 	strokes: 5,
 };
 
+const serverError =
+	"[CONVEX M(rounds:saveHole)] [Request ID: abc] Server Error\nUncaught Error: boom";
+
 function setup(save: () => Promise<unknown>) {
 	const state = { active: active as typeof active | null, simulating: false };
 	const saveHole = jest.fn(save);
+	const reportRejected = jest.fn();
 	const handle = createWatchEntryRunner({
 		active: () => state.active,
 		simulating: () => state.simulating,
 		saveHole,
 		setCurrentHole: jest.fn(async () => null),
+		reportRejected,
 	});
-	return { state, saveHole, handle };
+	return { state, saveHole, reportRejected, handle };
 }
 
 describe("createWatchEntryRunner", () => {
@@ -44,16 +53,96 @@ describe("createWatchEntryRunner", () => {
 	});
 
 	it("keeps an entry when the mutation fails and the round still plays", async () => {
-		const { handle } = setup(() => Promise.reject(new Error("Server Error")));
+		const { handle, reportRejected } = setup(() =>
+			Promise.reject(new Error(serverError)),
+		);
 		expect(await handle(score)).toBe("retry");
+		expect(reportRejected).not.toHaveBeenCalled();
 	});
 
-	it("rejects an entry whose round was finished while it was saved", async () => {
-		const { state, handle } = setup(async () => {
+	it("rejects an entry whose round was finished while it was saved, unreported", async () => {
+		const { state, handle, reportRejected } = setup(async () => {
 			state.active = null;
 			throw new Error("Round is not active.");
 		});
 		expect(await handle(score)).toBe("rejected");
+		expect(reportRejected).not.toHaveBeenCalled();
+	});
+
+	it("rejects and reports a ConvexError at once", async () => {
+		const refusal = Object.assign(new Error("Hole is locked."), {
+			name: "ConvexError",
+		});
+		const { handle, saveHole, reportRejected } = setup(() =>
+			Promise.reject(refusal),
+		);
+		expect(await handle(score)).toBe("rejected");
+		expect(reportRejected).toHaveBeenCalledWith({
+			kind: "score",
+			roundId: "r1",
+			reason: "ConvexError",
+		});
+		// The next resend gets the same answer without saving again.
+		expect(await handle(score)).toBe("rejected");
+		expect(saveHole).toHaveBeenCalledTimes(1);
+	});
+
+	it("rejects and reports an argument validation error at once", async () => {
+		const { handle, reportRejected } = setup(() =>
+			Promise.reject(
+				new Error(
+					"[CONVEX M(rounds:saveHole)] [Request ID: abc] Server Error\nArgumentValidationError: Value does not match validator.",
+				),
+			),
+		);
+		expect(await handle(score)).toBe("rejected");
+		expect(reportRejected).toHaveBeenCalledWith({
+			kind: "score",
+			roundId: "r1",
+			reason: "ArgumentValidationError",
+		});
+	});
+
+	it("keeps an entry on a network or unknown error, however often", async () => {
+		const { handle, reportRejected } = setup(() =>
+			Promise.reject(new TypeError("Network request failed")),
+		);
+		for (let i = 0; i < MAX_SERVER_FAILURES + 2; i++) {
+			expect(await handle(score)).toBe("retry");
+		}
+		expect(reportRejected).not.toHaveBeenCalled();
+	});
+
+	it(`rejects and reports an entry after ${MAX_SERVER_FAILURES} server errors in a row`, async () => {
+		const { handle, reportRejected } = setup(() =>
+			Promise.reject(new Error(serverError)),
+		);
+		for (let i = 1; i < MAX_SERVER_FAILURES; i++) {
+			expect(await handle(score)).toBe("retry");
+		}
+		expect(reportRejected).not.toHaveBeenCalled();
+		expect(await handle(score)).toBe("rejected");
+		expect(reportRejected).toHaveBeenCalledWith({
+			kind: "score",
+			roundId: "r1",
+			reason: "repeated",
+		});
+	});
+
+	it("starts counting again after an error that is not the server's", async () => {
+		let fail = new Error(serverError);
+		const { handle } = setup(() => Promise.reject(fail));
+		for (let i = 1; i < MAX_SERVER_FAILURES; i++) await handle(score);
+		fail = new TypeError("Network request failed");
+		expect(await handle(score)).toBe("retry");
+		fail = new Error(serverError);
+		expect(await handle(score)).toBe("retry");
+	});
+
+	it("counts server errors per entry", async () => {
+		const { handle } = setup(() => Promise.reject(new Error(serverError)));
+		for (let i = 1; i < MAX_SERVER_FAILURES; i++) await handle(score);
+		expect(await handle({ ...score, id: "e2" })).toBe("retry");
 	});
 
 	it("keeps a real round's entries while a simulated round plays", async () => {
@@ -63,5 +152,20 @@ describe("createWatchEntryRunner", () => {
 		state.simulating = false;
 		expect(await handle({ ...score, roundId: "real" })).toBe("rejected");
 		expect(saveHole).not.toHaveBeenCalled();
+	});
+});
+
+describe("classifyFailure", () => {
+	it("tells refusals, server errors and the rest apart", () => {
+		expect(
+			classifyFailure(Object.assign(new Error("x"), { name: "ConvexError" })),
+		).toEqual({ kind: "deterministic", errorClass: "ConvexError" });
+		expect(classifyFailure(new Error(serverError))).toEqual({
+			kind: "server",
+		});
+		expect(classifyFailure(new TypeError("Network request failed"))).toEqual({
+			kind: "other",
+		});
+		expect(classifyFailure("weird")).toEqual({ kind: "other" });
 	});
 });

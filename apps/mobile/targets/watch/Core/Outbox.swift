@@ -127,3 +127,21 @@ public actor Outbox {
     try LocalFile.write(JSONEncoder().encode(entries), to: file)
   }
 }
+
+extension Outbox {
+  /// Whether the watch sends its outbox while the phone says `phone`
+  /// (APP-1200). With no round on the phone (signed out, or none started)
+  /// nothing there can save an entry: entries wait on disk, unsent, and go
+  /// when a round's context arrives. Before the phone's first context they go
+  /// as soon as it is in reach.
+  public static func sends(phone: PhoneState?) -> Bool {
+    if case .some(.none) = phone { return false }
+    return true
+  }
+
+  /// Whether to send again later: entries still wait and the phone has a
+  /// round to save them to.
+  public static func resends(remaining: Int, phone: PhoneState?) -> Bool {
+    remaining > 0 && sends(phone: phone)
+  }
+}

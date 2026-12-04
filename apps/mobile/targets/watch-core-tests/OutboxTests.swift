@@ -125,3 +125,41 @@ private actor Recorder {
   var values: [Int] = []
   func add(_ value: Int) { values.append(value) }
 }
+
+final class OutboxSendingTests: XCTestCase {
+  private let round = WatchRound(
+    id: "r1", course: "Test", holeIndex: 0, holes: [WatchHole(label: "1", par: 4, si: 1)])
+
+  func testNoRoundOnThePhoneSendsNothingAndSchedulesNoResend() {
+    XCTAssertFalse(Outbox.sends(phone: PhoneState.none))
+    XCTAssertFalse(Outbox.resends(remaining: 3, phone: PhoneState.none))
+  }
+
+  func testARoundContextSendsWhatWaited() {
+    XCTAssertTrue(Outbox.sends(phone: .playing(round)))
+    XCTAssertTrue(Outbox.resends(remaining: 1, phone: .playing(round)))
+    // A finished round answers its entries "rejected": the watch shows why.
+    XCTAssertTrue(Outbox.sends(phone: .finished(round)))
+  }
+
+  func testBeforeTheFirstContextEntriesGo() {
+    XCTAssertTrue(Outbox.sends(phone: nil))
+    XCTAssertTrue(Outbox.resends(remaining: 1, phone: nil))
+  }
+
+  func testNothingLeftSchedulesNoResend() {
+    XCTAssertFalse(Outbox.resends(remaining: 0, phone: .playing(round)))
+  }
+
+  func testEntriesStayOnDiskWhileThePhoneHasNoRound() async throws {
+    let file = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString).appendingPathComponent("outbox.json")
+    defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+    try await Outbox(file: file).enqueueScore(
+      roundId: "r1", holeIndex: 0, score: ScoreEntry(strokes: 4, putts: nil, pickedUp: false))
+    // Signed out: nothing flushes. The next launch still has the entry.
+    XCTAssertFalse(Outbox.sends(phone: PhoneState.none))
+    let reopened = await Outbox(file: file).count
+    XCTAssertEqual(reopened, 1)
+  }
+}
