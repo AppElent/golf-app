@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 1.4.1
+version: 1.4.2
 ---
 
 # Mobile app (Fairway)
@@ -34,13 +34,20 @@ On an iOS simulator, run and drive the dev client with `node scripts/run-mobile.
 
 ```bash
 pnpm env:apply local --only file                      # writes apps/mobile/.env.local from Infisical
-pnpm --filter @fairway/mobile exec expo run:ios       # first time / after native changes
+pnpm --filter @fairway/mobile devbuild:ios           # first time / after native changes
 pnpm --filter @fairway/mobile exec expo start --dev-client
 pnpm test:mobile                                      # Jest (mobile only)
 pnpm check && pnpm typecheck && pnpm test             # repo-wide
 ```
 
-- Local iOS builds (`expo run:ios`, `expo prebuild`, `eas build --local`) run
+- `devbuild:ios` (`apps/mobile/scripts/devbuild-ios.mjs`; `pnpm ios` runs it too)
+  prebuilds a missing `ios/`, builds with `xcodebuild` and installs with
+  `expo run:ios --binary`. Plain `expo run:ios` builds, then tries to install
+  `watch-widget.app`: its app lookup takes the shortest build dir, which is
+  `Debug-watchsimulator` since the Fairway Watch targets (APP-1297). It takes
+  `--device <name|udid>`, `--port` and `--no-bundler`; `scripts/run-mobile.mjs up`
+  finds its build in Xcode DerivedData.
+- Local iOS builds (`devbuild:ios`, `expo prebuild`, `eas build --local`) run
   `pod install`, which crashes with a Ruby `Encoding::CompatibilityError` unless
   the terminal's locale is UTF-8. Run
   `export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` first (or put it in your shell
