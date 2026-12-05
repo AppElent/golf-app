@@ -1,0 +1,76 @@
+import { RESULT_BUCKETS } from "@fairway/core/scoring";
+import { course, darkColors, lightColors, type Tokens } from "./tokens";
+
+/** WCAG 2 relative luminance of an opaque `#rrggbb`. */
+function luminance(hex: string): number {
+	const [r, g, b] = [1, 3, 5].map((i) => {
+		const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+		return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+	return (hi + 0.05) / (lo + 0.05);
+}
+
+const schemes: [string, Tokens][] = [
+	["light", lightColors],
+	["dark", darkColors],
+];
+const grounds = ["bg", "surface", "surface2"] as const;
+
+describe("scoring tokens", () => {
+	it("has one token per result bucket, in both schemes", () => {
+		expect(RESULT_BUCKETS).toEqual([
+			"albatross",
+			"eagle",
+			"birdie",
+			"par",
+			"bogey",
+			"double",
+		]);
+		for (const [, colors] of schemes) {
+			for (const bucket of RESULT_BUCKETS) {
+				expect(colors[bucket]).toMatch(/^#[0-9a-f]{6}$/);
+			}
+		}
+	});
+
+	it.each(
+		schemes.flatMap(([scheme, colors]) =>
+			RESULT_BUCKETS.flatMap((bucket) =>
+				grounds.map((ground) => ({ scheme, colors, bucket, ground })),
+			),
+		),
+	)("$scheme $bucket reaches 3:1 on $ground", ({ colors, bucket, ground }) => {
+		expect(contrast(colors[bucket], colors[ground])).toBeGreaterThanOrEqual(3);
+	});
+
+	it("keeps the eagle chart-mark values", () => {
+		expect(lightColors.eagle).toBe("#c07000");
+		expect(darkColors.eagle).toBe("#ff9f0a");
+	});
+
+	it("tells every bucket apart from its neighbours", () => {
+		for (const [, colors] of schemes) {
+			const values = RESULT_BUCKETS.map((bucket) => colors[bucket]);
+			expect(new Set(values).size).toBe(values.length);
+		}
+	});
+
+	it("leaves the course palette alone", () => {
+		expect(course.birdie).toBe("#e0532f");
+		expect(course.flag).toBe("#e0532f");
+	});
+});
+
+describe("contrast", () => {
+	it("matches the recorded eagle ratios", () => {
+		// DESIGN_SYSTEM.md, Contrast: light eagle on bg / surface / surface2.
+		expect(contrast("#c07000", "#f3f4ef")).toBeCloseTo(3.42, 2);
+		expect(contrast("#c07000", "#ffffff")).toBeCloseTo(3.78, 2);
+		expect(contrast("#c07000", "#e7ebe3")).toBeCloseTo(3.13, 2);
+	});
+});

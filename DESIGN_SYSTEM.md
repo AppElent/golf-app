@@ -48,8 +48,31 @@ Designers and coding agents start from it; product decisions below still bind th
 - **Light-scheme green:** `accentFill` and `accent` are both `#1a7348`, so white
   `onAccent` labels on primary buttons and selected segments reach 5.85:1;
   `accentPressed` is the darker `#135a37`, so a press is visible in light mode.
-- **Eagle** is a chart mark, not text: light `#c07000` keeps 3:1 against `bg`,
-  `surface` and `surface2`. Dark is unchanged.
+- **Scoring colours** (APP-1248): one themed token per result bucket in
+  `src/theme/tokens.ts`, keyed like `ResultBucket` in `@fairway/core/scoring`, so
+  `colors[bucket]` picks the mark. Under par is warm, par is green, over par is
+  cool:
+
+  | Token | Light | Dark |
+  | --- | --- | --- |
+  | `albatross` | `#b0308f` | `#f27bd6` |
+  | `eagle` | `#c07000` | `#ff9f0a` |
+  | `birdie` | `#c8372b` | `#ff6f5e` |
+  | `par` | `#1a7348` | `#3fbf7a` |
+  | `bogey` | `#2b6cc4` | `#5aaeff` |
+  | `double` | `#4b48b8` | `#8e8cff` |
+
+  They are marks, not text: each reaches **3:1** against `bg`, `surface` and
+  `surface2` in both schemes, and `src/theme/tokens.test.ts` fails a value that
+  does not. Every scoring mark outside Play uses them: the Stats distribution,
+  the round recap swatches and the scorecard grid's circles and boxes (round
+  detail and Play). A number inside a mark stays in `text`, so it keeps 4.5:1.
+  Never draw a scoring mark in `course.birdie`, `accentFill` or `textMuted`;
+  `course.birdie` is the Play map's colour only.
+- **Section headers:** a section that is not a list of rows (a chart, a card of
+  numbers, a group of form controls) uses `InsetSection` from
+  `src/ui/inset-section.tsx`. It draws the same header, corners and insets as
+  `InsetList`, so Stats, Profile, Home and round detail read as one list.
 - **Swipe actions:** the glyph on a swipe capsule is `onSwipe`, never a literal.
 - **Live Activity** (`features/live/hole/hole-activity.tsx`) runs in the widget
   runtime and cannot import tokens, so it declares its palette inline; its
@@ -161,6 +184,9 @@ contrast fixes only: field placeholders and the "Connecting…" note
 | Phone: `eagle` chart mark on `bg` (3:1) | light | **1.99** | 3.42 |
 | Phone: `eagle` chart mark on `surface` (3:1) | light | **2.20** | 3.78 |
 | Phone: `eagle` chart mark on `surface2` (3:1) | light | **1.82** | 3.13 |
+| Phone: scoring marks `albatross` / `birdie` / `par` / `bogey` / `double` on `bg` (3:1) (APP-1248; birdie was `course.birdie`, par `accentFill`, bogey and double `textMuted`) | light | new tokens | 5.18 / 4.71 / 5.29 / 4.70 / 6.51 |
+| Phone: the same marks on `surface2`, the lowest ground (3:1) (APP-1248) | light | new tokens | 4.74 / 4.31 / 4.84 / 4.30 / 5.96 |
+| Phone: every dark scoring mark on `bg` / `surface` / `surface2` (3:1) (APP-1248) | dark | new tokens | each ≥ 5.1 |
 | Phone: every dark-scheme pair | dark | unchanged | unchanged (already ≥ 4.5) |
 
 

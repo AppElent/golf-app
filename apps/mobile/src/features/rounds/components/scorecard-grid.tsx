@@ -1,13 +1,17 @@
 import { holeLabel } from "@fairway/core/format";
-import { nineRanges, type ScoreMark } from "@fairway/core/scoring";
+import {
+	nineRanges,
+	type ResultBucket,
+	type ScoreMark,
+} from "@fairway/core/scoring";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { fmt, plural, useI18n } from "../../../i18n";
 import {
-	course,
 	radius,
 	spacing,
 	type Tokens,
 	useThemedStyles,
+	useTokens,
 } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import type { GameCell, GameRow } from "../formats/game-text";
@@ -148,6 +152,7 @@ export function ScorecardGrid({
 											<StrokeDots count={received?.[p]?.[i] ?? 0} />
 											<Marked
 												mark={row.cells[i].mark}
+												result={row.cells[i].result}
 												text={cellText(row.cells[i])}
 												missing={row.cells[i].missing}
 											/>
@@ -249,16 +254,24 @@ const CHIP_STYLES = {
 	plain: "chipPlain",
 } as const;
 
+/**
+ * Classic notation: a circle under par (two for an eagle or better), a box
+ * over par (two for a double or worse). The shape takes the result's scoring
+ * colour; the number stays in text colour so it keeps 4.5:1.
+ */
 function Marked({
 	mark,
+	result,
 	text,
 	missing,
 }: {
 	mark: ScoreMark | null;
+	result: ResultBucket | null;
 	text: string;
 	missing: boolean;
 }) {
 	const styles = useThemedStyles(createStyles);
+	const colors = useTokens();
 	const shape =
 		mark === "birdie"
 			? styles.circle
@@ -270,7 +283,14 @@ function Marked({
 						? [styles.box, styles.double]
 						: null;
 	return (
-		<View style={[styles.mark, shape]}>
+		<View
+			testID={shape && result ? `mark-${result}` : undefined}
+			style={[
+				styles.mark,
+				shape,
+				shape && result ? { borderColor: colors[result] } : null,
+			]}
+		>
 			<AppText
 				style={[
 					styles.num,
@@ -366,18 +386,14 @@ const createStyles = (colors: Tokens) =>
 		num: { fontVariant: ["tabular-nums"], textAlign: "center" },
 		sum: { fontWeight: "800" },
 		missing: { color: colors.danger, fontWeight: "700" },
-		under: { color: course.birdie, fontWeight: "700" },
+		under: { fontWeight: "700" },
 		mark: {
 			width: 26,
 			height: 26,
 			alignItems: "center",
 			justifyContent: "center",
 		},
-		circle: {
-			borderRadius: 13,
-			borderWidth: 1.5,
-			borderColor: course.birdie,
-		},
-		box: { borderWidth: 1.5, borderColor: colors.textMuted },
+		circle: { borderRadius: 13, borderWidth: 1.5 },
+		box: { borderWidth: 1.5 },
 		double: { borderWidth: 3 },
 	});

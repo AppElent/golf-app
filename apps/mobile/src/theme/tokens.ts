@@ -36,8 +36,19 @@ export const darkColors = {
 	accentFill: "#3fbf7a",
 	onDanger: "#08130d",
 	scrim: "rgba(0, 0, 0, 0.6)",
-	/** Eagle chart fill: a mark, so at least 3:1 against bg, surface and surface2. */
+	/**
+	 * Scoring marks, one per result bucket (`ResultBucket` in
+	 * `@fairway/core/scoring`): the Stats distribution, the round recap and the
+	 * scorecard grid. Marks, not text, so each reaches 3:1 against bg, surface
+	 * and surface2 (`tokens.test.ts`). Under par is warm, par is green, over par
+	 * is cool.
+	 */
+	albatross: "#f27bd6",
 	eagle: "#ff9f0a",
+	birdie: "#ff6f5e",
+	par: "#3fbf7a",
+	bogey: "#5aaeff",
+	double: "#8e8cff",
 	/** The bunker toggle when on, and its text; the same in both schemes. */
 	sand: "#c9a35a",
 	onSand: "#1d1608",
@@ -69,7 +80,12 @@ export const lightColors: Tokens = {
 	accentFill: "#1a7348",
 	onDanger: "#ffffff",
 	scrim: "rgba(0, 0, 0, 0.4)",
+	albatross: "#b0308f",
 	eagle: "#c07000",
+	birdie: "#c8372b",
+	par: "#1a7348",
+	bogey: "#2b6cc4",
+	double: "#4b48b8",
 	sand: "#c9a35a",
 	onSand: "#1d1608",
 };
@@ -107,6 +123,8 @@ export const course = {
 	bunkerOverlay: "rgba(233, 216, 166, 0.45)",
 	/** Tee markers, by the color a tee plays from. */
 	teeMarker: TEE_MARKER_COLORS as Record<string, string>,
+	/** The Play map's birdie colour; scoring marks elsewhere use the themed
+	 *  scoring tokens (`birdie`). */
 	birdie: "#e0532f",
 } as const;
 
