@@ -3,6 +3,7 @@ import { clubRows, distributionShares } from "./stats-model";
 describe("distributionShares", () => {
 	it("gives each bucket its share of scored holes", () => {
 		const shares = distributionShares({
+			albatross: 0,
 			eagle: 0,
 			birdie: 1,
 			par: 2,
@@ -13,6 +14,7 @@ describe("distributionShares", () => {
 	});
 	it("is all zero without holes", () => {
 		const shares = distributionShares({
+			albatross: 0,
 			eagle: 0,
 			birdie: 0,
 			par: 0,

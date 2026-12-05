@@ -3,6 +3,9 @@ import { strokesPerHole } from "./scoring";
 /** WHS counts a player's most recent 20 rounds. */
 export const WHS_WINDOW = 20;
 
+/** WHS gives a first index once there are 3 differentials. */
+export const MIN_DIFFERENTIALS = 3;
+
 /** `value` is null for blank text, which is valid: it means "no index". */
 export type ParsedHandicapIndex =
 	| { valid: true; value: number | null }
@@ -204,7 +207,7 @@ const SMALL_SAMPLE: Record<number, { count: number; adjustment: number }> = {
 export function wouldBeIndex(
 	differentials: ReadonlyArray<number>,
 ): number | null {
-	if (differentials.length < 3) return null;
+	if (differentials.length < MIN_DIFFERENTIALS) return null;
 	const recent = differentials.slice(-WHS_WINDOW);
 	const { count, adjustment } =
 		recent.length >= WHS_WINDOW
@@ -224,7 +227,7 @@ export function wouldBeIndexHistory(
 	differentials: ReadonlyArray<number>,
 ): number[] {
 	const history: number[] = [];
-	for (let i = 3; i <= differentials.length; i++) {
+	for (let i = MIN_DIFFERENTIALS; i <= differentials.length; i++) {
 		const index = wouldBeIndex(differentials.slice(0, i));
 		if (index !== null) history.push(index);
 	}
