@@ -1,6 +1,6 @@
 import type { RoundRecap } from "@fairway/core/recap";
 import type { RoundFormat } from "@fairway/core/round";
-import { SCORE_MARKS } from "@fairway/core/scoring";
+import { RESULT_BUCKETS } from "@fairway/core/scoring";
 import type { Messages } from "../../../i18n/messages/en";
 import type { GameBox } from "../formats/game-text";
 
@@ -200,7 +200,7 @@ export function markCounts(
 	marks: RoundRecap["marks"],
 	labels: Messages["rounds"]["markShort"],
 ) {
-	return SCORE_MARKS.filter((m) => marks[m] > 0).map((m) => ({
+	return RESULT_BUCKETS.filter((m) => marks[m] > 0).map((m) => ({
 		label: labels[m],
 		count: marks[m],
 	}));

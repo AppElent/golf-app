@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
 	formatVsPar,
+	markForToPar,
 	nineTotals,
+	RESULT_BUCKETS,
+	resultBucket,
 	scoreMark,
 	stablefordPoints,
 	stablefordTotal,
@@ -142,5 +145,29 @@ describe("nineTotals", () => {
 	});
 	it("treats null (unplayed) as 0 and handles 9-hole rounds", () => {
 		expect(nineTotals([4, null, 5])).toEqual([9]);
+	});
+});
+
+describe("resultBucket", () => {
+	it("splits three under and better from an eagle", () => {
+		expect(resultBucket(-4)).toBe("albatross");
+		expect(resultBucket(-3)).toBe("albatross");
+		expect(resultBucket(-2)).toBe("eagle");
+		expect(resultBucket(-1)).toBe("birdie");
+		expect(resultBucket(0)).toBe("par");
+		expect(resultBucket(1)).toBe("bogey");
+		expect(resultBucket(3)).toBe("double");
+	});
+
+	it("leaves the scorecard notation unchanged", () => {
+		expect(markForToPar(-3)).toBe("eagle");
+		expect(RESULT_BUCKETS).toEqual([
+			"albatross",
+			"eagle",
+			"birdie",
+			"par",
+			"bogey",
+			"double",
+		]);
 	});
 });
