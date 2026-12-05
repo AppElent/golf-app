@@ -54,6 +54,17 @@ final class OutboxTests: XCTestCase {
     XCTAssertEqual(reopened, 0)
   }
 
+  func testKeepsTheRevisionOfEachSave() async throws {
+    let outbox = Outbox(file: file)
+    let first = try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: five)
+    let second = try await outbox.enqueueScore(roundId: "r1", holeIndex: 7, score: five)
+    let outcome = await outbox.flush { entry in
+      entry.holeIndex == 6 ? Outbox.Answer(.saved, rev: 1_733_300_000_123) : .saved
+    }
+    XCTAssertEqual(outcome.saved.map(\.id), [first.id, second.id])
+    XCTAssertEqual(outcome.revs, [first.id: 1_733_300_000_123])
+  }
+
   func testALaterScoreForTheSameHoleReplacesTheWaitingOne() async throws {
     let outbox = Outbox(file: file)
     try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: five)
@@ -121,7 +132,79 @@ final class OutboxTests: XCTestCase {
   }
 }
 
+private actor PhoneBox {
+  var state: PhoneState?
+  init(_ state: PhoneState?) { self.state = state }
+  func set(_ state: PhoneState?) { self.state = state }
+}
+
 private actor Recorder {
   var values: [Int] = []
   func add(_ value: Int) { values.append(value) }
+}
+
+final class OutboxSendingTests: XCTestCase {
+  private let round = WatchRound(
+    id: "r1", course: "Test", holeIndex: 0, holes: [WatchHole(label: "1", par: 4, si: 1)])
+
+  func testNoRoundOnThePhoneSendsNothingAndSchedulesNoResend() {
+    XCTAssertFalse(Outbox.sends(phone: PhoneState.none))
+    XCTAssertFalse(Outbox.resends(remaining: 3, phone: PhoneState.none))
+  }
+
+  func testARoundContextSendsWhatWaited() {
+    XCTAssertTrue(Outbox.sends(phone: .playing(round)))
+    XCTAssertTrue(Outbox.resends(remaining: 1, phone: .playing(round)))
+    // A finished round answers its entries "rejected": the watch shows why.
+    XCTAssertTrue(Outbox.sends(phone: .finished(round)))
+  }
+
+  func testBeforeTheFirstContextEntriesGo() {
+    XCTAssertTrue(Outbox.sends(phone: nil))
+    XCTAssertTrue(Outbox.resends(remaining: 1, phone: nil))
+  }
+
+  func testNothingLeftSchedulesNoResend() {
+    XCTAssertFalse(Outbox.resends(remaining: 0, phone: .playing(round)))
+  }
+
+  func testAReadinessCheckBeforeEachSendStopsTheRest() async throws {
+    let file = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString).appendingPathComponent("outbox.json")
+    defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+    let outbox = Outbox(file: file)
+    for hole in 0..<3 {
+      try await outbox.enqueueScore(
+        roundId: "r1", holeIndex: hole, score: ScoreEntry(strokes: 4, putts: nil, pickedUp: false))
+    }
+    // The phone signs out while the first entry is out: its "saved" answer
+    // comes back, and the rest wait on disk, unsent.
+    let phone = PhoneBox(.playing(round))
+    let sent = Recorder()
+    let outcome = await outbox.flush(when: { Outbox.sends(phone: await phone.state) }) { entry in
+      await sent.add(entry.holeIndex)
+      await phone.set(PhoneState.none)
+      return .saved
+    }
+    let order = await sent.values
+    XCTAssertEqual(order, [0])
+    XCTAssertEqual(outcome.saved.map(\.holeIndex), [0])
+    XCTAssertEqual(outcome.remaining, 2)
+    let now = await phone.state
+    XCTAssertFalse(Outbox.resends(remaining: outcome.remaining, phone: now))
+    let reopened = await Outbox(file: file).count
+    XCTAssertEqual(reopened, 2)
+  }
+
+  func testEntriesStayOnDiskWhileThePhoneHasNoRound() async throws {
+    let file = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString).appendingPathComponent("outbox.json")
+    defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+    try await Outbox(file: file).enqueueScore(
+      roundId: "r1", holeIndex: 0, score: ScoreEntry(strokes: 4, putts: nil, pickedUp: false))
+    // Signed out: nothing flushes. The next launch still has the entry.
+    XCTAssertFalse(Outbox.sends(phone: PhoneState.none))
+    let reopened = await Outbox(file: file).count
+    XCTAssertEqual(reopened, 1)
+  }
 }

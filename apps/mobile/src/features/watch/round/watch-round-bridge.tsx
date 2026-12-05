@@ -14,6 +14,7 @@ import {
 	watchSupported,
 } from "../../../../modules/watch-connectivity";
 import { api, type Id } from "../../../convex/api";
+import { reportWatchEntryRejected } from "../../../monitoring/report";
 import { useUnits } from "../../profile/use-units";
 import { useGame } from "../../rounds/formats/use-game";
 import {
@@ -21,6 +22,7 @@ import {
 	useActiveRound,
 } from "../../rounds/use-active-round";
 import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
+import { nextWatchRev } from "./watch-context-rev";
 import { createWatchEntryRunner } from "./watch-entry-runner";
 import {
 	type WatchRound,
@@ -58,6 +60,10 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 	);
 	useEffect(() => () => sender.stop(), [sender]);
 
+	// Taken when the round is read from Convex, not for distances or units:
+	// what orders this context against the "saved" answers (APP-1200).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new revision for each new read of the round
+	const rev = useMemo(() => nextWatchRev(), [active]);
 	const round = useMemo(() => {
 		if (!active) return null;
 		const standing = game(
@@ -74,8 +80,10 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 		if (active === undefined) return;
 		const ended = last.current;
 		const finished = !round && !!ended && ended.id === finishedRoundId;
-		sender.push(watchContext(round ?? (finished ? ended : null), finished));
-	}, [active, round, finishedRoundId, sender]);
+		sender.push(
+			watchContext(round ?? (finished ? ended : null), finished, rev),
+		);
+	}, [active, round, finishedRoundId, sender, rev]);
 }
 
 function useWatchEntries(active: ActiveRound | null | undefined) {
@@ -97,9 +105,12 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 				saveHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
 			setCurrentHole: (args) =>
 				setCurrentHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
+			reportRejected: reportWatchEntryRejected,
+			rev: nextWatchRev,
 		});
 		const subscription = addWatchMessageListener(async ({ id, message }) => {
-			replyToWatch(id, await handle(message));
+			const { result, rev } = await handle(message);
+			replyToWatch(id, result, rev);
 		});
 		return () => subscription?.remove();
 	}, [saveHole, setCurrentHole]);

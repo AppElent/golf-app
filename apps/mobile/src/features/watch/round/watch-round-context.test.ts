@@ -206,3 +206,32 @@ describe("createWatchContextSender", () => {
 		sender.stop();
 	});
 });
+
+describe("watchContext revision", () => {
+	it("carries the revision for a round, none without one", () => {
+		const round = watchRound(source(), {
+			units: "m",
+			standing: null,
+			distances: null,
+		});
+		expect(watchContext(round, false, 42)).toMatchObject({
+			state: "playing",
+			rev: 42,
+		});
+		expect(watchContext(round)).not.toHaveProperty("rev");
+		expect(watchContext(null, false, 42)).toEqual({ v: 1, state: "none" });
+	});
+
+	it("sends a newer read of the same round at once", () => {
+		const round = watchRound(source(), {
+			units: "m",
+			standing: null,
+			distances: null,
+		});
+		const sent = { context: watchContext(round, false, 1), at: 0 };
+		// Same values, read again after a save: the watch needs it to retire
+		// the entry it keeps on top.
+		expect(shouldSend(sent, watchContext(round, false, 2), 1)).toBe(true);
+		expect(shouldSend(sent, watchContext(round, false, 1), 1)).toBe(false);
+	});
+});
