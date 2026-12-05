@@ -41,7 +41,7 @@ pnpm check && pnpm typecheck && pnpm test             # repo-wide
 ```
 
 - `devbuild:ios` (`apps/mobile/scripts/devbuild-ios.mjs`; `pnpm ios` runs it too)
-  prebuilds a missing `ios/`, builds with `xcodebuild` and installs with
+  runs `expo prebuild` (creates `ios/`, syncs config and pods), builds with `xcodebuild` and installs with
   `expo run:ios --binary`. Plain `expo run:ios` builds, then tries to install
   `watch-widget.app`: its app lookup takes the shortest build dir, which is
   `Debug-watchsimulator` since the Fairway Watch targets (APP-1297). It takes

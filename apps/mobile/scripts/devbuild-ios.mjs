@@ -12,7 +12,9 @@
 // `scripts/run-mobile.mjs up` finds the result), asks Xcode for the phone app's
 // path, then hands it to `expo run:ios --binary`, which installs, opens and
 // starts Metro as usual. It never passes `-sdk`: the watch targets would then
-// compile against the iOS SDK and fail. A missing `ios/` is prebuilt first.
+// compile against the iOS SDK and fail. `expo prebuild --platform ios` runs
+// first, every time: it creates a missing `ios/`, re-applies config plugins and
+// runs `pod install`, so a new or upgraded native module is in the build.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -126,8 +128,7 @@ function main() {
 	// pod install (prebuild) crashes on a non-UTF-8 locale (docs/runbooks/mobile.md).
 	const env = { ...process.env, LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8" };
 
-	if (!workspaceName())
-		run("pnpm", ["exec", "expo", "prebuild", "--platform", "ios"], { env });
+	run("pnpm", ["exec", "expo", "prebuild", "--platform", "ios"], { env });
 	const workspace = workspaceName();
 	if (!workspace)
 		throw new Error(`no single .xcworkspace in ${iosDir} after prebuild`);
