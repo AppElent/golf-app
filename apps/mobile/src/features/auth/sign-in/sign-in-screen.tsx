@@ -54,7 +54,6 @@ export function SignInScreen() {
 
 	return (
 		<AuthScreen
-			title="Fairway"
 			subtitle={copy.tagline}
 			footer={
 				<>

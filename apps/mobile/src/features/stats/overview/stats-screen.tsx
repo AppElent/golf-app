@@ -5,7 +5,6 @@ import {
 	wouldBeFromHistory,
 } from "@fairway/core/handicap";
 import { parTypeAverages, scoringDistribution } from "@fairway/core/par-stats";
-import type { ResultBucket } from "@fairway/core/scoring";
 import { aggregateStats, type Sample, statSamples } from "@fairway/core/stats";
 import { useRouter } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -13,7 +12,6 @@ import { api } from "../../../convex/api";
 import { useQuery } from "../../../convex/query-cache";
 import { fmt, plural, useI18n } from "../../../i18n";
 import {
-	course,
 	metrics,
 	radius,
 	spacing,
@@ -23,6 +21,7 @@ import {
 } from "../../../theme";
 import { EmptyState } from "../../../ui/empty-state";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
+import { InsetSection } from "../../../ui/inset-section";
 import { SkeletonCard } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { useUnits } from "../../profile/use-units";
@@ -80,15 +79,6 @@ export function StatsScreen() {
 		: [];
 	const distribution = shares.some((b) => b.count > 0) ? shares : null;
 	const bag = clubs && shots ? clubRows(clubs, shots) : null;
-	const bucketColor: Record<ResultBucket, string> = {
-		// Shares the eagle colour until the scoring tokens land (APP-1248).
-		albatross: colors.eagle,
-		eagle: colors.eagle,
-		birdie: course.birdie,
-		par: colors.accentFill,
-		bogey: colors.textMuted,
-		double: colors.text,
-	};
 
 	return (
 		<ScrollView
@@ -236,11 +226,8 @@ export function StatsScreen() {
 			) : null}
 
 			{distribution ? (
-				<View style={styles.section}>
-					<AppText variant="secondary" style={styles.sectionHeader}>
-						{t.stats.distribution}
-					</AppText>
-					<View style={styles.card}>
+				<InsetSection header={t.stats.distribution}>
+					<View style={styles.bars}>
 						{distribution.map((bucket) => (
 							<View
 								key={bucket.key}
@@ -255,7 +242,8 @@ export function StatsScreen() {
 											styles.bar,
 											{
 												width: `${Math.max(bucket.share * 100, bucket.count > 0 ? 2 : 0)}%`,
-												backgroundColor: bucketColor[bucket.key],
+												// The scoring token of the bucket.
+												backgroundColor: colors[bucket.key],
 											},
 										]}
 									/>
@@ -266,7 +254,7 @@ export function StatsScreen() {
 							</View>
 						))}
 					</View>
-				</View>
+				</InsetSection>
 			) : null}
 
 			{bag && bag.length > 0 ? (
@@ -321,20 +309,13 @@ const createStyles = (colors: Tokens) =>
 			alignItems: "flex-end",
 			gap: spacing.md,
 			padding: spacing.lg,
-			borderRadius: radius.cardLg,
+			borderRadius: radius.contentCard,
 			backgroundColor: colors.surface,
 		},
 		heroPending: { alignItems: "center" },
 		heroText: { flex: 1, gap: spacing.xs },
 		heroValue: { fontVariant: ["tabular-nums"] },
-		section: { gap: spacing.sm },
-		sectionHeader: { paddingHorizontal: spacing.md, color: colors.textMuted },
-		card: {
-			padding: spacing.md,
-			gap: spacing.sm,
-			borderRadius: radius.lg,
-			backgroundColor: colors.surface,
-		},
+		bars: { gap: spacing.sm },
 		barRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
 		barLabel: { width: 132 },
 		barTrack: {

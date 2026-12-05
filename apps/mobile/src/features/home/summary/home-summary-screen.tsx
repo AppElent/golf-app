@@ -226,7 +226,7 @@ const createStyles = (colors: Tokens) =>
 			alignItems: "center",
 			gap: spacing.md,
 			padding: spacing.md,
-			borderRadius: radius.cardLg,
+			borderRadius: radius.contentCard,
 			backgroundColor: colors.accentFill,
 		},
 		pressed: { opacity: 0.85 },
@@ -236,7 +236,7 @@ const createStyles = (colors: Tokens) =>
 		hero: {
 			gap: spacing.xs,
 			padding: spacing.lg,
-			borderRadius: radius.cardLg,
+			borderRadius: radius.contentCard,
 			backgroundColor: colors.surface,
 		},
 		heroValue: { fontVariant: ["tabular-nums"] },

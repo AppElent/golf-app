@@ -1,7 +1,12 @@
 import { roundRecap } from "@fairway/core/recap";
 import { render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { LocaleProvider } from "../../../i18n";
-import { AppearanceProvider } from "../../../theme";
+import {
+	PREFERENCE_KEYS,
+	writePreference,
+} from "../../../prefs/local-preference";
+import { AppearanceProvider, darkColors } from "../../../theme";
 import { RoundRecapCard } from "./round-recap-card";
 
 const pars = [4, 4, 3, 4, 5, 4, 4, 4, 4];
@@ -37,5 +42,24 @@ describe("RoundRecapCard", () => {
 		expect(screen.queryByText("Albatross+")).toBeNull();
 		expect(screen.queryByText(/Hole-in-one/)).toBeNull();
 		expect(screen.getByText("Double+")).toBeTruthy();
+	});
+
+	it("marks each result in its scoring colour", async () => {
+		writePreference(PREFERENCE_KEYS.appearance, "dark");
+		await card([4, 4, 1, 4, 2, 4, 4, 4, 4]);
+		for (const bucket of [
+			"albatross",
+			"eagle",
+			"birdie",
+			"par",
+			"bogey",
+			"double",
+		] as const) {
+			const swatch = StyleSheet.flatten(
+				screen.getByTestId(`recap-mark-${bucket}`).props.style,
+			);
+			expect(swatch.backgroundColor).toBe(darkColors[bucket]);
+		}
+		writePreference(PREFERENCE_KEYS.appearance, "system");
 	});
 });

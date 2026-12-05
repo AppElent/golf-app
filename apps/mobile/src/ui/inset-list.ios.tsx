@@ -8,8 +8,10 @@
  * measurement. `.swipeActions` only exists inside a `List`, which is why the
  * whole group is one.
  *
- * The negative margin undoes the screen gutter so the List's own inset-grouped
- * margins meet the screen edge at the system distance.
+ * The negative margin undoes the screen gutter and the section's horizontal
+ * margin puts it back, so the card sits on the screen gutter like an
+ * `InsetSection` beside it on every width (SwiftUI's own margin varies by
+ * device).
  */
 import {
 	Button,
@@ -78,7 +80,7 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 		measured ?? estimateHeight(Children.count(children), header, footer);
 
 	return (
-		<View style={{ marginHorizontal: -16 }}>
+		<View style={{ marginHorizontal: -metrics.screenGutter }}>
 			<Host
 				colorScheme={scheme}
 				seedColor={tokens.accent}
@@ -93,7 +95,13 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 					]}
 				>
 					<Section
-						modifiers={[listSectionMargins({ edges: "vertical", length: 0 })]}
+						modifiers={[
+							listSectionMargins({ edges: "vertical", length: 0 }),
+							listSectionMargins({
+								edges: "horizontal",
+								length: metrics.screenGutter,
+							}),
+						]}
 						title={header}
 						footer={footer ? <Text>{footer}</Text> : undefined}
 					>

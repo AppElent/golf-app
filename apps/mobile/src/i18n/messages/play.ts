@@ -22,8 +22,13 @@ export const playEn = {
 	sideLeft: "left",
 	sideRight: "right",
 	sideCenter: "across the line",
+	/** One letter per side on the hazard list: left, right, centre. */
+	sideShort: { left: "L", right: "R", center: "C" },
+	/** On screen, e.g. "Water L · 208 / 225 over". */
+	hazardRowShort: "{kind} {side} · {reach} / {carry} over",
+	/** Spoken, e.g. "Water left, 208 m to reach, 225 m to carry". */
 	hazardRow:
-		"{kind} {side}: {reach} {units} to reach, {carry} {units} to carry",
+		"{kind} {side}, {reach} {units} to reach, {carry} {units} to carry",
 	simulationBanner: "Simulation — not saved",
 	simulationExit: "Exit",
 	simulationExitLabel: "Simulation, not saved. Exit",
@@ -84,8 +89,10 @@ export const playNl: typeof playEn = {
 	sideLeft: "links",
 	sideRight: "rechts",
 	sideCenter: "over de speellijn",
+	sideShort: { left: "L", right: "R", center: "M" },
+	hazardRowShort: "{kind} {side} · {reach} / {carry} voorbij",
 	hazardRow:
-		"{kind} {side}: {reach} {units} tot begin, {carry} {units} tot voorbij",
+		"{kind} {side}, {reach} {units} tot begin, {carry} {units} tot voorbij",
 	simulationBanner: "Simulatie — niet opgeslagen",
 	simulationExit: "Stoppen",
 	simulationExitLabel: "Simulatie, niet opgeslagen. Stoppen",

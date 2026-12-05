@@ -7,7 +7,7 @@ import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import * as Updates from "expo-updates";
 import { useState } from "react";
-import { ScrollView, StyleSheet, Switch, View } from "react-native";
+import { ScrollView, StyleSheet, Switch } from "react-native";
 import { api } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
 import { clearLastKnown } from "../../../convex/last-known";
@@ -19,15 +19,12 @@ import { openProblemReport } from "../../../monitoring/report-problem";
 import {
 	type AppearancePreference,
 	metrics,
-	radius,
 	spacing,
-	type Tokens,
 	useAppearance,
-	useThemedStyles,
 } from "../../../theme";
 import { FormSegmentedRow } from "../../../ui/form";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
-import { AppText } from "../../../ui/text";
+import { InsetSection } from "../../../ui/inset-section";
 import { useToast } from "../../../ui/toast";
 import {
 	backgroundLocationPreferred,
@@ -49,7 +46,6 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 export function ProfileScreen() {
 	const { t, locale, numbers, setLocale } = useI18n();
 	const router = useRouter();
-	const styles = useThemedStyles(createStyles);
 	const toast = useToast();
 	const { preference, setPreference } = useAppearance();
 	const { signOut } = useAuth();
@@ -141,40 +137,35 @@ export function ProfileScreen() {
 				/>
 			</InsetList>
 
-			<View style={styles.section}>
-				<AppText variant="secondary" style={styles.sectionHeader}>
-					{t.profile.app}
-				</AppText>
-				<View style={styles.card}>
-					<FormSegmentedRow
-						label={t.profile.units}
-						options={[
-							{ value: "m", label: t.profile.meters },
-							{ value: "yd", label: t.profile.yards },
-						]}
-						value={units}
-						onChange={(next) => void setUnits(next)}
-					/>
-					<FormSegmentedRow<AppearancePreference>
-						label={t.profile.appearance}
-						options={[
-							{ value: "system", label: t.profile.appearanceSystem },
-							{ value: "light", label: t.profile.appearanceLight },
-							{ value: "dark", label: t.profile.appearanceDark },
-						]}
-						value={preference}
-						onChange={(next) => {
-							if (!setPreference(next)) toast.error(t.profile.saveError);
-						}}
-					/>
-					<FormSegmentedRow<Locale>
-						label={t.profile.language}
-						options={LANGUAGES}
-						value={locale}
-						onChange={setLocale}
-					/>
-				</View>
-			</View>
+			<InsetSection header={t.profile.app} padded={false}>
+				<FormSegmentedRow
+					label={t.profile.units}
+					options={[
+						{ value: "m", label: t.profile.meters },
+						{ value: "yd", label: t.profile.yards },
+					]}
+					value={units}
+					onChange={(next) => void setUnits(next)}
+				/>
+				<FormSegmentedRow<AppearancePreference>
+					label={t.profile.appearance}
+					options={[
+						{ value: "system", label: t.profile.appearanceSystem },
+						{ value: "light", label: t.profile.appearanceLight },
+						{ value: "dark", label: t.profile.appearanceDark },
+					]}
+					value={preference}
+					onChange={(next) => {
+						if (!setPreference(next)) toast.error(t.profile.saveError);
+					}}
+				/>
+				<FormSegmentedRow<Locale>
+					label={t.profile.language}
+					options={LANGUAGES}
+					value={locale}
+					onChange={setLocale}
+				/>
+			</InsetSection>
 
 			<InsetList footer={t.profile.locationLockedHint}>
 				<InsetRow
@@ -285,14 +276,10 @@ export function ProfileScreen() {
 	);
 }
 
-const createStyles = (colors: Tokens) =>
-	StyleSheet.create({
-		content: {
-			paddingHorizontal: metrics.screenGutter,
-			paddingBottom: spacing.xxl,
-			gap: spacing.lg,
-		},
-		section: { gap: spacing.sm },
-		sectionHeader: { paddingHorizontal: spacing.md, color: colors.textMuted },
-		card: { backgroundColor: colors.surface, borderRadius: radius.lg },
-	});
+const styles = StyleSheet.create({
+	content: {
+		paddingHorizontal: metrics.screenGutter,
+		paddingBottom: spacing.xxl,
+		gap: spacing.lg,
+	},
+});

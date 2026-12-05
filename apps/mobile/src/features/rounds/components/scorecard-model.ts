@@ -7,6 +7,8 @@ import {
 import {
 	formatVsPar,
 	nineTotals,
+	type ResultBucket,
+	resultBucket,
 	type ScoreMark,
 	scoreMark,
 	stablefordPoints,
@@ -24,6 +26,8 @@ export interface CardHole {
 interface CardCell {
 	strokes: number | null;
 	mark: ScoreMark | null;
+	/** Finer than the mark (an albatross draws as an eagle): picks its colour. */
+	result: ResultBucket | null;
 	nr: boolean;
 	/** No result on a hole another side does have one on. */
 	missing: boolean;
@@ -56,6 +60,7 @@ export function cardRows(
 			return {
 				strokes,
 				mark: scoreMark(hole.par, strokes),
+				result: strokes === null ? null : resultBucket(strokes - hole.par),
 				nr: s?.nr ?? false,
 				missing: played.has(holeIndex) && !hasResult(s),
 			};
