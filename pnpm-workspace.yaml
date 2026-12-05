@@ -9,13 +9,8 @@ packages:
 # Supply-chain cooldown: refuse versions published less than 3 days ago.
 # .github/dependabot.yml's cooldown (7 days) must stay at or above it.
 minimumReleaseAge: 4320
-# Exempt a package only with a dated reason; remove it once the version ages out.
-minimumReleaseAgeExclude:
-  # 2026-12-01 (APP-1077): cross-spawn 7.1.2 carries critical alert 110's fix plus
-  # 7.1.1's follow-up fix (GHSA-w3gc-668g-rf8f) and 7.1.2's regression fix; it was
-  # published 2026-11-29 03:57 UTC. Only this version is exempt; remove the entry
-  # after 2026-12-02 03:57 UTC.
-  - cross-spawn@7.1.2
+# Exempt a package only with a dated reason in `minimumReleaseAgeExclude`;
+# remove the entry once the version ages out.
 
 # pnpm 11 build-script ledger. Scripts are denied by default, and an install
 # with an unlisted script fails with ERR_PNPM_IGNORED_BUILDS. `true` only for
