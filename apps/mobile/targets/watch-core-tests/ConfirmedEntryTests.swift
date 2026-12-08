@@ -120,6 +120,28 @@ final class ConfirmedEntryTests: XCTestCase {
     XCTAssertEqual(after(.playing(round(holeIndex: 0)), rev: 13, moved), [])
   }
 
+  func testAHoleMoveTheContextAlreadyShowsKeepsItsDistances() {
+    // The context showing hole 2 was read before the move's save resolved, so
+    // the move stays applied while GPS-only updates reuse that revision.
+    let moved = saved([move(to: 1)], rev: 12)
+    let fix = Distances(front: 120, center: 130, back: 140, at: savedAt)
+    var phone = round(holeIndex: 1)
+    phone.onTee = true
+    phone.distances = fix
+    let kept = after(.playing(phone), rev: 11, moved)
+    XCTAssertEqual(kept, moved)
+    let shown = phone.applying(kept.map(\.entry))
+    XCTAssertEqual(shown.holeIndex, 1)
+    XCTAssertEqual(shown.distances, fix)
+    XCTAssertTrue(shown.onTee)
+    // Still on the earlier hole: the move clears the old hole's distances.
+    var behind = round(holeIndex: 0)
+    behind.distances = fix
+    let moving = behind.applying(kept.map(\.entry))
+    XCTAssertEqual(moving.holeIndex, 1)
+    XCTAssertNil(moving.distances)
+  }
+
   func testAnotherRoundOrNoRoundDropsTheEntry() {
     let confirmed = saved([entry(5)], rev: 12)
     XCTAssertEqual(after(.playing(round(id: "r2")), rev: 11, confirmed), [])
