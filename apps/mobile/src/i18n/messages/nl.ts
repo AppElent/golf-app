@@ -5,6 +5,7 @@ import type { Messages } from "./en";
 import { feedbackNl } from "./feedback";
 import { formatsNl } from "./formats";
 import { clubsNl, profileNl, roundsNl, statsNl } from "./history";
+import { leakNl } from "./leak";
 import { playNl } from "./play";
 import { handicapTableNl, scorecardNl, scoreNl } from "./score";
 import { coursesNl, homeNl, setupNl, simulatorNl, suggestNl } from "./start";
@@ -29,6 +30,7 @@ export const nl = {
 	handicapTable: handicapTableNl,
 	rounds: roundsNl,
 	stats: statsNl,
+	leak: leakNl,
 	profile: profileNl,
 	account: accountNl,
 	clubs: clubsNl,

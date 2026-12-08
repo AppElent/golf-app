@@ -26,6 +26,8 @@ import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonCard } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { useUnits } from "../../profile/use-units";
+import { LeakCard } from "../leak/leak-card";
+import { useLeak } from "../leak/use-leak";
 import { Sparkline } from "./sparkline";
 import { clubRows, distributionShares } from "./stats-model";
 import { StepRing } from "./step-ring";
@@ -39,6 +41,7 @@ export function StatsScreen() {
 	const results = useQuery(api.rounds.holeResults, {});
 	const clubs = useQuery(api.clubs.list);
 	const shots = useQuery(api.shots.mine);
+	const leak = useLeak();
 	const units = useUnits();
 
 	if (history === undefined) {
@@ -138,6 +141,8 @@ export function StatsScreen() {
 					/>
 				) : null}
 			</View>
+
+			{leak?.analysis ? <LeakCard analysis={leak.analysis} /> : null}
 
 			<InsetList
 				header={`${t.stats.averages} · ${fmt(t.stats.averagesWindow, { n: WHS_WINDOW })}`}

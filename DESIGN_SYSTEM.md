@@ -50,6 +50,9 @@ Designers and coding agents start from it; product decisions below still bind th
   `accentPressed` is the darker `#135a37`, so a press is visible in light mode.
 - **Eagle** is a chart mark, not text: light `#c07000` keeps 3:1 against `bg`,
   `surface` and `surface2`. Dark is unchanged.
+- **chartOther** is the fill for chart bars that are not the point (the leak
+  detail's other rounds, APP-1288). It is a mark on `surface`: light `#8b958c`
+  (3.10:1), dark `#6d7b72` (3.80:1). Only use it on `surface`.
 - **Swipe actions:** the glyph on a swipe capsule is `onSwipe`, never a literal.
 - **Live Activity** (`features/live/hole/hole-activity.tsx`) runs in the widget
   runtime and cannot import tokens, so it declares its palette inline; its
@@ -161,6 +164,7 @@ contrast fixes only: field placeholders and the "Connecting…" note
 | Phone: `eagle` chart mark on `bg` (3:1) | light | **1.99** | 3.42 |
 | Phone: `eagle` chart mark on `surface` (3:1) | light | **2.20** | 3.78 |
 | Phone: `eagle` chart mark on `surface2` (3:1) | light | **1.82** | 3.13 |
+| Phone: `chartOther` chart mark on `surface` (3:1) (APP-1288) | light / dark | new | 3.10 / 3.80 |
 | Phone: every dark-scheme pair | dark | unchanged | unchanged (already ≥ 4.5) |
 
 
