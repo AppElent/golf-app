@@ -1,5 +1,7 @@
 import type { HoleScore } from "@fairway/core/round";
+import { createWatchRevClock } from "./watch-context-rev";
 import {
+	contextFor,
 	shouldSend,
 	type WatchDistances,
 	type WatchRoundSource,
@@ -233,5 +235,44 @@ describe("watchContext revision", () => {
 		// the entry it keeps on top.
 		expect(shouldSend(sent, watchContext(round, false, 2), 1)).toBe(true);
 		expect(shouldSend(sent, watchContext(round, false, 1), 1)).toBe(false);
+	});
+});
+
+describe("contextFor", () => {
+	const read = (rev: number) => ({
+		round: watchRound(source([{ holeIndex: 0, playerIndex: 0, strokes: 4 }]), {
+			units: "m",
+			standing: null,
+			distances: null,
+		}),
+		rev,
+	});
+	/** The watch's rule (`ConfirmedEntry.isRetired`). */
+	const retires = (context: ReturnType<typeof contextFor>, savedRev: number) =>
+		"rev" in context && context.rev !== undefined && context.rev > savedRev;
+
+	it("sends the round being read, with its revision", () => {
+		expect(contextFor(read(10), null, null)).toMatchObject({
+			state: "playing",
+			rev: 10,
+		});
+	});
+
+	it("keeps the finished round's read revision, so a later save stays (APP-1200)", () => {
+		const next = createWatchRevClock(() => 1000);
+		const preSave = read(next()); // read with the old score
+		const saved = next(); // the "saved" answer the watch holds
+		next(); // the round turns null when finished: a new read revision
+		const context = contextFor(null, preSave, "r1");
+		expect(context).toMatchObject({ state: "finished", rev: preSave.rev });
+		expect(retires(context, saved)).toBe(false);
+	});
+
+	it("sends none once the last read is not the finished round", () => {
+		expect(contextFor(null, read(1), "other")).toEqual({
+			v: 1,
+			state: "none",
+		});
+		expect(contextFor(null, null, "r1")).toEqual({ v: 1, state: "none" });
 	});
 });

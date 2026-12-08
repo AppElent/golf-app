@@ -168,6 +168,28 @@ export function watchContext(
 	};
 }
 
+/** A round as the phone read it, with the revision taken for that read. */
+export type WatchRoundRead = { round: WatchRound; rev: number };
+
+/**
+ * The context for what the phone shows now: the round it reads, else the
+ * round it last read if that is the one just finished, else none.
+ *
+ * A finished round keeps the revision of the read it came from (APP-1200):
+ * that read may predate a save the watch still shows, and a newer revision
+ * would retire the save in favour of the older score.
+ */
+export function contextFor(
+	read: WatchRoundRead | null,
+	ended: WatchRoundRead | null,
+	finishedRoundId: string | null,
+): WatchContext {
+	if (read) return watchContext(read.round, false, read.rev);
+	if (ended && ended.round.id === finishedRoundId)
+		return watchContext(ended.round, true, ended.rev);
+	return watchContext(null);
+}
+
 /**
  * Whether a new context is worth sending now. Distances alone change with
  * every fix; they go at most every `minIntervalMs` (open question 1 of the

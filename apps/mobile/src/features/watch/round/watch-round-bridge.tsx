@@ -25,8 +25,8 @@ import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
 import { nextWatchRev } from "./watch-context-rev";
 import { createWatchEntryRunner } from "./watch-entry-runner";
 import {
-	type WatchRound,
-	watchContext,
+	contextFor,
+	type WatchRoundRead,
 	watchRound,
 } from "./watch-round-context";
 import { createWatchContextSender } from "./watch-round-sender";
@@ -48,7 +48,7 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 	const units = useUnits();
 	const game = useGame();
 	const { distances, finishedRoundId } = useWatchRoundStore();
-	const last = useRef<WatchRound | null>(null);
+	const last = useRef<WatchRoundRead | null>(null);
 	const sender = useMemo(
 		() =>
 			createWatchContextSender((context) => {
@@ -64,26 +64,23 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 	// what orders this context against the "saved" answers (APP-1200).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new revision for each new read of the round
 	const rev = useMemo(() => nextWatchRev(), [active]);
-	const round = useMemo(() => {
+	const read = useMemo((): WatchRoundRead | null => {
 		if (!active) return null;
 		const standing = game(
 			active.round,
 			active.holes,
 			active.scores,
 		).cardStanding();
-		return watchRound(active, { units, standing, distances });
-	}, [active, units, game, distances]);
-	if (round) last.current = round;
+		return { round: watchRound(active, { units, standing, distances }), rev };
+	}, [active, units, game, distances, rev]);
+	// The revision travels with its round, so the finished round keeps it.
+	if (read) last.current = read;
 
 	useEffect(() => {
 		// Loading: the watch keeps what it has.
 		if (active === undefined) return;
-		const ended = last.current;
-		const finished = !round && !!ended && ended.id === finishedRoundId;
-		sender.push(
-			watchContext(round ?? (finished ? ended : null), finished, rev),
-		);
-	}, [active, round, finishedRoundId, sender, rev]);
+		sender.push(contextFor(read, last.current, finishedRoundId));
+	}, [active, read, finishedRoundId, sender]);
 }
 
 function useWatchEntries(active: ActiveRound | null | undefined) {
