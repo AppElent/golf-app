@@ -38,6 +38,9 @@ export const darkColors = {
 	scrim: "rgba(0, 0, 0, 0.6)",
 	/** Eagle chart fill: a mark, so at least 3:1 against bg, surface and surface2. */
 	eagle: "#ff9f0a",
+	/** Chart bars that are not the point (the leak detail's other rounds): a
+	 *  mark, at least 3:1 against surface. */
+	chartOther: "#6d7b72",
 	/** The bunker toggle when on, and its text; the same in both schemes. */
 	sand: "#c9a35a",
 	onSand: "#1d1608",
@@ -70,6 +73,7 @@ export const lightColors: Tokens = {
 	onDanger: "#ffffff",
 	scrim: "rgba(0, 0, 0, 0.4)",
 	eagle: "#c07000",
+	chartOther: "#8b958c",
 	sand: "#c9a35a",
 	onSand: "#1d1608",
 };

@@ -1,3 +1,4 @@
+import type { LeakHole, LeakRound } from "@fairway/core/leak";
 import { render, screen } from "@testing-library/react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
@@ -22,10 +23,18 @@ let mockHistory: {
 	owner: Owner;
 }[] = [];
 let mockResults: { par: number; strokes: number | null }[] = [];
+let mockLeak: { rounds: LeakRound[]; round: null } = {
+	rounds: [],
+	round: null,
+};
 
 jest.mock("../../../convex/api", () => ({
 	api: {
-		rounds: { history: "history", holeResults: "holeResults" },
+		rounds: {
+			history: "history",
+			holeResults: "holeResults",
+			leakRounds: "leakRounds",
+		},
 		clubs: { list: "clubs" },
 		shots: { mine: "shots" },
 	},
@@ -35,6 +44,7 @@ jest.mock("../../../convex/query-cache", () => ({
 		({
 			history: mockHistory,
 			holeResults: mockResults,
+			leakRounds: mockLeak,
 			clubs: [],
 			shots: [],
 		})[query],
@@ -45,7 +55,7 @@ jest.mock("../../../ui/inset-list", () =>
 	jest.requireActual("../../../ui/inset-list.tsx"),
 );
 jest.mock("expo-router", () => ({
-	useRouter: () => ({ navigate: jest.fn() }),
+	useRouter: () => ({ navigate: jest.fn(), push: jest.fn() }),
 }));
 
 const owner = (o: Partial<Owner> = {}): Owner => ({
@@ -90,6 +100,7 @@ const stats = () =>
 beforeEach(() => {
 	mockHistory = [];
 	mockResults = [];
+	mockLeak = { rounds: [], round: null };
 });
 
 describe("StatsScreen on sparse data", () => {
@@ -164,5 +175,74 @@ describe("StatsScreen on sparse data", () => {
 		).toBeTruthy();
 		expect(screen.getByLabelText("Albatross or better: 1, 33%")).toBeTruthy();
 		expect(screen.getByLabelText("Eagles: 1, 33%")).toBeTruthy();
+	});
+});
+
+/** An 18-hole round of pars with 2 putts; `threePutts` holes take 3. */
+function leakRound(i: number, differential: number, threePutts = 0): LeakRound {
+	const holes: LeakHole[] = Array.from({ length: 18 }, (_, h) => ({
+		ref: String(h + 1),
+		par: 4,
+		strokes: 4,
+		putts: h < threePutts ? 3 : 2,
+		penalties: 0,
+		fir: true,
+		gir: true,
+	}));
+	return {
+		id: `r${i}`,
+		startedAt: i,
+		courseId: "c",
+		courseName: "De Pan",
+		differential,
+		holes,
+	};
+}
+
+describe("StatsScreen biggest leak", () => {
+	beforeEach(() => {
+		mockHistory = [nine];
+	});
+
+	it("shows no card under 5 finished rounds", async () => {
+		mockLeak = {
+			rounds: [0, 1, 2, 3].map((i) => leakRound(i, 10 + i, 3)),
+			round: null,
+		};
+		await stats();
+		expect(screen.queryByText("Your biggest leak")).toBeNull();
+	});
+
+	it("names the leak against the 5 best rounds", async () => {
+		mockLeak = {
+			rounds: [
+				...[0, 1, 2, 3, 4].map((i) => leakRound(i, 10)),
+				...[5, 6, 7, 8, 9].map((i) => leakRound(i, 20, 3)),
+			],
+			round: null,
+		};
+		await stats();
+		expect(screen.getByText("Your biggest leak")).toBeTruthy();
+		expect(screen.getByText("3-putts")).toBeTruthy();
+		expect(screen.getByText("Last 10 rounds")).toBeTruthy();
+		expect(
+			screen.getByText("Costs you about 1.5 strokes per round"),
+		).toBeTruthy();
+		expect(
+			screen.getByLabelText(
+				"Your biggest leak: 3-putts, 1.5 per round, in your 5 best rounds 0.0. Costs you about 1.5 strokes per round. Open details.",
+			),
+		).toBeTruthy();
+	});
+
+	it("says the game is balanced below half a stroke", async () => {
+		mockLeak = {
+			rounds: [0, 1, 2, 3, 4, 5].map((i) => leakRound(i, 10 + i)),
+			round: null,
+		};
+		await stats();
+		expect(
+			screen.getByText("No clear leak: your game is balanced"),
+		).toBeTruthy();
 	});
 });

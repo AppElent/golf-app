@@ -19,6 +19,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { NavHeader } from "../../../ui/nav-header";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
+import { RoundLeakLine } from "../../stats/leak/round-leak-line";
 import { ScorecardGrid } from "../components/scorecard-grid";
 import { cardRows } from "../components/scorecard-model";
 import { formatName } from "../formats/game-text";
@@ -193,6 +194,11 @@ export function RoundDetailScreen() {
 					holes={holes}
 					nineLabels={nineLabels}
 					vsPar={numbers.vsPar}
+					footer={
+						round.status === "finished" ? (
+							<RoundLeakLine roundId={round._id} />
+						) : null
+					}
 				/>
 			) : null}
 			<ScorecardGrid

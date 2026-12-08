@@ -1,0 +1,87 @@
+import { useRouter } from "expo-router";
+import { Pressable, StyleSheet, View } from "react-native";
+import type { Id } from "../../../convex/api";
+import { fmt, useI18n } from "../../../i18n";
+import { metrics, spacing, type Tokens, useThemedStyles } from "../../../theme";
+import { AppText } from "../../../ui/text";
+import { leakCount } from "./leak-model";
+import { useLeak } from "./use-leak";
+
+/**
+ * "Grootste lek" at the end of a finished round's recap: that round's leak
+ * against the best rounds, opening the leak detail. Nothing under 5 finished
+ * rounds, nor for a round in play or a scramble.
+ */
+export function RoundLeakLine({ roundId }: { roundId: Id<"rounds"> }) {
+	const router = useRouter();
+	const { t, locale, numbers } = useI18n();
+	const styles = useThemedStyles(createStyles);
+	const state = useLeak(roundId);
+	if (state?.round === undefined) return null;
+	const leak = state.round;
+
+	const count = leak
+		? leakCount(locale, t.leak, leak.category, leak.events)
+		: null;
+	const base = leak ? numbers.decimal(leak.baseline) : null;
+	return (
+		<Pressable
+			onPress={() =>
+				router.push(
+					leak ? `/rounds/leak?category=${leak.category}` : "/rounds/leak",
+				)
+			}
+			accessibilityRole="button"
+			accessibilityLabel={
+				leak && count && base
+					? fmt(t.leak.roundSpoken, { count, base })
+					: t.leak.roundNoLeakSpoken
+			}
+			style={({ pressed }) => [styles.line, pressed && styles.pressed]}
+		>
+			<View style={styles.text}>
+				<View style={styles.top}>
+					<AppText variant="secondary">{t.leak.roundLine}</AppText>
+					<AppText style={[styles.value, leak ? styles.bad : null]}>
+						{count ?? t.leak.roundNoLeak}
+					</AppText>
+				</View>
+				<AppText variant="footnote">
+					{base ? fmt(t.leak.roundLeakSub, { base }) : t.leak.roundNoLeakSub}
+				</AppText>
+			</View>
+			<AppText
+				variant="row"
+				style={styles.chevron}
+				accessibilityElementsHidden
+				importantForAccessibility="no"
+			>
+				›
+			</AppText>
+		</Pressable>
+	);
+}
+
+const createStyles = (colors: Tokens) =>
+	StyleSheet.create({
+		line: {
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 10,
+			minHeight: metrics.rowMinHeight,
+			marginTop: 2,
+			paddingTop: 10,
+			borderTopWidth: StyleSheet.hairlineWidth,
+			borderTopColor: colors.separator,
+		},
+		pressed: { opacity: 0.6 },
+		text: { flex: 1, gap: 2 },
+		top: {
+			flexDirection: "row",
+			justifyContent: "space-between",
+			gap: spacing.md,
+		},
+		value: { fontWeight: "600", flexShrink: 1, textAlign: "right" },
+		bad: { color: colors.danger },
+		chevron: { color: colors.textFaint },
+	});

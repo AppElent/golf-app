@@ -1,6 +1,7 @@
 import { holeLabel } from "@fairway/core/format";
 import type { RoundRecap } from "@fairway/core/recap";
 import { RESULT_BUCKETS, resultBucket } from "@fairway/core/scoring";
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
 import { radius, spacing, type Tokens, useThemedStyles } from "../../../theme";
@@ -11,11 +12,14 @@ export function RoundRecapCard({
 	holes,
 	nineLabels,
 	vsPar,
+	footer,
 }: {
 	recap: RoundRecap;
 	holes: readonly { ref: string }[];
 	nineLabels: readonly string[];
 	vsPar: (n: number) => string;
+	/** The last line of the card: the round's biggest leak. */
+	footer?: ReactNode;
 }) {
 	const { t } = useI18n();
 	const styles = useThemedStyles(createStyles);
@@ -80,6 +84,7 @@ export function RoundRecapCard({
 						/>
 					))
 				: null}
+			{footer}
 		</View>
 	);
 }

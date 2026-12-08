@@ -9,6 +9,7 @@ import { commonEn, tabsEn } from "./common";
 import { feedbackEn } from "./feedback";
 import { formatsEn } from "./formats";
 import { clubsEn, profileEn, roundsEn, statsEn } from "./history";
+import { leakEn } from "./leak";
 import { playEn } from "./play";
 import { handicapTableEn, scorecardEn, scoreEn } from "./score";
 import { coursesEn, homeEn, setupEn, simulatorEn, suggestEn } from "./start";
@@ -33,6 +34,7 @@ export const en = {
 	handicapTable: handicapTableEn,
 	rounds: roundsEn,
 	stats: statsEn,
+	leak: leakEn,
 	profile: profileEn,
 	account: accountEn,
 	clubs: clubsEn,

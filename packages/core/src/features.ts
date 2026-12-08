@@ -231,7 +231,9 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["mobile"],
 		reason: WEB_RETIRED,
-		routes: { mobile: ["(app)/(tabs)/stats/index"] },
+		routes: {
+			mobile: ["(app)/(tabs)/stats/index", "(app)/(tabs)/stats/leak"],
+		},
 	},
 	{
 		id: "simulator",
