@@ -19,6 +19,7 @@ const copy = {
 	fairways: "Fairways",
 	greens: "Greens",
 	markShort: {
+		albatross: "Albatross+",
 		eagle: "Eagle",
 		birdie: "Birdie",
 		par: "Par",
@@ -128,10 +129,12 @@ describe("markCounts", () => {
 	it("lists the results a round has, best first", () => {
 		expect(
 			markCounts(
-				{ double: 2, bogey: 5, par: 10, birdie: 1, eagle: 0 },
+				{ double: 2, bogey: 5, par: 10, birdie: 1, eagle: 1, albatross: 1 },
 				copy.markShort,
 			),
 		).toEqual([
+			{ label: "Albatross+", count: 1 },
+			{ label: "Eagle", count: 1 },
 			{ label: "Birdie", count: 1 },
 			{ label: "Par", count: 10 },
 			{ label: "Bogey", count: 5 },
@@ -145,7 +148,7 @@ describe("shareMessage", () => {
 		courseName: "Welderen",
 		detail: "Saturday · Yellow",
 		ninesText: "Out 45 · In 45",
-		marks: { eagle: 0, birdie: 1, par: 10, bogey: 5, double: 2 },
+		marks: { albatross: 0, eagle: 0, birdie: 1, par: 10, bogey: 5, double: 2 },
 		game: null,
 		copy,
 	};

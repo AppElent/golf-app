@@ -115,6 +115,32 @@ export function markForToPar(toPar: number): ScoreMark {
 	return "double";
 }
 
+/**
+ * Result buckets for a recap or a scoring distribution. Finer than the
+ * scorecard's notation (`ScoreMark`), which draws an albatross as an eagle.
+ */
+export const RESULT_BUCKETS = [
+	"albatross",
+	"eagle",
+	"birdie",
+	"par",
+	"bogey",
+	"double",
+] as const;
+
+export type ResultBucket = (typeof RESULT_BUCKETS)[number];
+
+export function resultBucket(toPar: number): ResultBucket {
+	if (toPar <= -3) return "albatross";
+	if (toPar === -2) return "eagle";
+	return markForToPar(toPar);
+}
+
+/** Zero counts for every result bucket. */
+export function emptyBuckets(): Record<ResultBucket, number> {
+	return { albatross: 0, eagle: 0, birdie: 0, par: 0, bogey: 0, double: 0 };
+}
+
 /** Classic scorecard notation class for a hole result. */
 export function scoreMark(
 	par: number,

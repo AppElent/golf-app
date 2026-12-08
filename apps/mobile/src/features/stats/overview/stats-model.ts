@@ -1,12 +1,12 @@
-import { SCORE_MARKS, type ScoreMark } from "@fairway/core/scoring";
+import { RESULT_BUCKETS, type ResultBucket } from "@fairway/core/scoring";
 import { type ClubDistance, clubDistances } from "@fairway/core/shots";
 
 /** Each bucket's count and its share of all scored holes (0–1). */
 export function distributionShares(
-	counts: Record<ScoreMark, number>,
-): { key: ScoreMark; count: number; share: number }[] {
-	const total = SCORE_MARKS.reduce((t, k) => t + counts[k], 0);
-	return SCORE_MARKS.map((key) => ({
+	counts: Record<ResultBucket, number>,
+): { key: ResultBucket; count: number; share: number }[] {
+	const total = RESULT_BUCKETS.reduce((t, k) => t + counts[k], 0);
+	return RESULT_BUCKETS.map((key) => ({
 		key,
 		count: counts[key],
 		share: total > 0 ? counts[key] / total : 0,

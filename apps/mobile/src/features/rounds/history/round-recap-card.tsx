@@ -1,6 +1,6 @@
 import { holeLabel } from "@fairway/core/format";
 import type { RoundRecap } from "@fairway/core/recap";
-import { markForToPar, SCORE_MARKS } from "@fairway/core/scoring";
+import { RESULT_BUCKETS, resultBucket } from "@fairway/core/scoring";
 import { StyleSheet, View } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
 import { radius, spacing, type Tokens, useThemedStyles } from "../../../theme";
@@ -20,9 +20,12 @@ export function RoundRecapCard({
 	const { t } = useI18n();
 	const styles = useThemedStyles(createStyles);
 	const resultName = (toPar: number) => {
-		const mark = markForToPar(toPar);
-		return mark === "eagle" || mark === "birdie" || mark === "par"
-			? t.rounds[mark]
+		const bucket = resultBucket(toPar);
+		return bucket === "albatross" ||
+			bucket === "eagle" ||
+			bucket === "birdie" ||
+			bucket === "par"
+			? t.rounds[bucket]
 			: vsPar(toPar);
 	};
 	const holeResult = (h: { holeIndex: number; toPar: number }) =>
@@ -31,16 +34,31 @@ export function RoundRecapCard({
 			hole: holeLabel(holes[h.holeIndex].ref),
 		});
 
+	// An albatross is rare: its column only shows when the round has one, so
+	// the usual five keep their width on a small screen.
+	const buckets = RESULT_BUCKETS.filter(
+		(b) => b !== "albatross" || recap.marks.albatross > 0,
+	);
+
 	return (
 		<View style={styles.recap}>
 			<AppText variant="label">{t.rounds.recap}</AppText>
+			{recap.holesInOne.map((holeIndex) => (
+				<AppText key={holeIndex} variant="row" style={styles.highlight}>
+					{fmt(t.rounds.holeInOne, {
+						hole: holeLabel(holes[holeIndex].ref),
+					})}
+				</AppText>
+			))}
 			<View style={styles.marks}>
-				{SCORE_MARKS.map((m) => (
+				{buckets.map((m) => (
 					<View key={m} style={styles.mark}>
 						<AppText variant="title" style={styles.value}>
 							{recap.marks[m]}
 						</AppText>
-						<AppText variant="footnote">{t.rounds.markShort[m]}</AppText>
+						<AppText variant="footnote" numberOfLines={1} adjustsFontSizeToFit>
+							{t.rounds.markShort[m]}
+						</AppText>
 					</View>
 				))}
 			</View>
@@ -87,6 +105,7 @@ const createStyles = (colors: Tokens) =>
 		marks: { flexDirection: "row", justifyContent: "space-between" },
 		mark: { alignItems: "center", flex: 1, gap: 2 },
 		value: { fontVariant: ["tabular-nums"] },
+		highlight: { color: colors.accent },
 		recapLine: {
 			flexDirection: "row",
 			justifyContent: "space-between",

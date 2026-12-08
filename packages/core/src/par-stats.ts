@@ -1,4 +1,4 @@
-import { type ScoreMark, scoreMark } from "./scoring";
+import { emptyBuckets, type ResultBucket, resultBucket } from "./scoring";
 
 export interface HoleResult {
 	par: number;
@@ -33,20 +33,14 @@ export function parTypeAverages(
 	});
 }
 
-/** Count of results per score-to-par mark, for a scoring distribution. */
+/** Count of results per score-to-par bucket, for a scoring distribution. */
 export function scoringDistribution(
 	results: ReadonlyArray<HoleResult>,
-): Record<ScoreMark, number> {
-	const counts: Record<ScoreMark, number> = {
-		eagle: 0,
-		birdie: 0,
-		par: 0,
-		bogey: 0,
-		double: 0,
-	};
+): Record<ResultBucket, number> {
+	const counts = emptyBuckets();
 	for (const r of results) {
-		const mark = r.par === 0 ? null : scoreMark(r.par, r.strokes);
-		if (mark) counts[mark] += 1;
+		if (r.par === 0 || r.strokes === null) continue;
+		counts[resultBucket(r.strokes - r.par)] += 1;
 	}
 	return counts;
 }

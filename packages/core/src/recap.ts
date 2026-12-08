@@ -4,9 +4,10 @@
  * best and the toughest hole, and the two nines.
  */
 import {
+	emptyBuckets,
 	nineRanges,
-	type ScoreMark,
-	scoreMark,
+	type ResultBucket,
+	resultBucket,
 	strokesPerHole,
 	totalStrokes,
 } from "./scoring";
@@ -19,7 +20,9 @@ export interface RecapHole {
 export interface RoundRecap {
 	/** Holes with a score (picked-up holes excluded). */
 	scored: number;
-	marks: Record<ScoreMark, number>;
+	marks: Record<ResultBucket, number>;
+	/** Indexes of the holes holed in one stroke, in card order. */
+	holesInOne: number[];
 	/** Gross minus playing handicap; null unless every hole is scored. */
 	net: number | null;
 	/** Net to par; null with `net`. */
@@ -39,24 +42,19 @@ export function roundRecap(
 	strokes: readonly (number | null)[],
 	playingHandicap: number | undefined,
 ): RoundRecap {
-	const marks: Record<ScoreMark, number> = {
-		eagle: 0,
-		birdie: 0,
-		par: 0,
-		bogey: 0,
-		double: 0,
-	};
+	const marks = emptyBuckets();
+	const holesInOne: number[] = [];
 	const received = strokesPerHole(holes, playingHandicap ?? 0);
 	let best: RoundRecap["best"] = null;
 	let toughest: (RoundRecap["toughest"] & { net: number }) | null = null;
 	let scored = 0;
 	holes.forEach((hole, i) => {
 		const s = strokes[i] ?? null;
-		const mark = scoreMark(hole.par, s);
-		if (s === null || mark === null) return;
+		if (s === null) return;
 		scored++;
-		marks[mark]++;
 		const toPar = s - hole.par;
+		marks[resultBucket(toPar)]++;
+		if (s === 1) holesInOne.push(i);
 		if (!best || toPar < best.toPar) best = { holeIndex: i, toPar };
 		const net = toPar - (received[i] ?? 0);
 		if (net > 0 && (!toughest || net > toughest.net))
@@ -87,6 +85,7 @@ export function roundRecap(
 	return {
 		scored,
 		marks,
+		holesInOne,
 		net,
 		netToPar: net === null ? null : net - par,
 		best,
