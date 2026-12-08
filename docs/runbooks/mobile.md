@@ -458,7 +458,10 @@ to the iPhone; the iPhone writes to Convex.
   rest. Contexts and `saved` answers travel on separate channels, so each
   carries a revision from one phone clock (`watch-context-rev.ts`): a context
   the revision taken when its round was read from Convex, a `saved` answer
-  the one taken once the mutation resolved. A saved entry stays shown until a
+  the one taken once the mutation resolved. The clock keeps its high-water
+  mark in the kv-store (`fairway:watch-rev`), so a relaunch with the phone's
+  clock set back still counts up, and a finished round keeps the revision of
+  the read it shows. A saved entry stays shown until a
   context with a higher revision arrives (`Core/ConfirmedEntry.swift`), with
   no time limit; score values never decide it, and a later save for the same
   hole replaces it. The signed-out screens
