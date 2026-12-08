@@ -37,9 +37,11 @@ public class WatchConnectivityModule: Module {
       try self.link.update(context)
     }
 
-    /// Answers the watch message `id` ("saved", "rejected" or "retry").
-    Function("reply") { (id: String, result: String) in
-      self.link.reply(id, result: result)
+    /// Answers the watch message `id` ("saved", "rejected" or "retry"). A
+    /// "saved" answer carries `rev`, the phone's context revision once the
+    /// save resolved: the watch orders it against the contexts by it.
+    Function("reply") { (id: String, result: String, rev: Double?) in
+      self.link.reply(id, result: result, rev: rev)
     }
 
     Function("getState") { () -> [String: Any] in
@@ -139,11 +141,13 @@ final class WatchLink: NSObject, WCSessionDelegate {
     for (id, message) in flush { onMessage(id, message) }
   }
 
-  func reply(_ id: String, result: String) {
+  func reply(_ id: String, result: String, rev: Double? = nil) {
     lock.lock()
     let handler = replies.removeValue(forKey: id)
     lock.unlock()
-    handler?(["result": result])
+    var answer: [String: Any] = ["result": result]
+    if let rev { answer["rev"] = rev }
+    handler?(answer)
   }
 
   func state() -> [String: Any] {

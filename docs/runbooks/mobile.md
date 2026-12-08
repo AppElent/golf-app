@@ -455,9 +455,25 @@ to the iPhone; the iPhone writes to Convex.
   round (`watch-round-context.ts`, version `v: 1`), distances throttled to one
   update per 5 s. Watch → phone: one message per entry
   (`watch-entry.ts`), answered `saved`, `rejected` (the round is no longer the
-  active one) or `retry`. The watch keeps unanswered entries on disk
-  (`Core/Outbox.swift`) and sends them when the phone is back; the last entry
-  per hole wins, and the last write to reach Convex wins.
+  active one, or the server can never save it: a `ConvexError`, an argument
+  validation error, or 10 server errors in a row, reported to Sentry as
+  "Watch entry rejected") or `retry`. The watch keeps unanswered entries on
+  disk (`Core/Outbox.swift`) and sends them when the phone is back, but not
+  while the phone's context says no round (signed out); the last entry per
+  hole wins, and the last write to reach Convex wins. The phone checks for a
+  round before each send, so a sign-out while one entry is out stops the
+  rest. Contexts and `saved` answers travel on separate channels, so each
+  carries a revision from one phone clock (`watch-context-rev.ts`): a context
+  the revision taken when its round was read from Convex, a `saved` answer
+  the one taken once the mutation resolved. The clock keeps its high-water
+  mark in the kv-store (`fairway:watch-rev`), so a relaunch with the phone's
+  clock set back still counts up, and a finished round keeps the revision of
+  the read it shows. A saved entry stays shown until a
+  context with a higher revision arrives (`Core/ConfirmedEntry.swift`), with
+  no time limit; score values never decide it, and a later save for the same
+  hole replaces it. The signed-out screens
+  send the no-round context on every mount, so a sign-out clear lost to an app
+  kill goes on the next launch.
 - **Fingerprint.** `fingerprint.config.js` adds `targets/` as a source, so a
   Swift-only change gets a new runtime version and needs a new build, never an
   OTA.

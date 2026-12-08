@@ -39,7 +39,7 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
   /// background for a message, then may end it) calls neither handler for
   /// minutes, so the wait ends after `replyTimeout`: the entry stays in the
   /// outbox and goes again on the next flush.
-  func send(_ message: [String: Any]) async throws -> Outbox.Reply {
+  func send(_ message: [String: Any]) async throws -> Outbox.Answer {
     let session = WCSession.default
     guard session.activationState == .activated, session.isReachable else { throw Unreachable() }
     return try await withCheckedThrowingContinuation { continuation in
@@ -47,8 +47,8 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
       session.sendMessage(
         message,
         replyHandler: { reply in
-          once.resume(
-            with: .success((reply["result"] as? String).flatMap(Outbox.Reply.init(rawValue:)) ?? .retry))
+          let result = (reply["result"] as? String).flatMap(Outbox.Reply.init(rawValue:)) ?? .retry
+          once.resume(with: .success(Outbox.Answer(result, rev: PhoneState.number(reply["rev"]))))
         },
         errorHandler: { error in once.resume(with: .failure(error)) })
       Task {
@@ -92,13 +92,13 @@ private struct SendableContext: @unchecked Sendable { let value: [String: Any] }
 /// and the timeout race.
 private final class ResumeOnce: @unchecked Sendable {
   private let lock = NSLock()
-  private var continuation: CheckedContinuation<Outbox.Reply, Error>?
+  private var continuation: CheckedContinuation<Outbox.Answer, Error>?
 
-  init(_ continuation: CheckedContinuation<Outbox.Reply, Error>) {
+  init(_ continuation: CheckedContinuation<Outbox.Answer, Error>) {
     self.continuation = continuation
   }
 
-  func resume(with result: Result<Outbox.Reply, Error>) {
+  func resume(with result: Result<Outbox.Answer, Error>) {
     lock.lock()
     let pending = continuation
     continuation = nil

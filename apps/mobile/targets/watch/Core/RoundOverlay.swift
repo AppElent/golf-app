@@ -8,6 +8,10 @@ extension WatchRound {
     for entry in entries where entry.roundId == id && holes.indices.contains(entry.holeIndex) {
       switch entry.kind {
       case .hole:
+        // The phone's distances and tee flag are for the hole it shows: keep
+        // them once that is the hole moved to, so a move still applied (its
+        // context revision not yet past the save) does not blank them.
+        guard round.holeIndex != entry.holeIndex else { continue }
         round.holeIndex = entry.holeIndex
         round.onTee = false
         round.distances = nil

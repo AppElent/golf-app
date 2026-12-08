@@ -43,6 +43,17 @@ final class PhoneStateTests: XCTestCase {
     XCTAssertEqual(read.holeIndex, 2)
   }
 
+  func testReadsTheRevisionPastThirtyTwoBits() {
+    var c = context(round)
+    XCTAssertNil(PhoneState.revision(c))
+    c["rev"] = 1_733_300_000_123 as Double
+    XCTAssertEqual(PhoneState.revision(c), 1_733_300_000_123)
+    c["rev"] = NSNumber(value: Int64(1_733_300_000_124))
+    XCTAssertEqual(PhoneState.revision(c), 1_733_300_000_124)
+    c["rev"] = "soon"
+    XCTAssertNil(PhoneState.revision(c))
+  }
+
   func testNoneFinishedAndUnknown() {
     XCTAssertEqual(PhoneState.read(["v": 1, "state": "none"]), PhoneState.none)
     guard case .finished = PhoneState.read(context(round, state: "finished")) else { return XCTFail() }

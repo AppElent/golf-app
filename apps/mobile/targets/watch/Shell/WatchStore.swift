@@ -8,6 +8,8 @@ import WidgetKit
 final class WatchStore: ObservableObject {
   /// Nil until the phone's first context arrives ("Verbinden met je iPhone…").
   @Published private(set) var phone: PhoneState?
+  /// When the phone read that round: orders it against "saved" answers.
+  private var phoneRev: Double?
   @Published private(set) var reachable = false
   /// In the outbox: entered here, not yet saved by the phone.
   @Published private(set) var pending: [Outbox.Entry] = []
@@ -15,7 +17,7 @@ final class WatchStore: ObservableObject {
   @Published var refused: Outbox.Entry?
 
   /// Saved by the phone but not yet back in its context: still shown.
-  private var confirmed: [Outbox.Entry] = []
+  private var confirmed: [ConfirmedEntry] = []
   private let outbox: Outbox
   private var link: PhoneLink?
   private var retryTimer: Timer?
@@ -50,7 +52,7 @@ final class WatchStore: ObservableObject {
   /// The round as shown: the phone's, with the watch's entries applied.
   var round: WatchRound? {
     switch phone {
-    case .playing(let r), .finished(let r): return r.applying(confirmed + pending)
+    case .playing(let r), .finished(let r): return r.applying(confirmed.map(\.entry) + pending)
     default: return nil
     }
   }
@@ -71,8 +73,10 @@ final class WatchStore: ObservableObject {
       return nil
     }()
     phone = next
-    // The phone's context now carries what it saved.
-    confirmed = []
+    phoneRev = PhoneState.revision(context)
+    // A context read before a save can land after its "saved" answer: a
+    // saved entry stays until a context read after the save arrives.
+    confirmed = ConfirmedEntry.remaining(confirmed, after: next, rev: phoneRev)
     if case .playing(let r) = next, let previousHole, previousHole != r.holeIndex {
       Haptics.holeChanged()
     }
@@ -122,19 +126,30 @@ final class WatchStore: ObservableObject {
   }
 
   func flush() {
+    // No round on the phone (signed out): entries wait on disk until one
+    // arrives, and nothing is sent every 30 s meanwhile.
+    guard Outbox.sends(phone: phone) else {
+      scheduleRetry(false)
+      return
+    }
     guard let link, !pending.isEmpty || retryTimer != nil else { return }
     Task {
-      let outcome = await outbox.flush { entry in
+      // Asked before each send: a sign-out while one is out stops the rest.
+      let outcome = await outbox.flush(when: { [weak self] in
+        guard let self else { return false }
+        return Outbox.sends(phone: await self.phone)
+      }) { entry in
         let message = SendableMessage(value: entry.message)
         return try await link.send(message.value)
       }
-      confirmed.append(contentsOf: outcome.saved)
+      confirmed = ConfirmedEntry.adding(
+        outcome.saved, revs: outcome.revs, to: confirmed, phone: phone, phoneRev: phoneRev)
       if let refused = outcome.rejected.last(where: { $0.kind == .score }) {
         self.refused = refused
         Haptics.failed()
       }
       await refreshPending()
-      scheduleRetry(outcome.remaining > 0)
+      scheduleRetry(Outbox.resends(remaining: outcome.remaining, phone: phone))
     }
   }
 

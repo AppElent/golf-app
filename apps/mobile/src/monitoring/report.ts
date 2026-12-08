@@ -29,6 +29,33 @@ export function reportConvexCallFailure(
 	send(error, failure);
 }
 
+/** Why the phone refused a watch entry the server would never save. */
+export type WatchEntryRejection = {
+	kind: "score" | "hole";
+	roundId: string;
+	/** The error class, or `repeated` after too many server errors. */
+	reason: string;
+};
+
+/**
+ * Reports a watch entry the phone answered "rejected" because saving it can
+ * never succeed (APP-1200). Carries the entry's kind and round id only, never
+ * its score or the error's message.
+ */
+export function reportWatchEntryRejected(rejection: WatchEntryRejection) {
+	if (!sentryEnabled) return;
+	try {
+		Sentry.captureMessage("Watch entry rejected", {
+			level: "warning",
+			tags: { watch_entry_kind: rejection.kind, reason: rejection.reason },
+			contexts: { watchEntry: { roundId: rejection.roundId } },
+			fingerprint: ["watch-entry-rejected", rejection.reason],
+		});
+	} catch {
+		// Reporting must never break the reply to the watch.
+	}
+}
+
 function send(error: unknown, failure?: ConvexCallFailure) {
 	if (!sentryEnabled) return;
 	const value =
