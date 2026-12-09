@@ -36,8 +36,9 @@ export const playEn = {
 	railRowHere: "{name}, {n} {unitsLong}{carry}. Target is here.",
 	railRowMove: "{name}, {n} {unitsLong}{carry}. Move target here.",
 	/** Spoken; `{club}` is empty or ", 7i", `{rest}` empty or `mapTargetThen`. */
-	mapTargetLabel:
-		"Map. Target at {d1} {unitsLong}{club}{rest}. Tap or drag to aim.",
+	mapTargetValue: "Target at {d1} {unitsLong}{club}{rest}",
+	mapTargetLabel: "Map",
+	mapTargetHint: "Tap or drag to aim.",
 	mapTargetThen: ", then {d2} {unitsLong} to go",
 	simulationBanner: "Simulation — not saved",
 	simulationExit: "Exit",
@@ -109,8 +110,9 @@ export const playNl: typeof playEn = {
 	railCarry: "carry {n}",
 	railRowHere: "{name}, {n} {unitsLong}{carry}. Richtpunt staat hier.",
 	railRowMove: "{name}, {n} {unitsLong}{carry}. Richtpunt hierheen.",
-	mapTargetLabel:
-		"Kaart. Richtpunt op {d1} {unitsLong}{club}{rest}. Tik of sleep om te richten.",
+	mapTargetValue: "Richtpunt op {d1} {unitsLong}{club}{rest}",
+	mapTargetLabel: "Kaart",
+	mapTargetHint: "Tik of sleep om te richten.",
 	mapTargetThen: ", daarna nog {d2} {unitsLong}",
 	simulationBanner: "Simulatie — niet opgeslagen",
 	simulationExit: "Stoppen",

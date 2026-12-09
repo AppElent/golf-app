@@ -36,14 +36,19 @@ export function PlayMapAccess({
 			testID="map-target"
 			accessible
 			accessibilityRole="adjustable"
-			accessibilityLabel={fmt(t.play.mapTargetLabel, {
-				d1: legs.toTarget,
-				unitsLong,
-				club: legs.club ? `, ${legs.club}` : "",
-				rest: legs.toGreen
-					? fmt(t.play.mapTargetThen, { d2: legs.toGreen, unitsLong })
-					: "",
-			})}
+			accessibilityLabel={t.play.mapTargetLabel}
+			// The value, not the label: VoiceOver speaks it after every step.
+			accessibilityValue={{
+				text: fmt(t.play.mapTargetValue, {
+					d1: legs.toTarget,
+					unitsLong,
+					club: legs.club ? `, ${legs.club}` : "",
+					rest: legs.toGreen
+						? fmt(t.play.mapTargetThen, { d2: legs.toGreen, unitsLong })
+						: "",
+				}),
+			}}
+			accessibilityHint={t.play.mapTargetHint}
 			accessibilityActions={[
 				{ name: "increment" },
 				{ name: "decrement" },

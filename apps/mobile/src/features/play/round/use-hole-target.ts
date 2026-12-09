@@ -30,7 +30,7 @@ export function useHoleTarget({
 	const aimedFrom = (from: LatLng | null) => {
 		if (!anchors || !from) return null;
 		const home = defaultTarget(from, anchors.green, bag, holeLine);
-		return { target: home, home };
+		return { target: greenView ? anchors.green : home, home };
 	};
 	const [aim, setAim] = useHoleState(holeKey, () => aimedFrom(player));
 	const aimFrom = (from: LatLng) => setAim(aimedFrom(from));
@@ -60,8 +60,7 @@ export function useHoleTarget({
 	}, [holeKey, player?.lat, player?.lng]);
 
 	function reset() {
-		if (greenView && anchors) setTarget(anchors.green);
-		else if (player) aimFrom(player);
+		if (player) aimFrom(player);
 	}
 
 	return { target: aim?.target ?? null, moved, setTarget, aimFrom, reset };

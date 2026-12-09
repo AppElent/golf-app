@@ -12,7 +12,7 @@ import { learnedBag } from "@fairway/core/shots";
 import { useKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../convex/api";
@@ -40,7 +40,6 @@ import { PlayLoading } from "./play-loading";
 import { PlayMapAccess } from "./play-map-access";
 import {
 	aimLegs,
-	isPreview,
 	nextTeeAction,
 	nextTeeHole,
 	playerPosition,
@@ -60,6 +59,7 @@ import { useHoleState } from "./use-hole-state";
 import { useHoleTarget } from "./use-hole-target";
 import { useLockScreenHole } from "./use-lock-screen-hole";
 import { useNextTeeOffer } from "./use-next-tee-offer";
+import { usePreview } from "./use-preview";
 import { useShotMarking } from "./use-shot-marking";
 import {
 	SIMULATED_ACCURACY_M,
@@ -171,14 +171,15 @@ export function PlayHole({
 	const gps = simulated
 		? { position: sim.position, accuracyMeters: SIMULATED_ACCURACY_M }
 		: watched;
-	const browsing = holeIndex !== currentIndex;
-	const preview =
-		browsing && !simulated && isPreview(watched.position, current, shown);
-	const playsShown = browsing && !preview;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: when the shown hole becomes the one to play
-	useEffect(() => {
-		if (playsShown) play(holeIndex);
-	}, [playsShown, holeIndex]);
+	const preview = usePreview({
+		currentIndex,
+		holeIndex,
+		position: watched.position,
+		current,
+		shown,
+		enabled: !simulated,
+		play,
+	});
 	const { fix, player } = playerPosition(
 		preview ? null : gps.position,
 		anchors,

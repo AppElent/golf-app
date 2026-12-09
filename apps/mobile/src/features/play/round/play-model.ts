@@ -125,7 +125,7 @@ export function playerPosition(
 	return { fix, player: anchors ? (fix ?? anchors.tee) : null };
 }
 
-interface MappedHole {
+export interface MappedHole {
 	anchors: HoleAnchors | null;
 	geometry: Pick<HoleGeometry, "holeLine"> | null;
 }
