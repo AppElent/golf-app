@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>APP-1287 Grote tekst en laden</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e4e7e1;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+.th-light{--bg:#f3f4ef;--surface:#ffffff;--surface2:#e7ebe3;--accent:#1a7348;--accentFill:#1a7348;--onAccent:#ffffff;--accentDim:rgba(26,115,72,.10);--accentInk:#1c6b45;--text:#16241c;--muted:#506157;--faint:#606b57;--sep:rgba(60,62,50,.12);--borderStrong:rgba(26,32,21,.25);--danger:#b42332;--other:#8b958c;--albatross:#b0308f;--eagle:#c07000;--birdie:#c8372b;--par:#1a7348;--bogey:#2b6cc4;--double:#4b48b8}
+.th-dark{--bg:#08130d;--surface:#11201a;--surface2:#1a2c23;--accent:#3fbf7a;--accentFill:#3fbf7a;--onAccent:#06110b;--accentDim:rgba(63,191,122,.14);--accentInk:#7fe0a6;--text:#f1f5f0;--muted:#9aaa9f;--faint:#919789;--sep:rgba(255,255,255,.14);--borderStrong:rgba(255,255,255,.18);--danger:#ff6b6b;--other:#6d7b72;--albatross:#f27bd6;--eagle:#ff9f0a;--birdie:#ff6f5e;--par:#3fbf7a;--bogey:#5aaeff;--double:#8e8cff}
+.board{display:flex;flex-direction:column;gap:48px;padding:32px;box-sizing:border-box}
+.r{display:flex;gap:48px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px}
+.cap{font-size:14px;font-weight:600;color:#36423b;min-height:18px}
+.phone{border-radius:48px;overflow:hidden;position:relative;background:var(--bg);color:var(--text);border:1px solid rgba(0,0,0,.18);box-sizing:border-box}
+.scr{position:absolute;inset:0;padding:60px 20px 0;display:flex;flex-direction:column;gap:24px;overflow:hidden}
+.lt{font-size:34px;font-weight:700;letter-spacing:-.4px;margin:0 0 -10px}
+.card{background:var(--surface);border-radius:24px;padding:16px;box-sizing:border-box}
+.list{background:var(--surface);border-radius:24px;overflow:hidden}
+.row{display:flex;align-items:center;min-height:56px;padding:4px 16px;gap:12px;font-size:17px;font-weight:600;border-top:1px solid var(--sep);box-sizing:border-box}
+.row:first-child{border-top:0}
+.row .v{margin-left:auto;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.sec{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.hdr{font-size:15px;color:var(--muted);padding:0 16px 8px;font-weight:600;margin:0}
+.lbl{font-size:13px;font-weight:600;color:var(--muted)}
+.fn{font-size:13px;color:var(--muted);line-height:1.35}
+.big{font-size:52px;font-weight:600;letter-spacing:-1.5px;line-height:1.05}
+.hero{display:flex;flex-direction:column;gap:14px;padding-bottom:4px}
+.herotop{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;font-weight:500;color:var(--muted)}
+.lg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pick{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 0;border:0;border-top:1px solid var(--sep);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.pt{flex:1;min-width:0;font-size:15px;font-weight:600;display:flex;flex-direction:column;gap:2px}
+.pv{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.chev{color:var(--faint);flex:none}
+.leak{display:flex;flex-direction:column;gap:8px;width:100%;border:0;text-align:left;color:var(--text);font:inherit;cursor:pointer}
+.lhead{display:flex;align-items:center;justify-content:space-between}
+.cmp{display:grid;grid-template-columns:128px minmax(0,1fr) 34px;align-items:center;gap:10px;font-size:15px}
+.trk{height:10px;border-radius:5px;background:var(--surface2);overflow:hidden}
+.trk span{display:block;height:10px;border-radius:5px}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.prow{display:grid;grid-template-columns:70px minmax(0,1fr) 48px;align-items:center;gap:12px;min-height:52px}
+.pn{font-size:17px;font-weight:600}
+.pnum{text-align:right;font-variant-numeric:tabular-nums;font-size:17px;font-weight:600}
+.ptrk{position:relative;height:12px;border-radius:6px;background:var(--surface2)}
+.pmid{position:absolute;left:50%;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--muted);border-radius:1px}
+.pbar{position:absolute;top:0;bottom:0}
+.pscale{display:grid;grid-template-columns:70px minmax(0,1fr) 48px;gap:12px;font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.pscale div{display:flex;justify-content:space-between}
+.drow{display:grid;grid-template-columns:132px minmax(0,1fr) 40px;align-items:center;gap:8px;font-size:15px;min-height:22px}
+.sk{background:var(--surface2);border-radius:7px}
+.tabbar{position:absolute;left:16px;right:16px;bottom:24px;height:62px;border-radius:31px;background:var(--surface);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;border:1px solid var(--sep)}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:600;color:var(--muted)}
+.tab.on{color:var(--accentInk)}
+.note{border:1px dashed rgba(26,32,21,.35);border-radius:16px;padding:12px 14px;font-size:13px;color:#36423b;line-height:1.4;background:rgba(255,255,255,.5);box-sizing:border-box}
+</style>
+</helmet>
+<div class="board" style="width:1768px;height:940px">
+<div class="r"><div class="col"><div class="cap">Licht · grote tekst (xxxL)</div><div class="phone th-light" style="width:390px;height:844px;border-radius:48px"><div class="scr" style="padding-top:60px"><h1 class="lt">Statistieken</h1><div class="card hero" style="gap:16px"><div><div class="lbl" style="font-size:17px">Indicatieve handicap</div><div class="big" style="font-size:60px">14,2</div><div class="fn" style="font-size:17px">Uit je laatste 20 rondes. Geen officiële handicap.</div></div><div role="img" aria-label="Indicatieve handicap 14,2. Laatste 20 rondes, 8 tellen mee, beste 11,3.">
+<div style="display:flex;justify-content:space-between;font-size:16px;font-weight:500;color:var(--muted);padding-bottom:4px"><span>Differential per ronde</span><span>↑ beter</span></div>
+<svg width="318" height="132" viewBox="0 0 318 132" aria-hidden="true" style="display:block"><line x1="0" x2="284" y1="8" y2="8" stroke="var(--sep)" stroke-width="1"></line><text x="318" y="13.6" text-anchor="end" font-size="16" font-weight="500" fill="var(--muted)">10</text><line x1="0" x2="284" y1="46.7" y2="46.7" stroke="var(--sep)" stroke-width="1"></line><text x="318" y="52.3" text-anchor="end" font-size="16" font-weight="500" fill="var(--muted)">15</text><line x1="0" x2="284" y1="85.3" y2="85.3" stroke="var(--sep)" stroke-width="1"></line><text x="318" y="90.9" text-anchor="end" font-size="16" font-weight="500" fill="var(--muted)">20</text><line x1="0" x2="284" y1="124" y2="124" stroke="var(--sep)" stroke-width="1"></line><text x="318" y="129.6" text-anchor="end" font-size="16" font-weight="500" fill="var(--muted)">25</text><rect x="269.8" y="0" width="14.2" height="132" rx="6" fill="var(--accentDim)"></rect><path d="M7.1 62.1 L21.3 69.9 L35.5 60.6 L49.7 65.2 L63.9 56.7 L78.1 56.7 L92.3 59.8 L106.5 53.6 L120.7 53.6 L134.9 55.2 L149.1 49.8 L163.3 52.1 L177.5 49 L191.7 51.3 L205.9 49 L220.1 48.2 L234.3 45.9 L248.5 41.3 L262.7 41.3 L276.9 40.5" fill="none" stroke="var(--text)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="7.1" cy="65.2" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="21.3" cy="103.1" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="35.5" cy="55.9" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="49.7" cy="83.8" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="63.9" cy="49" r="4.5" fill="var(--accentFill)" stroke="var(--surface)" stroke-width="1.5"></circle><circle cx="78.1" cy="93.8" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="92.3" cy="69.1" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="106.5" cy="43.6" r="4.5" fill="var(--accentFill)" stroke="var(--surface)" stroke-width="1.5"></circle><circle cx="120.7" cy="88.4" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="134.9" cy="60.6" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="149.1" cy="38.2" r="4.5" fill="var(--accentFill)" stroke="var(--surface)" stroke-width="1.5"></circle><circle cx="163.3" cy="74.5" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="177.5" cy="47.4" r="4.5" fill="var(--accentFill)" stroke="var(--surface)" stroke-width="1.5"></circle><circle cx="191.7" cy="107" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="205.9" cy="28.9" r="4.5" fill="var(--accentFill)" stroke="var(--surface)" stroke-width="1.5"></circle><circle cx="220.1" cy="64.5" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="234.3" cy="45.9" r="4.5" fill="var(--accentFill)" stroke="var(--surface)" stroke-width="1.5"></circle><circle cx="248.5" cy="18.1" r="4.5" fill="var(--accentFill)" stroke="var(--surface)" stroke-width="1.5"></circle><circle cx="262.7" cy="81.5" r="3.75" fill="var(--surface)" stroke="var(--other)" stroke-width="2"></circle><circle cx="276.9" cy="51.3" r="6" fill="var(--accentFill)" stroke="var(--surface)" stroke-width="1.5"></circle></svg>
+<div style="display:flex;justify-content:space-between;font-size:16px;font-weight:500;color:var(--muted);padding:4px 34px 0 0"><span>20 rondes geleden</span><span>Laatste ronde</span></div>
+</div><div class="legend" aria-hidden="true" style="font-size:16px">
+<span class="lg"><svg width="10" height="10"><circle cx="5" cy="5" r="4.5" fill="var(--accentFill)"></circle></svg>8 tellen mee</span>
+<span class="lg"><svg width="10" height="10"><circle cx="5" cy="5" r="3.75" fill="none" stroke="var(--other)" stroke-width="2"></circle></svg>Telt niet mee</span>
+<span class="lg"><svg width="16" height="4"><path d="M1 2h14" stroke="var(--text)" stroke-width="2" stroke-linecap="round"></path></svg>Handicap</span>
+</div><button class="pick" type="button" aria-label="Golfbaan Landgoed Nieuwkerk, lus A en B, 6 dec, differential 15,6, telt mee. Open ronde.">
+<span class="pt" style="font-size:21px"><span>Golfbaan Landgoed Nieuwkerk, lus A en B</span><span class="sec" style="font-size:17px">6 dec · telt mee</span></span>
+<span class="pv" style="font-size:23px">15,6</span><svg class="chev" width="9" height="15" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5 7.5 7.5l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+</button></div></div><div class="tabbar" role="tablist">
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>Home</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"></rect><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"></path></svg>Rondes</div>
+<div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Statistieken</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M6.5 18c1.5-2 3.3-3 5.5-3s4 1 5.5 3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>Profiel</div>
+</div></div></div><div class="col"><div class="cap">Donker · grote tekst (xxxL), per par</div><div class="phone th-dark" style="width:390px;height:844px;border-radius:48px"><div class="scr" style="padding-top:60px"><div><h2 class="hdr" style="font-size:19px">Per par</h2><div class="card" role="img" aria-label="Gemiddelde score per par. Par 3 gemiddeld 3,72, +0,7. Par 4 gemiddeld 4,98, +1,0. Par 5 gemiddeld 5,93, +0,9." style="padding-top:10px;padding-bottom:12px"><div style="display:flex;flex-direction:column;gap:10px;padding:10px 0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><span style="font-size:23px;font-weight:600">Par 3</span><span style="font-size:23px;font-weight:600;font-variant-numeric:tabular-nums">+0,7</span></div><div class="ptrk"><span class="pbar" style="left:50%;width:36.0%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span style="font-size:17px;color:var(--muted)">Gemiddeld 3,72 · 80 holes</span></div><div style="display:flex;flex-direction:column;gap:10px;padding:10px 0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><span style="font-size:23px;font-weight:600">Par 4</span><span style="font-size:23px;font-weight:600;font-variant-numeric:tabular-nums">+1,0</span></div><div class="ptrk"><span class="pbar" style="left:50%;width:49.0%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span style="font-size:17px;color:var(--muted)">Gemiddeld 4,98 · 200 holes</span></div><div style="display:flex;flex-direction:column;gap:10px;padding:10px 0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><span style="font-size:23px;font-weight:600">Par 5</span><span style="font-size:23px;font-weight:600;font-variant-numeric:tabular-nums">+0,9</span></div><div class="ptrk"><span class="pbar" style="left:50%;width:46.5%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span style="font-size:17px;color:var(--muted)">Gemiddeld 5,93 · 80 holes</span></div><div style="display:flex;justify-content:space-between;font-size:17px;color:var(--muted)"><span>−1</span><span>Par</span><span>+1</span></div></div></div></div><div class="tabbar" role="tablist">
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>Home</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"></rect><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"></path></svg>Rondes</div>
+<div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Statistieken</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M6.5 18c1.5-2 3.3-3 5.5-3s4 1 5.5 3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>Profiel</div>
+</div></div></div><div class="col"><div class="cap">Licht · laden</div><div class="phone th-light" style="width:390px;height:844px;border-radius:48px"><div class="scr" style="padding-top:60px"><h1 class="lt">Statistieken</h1><div class="card" style="display:flex;flex-direction:column;gap:12px"><div class="sk" style="width:45%;height:14px"></div><div class="sk" style="width:32%;height:44px"></div><div class="sk" style="width:100%;height:150px;border-radius:8px"></div><div class="sk" style="width:60%;height:14px"></div></div><div class="card" style="display:flex;flex-direction:column;gap:12px"><div class="sk" style="width:45%;height:14px"></div><div class="sk" style="width:100%;height:12px"></div><div class="sk" style="width:100%;height:12px"></div></div></div><div class="tabbar" role="tablist">
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>Home</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"></rect><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"></path></svg>Rondes</div>
+<div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Statistieken</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M6.5 18c1.5-2 3.3-3 5.5-3s4 1 5.5 3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>Profiel</div>
+</div></div></div><div class="col"><div class="cap">Donker · laden</div><div class="phone th-dark" style="width:390px;height:844px;border-radius:48px"><div class="scr" style="padding-top:60px"><h1 class="lt">Statistieken</h1><div class="card" style="display:flex;flex-direction:column;gap:12px"><div class="sk" style="width:45%;height:14px"></div><div class="sk" style="width:32%;height:44px"></div><div class="sk" style="width:100%;height:150px;border-radius:8px"></div><div class="sk" style="width:60%;height:14px"></div></div><div class="card" style="display:flex;flex-direction:column;gap:12px"><div class="sk" style="width:45%;height:14px"></div><div class="sk" style="width:100%;height:12px"></div><div class="sk" style="width:100%;height:12px"></div></div></div><div class="tabbar" role="tablist">
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>Home</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"></rect><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"></path></svg>Rondes</div>
+<div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Statistieken</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M6.5 18c1.5-2 3.3-3 5.5-3s4 1 5.5 3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>Profiel</div>
+</div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1768,"height":940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

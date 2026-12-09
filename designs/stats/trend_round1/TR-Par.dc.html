@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>APP-1287 Per par · balken rond par, verder gescrold</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e4e7e1;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+.th-light{--bg:#f3f4ef;--surface:#ffffff;--surface2:#e7ebe3;--accent:#1a7348;--accentFill:#1a7348;--onAccent:#ffffff;--accentDim:rgba(26,115,72,.10);--accentInk:#1c6b45;--text:#16241c;--muted:#506157;--faint:#606b57;--sep:rgba(60,62,50,.12);--borderStrong:rgba(26,32,21,.25);--danger:#b42332;--other:#8b958c;--albatross:#b0308f;--eagle:#c07000;--birdie:#c8372b;--par:#1a7348;--bogey:#2b6cc4;--double:#4b48b8}
+.th-dark{--bg:#08130d;--surface:#11201a;--surface2:#1a2c23;--accent:#3fbf7a;--accentFill:#3fbf7a;--onAccent:#06110b;--accentDim:rgba(63,191,122,.14);--accentInk:#7fe0a6;--text:#f1f5f0;--muted:#9aaa9f;--faint:#919789;--sep:rgba(255,255,255,.14);--borderStrong:rgba(255,255,255,.18);--danger:#ff6b6b;--other:#6d7b72;--albatross:#f27bd6;--eagle:#ff9f0a;--birdie:#ff6f5e;--par:#3fbf7a;--bogey:#5aaeff;--double:#8e8cff}
+.board{display:flex;flex-direction:column;gap:48px;padding:32px;box-sizing:border-box}
+.r{display:flex;gap:48px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px}
+.cap{font-size:14px;font-weight:600;color:#36423b;min-height:18px}
+.phone{border-radius:48px;overflow:hidden;position:relative;background:var(--bg);color:var(--text);border:1px solid rgba(0,0,0,.18);box-sizing:border-box}
+.scr{position:absolute;inset:0;padding:60px 20px 0;display:flex;flex-direction:column;gap:24px;overflow:hidden}
+.lt{font-size:34px;font-weight:700;letter-spacing:-.4px;margin:0 0 -10px}
+.card{background:var(--surface);border-radius:24px;padding:16px;box-sizing:border-box}
+.list{background:var(--surface);border-radius:24px;overflow:hidden}
+.row{display:flex;align-items:center;min-height:56px;padding:4px 16px;gap:12px;font-size:17px;font-weight:600;border-top:1px solid var(--sep);box-sizing:border-box}
+.row:first-child{border-top:0}
+.row .v{margin-left:auto;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.sec{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.hdr{font-size:15px;color:var(--muted);padding:0 16px 8px;font-weight:600;margin:0}
+.lbl{font-size:13px;font-weight:600;color:var(--muted)}
+.fn{font-size:13px;color:var(--muted);line-height:1.35}
+.big{font-size:52px;font-weight:600;letter-spacing:-1.5px;line-height:1.05}
+.hero{display:flex;flex-direction:column;gap:14px;padding-bottom:4px}
+.herotop{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;font-weight:500;color:var(--muted)}
+.lg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pick{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 0;border:0;border-top:1px solid var(--sep);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.pt{flex:1;min-width:0;font-size:15px;font-weight:600;display:flex;flex-direction:column;gap:2px}
+.pv{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.chev{color:var(--faint);flex:none}
+.leak{display:flex;flex-direction:column;gap:8px;width:100%;border:0;text-align:left;color:var(--text);font:inherit;cursor:pointer}
+.lhead{display:flex;align-items:center;justify-content:space-between}
+.cmp{display:grid;grid-template-columns:128px minmax(0,1fr) 34px;align-items:center;gap:10px;font-size:15px}
+.trk{height:10px;border-radius:5px;background:var(--surface2);overflow:hidden}
+.trk span{display:block;height:10px;border-radius:5px}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.prow{display:grid;grid-template-columns:70px minmax(0,1fr) 48px;align-items:center;gap:12px;min-height:52px}
+.pn{font-size:17px;font-weight:600}
+.pnum{text-align:right;font-variant-numeric:tabular-nums;font-size:17px;font-weight:600}
+.ptrk{position:relative;height:12px;border-radius:6px;background:var(--surface2)}
+.pmid{position:absolute;left:50%;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--muted);border-radius:1px}
+.pbar{position:absolute;top:0;bottom:0}
+.pscale{display:grid;grid-template-columns:70px minmax(0,1fr) 48px;gap:12px;font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.pscale div{display:flex;justify-content:space-between}
+.drow{display:grid;grid-template-columns:132px minmax(0,1fr) 40px;align-items:center;gap:8px;font-size:15px;min-height:22px}
+.sk{background:var(--surface2);border-radius:7px}
+.tabbar{position:absolute;left:16px;right:16px;bottom:24px;height:62px;border-radius:31px;background:var(--surface);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;border:1px solid var(--sep)}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:600;color:var(--muted)}
+.tab.on{color:var(--accentInk)}
+.note{border:1px dashed rgba(26,32,21,.35);border-radius:16px;padding:12px 14px;font-size:13px;color:#36423b;line-height:1.4;background:rgba(255,255,255,.5);box-sizing:border-box}
+</style>
+</helmet>
+<div class="board" style="width:892px;height:940px">
+<div class="r"><div class="col"><div class="cap">Licht · verder gescrold, tussen Gemiddelden en Scores</div><div class="phone th-light" style="width:390px;height:844px;border-radius:48px"><div class="scr" style="padding-top:60px"><div><h2 class="hdr">Gemiddelden · Laatste 20 rondes</h2><div class="list"><div class="row"><span>Putts per 18<span class="sec">20 rondes · 360 holes</span></span><span class="v">34,6</span></div><div class="row"><span>Fairways geraakt<span class="sec">129 van 280 · Gemist: 33% links · 67% rechts</span></span><span class="v">46%</span></div><div class="row"><span>Greens in regulation<span class="sec">86 van 360</span></span><span class="v">24%</span></div></div></div><div><h2 class="hdr" style="">Per par</h2><div class="card" role="img" aria-label="Gemiddelde score per par. Par 3 gemiddeld 3,72, +0,7. Par 4 gemiddeld 4,98, +1,0. Par 5 gemiddeld 5,93, +0,9." style="padding-top:10px;padding-bottom:12px"><div class="prow"><span><span class="pn">Par 3</span><span class="sec">80 holes</span></span><div class="ptrk"><span class="pbar" style="left:50%;width:36.0%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span class="pnum" style="">+0,7<span class="sec">3,72</span></span></div><div class="prow"><span><span class="pn">Par 4</span><span class="sec">200 holes</span></span><div class="ptrk"><span class="pbar" style="left:50%;width:49.0%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span class="pnum" style="">+1,0<span class="sec">4,98</span></span></div><div class="prow"><span><span class="pn">Par 5</span><span class="sec">80 holes</span></span><div class="ptrk"><span class="pbar" style="left:50%;width:46.5%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span class="pnum" style="">+0,9<span class="sec">5,93</span></span></div><div class="pscale"><span></span><div><span>−1</span><span>Par</span><span>+1</span></div><span></span></div></div></div><div><h2 class="hdr">Scores</h2><div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="drow"><span>Albatros of beter</span><div class="trk" style="background:var(--accentDim)"><span style="width:0%;background:var(--albatross)"></span></div><span class="fn" style="text-align:right">0%</span></div><div class="drow"><span>Eagles</span><div class="trk" style="background:var(--accentDim)"><span style="width:0%;background:var(--eagle)"></span></div><span class="fn" style="text-align:right">0%</span></div><div class="drow"><span>Birdies</span><div class="trk" style="background:var(--accentDim)"><span style="width:4%;background:var(--birdie)"></span></div><span class="fn" style="text-align:right">4%</span></div><div class="drow"><span>Pars</span><div class="trk" style="background:var(--accentDim)"><span style="width:29%;background:var(--par)"></span></div><span class="fn" style="text-align:right">29%</span></div><div class="drow"><span>Bogeys</span><div class="trk" style="background:var(--accentDim)"><span style="width:45%;background:var(--bogey)"></span></div><span class="fn" style="text-align:right">45%</span></div><div class="drow"><span>Dubbel of slechter</span><div class="trk" style="background:var(--accentDim)"><span style="width:22%;background:var(--double)"></span></div><span class="fn" style="text-align:right">22%</span></div></div></div></div><div class="tabbar" role="tablist">
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>Home</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"></rect><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"></path></svg>Rondes</div>
+<div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Statistieken</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M6.5 18c1.5-2 3.3-3 5.5-3s4 1 5.5 3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>Profiel</div>
+</div></div></div><div class="col"><div class="cap">Donker · verder gescrold, tussen Gemiddelden en Scores</div><div class="phone th-dark" style="width:390px;height:844px;border-radius:48px"><div class="scr" style="padding-top:60px"><div><h2 class="hdr">Gemiddelden · Laatste 20 rondes</h2><div class="list"><div class="row"><span>Putts per 18<span class="sec">20 rondes · 360 holes</span></span><span class="v">34,6</span></div><div class="row"><span>Fairways geraakt<span class="sec">129 van 280 · Gemist: 33% links · 67% rechts</span></span><span class="v">46%</span></div><div class="row"><span>Greens in regulation<span class="sec">86 van 360</span></span><span class="v">24%</span></div></div></div><div><h2 class="hdr" style="">Per par</h2><div class="card" role="img" aria-label="Gemiddelde score per par. Par 3 gemiddeld 3,72, +0,7. Par 4 gemiddeld 4,98, +1,0. Par 5 gemiddeld 5,93, +0,9." style="padding-top:10px;padding-bottom:12px"><div class="prow"><span><span class="pn">Par 3</span><span class="sec">80 holes</span></span><div class="ptrk"><span class="pbar" style="left:50%;width:36.0%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span class="pnum" style="">+0,7<span class="sec">3,72</span></span></div><div class="prow"><span><span class="pn">Par 4</span><span class="sec">200 holes</span></span><div class="ptrk"><span class="pbar" style="left:50%;width:49.0%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span class="pnum" style="">+1,0<span class="sec">4,98</span></span></div><div class="prow"><span><span class="pn">Par 5</span><span class="sec">80 holes</span></span><div class="ptrk"><span class="pbar" style="left:50%;width:46.5%;background:var(--bogey);border-radius:0 6px 6px 0"></span><span class="pmid"></span></div><span class="pnum" style="">+0,9<span class="sec">5,93</span></span></div><div class="pscale"><span></span><div><span>−1</span><span>Par</span><span>+1</span></div><span></span></div></div></div><div><h2 class="hdr">Scores</h2><div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="drow"><span>Albatros of beter</span><div class="trk" style="background:var(--accentDim)"><span style="width:0%;background:var(--albatross)"></span></div><span class="fn" style="text-align:right">0%</span></div><div class="drow"><span>Eagles</span><div class="trk" style="background:var(--accentDim)"><span style="width:0%;background:var(--eagle)"></span></div><span class="fn" style="text-align:right">0%</span></div><div class="drow"><span>Birdies</span><div class="trk" style="background:var(--accentDim)"><span style="width:4%;background:var(--birdie)"></span></div><span class="fn" style="text-align:right">4%</span></div><div class="drow"><span>Pars</span><div class="trk" style="background:var(--accentDim)"><span style="width:29%;background:var(--par)"></span></div><span class="fn" style="text-align:right">29%</span></div><div class="drow"><span>Bogeys</span><div class="trk" style="background:var(--accentDim)"><span style="width:45%;background:var(--bogey)"></span></div><span class="fn" style="text-align:right">45%</span></div><div class="drow"><span>Dubbel of slechter</span><div class="trk" style="background:var(--accentDim)"><span style="width:22%;background:var(--double)"></span></div><span class="fn" style="text-align:right">22%</span></div></div></div></div><div class="tabbar" role="tablist">
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>Home</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"></rect><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"></path></svg>Rondes</div>
+<div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Statistieken</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M6.5 18c1.5-2 3.3-3 5.5-3s4 1 5.5 3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>Profiel</div>
+</div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":892,"height":940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
