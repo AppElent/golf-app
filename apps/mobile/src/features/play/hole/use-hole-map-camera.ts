@@ -9,7 +9,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Gesture } from "react-native-gesture-handler";
 import type MapView from "react-native-maps";
 import type { Camera } from "react-native-maps";
-import { holeCamera, movedCamera, toCoord } from "./hole-camera";
+import { cameraAt, holeCamera, movedCamera, toCoord } from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
 
 /** Far enough apart to measure the map by, whatever its zoom. */
@@ -28,6 +28,7 @@ export function useHoleMapCamera({
 	green,
 	greenView,
 	insets,
+	width,
 	height,
 	frame,
 	onCameraMoved,
@@ -37,6 +38,7 @@ export function useHoleMapCamera({
 	"tee" | "green" | "greenView" | "insets" | "frame" | "onCameraMoved"
 > & {
 	map: RefObject<MapView | null>;
+	width: number;
 	height: number;
 	/** A pinch ended closer in than it started. */
 	onZoomedIn: (projector: Projector) => void;
@@ -49,6 +51,11 @@ export function useHoleMapCamera({
 			insets,
 			greenView: toGreen,
 		});
+	/** Where the map draws its camera's centre. */
+	const middle = {
+		x: width / 2,
+		y: (insets.top + height - insets.bottom) / 2,
+	};
 	const framed = (toGreen: boolean): Camera => {
 		const { center, heading, zoom, altitude } = frameOf(toGreen);
 		return { center: toCoord(center), pitch: 0, heading, zoom, altitude };
@@ -58,19 +65,20 @@ export function useHoleMapCamera({
 	const gesture = useRef<MapGesture | null>(null);
 
 	/** Reads where the map really draws two places near the green. */
-	const measure = async () => {
+	const readProjector = async () => {
 		const other = { ...green, lat: green.lat + MEASURE_OFFSET };
+		const [a, b] = await Promise.all(
+			[green, other].map((p) => map.current?.pointForCoordinate(toCoord(p))),
+		);
+		return a && b
+			? measuredProjector({ at: green, point: a }, { at: other, point: b })
+			: null;
+	};
+	const measure = async () => {
 		try {
-			const [a, b] = await Promise.all(
-				[green, other].map((p) => map.current?.pointForCoordinate(toCoord(p))),
-			);
+			const measured = await readProjector();
 			// During a pinch the gesture's own projector is ahead of the map.
-			if (gesture.current || !a || !b) return;
-			const measured = measuredProjector(
-				{ at: green, point: a },
-				{ at: other, point: b },
-			);
-			if (measured) setProjector(measured);
+			if (measured && !gesture.current) setProjector(measured);
 		} catch {
 			// The map is not ready, or gone: the next region change measures again.
 		}
@@ -87,47 +95,76 @@ export function useHoleMapCamera({
 		map.current?.animateCamera(next, { duration: FRAME_MS });
 	}, [frameKey]);
 
+	/**
+	 * Takes hold of the map as it is drawn now. It may still be animating to its
+	 * framing: Apple Maps reports nothing until that is done, and its own camera
+	 * can already be the end of it. The first `setCamera` stops the animation.
+	 */
+	const hold = async (current: MapGesture) => {
+		try {
+			const projector = await readProjector();
+			if (!projector) return;
+			const camera = cameraAt({ projector, middle, height });
+			current.base = { camera, projector };
+			// The fingers moved on while the map answered.
+			apply(current);
+		} catch {
+			// The map is not ready, or gone: this gesture moves nothing.
+		}
+	};
 	/** Starts with whichever of the two gestures comes first. */
 	const begin = (focal: Point) => {
-		if (gesture.current || !projector || !camera) return;
-		gesture.current = {
-			projector,
-			camera,
+		if (gesture.current) return;
+		const current: MapGesture = {
 			from: focal,
 			scale: 1,
 			shift: { x: 0, y: 0 },
 			active: 0,
+			held: Promise.resolve(),
 		};
+		gesture.current = current;
+		current.held = hold(current);
 	};
 	const move = (change: Partial<Pick<MapGesture, "scale" | "shift">>) => {
-		const current = gesture.current;
-		if (!current) return;
-		Object.assign(current, change);
-		const limited = limitScale(current, framed(false), framed(true));
-		const moved = movedProjector(current.projector, {
+		if (!gesture.current) return;
+		Object.assign(gesture.current, change);
+		apply(gesture.current);
+	};
+	const apply = (current: MapGesture) => {
+		const { base, from, shift } = current;
+		if (!base) return;
+		const limited = limitScale(
+			current.scale,
+			base.projector.scale,
+			frameOf(false).metersPerPoint,
+			frameOf(true).metersPerPoint,
+		);
+		const moved = movedProjector(base.projector, {
 			scale: limited,
-			from: current.from,
-			to: {
-				x: current.from.x + current.shift.x,
-				y: current.from.y + current.shift.y,
-			},
+			from,
+			to: { x: from.x + shift.x, y: from.y + shift.y },
 		});
-		const { latitude: lat, longitude: lng } = current.camera.center;
-		const centre = current.projector.project({ lat, lng });
-		const next = movedCamera(current.camera, moved.unproject(centre), limited);
+		const { latitude: lat, longitude: lng } = base.camera.center;
+		const centre = base.projector.project({ lat, lng });
+		const next = movedCamera(base.camera, moved.unproject(centre), limited);
 		map.current?.setCamera(next);
 		setCamera(next);
 		setProjector(moved);
 		onCameraMoved(true);
 		current.latest = moved;
 	};
-	const end = () => {
+	const end = async () => {
 		const done = gesture.current;
 		if (!done || --done.active > 0) return;
+		await done.held;
+		if (gesture.current !== done || done.active > 0) return;
 		gesture.current = null;
-		if (done.latest && done.latest.scale > done.projector.scale) {
+		if (
+			done.base &&
+			done.latest &&
+			done.latest.scale > done.base.projector.scale
+		)
 			onZoomedIn(done.latest);
-		}
 		void measure();
 	};
 	const start = () => {
@@ -154,12 +191,8 @@ export function useHoleMapCamera({
 		.onEnd(end);
 
 	/** Where the framing will draw things, before the camera gets there. */
-	const framedProjector = (width: number): Projector | null => {
+	const framedProjector = (): Projector | null => {
 		const { center, heading, metersPerPoint } = frameOf(greenView);
-		const middle = {
-			x: width / 2,
-			y: (insets.top + height - insets.bottom) / 2,
-		};
 		const turn = (heading * Math.PI) / 180;
 		return measuredProjector(
 			{ at: center, point: middle },
@@ -185,9 +218,10 @@ export function useHoleMapCamera({
 }
 
 interface MapGesture {
-	/** The map as it was when the fingers landed. */
-	projector: Projector;
-	camera: Camera;
+	/** The map as the fingers took hold of it, once it has answered. */
+	base?: { projector: Projector; camera: Camera };
+	/** Settles when `base` is read, or could not be. */
+	held: Promise<void>;
 	from: Point;
 	scale: number;
 	shift: Point;
@@ -196,14 +230,17 @@ interface MapGesture {
 	latest?: Projector;
 }
 
-/** Keeps the zoom between a bit wider than the hole and closer than the green. */
+/**
+ * Keeps the zoom between a bit wider than the hole and closer than the green.
+ * A map caught outside that, on its way from another hole, may only come back.
+ */
 function limitScale(
-	{ camera, scale }: MapGesture,
-	hole: Camera,
-	green: Camera,
+	scale: number,
+	pointsPerMeter: number,
+	holeMetersPerPoint: number,
+	greenMetersPerPoint: number,
 ): number {
-	if (!camera.altitude || !hole.altitude || !green.altitude) return scale;
-	const widest = camera.altitude / (hole.altitude * ZOOM_MARGIN);
-	const closest = (camera.altitude * ZOOM_MARGIN) / green.altitude;
-	return Math.max(widest, Math.min(closest, scale));
+	const widest = 1 / (pointsPerMeter * holeMetersPerPoint * ZOOM_MARGIN);
+	const closest = ZOOM_MARGIN / (pointsPerMeter * greenMetersPerPoint);
+	return Math.max(Math.min(widest, 1), Math.min(Math.max(closest, 1), scale));
 }
