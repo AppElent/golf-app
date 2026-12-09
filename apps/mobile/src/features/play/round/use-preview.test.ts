@@ -19,10 +19,17 @@ const on = (index: number): LatLng => ({
 async function browse(position: LatLng | null, enabled = true) {
 	const play = jest.fn();
 	const { result, rerender } = await renderHook(
-		(props: { holeIndex: number; position: LatLng | null }) =>
+		({
+			currentIndex = 4,
+			...props
+		}: {
+			currentIndex?: number;
+			holeIndex: number;
+			position: LatLng | null;
+		}) =>
 			usePreview({
-				currentIndex: 4,
-				current: hole(4),
+				currentIndex,
+				current: hole(currentIndex),
 				shown: hole(props.holeIndex),
 				enabled,
 				play,
@@ -59,6 +66,45 @@ describe("usePreview", () => {
 		expect(result.current).toBe(false);
 		await rerender({ holeIndex: 5, position: on(5) });
 		expect(play.mock.calls).toEqual([[5]]);
+	});
+
+	it("keeps previewing on the next tap while GPS is gone", async () => {
+		const { play, result, rerender } = await browse(on(4));
+		await rerender({ holeIndex: 5, position: null });
+		await rerender({ holeIndex: 6, position: null });
+		await rerender({ holeIndex: 7, position: null });
+		expect(result.current).toBe(true);
+		expect(play).not.toHaveBeenCalled();
+		// With a fix again, the next tap decides from it.
+		await rerender({ holeIndex: 8, position: on(8) });
+		expect(result.current).toBe(false);
+		expect(play.mock.calls).toEqual([[8]]);
+	});
+
+	it("ends the preview back on the hole in play, also without GPS", async () => {
+		const { play, result, rerender } = await browse(on(4));
+		await rerender({ holeIndex: 4, position: null });
+		expect(result.current).toBe(false);
+		await rerender({ holeIndex: 5, position: null });
+		expect(result.current).toBe(false);
+		expect(play.mock.calls).toEqual([[5]]);
+	});
+
+	it("ends the preview when the hole in play changes", async () => {
+		const { play, result, rerender } = await browse(on(4));
+		await rerender({ currentIndex: 7, holeIndex: 7, position: null });
+		expect(result.current).toBe(false);
+		await rerender({ currentIndex: 7, holeIndex: 8, position: null });
+		expect(result.current).toBe(false);
+		expect(play.mock.calls).toEqual([[8]]);
+	});
+
+	it("does not carry a preview over to another hole in play", async () => {
+		const { play, result, rerender } = await browse(on(4));
+		// The hole in play and the shown hole change in the same render.
+		await rerender({ currentIndex: 7, holeIndex: 6, position: null });
+		expect(result.current).toBe(false);
+		expect(play.mock.calls).toEqual([[6]]);
 	});
 
 	it("plays the hole you go to without GPS, or in simulation", async () => {
