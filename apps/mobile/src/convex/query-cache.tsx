@@ -27,11 +27,16 @@ import {
 	useConvexConnectionState,
 	useQueries as useConvexQueries,
 } from "convex/react";
-import type { FunctionReference, FunctionReturnType } from "convex/server";
+import type {
+	FunctionArgs,
+	FunctionReference,
+	FunctionReturnType,
+} from "convex/server";
 import { getFunctionName } from "convex/server";
 import type { Value } from "convex/values";
 import {
 	ConvexQueryCacheProvider,
+	useQueries as useRetainedQueries,
 	useQuery as useRetainedQuery,
 } from "convex-helpers/react/cache";
 import {
@@ -102,6 +107,20 @@ export function useQuery<Q extends FunctionReference<"query">>(
 		if (key && live !== undefined) writeEntryOnce(key, live as Value);
 	}, [key, live]);
 	return (live === undefined ? cached : live) as
+		| FunctionReturnType<Q>
+		| undefined;
+}
+
+/** Live-only, for an extra on a screen that must work without it: a failing
+ *  query reads as undefined instead of throwing while the screen draws. */
+export function useOptionalQuery<Q extends FunctionReference<"query">>(
+	query: Q,
+	args: FunctionArgs<Q> | "skip",
+) {
+	const { result } = useRetainedQueries(
+		args === "skip" ? {} : { result: { query, args } },
+	);
+	return (result instanceof Error ? undefined : result) as
 		| FunctionReturnType<Q>
 		| undefined;
 }

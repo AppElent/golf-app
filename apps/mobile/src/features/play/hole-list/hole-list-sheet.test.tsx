@@ -108,6 +108,7 @@ describe("HoleListSheet", () => {
 		).toBeTruthy();
 		expect(screen.getByText("5,3")).toBeTruthy();
 		expect(screen.getAllByText("Nu")).toHaveLength(1);
+		expect(screen.getByText("© OpenStreetMap-bijdragers")).toBeTruthy();
 
 		await fireEvent.press(screen.getByLabelText(/^Hole 5,/));
 		expect(onPick).toHaveBeenCalledWith(4);
@@ -142,5 +143,6 @@ describe("HoleListSheet", () => {
 		await open({ averages: undefined, detail: null });
 		expect(rows()).toHaveLength(18);
 		expect(screen.queryByText(/rondes op deze baan/)).toBeNull();
+		expect(screen.queryByText("© OpenStreetMap-bijdragers")).toBeNull();
 	});
 });

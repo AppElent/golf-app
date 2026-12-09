@@ -16,6 +16,8 @@ export const SNAPSHOT_SIDE = Math.ceil(
 const METERS_PER_DEGREE = 111_320;
 
 export interface ThumbnailFrame {
+	tee: LatLng;
+	green: LatLng;
 	/** Names this view of the hole, for keeping its picture. */
 	key: string;
 	/** Degrees the hole plays from north: the picture turns back by it. */
@@ -47,6 +49,8 @@ export function thumbnailFrame(
 	if (!projector) return null;
 	const latitudeDelta = (SNAPSHOT_SIDE * metersPerPoint) / METERS_PER_DEGREE;
 	return {
+		tee,
+		green,
 		key: [tee.lat, tee.lng, green.lat, green.lng].join(),
 		heading,
 		region: {

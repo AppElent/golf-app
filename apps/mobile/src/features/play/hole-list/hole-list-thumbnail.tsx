@@ -1,4 +1,4 @@
-import type { HoleGeometry } from "@fairway/core/hole-view";
+import { type HoleGeometry, lineOfPlay } from "@fairway/core/hole-view";
 import { Image, StyleSheet, View } from "react-native";
 import Svg, { Polyline } from "react-native-svg";
 import { course, radius, type Tokens, useThemedStyles } from "../../../theme";
@@ -40,7 +40,11 @@ export function HoleListThumbnail({
 							/>
 						)}
 						<Polyline
-							points={(hole.geometry.holeLine ?? [])
+							points={lineOfPlay(
+								hole.frame.tee,
+								hole.frame.green,
+								hole.geometry.holeLine,
+							)
 								.map((at) => {
 									const { x, y } = hole.frame.projector.project(at);
 									return `${x.toFixed(1)},${y.toFixed(1)}`;

@@ -178,7 +178,12 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		minHeight: hudLayout.barHeight,
 	},
-	switcherText: { flex: 1, alignItems: "center" },
+	switcherText: {
+		flex: 1,
+		alignSelf: "stretch",
+		alignItems: "center",
+		justifyContent: "center",
+	},
 	pressed: { opacity: 0.7 },
 	titleLine: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
 	title: { fontWeight: "700" },

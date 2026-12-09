@@ -14,6 +14,9 @@ import {
 import { AppText } from "../../../ui/text";
 import { averageValues, holeRowLabel, type ListHole } from "./hole-list-model";
 
+/** Between the columns, so "100%" stays clear of its neighbour. */
+export const COLUMN_GAP = 4;
+
 /** Four columns beside the name, or one line under it. */
 export function useHoleListColumns() {
 	const { width, fontScale } = useWindowDimensions();
@@ -111,10 +114,9 @@ export function HoleListRow({
 							key={stat}
 							variant={stat === "strokes" ? "row" : "body"}
 							numberOfLines={1}
-							// "100%" is as wide as its column; it shrinks to keep the gap.
+							// "100%" is as wide as its column.
 							adjustsFontSizeToFit
 							style={[
-								styles.column,
 								stat === "strokes" ? styles.average : styles.stat,
 								{ width: columnWidth },
 							]}
@@ -171,8 +173,11 @@ const createStyles = (colors: Tokens) =>
 			color: colors.text,
 			fontVariant: ["tabular-nums"],
 		},
-		columns: { flexDirection: "row", alignItems: "baseline" },
-		column: { paddingLeft: 6 },
+		columns: {
+			flexDirection: "row",
+			alignItems: "baseline",
+			gap: COLUMN_GAP,
+		},
 		average: {
 			textAlign: "right",
 			fontWeight: "700",

@@ -17,7 +17,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../convex/api";
-import { useQuery } from "../../../convex/query-cache";
+import { useOptionalQuery, useQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing } from "../../../theme";
 import type { CourseDetail } from "../../courses/course-detail";
@@ -84,10 +84,11 @@ export function PlayScreen() {
 	const clubs = useQuery(api.clubs.list);
 	const units = useUnits();
 	const shots = useQuery(api.shots.mine);
-	// Asked for here, so the hole list opens with its numbers in place.
-	const averages = useQuery(
+	// Read from the first opening on: every hole change reruns this query.
+	const [listed, setListed] = useState(false);
+	const averages = useOptionalQuery(
 		api.rounds.courseHoleAverages,
-		active ? { courseId: active.round.courseId } : "skip",
+		active && listed ? { courseId: active.round.courseId } : "skip",
 	);
 
 	if (active === null) {
@@ -107,6 +108,7 @@ export function PlayScreen() {
 			bag={learnedBag(effectiveBag(clubs ?? []), shots ?? [])}
 			units={units}
 			averages={averages}
+			onListHoles={() => setListed(true)}
 		/>
 	);
 }
@@ -139,6 +141,7 @@ export function PlayHole({
 	bag,
 	units,
 	averages,
+	onListHoles,
 	offline = false,
 }: {
 	active: ActiveRound;
@@ -147,6 +150,8 @@ export function PlayHole({
 	units: Units;
 	/** The owner's averages here; undefined while loading, and offline. */
 	averages?: HoleAverages;
+	/** The hole list opens: time to load `averages`. */
+	onListHoles?: () => void;
 	/** Drawn from the saved copy without a connection: display only. */
 	offline?: boolean;
 }) {
@@ -336,7 +341,10 @@ export function PlayHole({
 				holeCount={round.holeRefs.length}
 				units={units}
 				onGoTo={goTo}
-				onOpenHoles={() => setHolesOpen(true)}
+				onOpenHoles={() => {
+					onListHoles?.();
+					setHolesOpen(true);
+				}}
 				ringZoom={ringZoom}
 				onRingZoom={setRingZoom}
 				offline={offline}

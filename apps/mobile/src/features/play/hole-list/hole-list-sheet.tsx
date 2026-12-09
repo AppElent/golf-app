@@ -31,7 +31,7 @@ import { AppText } from "../../../ui/text";
 import type { CourseDetail } from "../../courses/course-detail";
 import type { ActiveRound } from "../../rounds/use-active-round";
 import { holeListSections } from "./hole-list-model";
-import { HoleListRow, useHoleListColumns } from "./hole-list-row";
+import { COLUMN_GAP, HoleListRow, useHoleListColumns } from "./hole-list-row";
 import { HoleListThumbnail } from "./hole-list-thumbnail";
 import { HoleSnapshots, useHoleSnapshots } from "./hole-snapshots";
 import { type ThumbnailFrame, thumbnailFrame } from "./hole-thumbnail-frame";
@@ -64,6 +64,8 @@ export function HoleListSheet({
 		</Modal>
 	);
 }
+
+const IS_SHEET = Platform.OS === "ios";
 
 /** Where the hole in play sits below the list's top when the sheet opens. */
 const CURRENT_FROM_TOP = 150;
@@ -103,20 +105,31 @@ function HoleList({
 	const content = useRef<ComponentRef<typeof View>>(null);
 	const currentRow = useRef<ComponentRef<typeof View>>(null);
 	const scrolled = useRef(false);
+	/** Until the golfer scrolls: averages that arrive late move the rows. */
 	function showCurrent() {
 		if (scrolled.current || !content.current) return;
 		currentRow.current?.measureLayout(content.current, (_x, y) => {
-			scrolled.current = true;
 			list.current?.scrollTo({
-				y: Math.max(0, y - CURRENT_FROM_TOP),
+				// From the top on the first hole, with the intro whole in large text.
+				y: currentIndex === order[0] ? 0 : Math.max(0, y - CURRENT_FROM_TOP),
 				animated: false,
 			});
 		});
 	}
 
+	const intro = averages ? (
+		<AppText variant="footnote" style={[styles.meta, styles.intro]}>
+			{hasAverages ? plural(locale, averages.rounds, copy.intro) : copy.empty}
+		</AppText>
+	) : null;
+
 	return (
-		<View style={styles.sheet} onAccessibilityEscape={onClose}>
-			<View style={styles.grabber} />
+		<View
+			// Android has no page sheet: this fills the screen, status bar included.
+			style={[styles.sheet, !IS_SHEET && { paddingTop: insets.top }]}
+			onAccessibilityEscape={onClose}
+		>
+			{IS_SHEET ? <View style={styles.grabber} /> : null}
 			<View style={styles.header}>
 				<View accessible accessibilityRole="header" style={styles.title}>
 					<AppText variant="row" style={styles.bold}>
@@ -139,19 +152,21 @@ function HoleList({
 					/>
 				</Pressable>
 			</View>
-			{averages ? (
-				<AppText variant="footnote" style={[styles.meta, styles.intro]}>
-					{hasAverages
-						? plural(locale, averages.rounds, copy.intro)
-						: copy.empty}
-				</AppText>
-			) : null}
-			<ScrollView ref={list} onContentSizeChange={showCurrent}>
+			{inline ? null : intro}
+			<ScrollView
+				ref={list}
+				onContentSizeChange={showCurrent}
+				onScrollBeginDrag={() => {
+					scrolled.current = true;
+				}}
+			>
 				<View
 					ref={content}
 					collapsable={false}
 					style={{ paddingBottom: insets.bottom + spacing.lg }}
 				>
+					{/* Large text needs the room above the list. */}
+					{inline ? intro : null}
 					{sections.map(({ title, holeIndexes }) => (
 						<View key={holeIndexes[0]}>
 							<View style={styles.sectionHeader}>
@@ -219,6 +234,11 @@ function HoleList({
 							</View>
 						</View>
 					))}
+					{drawn.size > 0 ? (
+						<AppText variant="caption" style={styles.credit}>
+							{t.play.osmCredit}
+						</AppText>
+					) : null}
 				</View>
 			</ScrollView>
 			{Platform.OS === "ios" && missing.length > 0 ? (
@@ -291,12 +311,14 @@ const createStyles = (colors: Tokens) =>
 		sectionHeader: {
 			flexDirection: "row",
 			alignItems: "flex-end",
+			gap: COLUMN_GAP,
 			marginTop: 14,
 			marginBottom: 6,
 			marginHorizontal: spacing.md,
 			paddingHorizontal: 12,
 		},
 		section: { fontWeight: "600" },
+		credit: { marginTop: spacing.md, textAlign: "center" },
 		sectionTitle: { flex: 1, textTransform: "uppercase", letterSpacing: 0.4 },
 		column: { textAlign: "right" },
 		card: {
