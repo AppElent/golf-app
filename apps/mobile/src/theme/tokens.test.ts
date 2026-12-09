@@ -1,5 +1,11 @@
 import { RESULT_BUCKETS } from "@fairway/core/scoring";
-import { course, darkColors, lightColors, type Tokens } from "./tokens";
+import {
+	course,
+	darkColors,
+	lightColors,
+	SECTION_HEADER_INK,
+	type Tokens,
+} from "./tokens";
 
 /** WCAG 2 relative luminance of an opaque `#rrggbb`. */
 function luminance(hex: string): number {
@@ -63,6 +69,26 @@ describe("scoring tokens", () => {
 	it("leaves the course palette alone", () => {
 		expect(course.birdie).toBe("#e0532f");
 		expect(course.flag).toBe("#e0532f");
+	});
+});
+
+describe("section header ink", () => {
+	it("is the themed muted text, not a system colour", () => {
+		expect(SECTION_HEADER_INK).toBe("textMuted");
+	});
+
+	it.each(schemes)("reaches 4.5:1 on bg in %s", (_, colors) => {
+		expect(
+			contrast(colors[SECTION_HEADER_INK], colors.bg),
+		).toBeGreaterThanOrEqual(4.5);
+	});
+
+	it("matches the recorded ratios", () => {
+		expect(contrast(lightColors.textMuted, lightColors.bg)).toBeCloseTo(
+			5.96,
+			2,
+		);
+		expect(contrast(darkColors.textMuted, darkColors.bg)).toBeCloseTo(7.77, 2);
 	});
 });
 

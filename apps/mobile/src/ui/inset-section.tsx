@@ -5,16 +5,11 @@
  * Rows still go in `InsetList`.
  */
 import type { ReactNode } from "react";
-import {
-	Platform,
-	PlatformColor,
-	StyleSheet,
-	View,
-	type ViewStyle,
-} from "react-native";
+import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import {
 	metrics,
 	radius,
+	SECTION_HEADER_INK,
 	spacing,
 	type Tokens,
 	useThemedStyles,
@@ -23,9 +18,9 @@ import { AppText } from "./text";
 
 /**
  * The section header `InsetList` draws. iOS: the SwiftUI inset-grouped header
- * (sentence case, subheadline semibold, the system's secondary label colour),
- * so it sits level with a `List` header beside it. Android: the RN list's
- * uppercase footnote.
+ * (sentence case, subheadline semibold), so it sits level with a `List` header
+ * beside it. Android: the RN list's uppercase footnote. Both in
+ * `SECTION_HEADER_INK`, not `secondaryLabel` (3.3:1 on light `bg`).
  */
 export function InsetSectionHeader({ title }: { title: string }) {
 	const styles = useThemedStyles(createStyles);
@@ -77,12 +72,12 @@ export const insetGroup: ViewStyle = {
 const createStyles = (colors: Tokens) =>
 	StyleSheet.create({
 		list: { gap: spacing.sm },
-		header: { letterSpacing: 0.4, paddingHorizontal: metrics.formGutter },
-		headerIos: {
-			letterSpacing: 0,
-			fontWeight: "600",
-			color: PlatformColor("secondaryLabel"),
+		header: {
+			letterSpacing: 0.4,
+			paddingHorizontal: metrics.formGutter,
+			color: colors[SECTION_HEADER_INK],
 		},
+		headerIos: { letterSpacing: 0, fontWeight: "600" },
 		footer: { paddingHorizontal: metrics.formGutter },
 		group: { ...insetGroup, backgroundColor: colors.surface },
 		padded: { padding: metrics.formGutter },

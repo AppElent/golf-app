@@ -54,7 +54,12 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { Children, Fragment, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { metrics, useAppearance, useTokens } from "../theme";
+import {
+	metrics,
+	SECTION_HEADER_INK,
+	useAppearance,
+	useTokens,
+} from "../theme";
 import {
 	type InsetListProps,
 	type InsetRowProps,
@@ -102,7 +107,18 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 								length: metrics.screenGutter,
 							}),
 						]}
-						title={header}
+						header={
+							header ? (
+								<Text
+									modifiers={[
+										font({ textStyle: "subheadline", weight: "semibold" }),
+										foregroundStyle(tokens[SECTION_HEADER_INK]),
+									]}
+								>
+									{header}
+								</Text>
+							) : undefined
+						}
 						footer={footer ? <Text>{footer}</Text> : undefined}
 					>
 						{children}

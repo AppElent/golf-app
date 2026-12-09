@@ -239,3 +239,10 @@ export const chrome = {
 } as const;
 
 export type Tokens = { readonly [K in keyof typeof darkColors]: string };
+
+/**
+ * The ink of a grouped-list section header, on both drawings (the SwiftUI
+ * `List` header and the RN one). A themed token, not the system's
+ * `secondaryLabel`, which is 3.3:1 on light `bg` and fails text contrast.
+ */
+export const SECTION_HEADER_INK = "textMuted" satisfies keyof Tokens;
