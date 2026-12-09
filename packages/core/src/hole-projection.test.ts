@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { LatLng } from "./geo";
-import { buildProjector } from "./hole-projection";
+import {
+	buildProjector,
+	measuredProjector,
+	movedProjector,
+} from "./hole-projection";
 
 const tee: LatLng = { lat: 52.0, lng: 5.8 };
 // ~300 m roughly north-east of the tee
@@ -55,5 +59,40 @@ describe("buildProjector", () => {
 		expect(close.scale).toBeGreaterThan(wide.scale * 5);
 		const t = close.project(tee);
 		expect(t.y).toBeGreaterThan(opts.height); // tee is off-screen below
+	});
+});
+
+describe("measuredProjector", () => {
+	it("recovers a map from where it draws two places", () => {
+		const map = buildProjector(opts);
+		const other: LatLng = { lat: 52.001, lng: 5.8 };
+		const measured = measuredProjector(
+			{ at: green, point: map.project(green) },
+			{ at: other, point: map.project(other) },
+		);
+		const drawn = measured?.project(tee);
+		expect(drawn?.x).toBeCloseTo(map.project(tee).x, 0);
+		expect(drawn?.y).toBeCloseTo(map.project(tee).y, 0);
+		expect(measured?.scale).toBeCloseTo(map.scale, 2);
+	});
+	it("is nothing for a map that draws both on one spot", () => {
+		const point = { x: 1, y: 1 };
+		expect(
+			measuredProjector({ at: tee, point }, { at: green, point }),
+		).toBeNull();
+	});
+});
+
+describe("movedProjector", () => {
+	it("scales around one point and carries it along", () => {
+		const map = buildProjector(opts);
+		const from = map.project(green);
+		const to = { x: from.x + 10, y: from.y + 20 };
+		const moved = movedProjector(map, { scale: 2, from, to });
+		expect(moved.project(green)).toEqual(to);
+		expect(moved.scale).toBeCloseTo(map.scale * 2);
+		const back = moved.unproject(moved.project(tee));
+		expect(back.lat).toBeCloseTo(tee.lat, 6);
+		expect(back.lng).toBeCloseTo(tee.lng, 6);
 	});
 });

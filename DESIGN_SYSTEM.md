@@ -40,8 +40,12 @@ Designers and coding agents start from it; product decisions below still bind th
 
 - **Two looks:** the app's own screens follow the platform (iOS: SwiftUI lists,
   native sheets and toolbars, Liquid Glass; Android: Material). The on-course
-  Play screen follows Golfshot GPS: satellite imagery tee → green with a yellow
-  target line, distance labels, F/C/B numbers and hazard callouts.
+  Play screen follows Golfshot GPS: satellite imagery tee → green with the rest
+  of the course dimmed (`course.holeMask`), and one yellow target ring.
+- **One target ring** (`designs/play/aiming_final.md`): the ring is the magnifier
+  and the only way to aim. A tap, a drag and a row of the rail on the left all
+  move it; each leg of the line carries its own distance. Never add a second
+  marker, handle or loupe.
 - **Course palette:** the `course` tokens in `src/theme/tokens.ts` are chosen for
   contrast against imagery and are not themed; Play looks the same in light and
   dark mode. Everything else uses `useTokens()`.
@@ -86,7 +90,8 @@ Designers and coding agents start from it; product decisions below still bind th
 - **Tee marker colours** live in `@fairway/core/tee-colors` and are used by the
   phone's `course.teeMarker` (the web hole map was retired in APP-235).
 - **HUD controls** float in `HudGlass` (Liquid Glass on iOS 26+, dark translucent
-  fill elsewhere). The primary action (Score hole N) is the yellow pill.
+  fill elsewhere), dark in both schemes because its text is white. HUD text
+  scales up to the caps in `hudTextCap`, then stops. The primary action (Score hole N) is the yellow pill.
 - **Building blocks:** lists use `InsetList`/`InsetRow`, forms `FormScreen` and its
   rows, text `AppText` variants (never a literal `fontSize`), empty states
   `EmptyState`, loading `SkeletonList`/`SkeletonCard`, confirmation `useConfirm`,

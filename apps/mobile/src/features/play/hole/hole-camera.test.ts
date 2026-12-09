@@ -1,5 +1,5 @@
 import { haversineMeters } from "@fairway/core/geo";
-import { holeCamera } from "./hole-camera";
+import { holeCamera, movedCamera, ringCamera, toCoord } from "./hole-camera";
 
 const tee = { lat: 52, lng: 5.9 };
 const green = { lat: 52.003, lng: 5.9 }; // ~334 m due north
@@ -9,7 +9,6 @@ const base = {
 	height: 800,
 	insets: { top: 100, bottom: 100 },
 	greenView: false,
-	paddingFramesCamera: true,
 };
 
 /** Metres of map per point at a Google zoom level (256-pt Web Mercator tiles). */
@@ -39,22 +38,37 @@ describe("holeCamera", () => {
 		expect(view.zoom).toBeGreaterThan(hole.zoom);
 		expect(view.altitude).toBeLessThan(hole.altitude);
 	});
+});
 
-	it("aims down the hole by hand where padding does not frame the camera", () => {
-		const insets = { top: 100, bottom: 200 };
-		const google = holeCamera({ ...base, insets });
-		const apple = holeCamera({ ...base, insets, paddingFramesCamera: false });
-		// Half the inset difference, at the map's own scale.
-		const expected = 50 * metersPerPoint(google.zoom, google.center.lat);
-		expect(haversineMeters(google.center, apple.center)).toBeCloseTo(
-			expected,
-			0,
-		);
-		expect(apple.center.lat).toBeLessThan(google.center.lat);
+describe("ringCamera", () => {
+	const camera = {
+		center: toCoord(tee),
+		pitch: 0,
+		heading: 40,
+		zoom: 17,
+		altitude: 800,
+	};
+	const ring = (magnification: number) =>
+		ringCamera({ camera, at: green, magnification, heightRatio: 0.1 });
+
+	it("keeps the map's scale and heading at 1×, around the ring", () => {
+		const { apple, google } = ring(1);
+		const at = { center: toCoord(green), heading: 40, pitch: 0 };
+		// Apple's altitude spans the whole view, and the ring's is smaller.
+		expect(apple).toEqual({ camera: { ...at, altitude: 80 }, scale: 1 });
+		expect(google).toEqual({ camera: { ...at, zoom: 17 }, scale: 1 });
 	});
-
-	it("does not move the camera when the insets are even", () => {
-		const apple = holeCamera({ ...base, paddingFramesCamera: false });
-		expect(apple.center).toEqual(holeCamera(base).center);
+	it("comes closer by the magnification", () => {
+		expect(ring(2).apple.camera.altitude).toBe(40);
+		expect(ring(2).google.camera.zoom).toBe(18);
+	});
+	it("draws the map larger where it cannot zoom any further", () => {
+		const { apple, google } = ring(32);
+		expect(apple).toMatchObject({ camera: { altitude: 12 }, scale: 4.8 });
+		expect(google).toMatchObject({ camera: { zoom: 21 }, scale: 2 });
+	});
+	it("leaves out what the platform does not use", () => {
+		const { altitude: _, ...google } = camera;
+		expect(movedCamera(google, green, 2).altitude).toBeUndefined();
 	});
 });

@@ -1,16 +1,17 @@
 import { effectiveBag } from "@fairway/core/club-suggest";
 import { GPS_WEAK_ACCURACY_M, haversineMeters } from "@fairway/core/geo";
 import {
+	aimLegs,
 	defaultTarget,
-	gpsNotice,
-	hazardLabel,
 	isOnHole,
-	legLabel,
+	isPreview,
 	lockScreenHole,
 	nextTeeAction,
 	nextTeeHole,
 	playerPosition,
+	playStatus,
 	scoreSoFar,
+	walkedPast,
 } from "./play-model";
 
 const tee = { lat: 52, lng: 5.9 };
@@ -22,23 +23,86 @@ const bag = [
 
 describe("play model", () => {
 	it("lays up at the longest club on a long hole, else targets the green", () => {
-		const t = defaultTarget(tee, green, bag);
+		const t = defaultTarget(tee, green, bag, undefined);
 		expect(haversineMeters(tee, t)).toBeCloseTo(230, 0);
 		const near = { lat: 52.0025, lng: 5.9 };
-		expect(defaultTarget(near, green, bag)).toEqual(green);
-		expect(defaultTarget(tee, green, [])).toEqual(green);
+		expect(defaultTarget(near, green, bag, undefined)).toEqual(green);
+		expect(defaultTarget(tee, green, [], undefined)).toEqual(green);
 	});
 
-	it("formats numbers in units and adds the club for the first leg", () => {
-		expect(legLabel(148, "m", bag, true)).toBe("148 · 7i");
-		expect(legLabel(148, "m", bag, false)).toBe("148");
-		expect(legLabel(148, "yd", bag, true)).toBe("162 · 7i");
+	it("aims at the corner of a dogleg ahead, until it is behind you", () => {
+		const corner = { lat: 52.002, lng: 5.902 };
+		const line = [tee, corner, green];
+		expect(defaultTarget(tee, green, bag, line)).toEqual(corner);
+		// In reach from there, corner or not.
+		const past = { lat: 52.0026, lng: 5.9015 };
+		expect(defaultTarget(past, green, bag, line)).toEqual(green);
 	});
 
-	it("labels a hazard by kind, with reach and carry in units", () => {
-		const hazard = { reach: 100, carry: 150, at: tee, side: "left" as const };
-		expect(hazardLabel({ ...hazard, kind: "water" }, "m")).toBe("W 100/150");
-		expect(hazardLabel({ ...hazard, kind: "bunker" }, "yd")).toBe("B 109/164");
+	it("puts the club on the first leg and the rest on the second", () => {
+		const at = (meters: number) => ({ lat: 52 + meters / 111_195, lng: 5.9 });
+		expect(aimLegs(tee, at(148), at(300), bag, "m")).toEqual({
+			toTarget: "148",
+			club: "7i",
+			toGreen: "152",
+		});
+		expect(aimLegs(tee, at(148), at(300), [], "yd")).toEqual({
+			toTarget: "162",
+			club: null,
+			toGreen: "166",
+		});
+	});
+
+	it("drops the second leg once the ring is at the green", () => {
+		const at = (meters: number) => ({ lat: 52 + meters / 111_195, lng: 5.9 });
+		expect(aimLegs(tee, at(141), at(150), bag, "m").toGreen).toBeNull();
+		expect(aimLegs(tee, at(138), at(150), bag, "m").toGreen).toBe("12");
+	});
+});
+
+describe("walkedPast", () => {
+	const at = (meters: number) => ({ lat: 52 + meters / 111_195, lng: 5.9 });
+	it("is the step that takes you nearer the green than the ring", () => {
+		expect(walkedPast(at(190), at(210), at(200), at(400))).toBe(true);
+		expect(walkedPast(at(180), at(190), at(200), at(400))).toBe(false);
+	});
+	it("leaves a ring put behind you alone", () => {
+		expect(walkedPast(at(390), at(392), at(380), at(400))).toBe(false);
+	});
+});
+
+describe("isPreview", () => {
+	// Two parallel holes, 70 m apart, played there and back.
+	const east = (meters: number) => 5 + meters / 68_500;
+	const hole = (x: number, from: number, to: number) => {
+		const tee = { lat: 52 + from / 111_195, lng: east(x) };
+		const green = { lat: 52 + to / 111_195, lng: east(x) };
+		return {
+			anchors: { tee, green, greenRing: null, spanMeters: 400 },
+			geometry: { holeLine: [tee, green] },
+		};
+	};
+	const current = hole(0, 0, 400);
+	const next = hole(70, 400, 0);
+	const spot = (x: number, y: number) => ({
+		lat: 52 + y / 111_195,
+		lng: east(x),
+	});
+
+	it("previews another hole while you play the current one", () => {
+		expect(isPreview(spot(5, 200), current, next)).toBe(true);
+	});
+	it("plays the hole you have walked to", () => {
+		expect(isPreview(spot(65, 395), current, next)).toBe(false);
+	});
+	it("plays what you pick when GPS does not place you on a hole", () => {
+		expect(isPreview(null, current, next)).toBe(false);
+		expect(isPreview(spot(5000, 0), current, next)).toBe(false);
+	});
+	it("plays a hole that is not mapped", () => {
+		const unmapped = { anchors: null, geometry: null };
+		expect(isPreview(spot(5, 200), current, unmapped)).toBe(false);
+		expect(isPreview(spot(5, 200), unmapped, next)).toBe(false);
 	});
 });
 
@@ -86,18 +150,19 @@ describe("playerPosition", () => {
 	});
 });
 
-describe("gpsNotice", () => {
-	const onHole = { hasAnchors: true, located: true, hasFix: true };
+describe("playStatus", () => {
+	const calm = { preview: false, offline: false };
+	const onHole = { ...calm, hasAnchors: true, located: true, hasFix: true };
 	const weak = GPS_WEAK_ACCURACY_M + 1;
 
 	it("says so when the fix is away from this hole", () => {
 		expect(
-			gpsNotice({ ...onHole, located: false, accuracyMeters: weak }),
+			playStatus({ ...onHole, located: false, accuracyMeters: weak }),
 		).toEqual({ kind: "offHole" });
 	});
 	it("says so when there is no fix", () => {
 		expect(
-			gpsNotice({
+			playStatus({
 				...onHole,
 				located: false,
 				hasFix: false,
@@ -107,25 +172,50 @@ describe("gpsNotice", () => {
 	});
 	it("warns about a weak fix in whole metres", () => {
 		expect(
-			gpsNotice({ ...onHole, accuracyMeters: GPS_WEAK_ACCURACY_M + 5.4 }),
+			playStatus({ ...onHole, accuracyMeters: GPS_WEAK_ACCURACY_M + 5.4 }),
 		).toEqual({ kind: "weak", meters: GPS_WEAK_ACCURACY_M + 5 });
 	});
 	it("is weak only beyond the threshold", () => {
 		expect(
-			gpsNotice({ ...onHole, accuracyMeters: GPS_WEAK_ACCURACY_M }),
+			playStatus({ ...onHole, accuracyMeters: GPS_WEAK_ACCURACY_M }),
 		).toBeNull();
 		expect(
-			gpsNotice({ ...onHole, accuracyMeters: GPS_WEAK_ACCURACY_M + 0.1 })?.kind,
+			playStatus({ ...onHole, accuracyMeters: GPS_WEAK_ACCURACY_M + 0.1 })
+				?.kind,
 		).toBe("weak");
 	});
 	it("says nothing about a good fix or an unknown accuracy", () => {
-		expect(gpsNotice({ ...onHole, accuracyMeters: 5 })).toBeNull();
-		expect(gpsNotice({ ...onHole, accuracyMeters: null })).toBeNull();
+		expect(playStatus({ ...onHole, accuracyMeters: 5 })).toBeNull();
+		expect(playStatus({ ...onHole, accuracyMeters: null })).toBeNull();
 	});
 	it("with no hole to place the player on, only accuracy matters", () => {
-		const noHole = { hasAnchors: false, located: false, hasFix: false };
-		expect(gpsNotice({ ...noHole, accuracyMeters: null })).toBeNull();
-		expect(gpsNotice({ ...noHole, accuracyMeters: weak })?.kind).toBe("weak");
+		const noHole = {
+			...calm,
+			hasAnchors: false,
+			located: false,
+			hasFix: false,
+		};
+		expect(playStatus({ ...noHole, accuracyMeters: null })).toBeNull();
+		expect(playStatus({ ...noHole, accuracyMeters: weak })?.kind).toBe("weak");
+	});
+});
+
+describe("playStatus order", () => {
+	const all = {
+		preview: true,
+		offline: true,
+		hasAnchors: true,
+		located: false,
+		hasFix: false,
+		accuracyMeters: 40,
+	};
+	it("says one thing: preview, then GPS, then the saved copy", () => {
+		expect(playStatus(all)?.kind).toBe("preview");
+		const playing = { ...all, preview: false };
+		expect(playStatus(playing)?.kind).toBe("noGps");
+		const located = { ...playing, located: true, hasFix: true };
+		expect(playStatus(located)?.kind).toBe("weak");
+		expect(playStatus({ ...located, accuracyMeters: 4 })?.kind).toBe("offline");
 	});
 });
 
@@ -243,11 +333,10 @@ describe("a sparse bag", () => {
 	it("still suggests a driver from the tee of a 361 m par 4", () => {
 		const sparse = effectiveBag([{ name: "7 iron", carryMeters: 145 }]);
 		const far = { lat: 52 + 361 / 111_195, lng: 5.9 };
-		const target = defaultTarget(tee, far, sparse);
+		const target = defaultTarget(tee, far, sparse, undefined);
 		const meters = Math.round(haversineMeters(tee, target));
 		expect(meters).toBe(230);
-		expect(legLabel(meters, "m", sparse, true)).toBe("230 · Driver");
-		expect(legLabel(145, "m", sparse, true)).toBe("145 · 7 iron");
+		expect(aimLegs(tee, target, far, sparse, "m").club).toBe("Driver");
 	});
 });
 

@@ -8,12 +8,6 @@ import { effectiveBag } from "@fairway/core/club-suggest";
 import { useKeepAwake } from "expo-keep-awake";
 import { Component, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import {
-	SafeAreaInsetsContext,
-	useSafeAreaInsets,
-} from "react-native-safe-area-context";
-import { OfflineBanner } from "../../../convex/offline-banner";
-import { useI18n } from "../../../i18n";
 import { reportError } from "../../../monitoring/report";
 import { course } from "../../../theme";
 import { PlayHole } from "../round/play-screen";
@@ -28,24 +22,18 @@ export function OfflinePlay({
 	fallback: ReactNode;
 }) {
 	useKeepAwake();
-	const { t } = useI18n();
-	const insets = useSafeAreaInsets();
 	return (
 		<View style={styles.root}>
-			<OfflineBanner message={t.play.offlineBanner} onCourse />
-			{/* The banner already clears the status bar. */}
-			<SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
-				<OfflineCopyBoundary fallback={fallback}>
-					<PlayHole
-						key={round.active.round._id}
-						active={round.active}
-						detail={round.detail}
-						bag={effectiveBag(round.clubs)}
-						units={round.units}
-						offline
-					/>
-				</OfflineCopyBoundary>
-			</SafeAreaInsetsContext.Provider>
+			<OfflineCopyBoundary fallback={fallback}>
+				<PlayHole
+					key={round.active.round._id}
+					active={round.active}
+					detail={round.detail}
+					bag={effectiveBag(round.clubs)}
+					units={round.units}
+					offline
+				/>
+			</OfflineCopyBoundary>
 		</View>
 	);
 }

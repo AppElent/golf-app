@@ -1,4 +1,4 @@
-import { EARTH_RADIUS_M, type LatLng, projectToLocal, toRad } from "./geo";
+import { type LatLng, localToLatLng, projectToLocal } from "./geo";
 
 export interface Point {
 	x: number;
@@ -10,8 +10,6 @@ export interface Projector {
 	unproject(pt: Point): LatLng;
 	scale: number;
 }
-
-const toDeg = (rad: number): number => (rad * 180) / Math.PI;
 
 /**
  * Build a projector that maps a hole's WGS84 geometry to SVG pixels with the
@@ -86,12 +84,72 @@ export function buildProjector(opts: {
 		// Un-rotate by −φ.
 		const mx = rx * cos + ry * sin;
 		const my = -rx * sin + ry * cos;
-		// Inverse equirectangular around the tee.
-		const lat = tee.lat + toDeg(my / EARTH_RADIUS_M);
-		const lng =
-			tee.lng + toDeg(mx / (EARTH_RADIUS_M * Math.cos(toRad(tee.lat))));
-		return { lat, lng };
+		return localToLatLng(tee, { x: mx, y: my });
 	};
 
 	return { project, unproject, scale };
+}
+
+/**
+ * The projector of a map drawn elsewhere (Apple, Google), read from where it
+ * puts two known places. A flat map without pitch is a rotation, a scale and a
+ * shift, so two points fix it.
+ */
+export function measuredProjector(
+	a: { at: LatLng; point: Point },
+	b: { at: LatLng; point: Point },
+): Projector | null {
+	const local = projectToLocal(a.at, b.at);
+	// Screen y runs down, so north is −y.
+	const zx = local.x;
+	const zy = -local.y;
+	const wx = b.point.x - a.point.x;
+	const wy = b.point.y - a.point.y;
+	const size = zx * zx + zy * zy;
+	if (size === 0 || (wx === 0 && wy === 0)) return null;
+	// Complex division w / z: the rotation and scale.
+	const mx = (wx * zx + wy * zy) / size;
+	const my = (wy * zx - wx * zy) / size;
+	const scale2 = mx * mx + my * my;
+	return {
+		project: (p) => {
+			const at = projectToLocal(a.at, p);
+			return {
+				x: a.point.x + mx * at.x + my * at.y,
+				y: a.point.y + my * at.x - mx * at.y,
+			};
+		},
+		unproject: (pt) => {
+			const dx = pt.x - a.point.x;
+			const dy = pt.y - a.point.y;
+			return localToLatLng(a.at, {
+				x: (dx * mx + dy * my) / scale2,
+				y: -((dy * mx - dx * my) / scale2),
+			});
+		},
+		scale: Math.sqrt(scale2),
+	};
+}
+
+/** The same map after a pinch: `scale` times larger around `from`, with that
+ *  point moved to `to`. */
+export function movedProjector(
+	projector: Projector,
+	{ scale, from, to }: { scale: number; from: Point; to: Point },
+): Projector {
+	return {
+		project: (p) => {
+			const pt = projector.project(p);
+			return {
+				x: to.x + (pt.x - from.x) * scale,
+				y: to.y + (pt.y - from.y) * scale,
+			};
+		},
+		unproject: (pt) =>
+			projector.unproject({
+				x: from.x + (pt.x - to.x) / scale,
+				y: from.y + (pt.y - to.y) / scale,
+			}),
+		scale: projector.scale * scale,
+	};
 }

@@ -1,7 +1,6 @@
 /**
- * Google Maps honours `mapPadding` when it frames a camera; Apple Maps (via
- * react-native-maps) does not, so for Apple the centre is moved by hand to
- * where the padded area's centre would be.
+ * Cameras for the satellite map. Both map SDKs draw a camera's centre in the
+ * middle of the map's padded area, so a framing only says what belongs there.
  */
 import {
 	bearingDegrees,
@@ -20,12 +19,21 @@ interface HoleCamera {
 	zoom: number;
 	/** Apple Maps camera altitude in metres. */
 	altitude: number;
+	metersPerPoint: number;
 }
 
 /** Metres of map per point at zoom 0 on the equator (256-pt Web Mercator tile). */
 const METERS_PER_POINT_Z0 = 156_543.03392;
 /** Apple: camera altitude per metre of full map height (measured, iOS 27). */
-const APPLE_ALTITUDE_PER_METER = 1.84;
+const APPLE_ALTITUDE_PER_METER = 1.867;
+
+/** Apple Maps stops near 300 m by itself, too far off to fill the screen with a
+ *  green or to magnify the ring there. */
+export const APPLE_ZOOM_RANGE = {
+	minCenterCoordinateDistance: 1,
+	maxCenterCoordinateDistance: 100_000,
+	animated: false,
+};
 
 export function holeCamera({
 	from,
@@ -33,7 +41,6 @@ export function holeCamera({
 	height,
 	insets,
 	greenView,
-	paddingFramesCamera,
 }: {
 	from: LatLng;
 	green: LatLng;
@@ -42,47 +49,83 @@ export function holeCamera({
 	/** Points covered by the HUD above and below the hole. */
 	insets: { top: number; bottom: number };
 	greenView: boolean;
-	/** True where the map frames the camera inside its padding (Google). */
-	paddingFramesCamera: boolean;
 }): HoleCamera {
 	const heading = bearingDegrees(from, green);
 	const length = haversineMeters(from, green);
 	// Whole hole: tee to just past the green. Green view: ~45 m around it.
 	const span = greenView ? 45 : Math.max(length * 1.18, 80);
-	const middle = greenView ? green : interpolate(from, green, 0.53);
+	const center = greenView ? green : interpolate(from, green, 0.53);
 	const viewport = Math.max(height - insets.top - insets.bottom, 1);
 	const metersPerPoint = span / viewport;
 	const zoom = Math.log2(
-		(METERS_PER_POINT_Z0 * Math.cos((middle.lat * Math.PI) / 180)) /
+		(METERS_PER_POINT_Z0 * Math.cos((center.lat * Math.PI) / 180)) /
 			metersPerPoint,
 	);
-
-	// The padded area's centre sits (bottom − top) / 2 points above the view
-	// centre; aim the camera that far down the hole so `middle` lands there.
-	const shift = paddingFramesCamera
-		? 0
-		: ((insets.bottom - insets.top) / 2) * metersPerPoint;
-	const toFrom = haversineMeters(middle, from);
-	const center =
-		shift === 0 || toFrom === 0
-			? middle
-			: interpolate(middle, from, shift / toFrom);
 
 	return {
 		center,
 		heading,
 		zoom: Math.min(Math.max(zoom, 14), 21),
 		altitude: metersPerPoint * Math.max(height, 1) * APPLE_ALTITUDE_PER_METER,
+		metersPerPoint,
 	};
 }
 
-/** The loupe: same heading as the hole view, about 4× closer. */
-export function loupeCamera(camera: Camera, at: LatLng): Partial<Camera> {
+/** Below ~10 m Apple Maps stops zooming and turns north up (measured, iOS 27). */
+const APPLE_LOWEST_ALTITUDE = 12;
+/** Google Maps' closest zoom. */
+const GOOGLE_HIGHEST_ZOOM = 21;
+
+/**
+ * The ring's map: the main map `magnification` times larger around `at`. Apple
+ * measures altitude over the whole view, so the ring's smaller map sits
+ * proportionally lower. `scale` is what the map cannot zoom by itself: the
+ * view has to be drawn that much larger.
+ */
+export function ringCamera({
+	camera,
+	at,
+	magnification,
+	heightRatio,
+}: {
+	camera: Camera;
+	at: LatLng;
+	magnification: number;
+	/** The ring map's height over the main map's. */
+	heightRatio: number;
+}): { apple: RingCamera; google: RingCamera } {
+	const { altitude = 0, zoom = 0 } = movedCamera(camera, at, magnification);
+	const wanted = altitude * heightRatio;
+	const lowest = Math.max(wanted, APPLE_LOWEST_ALTITUDE);
+	const highest = Math.min(zoom, GOOGLE_HIGHEST_ZOOM);
+	const base = { center: toCoord(at), heading: camera.heading, pitch: 0 };
 	return {
-		center: toCoord(at),
+		apple: { camera: { ...base, altitude: lowest }, scale: lowest / wanted },
+		google: {
+			camera: { ...base, zoom: highest },
+			scale: 2 ** (zoom - highest),
+		},
+	};
+}
+
+interface RingCamera {
+	camera: Camera;
+	scale: number;
+}
+
+/** The camera after a pinch: `scale` times closer, looking at `center`. */
+export function movedCamera(
+	camera: Camera,
+	center: LatLng,
+	scale: number,
+): Camera {
+	return {
+		center: toCoord(center),
 		heading: camera.heading,
 		pitch: 0,
-		zoom: camera.zoom === undefined ? undefined : camera.zoom + 2,
-		altitude: camera.altitude === undefined ? undefined : camera.altitude / 4,
+		zoom:
+			camera.zoom === undefined ? undefined : camera.zoom + Math.log2(scale),
+		altitude:
+			camera.altitude === undefined ? undefined : camera.altitude / scale,
 	};
 }

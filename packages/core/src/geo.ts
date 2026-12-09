@@ -38,6 +38,19 @@ export function projectToLocal(
 	return { x, y };
 }
 
+/** The point `x` meters east and `y` meters north of `origin`: the inverse of
+ *  `projectToLocal`. */
+export function localToLatLng(
+	origin: LatLng,
+	{ x, y }: { x: number; y: number },
+): LatLng {
+	const toDeg = (rad: number) => (rad * 180) / Math.PI;
+	return {
+		lat: origin.lat + toDeg(y / EARTH_RADIUS_M),
+		lng: origin.lng + toDeg(x / (EARTH_RADIUS_M * Math.cos(toRad(origin.lat)))),
+	};
+}
+
 /** Vertex average — adequate for compact convex-ish golf features. */
 export function polygonCentroid(points: ReadonlyArray<LatLng>): LatLng {
 	const lat = points.reduce((total, p) => total + p.lat, 0) / points.length;
@@ -276,7 +289,7 @@ export function polylineCrossings(
 const CORNER_TOLERANCE_M = 10;
 
 /** Where a line really changes direction (Douglas-Peucker), ends excluded. */
-function corners(line: ReadonlyArray<LatLng>): LatLng[] {
+export function lineCorners(line: ReadonlyArray<LatLng>): LatLng[] {
 	if (line.length < 3) return [];
 	const chord = [line[0], line[line.length - 1]];
 	let farthest = 0;
@@ -290,9 +303,9 @@ function corners(line: ReadonlyArray<LatLng>): LatLng[] {
 	}
 	if (farthest === 0) return [];
 	return [
-		...corners(line.slice(0, farthest + 1)),
+		...lineCorners(line.slice(0, farthest + 1)),
 		line[farthest],
-		...corners(line.slice(farthest)),
+		...lineCorners(line.slice(farthest)),
 	];
 }
 
@@ -305,7 +318,7 @@ export function routeMeters(
 ): number {
 	const start = locateOnPolyline(from, line).along;
 	const end = locateOnPolyline(to, line).along;
-	const ahead = corners(line).filter((corner) => {
+	const ahead = lineCorners(line).filter((corner) => {
 		const { along } = locateOnPolyline(corner, line);
 		return along > start && along < end;
 	});

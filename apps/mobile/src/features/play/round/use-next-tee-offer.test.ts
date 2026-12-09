@@ -30,18 +30,13 @@ async function offerOn(holeIndex: number, scored: number[], standOn: number) {
 	}));
 	const { result } = await renderHook(() => {
 		const nextIndex = nextTeeHole(refs.length, scores, holeIndex);
-		const { anchors, nextAnchors } = useHoleAnchors(
-			refs,
-			detail,
-			holeIndex,
-			nextIndex,
-			undefined,
-		);
+		const { anchors } = useHoleAnchors(refs, detail, holeIndex, undefined);
+		const next = useHoleAnchors(refs, detail, nextIndex, undefined);
 		const { offerNext } = useNextTeeOffer({
 			position: teeOf(standOn),
 			accuracyMeters: 5,
 			anchors,
-			nextAnchors,
+			nextAnchors: next.anchors,
 			holeIndex,
 		});
 		return { nextIndex, offerNext };

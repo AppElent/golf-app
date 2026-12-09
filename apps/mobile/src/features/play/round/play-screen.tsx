@@ -7,6 +7,7 @@
 import { type Club, effectiveBag } from "@fairway/core/club-suggest";
 import { holeLabel, type Units } from "@fairway/core/format";
 import type { LatLng } from "@fairway/core/geo";
+import { stepAlongPlay } from "@fairway/core/hole-view";
 import { learnedBag } from "@fairway/core/shots";
 import { useKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
@@ -16,10 +17,8 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../convex/api";
 import { useQuery } from "../../../convex/query-cache";
-import { haptics } from "../../../feedback/haptics";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing } from "../../../theme";
-import { AppText } from "../../../ui/text";
 import type { CourseDetail } from "../../courses/course-detail";
 import { useWatchPosition } from "../../location/position/use-watch-position";
 import { useUnits } from "../../profile/use-units";
@@ -32,30 +31,35 @@ import {
 } from "../../rounds/use-active-round";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { useWatchDistances } from "../../watch/round/use-watch-distances";
-import { hudLayout } from "../hud/hud-layout";
+import { useRingZoom } from "../hole/ring-zoom";
+import { hudBottomEdge, hudLayout, hudTopEdge } from "../hud/hud-layout";
 import { PlayBottomBar } from "./play-bottom-bar";
 import { PlayClubTray } from "./play-club-tray";
-import { PlayDistances } from "./play-distances";
-import { PlayGameCapsule } from "./play-game-capsule";
-import { PlayGpsPill } from "./play-gps-pill";
-import { PlayHoleView } from "./play-hole-view";
+import { PlayHoleView, PlayNoMap } from "./play-hole-view";
+import { PlayLoading } from "./play-loading";
+import { PlayMapAccess } from "./play-map-access";
 import {
-	gpsNotice,
+	aimLegs,
 	nextTeeAction,
 	nextTeeHole,
 	playerPosition,
+	playStatus,
 	scoreSoFar,
+	weakAccuracy,
 } from "./play-model";
 import { PlayNextTeeOffer } from "./play-next-tee-offer";
+import { PlayNotices } from "./play-notices";
+import { PlayRail } from "./play-rail";
 import { PlaySimulationBanner } from "./play-simulation-banner";
 import { PlaySimulationControls } from "./play-simulation-controls";
 import { PlayTopBar } from "./play-top-bar";
-import { useCurrentHole } from "./use-current-hole";
+import { useCurrentHole, useLocalHole } from "./use-current-hole";
 import { useHoleAnchors } from "./use-hole-anchors";
 import { useHoleState } from "./use-hole-state";
 import { useHoleTarget } from "./use-hole-target";
 import { useLockScreenHole } from "./use-lock-screen-hole";
 import { useNextTeeOffer } from "./use-next-tee-offer";
+import { usePreview } from "./use-preview";
 import { useShotMarking } from "./use-shot-marking";
 import {
 	SIMULATED_ACCURACY_M,
@@ -86,14 +90,7 @@ export function PlayScreen() {
 			</View>
 		);
 	}
-	if (active === undefined || detail === undefined) {
-		return (
-			<View style={styles.empty}>
-				<StatusBar style="light" />
-				<AppText style={styles.loading}>{t.play.loading}</AppText>
-			</View>
-		);
-	}
+	if (active === undefined || detail === undefined) return <PlayLoading />;
 	return (
 		<PlayHole
 			key={`${fromCopy ? "copy" : "live"}:${active.round._id}`}
@@ -114,17 +111,6 @@ export function PlayScreen() {
  */
 const LIVE = { useHole: useCurrentHole, useMarking: useShotMarking };
 const OFFLINE = { useHole: useLocalHole, useMarking: useNoShotMarking };
-
-/** Offline: move between holes on this phone, with no server write. */
-function useLocalHole(round: ActiveRound["round"]) {
-	const [holeIndex, setHoleIndex] = useState(round.currentHoleIndex);
-	function goTo(next: number) {
-		if (next < 0 || next >= round.holeRefs.length) return;
-		haptics.selectionChanged();
-		setHoleIndex(next);
-	}
-	return { holeIndex, goTo };
-}
 
 const NO_SHOTS: LatLng[] = [];
 
@@ -163,51 +149,73 @@ export function PlayHole({
 	const simulated = round.simulated === true;
 	const watched = useWatchPosition(!simulated);
 	const [{ useHole, useMarking }] = useState(() => (offline ? OFFLINE : LIVE));
-	const { holeIndex, goTo } = useHole(round);
+	const { currentIndex, holeIndex, goTo, play } = useHole(round);
 	const meta = holes[holeIndex];
 	const nextIndex = nextTeeHole(
 		round.holeRefs.length,
 		active.scores,
-		holeIndex,
+		currentIndex,
 		round.startHoleIndex,
 	);
-	const { geometry, anchors, nextAnchors, holeKey } = useHoleAnchors(
-		round.holeRefs,
-		detail,
-		holeIndex,
-		nextIndex,
-		active.tee.marker,
-	);
+	const { marker } = active.tee;
+	const shown = useHoleAnchors(round.holeRefs, detail, holeIndex, marker);
+	const current = useHoleAnchors(round.holeRefs, detail, currentIndex, marker);
+	const next = useHoleAnchors(round.holeRefs, detail, nextIndex, marker);
+	const { geometry, anchors, holeKey } = shown;
 	const sim = useSimulatedPosition({
 		holeKey,
 		anchors,
 		geometry,
-		nextAnchors,
+		nextAnchors: next.anchors,
 	});
 	const gps = simulated
 		? { position: sim.position, accuracyMeters: SIMULATED_ACCURACY_M }
 		: watched;
-	const { fix, player } = playerPosition(gps.position, anchors, simulated);
-
-	const holeNumber = meta ? holeLabel(meta.ref) : holeIndex + 1;
-	const holeTitle = fmt(t.play.hole, { n: holeNumber });
-	useLockScreenHole({
+	const preview = usePreview({
+		currentIndex,
+		holeIndex,
+		position: watched.position,
+		current,
+		shown,
+		enabled: !simulated,
+		play,
+	});
+	const { fix, player } = playerPosition(
+		preview ? null : gps.position,
 		anchors,
-		meta,
-		holeTitle,
+		simulated,
+	);
+	const inPlay = playerPosition(gps.position, current.anchors, simulated);
+
+	const numberOf = (index: number) => {
+		const hole = holes[index];
+		return hole ? holeLabel(hole.ref) : index + 1;
+	};
+	const holeNumber = numberOf(holeIndex);
+	// The lock screen and the watch follow the round, not what is browsed.
+	useLockScreenHole({
+		anchors: current.anchors,
+		meta: holes[currentIndex],
+		holeTitle: fmt(t.play.hole, { n: numberOf(currentIndex) }),
 		courseName: active.course.name,
 		score: scoreSoFar(holes, active.scores),
 		units,
 		position: gps.position,
 		enabled: !simulated,
 	});
-	const { target, setTarget, aimFrom } = useHoleTarget({
+	const [greenView, setGreenView] = useHoleState(holeKey, () => false);
+	const { target, moved, setTarget, aimFrom, reset } = useHoleTarget({
 		holeKey,
 		anchors,
+		holeLine: geometry?.holeLine,
 		player,
 		fix,
 		bag,
+		greenView,
 	});
+	const [cameraMoved, setCameraMoved] = useHoleState(holeKey, () => false);
+	const [frame, setFrame] = useState(0);
+	const { ringZoom, setRingZoom } = useRingZoom();
 	const { holeShots, pendingShot, marking, onMarkShot, pickClub } = useMarking({
 		roundId: round._id,
 		holeIndex,
@@ -218,27 +226,28 @@ export function PlayHole({
 	const { offerNext, dismissOffer } = useNextTeeOffer({
 		position: gps.position,
 		accuracyMeters: gps.accuracyMeters,
-		anchors,
-		nextAnchors,
-		holeIndex,
+		anchors: current.anchors,
+		nextAnchors: next.anchors,
+		holeIndex: currentIndex,
 	});
 
 	useWatchDistances({
 		roundId: round._id,
-		holeIndex,
-		anchors,
-		fix,
+		holeIndex: currentIndex,
+		anchors: current.anchors,
+		fix: inPlay.fix,
 		onTee: offerNext && nextIndex !== null,
 	});
 
-	const [greenView, setGreenView] = useHoleState(holeKey, () => false);
-
-	const hudTop = insets.top + spacing.sm;
-	const hudBottom = insets.bottom + spacing.md;
-	// Off a game there is no capsule, and nothing moves.
-	const gameStanding = game(round, holes, active.scores).capsule(holeIndex);
-	const hudStack = hudTop + (gameStanding ? hudLayout.gameCapsule : 0);
-	const simulationHeight = simulated ? hudLayout.simulationPanel : 0;
+	const hudTop = hudTopEdge(insets);
+	const hudBottom =
+		hudBottomEdge(insets) + (simulated ? hudLayout.simulationPanel : 0);
+	const barBottom = hudBottomEdge(insets);
+	const noticesTop =
+		hudTop + (simulated ? hudLayout.noticesBelowBanner : hudLayout.noticesTop);
+	const belowBanner = simulated
+		? hudLayout.noticesBelowBanner - hudLayout.noticesTop
+		: 0;
 
 	/** Simulation mode: stand somewhere else and aim from there. */
 	function standAt(position: LatLng | null) {
@@ -256,73 +265,137 @@ export function PlayHole({
 		if (await onMarkShot()) standAt(landed);
 	}
 
+	const aim =
+		anchors && geometry && player && target
+			? {
+					anchors,
+					geometry,
+					player,
+					target,
+					legs: aimLegs(player, target, anchors.green, bag, units),
+				}
+			: null;
+
 	return (
 		<View style={styles.root}>
 			<StatusBar style="light" />
-			<PlayHoleView
-				anchors={anchors}
-				geometry={geometry}
-				player={player}
-				located={fix !== null}
-				target={target}
-				onTargetChange={simulated && sim.moving ? standAt : setTarget}
-				greenView={greenView}
-				shots={holeShots}
-				bag={bag}
-				units={units}
-				// The simulation banner hangs below the top bar: frame the hole
-				// under it too, as the bottom does for the simulation panel.
-				hudTop={hudStack + (simulated ? hudLayout.gpsPillBelowBanner : 0)}
-				hudBottom={hudBottom + simulationHeight}
-			/>
+			{aim ? (
+				<PlayHoleView
+					geometry={aim.geometry}
+					tee={aim.anchors.tee}
+					green={aim.anchors.green}
+					player={aim.player}
+					start={
+						fix
+							? {
+									kind: "player",
+									accuracyMeters: weakAccuracy(gps.accuracyMeters),
+								}
+							: { kind: "tee", color: marker ?? "" }
+					}
+					target={aim.target}
+					onTargetChange={setTarget}
+					onTap={simulated && sim.moving ? standAt : setTarget}
+					legs={aim.legs}
+					ringZoom={ringZoom}
+					greenView={greenView}
+					frame={frame}
+					onCameraMoved={setCameraMoved}
+					shots={holeShots}
+					insets={{
+						top: hudTop + hudLayout.canvasTop + belowBanner,
+						bottom: hudBottom + hudLayout.canvasBottom,
+						left: 0,
+						right: 0,
+					}}
+					ringInsets={{
+						top: hudTop + hudLayout.ringTop + belowBanner,
+						bottom: hudBottom + hudLayout.ringBottom,
+					}}
+				/>
+			) : (
+				<PlayNoMap top={hudTop + hudLayout.noMapTop} />
+			)}
 			<PlayTopBar
 				top={hudTop}
-				title={holeTitle}
+				title={fmt(t.play.hole, { n: holeNumber })}
 				meta={meta}
 				holeIndex={holeIndex}
 				holeCount={round.holeRefs.length}
 				units={units}
 				onGoTo={goTo}
+				ringZoom={ringZoom}
+				onRingZoom={setRingZoom}
 				offline={offline}
 			/>
-			{gameStanding ? (
-				<PlayGameCapsule
-					top={hudTop + hudLayout.gpsPillTop}
-					text={gameStanding}
-				/>
-			) : null}
 			{simulated ? (
 				<PlaySimulationBanner
-					top={hudStack + hudLayout.gpsPillTop}
+					top={hudTop + hudLayout.bannerTop}
 					onExit={() => {
 						endSimulation("paused");
 						router.back();
 					}}
 				/>
 			) : null}
-			<PlayGpsPill
-				top={
-					hudStack +
-					hudLayout.gpsPillTop +
-					(simulated ? hudLayout.gpsPillBelowBanner : 0)
+			{aim && !greenView ? (
+				<PlayRail
+					top={hudTop + hudLayout.railTop + belowBanner}
+					bottom={hudBottom + hudLayout.canvasBottom}
+					anchors={aim.anchors}
+					geometry={aim.geometry}
+					player={aim.player}
+					target={aim.target}
+					units={units}
+					onAim={setTarget}
+				/>
+			) : null}
+			<PlayNotices
+				top={noticesTop}
+				// Off a game there is no capsule, and nothing moves.
+				gameStanding={game(round, holes, active.scores).capsule(holeIndex)}
+				status={
+					simulated
+						? null
+						: playStatus({
+								preview,
+								hasAnchors: !!anchors,
+								located: fix !== null,
+								hasFix: !!gps.position,
+								accuracyMeters: gps.accuracyMeters,
+								offline,
+							})
 				}
-				notice={gpsNotice({
-					hasAnchors: !!anchors,
-					located: fix !== null,
-					hasFix: !!gps.position,
-					accuracyMeters: gps.accuracyMeters,
-				})}
+				onReset={
+					moved || cameraMoved
+						? () => {
+								reset();
+								setFrame((n) => n + 1);
+							}
+						: null
+				}
 			/>
-			<PlayDistances
-				top={hudStack + hudLayout.distancesTop}
-				anchors={anchors}
-				player={player}
-				geometry={greenView ? null : geometry}
-				units={units}
-			/>
+			{aim ? (
+				<PlayMapAccess
+					top={noticesTop + hudLayout.mapAccessTop}
+					bottom={hudBottom + hudLayout.canvasBottom}
+					legs={aim.legs}
+					units={units}
+					onStep={(meters) =>
+						setTarget(
+							stepAlongPlay(
+								aim.target,
+								aim.player,
+								aim.anchors.green,
+								aim.geometry.holeLine,
+								meters,
+							),
+						)
+					}
+				/>
+			) : null}
 			{simulated ? (
 				<PlaySimulationControls
-					bottom={hudBottom + hudLayout.trayBottom}
+					bottom={barBottom + hudLayout.trayBottom}
 					hasNextTee={sim.nextTee !== null}
 					walking={sim.walking}
 					moving={sim.moving}
@@ -338,31 +411,31 @@ export function PlayHole({
 			) : null}
 			{pendingShot ? (
 				<PlayClubTray
-					bottom={hudBottom + hudLayout.trayBottom + simulationHeight}
+					bottom={hudBottom + hudLayout.trayBottom}
 					bag={bag}
 					onPick={pickClub}
 				/>
 			) : offerNext && nextIndex !== null ? (
 				<PlayNextTeeOffer
-					bottom={hudBottom + hudLayout.trayBottom + simulationHeight}
+					bottom={hudBottom + hudLayout.trayBottom}
 					nextRef={round.holeRefs[nextIndex] ?? ""}
 					unscoredRef={
-						!offline && nextTeeAction(active.scores, holeIndex) === "score"
-							? (round.holeRefs[holeIndex] ?? null)
+						!offline && nextTeeAction(active.scores, currentIndex) === "score"
+							? (round.holeRefs[currentIndex] ?? null)
 							: null
 					}
 					onDismiss={dismissOffer}
-					onGo={() => goTo(nextIndex)}
+					onGo={() => play(nextIndex)}
 					onScore={() =>
 						router.push({
 							pathname: "/score",
-							params: { hole: String(holeIndex) },
+							params: { hole: String(currentIndex) },
 						})
 					}
 				/>
 			) : null}
 			<PlayBottomBar
-				bottom={hudBottom}
+				bottom={barBottom}
 				holeIndex={holeIndex}
 				holeNumber={holeNumber}
 				hasAnchors={!!anchors}
@@ -370,6 +443,14 @@ export function PlayHole({
 				onToggleGreenView={() => setGreenView((v) => !v)}
 				marking={marking}
 				onMarkShot={() => void onMarkShot()}
+				onBackToCurrent={
+					preview
+						? {
+								hole: numberOf(currentIndex),
+								onPress: () => goTo(currentIndex),
+							}
+						: null
+				}
 				offline={offline}
 			/>
 		</View>
@@ -385,5 +466,4 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		padding: spacing.lg,
 	},
-	loading: { color: course.hudTextMuted },
 });

@@ -1,44 +1,32 @@
-import type { LatLng } from "@fairway/core/geo";
-import { useState } from "react";
+import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Marker, Polygon, Polyline } from "react-native-maps";
 import { course, type as typeRamp } from "../../../theme";
 import { toCoord } from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
-import { holeOverlays } from "./hole-overlays";
+import { holeMask } from "./hole-mask";
+import { shotTrail } from "./shot-trail";
 
+/** What belongs to the ground: it moves with the map, under the aim. */
 export function HoleSatelliteOverlays({
 	geometry,
-	player,
 	green,
-	located,
-	target,
-	toTargetLabel,
-	targetToGreenLabel,
-	hazards,
-	hazardLabel,
+	player,
+	start,
 	shots,
+	dimmed,
 }: Pick<
 	HoleCanvasProps,
-	| "geometry"
-	| "player"
-	| "green"
-	| "located"
-	| "target"
-	| "toTargetLabel"
-	| "targetToGreenLabel"
-	| "hazards"
-	| "hazardLabel"
-	| "shots"
->) {
-	const { trail, toTargetSpot, toGreenSpot } = holeOverlays({
-		shots,
-		player,
-		located,
-		hazards,
-		target,
-		green,
-	});
+	"geometry" | "green" | "player" | "start" | "shots"
+> & {
+	/** Dim everything but this hole. */
+	dimmed: boolean;
+}) {
+	const trail = shotTrail(shots, player, start);
+	const mask = useMemo(
+		() => holeMask(geometry.holeLine, green),
+		[geometry.holeLine, green],
+	);
 	return (
 		<>
 			{geometry.water.map((ring) => (
@@ -61,6 +49,21 @@ export function HoleSatelliteOverlays({
 					tappable={false}
 				/>
 			))}
+			{dimmed && mask
+				? mask.clear.map((clear, i) => (
+						<Polygon
+							// biome-ignore lint/suspicious/noArrayIndexKey: the layers are fixed
+							key={`mask-${i}-${green.lat},${green.lng}`}
+							holes={[clear.map(toCoord)]}
+							coordinates={mask.outer.map(toCoord)}
+							fillColor={mask.layerColor}
+							// Apple draws a zero-width stroke as a wide black one.
+							strokeColor="transparent"
+							strokeWidth={0}
+							tappable={false}
+						/>
+					))
+				: null}
 			{(geometry.teeBoxes ?? []).map((box) => (
 				<Marker
 					key={`tee-${box.position.lat},${box.position.lng}`}
@@ -102,96 +105,7 @@ export function HoleSatelliteOverlays({
 					</View>
 				</Marker>
 			))}
-			<Polyline
-				coordinates={[player, target, green].map(toCoord)}
-				strokeColor={course.targetLine}
-				strokeWidth={3}
-				lineCap="round"
-			/>
-			<Marker
-				coordinate={toCoord(green)}
-				anchor={{ x: 0.5, y: 0.5 }}
-				tracksViewChanges={false}
-			>
-				<View style={styles.pin} />
-			</Marker>
-			{located ? (
-				<Marker
-					coordinate={toCoord(player)}
-					anchor={{ x: 0.5, y: 0.5 }}
-					tracksViewChanges={false}
-					zIndex={3}
-				>
-					<View style={styles.playerHalo}>
-						<View style={styles.player} />
-					</View>
-				</Marker>
-			) : null}
-			<Label
-				key={`to-${toTargetLabel}`}
-				at={toTargetSpot}
-				text={toTargetLabel}
-			/>
-			{targetToGreenLabel ? (
-				<Label
-					key={`rest-${targetToGreenLabel}`}
-					at={toGreenSpot}
-					text={targetToGreenLabel}
-				/>
-			) : null}
-			{hazards.map((h) => (
-				<Label
-					key={`${h.at.lat},${h.at.lng},${hazardLabel(h)}`}
-					at={h.at}
-					text={hazardLabel(h)}
-					small
-				/>
-			))}
-			<Marker
-				coordinate={toCoord(target)}
-				anchor={{ x: 0.5, y: 0.5 }}
-				tracksViewChanges={false}
-				tappable={false}
-			>
-				<View style={styles.target}>
-					<View style={styles.targetDot} />
-				</View>
-			</Marker>
 		</>
-	);
-}
-
-/** Remounts when its text changes (the `key` at each call site), tracks view
- *  changes until its auto-sized pill has laid out — snapshotted earlier it
- *  draws at zero size — then stops for speed. */
-function Label({
-	at,
-	text,
-	small,
-}: {
-	at: LatLng;
-	text: string;
-	small?: boolean;
-}) {
-	const [tracking, setTracking] = useState(true);
-	return (
-		<Marker
-			coordinate={toCoord(at)}
-			anchor={{ x: 0.5, y: 0.5 }}
-			tracksViewChanges={tracking}
-			tappable={false}
-			// Distance labels sit above hazard labels when they collide.
-			zIndex={small ? 1 : 2}
-		>
-			<View
-				style={[styles.label, small && styles.labelSmall]}
-				onLayout={() => requestAnimationFrame(() => setTracking(false))}
-			>
-				<Text style={[styles.labelText, small && styles.labelTextSmall]}>
-					{text}
-				</Text>
-			</View>
-		</Marker>
 	);
 }
 
@@ -202,45 +116,6 @@ const styles = StyleSheet.create({
 		borderRadius: 5,
 		borderWidth: 1.5,
 		borderColor: course.labelFill,
-	},
-	pin: {
-		width: 14,
-		height: 14,
-		borderRadius: 7,
-		backgroundColor: course.flag,
-		borderWidth: 2,
-		borderColor: course.distanceText,
-	},
-	playerHalo: {
-		width: 30,
-		height: 30,
-		borderRadius: 15,
-		backgroundColor: course.playerHalo,
-		alignItems: "center",
-		justifyContent: "center",
-	},
-	player: {
-		width: 14,
-		height: 14,
-		borderRadius: 7,
-		backgroundColor: course.player,
-		borderWidth: 2,
-		borderColor: course.distanceText,
-	},
-	target: {
-		width: 34,
-		height: 34,
-		borderRadius: 17,
-		borderWidth: 3,
-		borderColor: course.target,
-		alignItems: "center",
-		justifyContent: "center",
-	},
-	targetDot: {
-		width: 6,
-		height: 6,
-		borderRadius: 3,
-		backgroundColor: course.target,
 	},
 	shot: {
 		width: 18,
@@ -257,18 +132,4 @@ const styles = StyleSheet.create({
 		color: course.distanceText,
 		fontWeight: "800",
 	},
-	label: {
-		paddingHorizontal: 8,
-		paddingVertical: 3,
-		borderRadius: 10,
-		backgroundColor: course.labelFill,
-	},
-	labelSmall: { paddingHorizontal: 6, paddingVertical: 2 },
-	labelText: {
-		...typeRamp.control,
-		color: course.distanceText,
-		fontWeight: "800",
-		fontVariant: ["tabular-nums"],
-	},
-	labelTextSmall: { ...typeRamp.caption, fontWeight: "700" },
 });

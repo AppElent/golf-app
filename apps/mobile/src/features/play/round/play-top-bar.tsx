@@ -4,11 +4,12 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing, type as typeRamp } from "../../../theme";
 import { AppText } from "../../../ui/text";
+import { RING_ZOOMS, type RingZoom } from "../hole/ring-zoom";
 import { HudButton } from "../hud/hud-button";
 import { HudGlass } from "../hud/hud-glass";
 import { hudLayout } from "../hud/hud-layout";
-import { HudMenuButton } from "../hud/hud-menu-button";
-import { hudStyles } from "../hud/hud-styles";
+import { type HudMenuAction, HudMenuButton } from "../hud/hud-menu-button";
+import { hudStyles, hudTextCap } from "../hud/hud-styles";
 
 export function PlayTopBar({
 	top,
@@ -18,6 +19,8 @@ export function PlayTopBar({
 	holeCount,
 	units,
 	onGoTo,
+	ringZoom,
+	onRingZoom,
 	offline = false,
 }: {
 	top: number;
@@ -27,11 +30,25 @@ export function PlayTopBar({
 	holeCount: number;
 	units: Units;
 	onGoTo: (holeIndex: number) => void;
+	ringZoom: RingZoom;
+	onRingZoom: (zoom: RingZoom) => void;
 	/** No close or scorecard: the offline fallback has nowhere else to go. */
 	offline?: boolean;
 }) {
-	const { t } = useI18n();
+	const { t, numbers } = useI18n();
 	const router = useRouter();
+	const par = { par: meta?.par ?? "—", si: meta?.strokeIndex ?? "—" };
+	const magnification: HudMenuAction = {
+		id: "ring-zoom",
+		title: t.play.ringZoom,
+		image: "plus.magnifyingglass",
+		submenu: RING_ZOOMS.map((zoom) => ({
+			id: `ring-zoom-${zoom}`,
+			title: `${Number.isInteger(zoom) ? zoom : numbers.decimal(zoom)}×`,
+			selected: zoom === ringZoom,
+			onPress: () => onRingZoom(zoom),
+		})),
+	};
 	const isLast = holeIndex >= holeCount - 1;
 	return (
 		<View style={[styles.topBar, { top }]} pointerEvents="box-none">
@@ -51,20 +68,33 @@ export function PlayTopBar({
 					hitSlop={8}
 					style={[styles.chevron, holeIndex === 0 && styles.disabled]}
 				>
-					<AppText style={styles.chevronGlyph}>‹</AppText>
+					<AppText maxFontSizeMultiplier={1} style={styles.chevronGlyph}>
+						‹
+					</AppText>
 				</Pressable>
 				<View style={styles.switcherText} accessibilityRole="header">
-					<AppText variant="heading" style={hudStyles.onHud}>
+					<AppText
+						variant="row"
+						numberOfLines={1}
+						maxFontSizeMultiplier={hudTextCap.title}
+						style={[hudStyles.onHud, styles.title]}
+					>
 						{title}
 					</AppText>
-					<AppText variant="caption" style={hudStyles.onHudMuted}>
-						{fmt(t.play.holeMeta, {
-							par: meta?.par ?? "—",
-							si: meta?.strokeIndex ?? "—",
-						})}
+					<AppText
+						variant="caption"
+						numberOfLines={1}
+						adjustsFontSizeToFit
+						maxFontSizeMultiplier={hudTextCap.subtitle}
+						style={hudStyles.onHudMuted}
+					>
 						{meta?.lengthMeters
-							? ` · ${distanceValue(meta.lengthMeters, units)} ${units}`
-							: ""}
+							? fmt(t.play.holeMetaLength, {
+									...par,
+									length: distanceValue(meta.lengthMeters, units),
+									units,
+								})
+							: fmt(t.play.holeMeta, par)}
 					</AppText>
 				</View>
 				<Pressable
@@ -75,33 +105,38 @@ export function PlayTopBar({
 					hitSlop={8}
 					style={[styles.chevron, isLast && styles.disabled]}
 				>
-					<AppText style={styles.chevronGlyph}>›</AppText>
+					<AppText maxFontSizeMultiplier={1} style={styles.chevronGlyph}>
+						›
+					</AppText>
 				</Pressable>
 			</HudGlass>
-			{offline ? null : (
-				<HudMenuButton
-					symbol={{ ios: "list.number", android: "format_list_numbered" }}
-					label={t.play.roundMenu}
-					actions={[
-						{
-							id: "scorecard",
-							title: t.play.scorecard,
-							image: "list.number",
-							onPress: () => router.push("/scorecard"),
-						},
-						{
-							id: "handicap-table",
-							title: t.handicapTable.title,
-							image: "circle.grid.2x2",
-							onPress: () =>
-								router.push({
-									pathname: "/handicap-table",
-									params: { hole: String(holeIndex) },
-								}),
-						},
-					]}
-				/>
-			)}
+			<HudMenuButton
+				symbol={{ ios: "list.number", android: "format_list_numbered" }}
+				label={t.play.roundMenu}
+				actions={
+					offline
+						? [magnification]
+						: [
+								{
+									id: "scorecard",
+									title: t.play.scorecard,
+									image: "list.number",
+									onPress: () => router.push("/scorecard"),
+								},
+								{
+									id: "handicap-table",
+									title: t.handicapTable.title,
+									image: "circle.grid.2x2",
+									onPress: () =>
+										router.push({
+											pathname: "/handicap-table",
+											params: { hole: String(holeIndex) },
+										}),
+								},
+								magnification,
+							]
+				}
+			/>
 		</View>
 	);
 }
@@ -109,8 +144,8 @@ export function PlayTopBar({
 const styles = StyleSheet.create({
 	topBar: {
 		position: "absolute",
-		left: spacing.md,
-		right: spacing.md,
+		left: hudLayout.gutter,
+		right: hudLayout.gutter,
 		flexDirection: "row",
 		alignItems: "center",
 		gap: spacing.sm,
@@ -119,10 +154,10 @@ const styles = StyleSheet.create({
 		flex: 1,
 		flexDirection: "row",
 		alignItems: "center",
-		paddingVertical: spacing.xs,
-		minHeight: hudLayout.barMinHeight,
+		minHeight: hudLayout.barHeight,
 	},
 	switcherText: { flex: 1, alignItems: "center" },
+	title: { fontWeight: "700" },
 	chevron: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
 	chevronGlyph: { ...typeRamp.title, color: course.hudText },
 	disabled: { opacity: 0.3 },

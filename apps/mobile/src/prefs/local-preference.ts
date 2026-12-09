@@ -21,6 +21,8 @@ export const PREFERENCE_KEYS = {
 	appearance: "fairway:appearance",
 	/** Opt-in: keep tracking position while the phone is locked during a round. */
 	backgroundLocation: "fairway:background-location",
+	/** How much the target ring on Play magnifies the map. */
+	ringZoom: "fairway:ring-zoom",
 } as const;
 
 type PreferenceKey = (typeof PREFERENCE_KEYS)[keyof typeof PREFERENCE_KEYS];

@@ -9,8 +9,10 @@ import {
 	haversineMeters,
 	interpolate,
 	type LatLng,
+	lineCorners,
 	locateOnPolyline,
 	type PolylineFix,
+	pointAlongPolyline,
 	polygonCentroid,
 	polylineCrossings,
 } from "./geo";
@@ -311,4 +313,110 @@ export function greenNumbers(
 	if (anchors.greenRing) return distancesToGreen(position, anchors.greenRing);
 	const d = haversineMeters(position, anchors.green);
 	return { front: d, center: d, back: d };
+}
+
+/** Closer than this you are standing on the corner, not aiming at it. */
+const MIN_DOGLEG_M = 15;
+
+/** The next corner of the hole line between you and the green, if it turns. */
+export function doglegAhead(
+	position: LatLng,
+	green: LatLng,
+	holeLine: ReadonlyArray<LatLng> | undefined,
+): LatLng | null {
+	if (!holeLine || holeLine.length < 3) return null;
+	const from = locateOnPolyline(position, holeLine).along;
+	const to = locateOnPolyline(green, holeLine).along;
+	return (
+		lineCorners(holeLine).find((corner) => {
+			const { along } = locateOnPolyline(corner, holeLine);
+			return (
+				along > from &&
+				along < to &&
+				haversineMeters(position, corner) >= MIN_DOGLEG_M
+			);
+		}) ?? null
+	);
+}
+
+/** A named place to aim at. `side` is set on hazards only. */
+export interface RailTarget {
+	kind: "back" | "center" | "front" | "dogleg" | HazardKind;
+	at: LatLng;
+	meters: number;
+	/** Hazards: what it takes to carry it. */
+	carry?: number;
+	side?: HazardSide;
+}
+
+/** Hazards count on the whole hole, from any tee. */
+const RAIL_HAZARD_MAX_M = 650;
+
+/**
+ * Everything worth aiming at from `position`, far to near: the green's back,
+ * centre and front on the line you play, then the hazards and dogleg corner
+ * still ahead of you.
+ */
+export function railTargets(
+	position: LatLng,
+	anchors: HoleAnchors,
+	geo: Pick<HoleGeometry, "water" | "bunkers" | "holeLine">,
+	hazardLimit: number,
+): RailTarget[] {
+	const { front, center, back } = greenNumbers(position, anchors);
+	const onAxis = (meters: number) =>
+		center === 0
+			? anchors.green
+			: interpolate(position, anchors.green, meters / center);
+	const green: RailTarget[] = [
+		{ kind: "back", at: onAxis(back), meters: back },
+		{ kind: "center", at: anchors.green, meters: center },
+		{ kind: "front", at: onAxis(front), meters: front },
+	];
+	const corner = doglegAhead(position, anchors.green, geo.holeLine);
+	const ahead: RailTarget[] = [
+		...hazardsInPlay(position, anchors.green, geo, {
+			maxMeters: RAIL_HAZARD_MAX_M,
+			limit: hazardLimit,
+		}).map(({ kind, at, reach, carry, side }) => ({
+			kind,
+			at,
+			meters: reach,
+			carry,
+			side,
+		})),
+		...(corner
+			? [
+					{
+						kind: "dogleg" as const,
+						at: corner,
+						meters: haversineMeters(position, corner),
+					},
+				]
+			: []),
+	].sort((a, b) => b.meters - a.meters);
+	// Without the green's outline all three are the same number; on the green
+	// its front edge is behind you.
+	const edges = anchors.greenRing !== null;
+	return [
+		...green.filter(
+			(row) =>
+				row.kind === "center" ||
+				(edges && (row.kind === "back" || row.meters > 0)),
+		),
+		...ahead,
+	];
+}
+
+/** The target `meters` further along the line of play (negative: nearer). */
+export function stepAlongPlay(
+	target: LatLng,
+	position: LatLng,
+	green: LatLng,
+	holeLine: ReadonlyArray<LatLng> | undefined,
+	meters: number,
+): LatLng {
+	const line = lineOfPlay(position, green, holeLine);
+	const { along } = locateOnPolyline(target, line);
+	return pointAlongPolyline(line, Math.max(0, along + meters));
 }

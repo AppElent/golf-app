@@ -1,8 +1,9 @@
 import { SymbolView } from "expo-symbols";
 import type { ComponentProps } from "react";
-import { Pressable, StyleSheet } from "react-native";
-import { course, metrics } from "../../../theme";
+import { Pressable, StyleSheet, View } from "react-native";
+import { course } from "../../../theme";
 import { HudGlass } from "./hud-glass";
+import { hudLayout } from "./hud-layout";
 
 type Symbol = ComponentProps<typeof SymbolView>["name"];
 
@@ -19,6 +20,13 @@ export function HudButton({
 	disabled?: boolean;
 	active?: boolean;
 }) {
+	const icon = (
+		<SymbolView
+			name={symbol}
+			size={20}
+			tintColor={active ? course.onTarget : course.hudText}
+		/>
+	);
 	return (
 		<Pressable
 			accessibilityRole="button"
@@ -32,18 +40,16 @@ export function HudButton({
 				(pressed || disabled) && { opacity: disabled ? 0.35 : 0.7 },
 			]}
 		>
-			<HudGlass style={[styles.button, active && styles.active]}>
-				<SymbolView
-					name={symbol}
-					size={20}
-					tintColor={active ? course.target : course.hudText}
-				/>
-			</HudGlass>
+			{active ? (
+				<View style={[styles.button, styles.active]}>{icon}</View>
+			) : (
+				<HudGlass style={styles.button}>{icon}</HudGlass>
+			)}
 		</Pressable>
 	);
 }
 
-const SIZE = metrics.hitTarget + 4;
+const SIZE = hudLayout.button;
 const styles = StyleSheet.create({
 	hit: { borderRadius: SIZE / 2 },
 	button: {
@@ -52,5 +58,5 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		justifyContent: "center",
 	},
-	active: { borderWidth: 1.5, borderColor: course.target },
+	active: { borderRadius: SIZE / 2, backgroundColor: course.target },
 });

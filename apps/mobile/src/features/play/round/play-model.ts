@@ -5,8 +5,13 @@ import {
 	haversineMeters,
 	interpolate,
 	type LatLng,
+	locateOnPolyline,
 } from "@fairway/core/geo";
-import type { HazardInPlay, HoleAnchors } from "@fairway/core/hole-view";
+import {
+	doglegAhead,
+	type HoleAnchors,
+	type HoleGeometry,
+} from "@fairway/core/hole-view";
 import {
 	type HoleScore,
 	hasResult,
@@ -20,30 +25,69 @@ import type { LiveHole } from "../../live/hole/live-hole";
 import { nextHole } from "../../rounds/scoring/score-model";
 
 /**
- * Golfshot's default: the green when it is in reach of your longest club,
- * otherwise a lay-up point that far down the you → green line.
+ * Where the ring starts: the green when it is in reach of your longest club,
+ * otherwise the corner of a dogleg still ahead, otherwise a lay-up point that
+ * far down the you → green line.
  */
 export function defaultTarget(
 	from: LatLng,
 	green: LatLng,
 	bag: ReadonlyArray<Club>,
+	holeLine: ReadonlyArray<LatLng> | undefined,
 ): LatLng {
 	const toGreen = haversineMeters(from, green);
 	const longest = Math.max(0, ...bag.map((c) => c.carryMeters));
 	if (longest === 0 || toGreen <= longest + 10) return green;
-	return interpolate(from, green, longest / toGreen);
+	return (
+		doglegAhead(from, green, holeLine) ??
+		interpolate(from, green, longest / toGreen)
+	);
 }
 
-/** "152 · 7i": the leg length with the club that carries it. */
-export function legLabel(
-	meters: number,
-	units: Units,
+/** The ring counts as moved, or as on a place, from this far apart. */
+const MOVED_M = 1;
+const SAME_PLACE_M = 2;
+
+export const isMoved = (target: LatLng, home: LatLng) =>
+	haversineMeters(target, home) > MOVED_M;
+
+export const isAimedAt = (target: LatLng, place: LatLng) =>
+	haversineMeters(target, place) <= SAME_PLACE_M;
+
+/**
+ * Whether this step took the player past the ring. Only the step itself: a ring
+ * dragged to a place nearer the tee than you are stays where you put it.
+ */
+export function walkedPast(
+	before: LatLng,
+	now: LatLng,
+	target: LatLng,
+	green: LatLng,
+): boolean {
+	const ring = haversineMeters(target, green);
+	return (
+		haversineMeters(before, green) >= ring && haversineMeters(now, green) < ring
+	);
+}
+
+/** Closer to the green than this, the ring has no second leg. */
+const AT_GREEN_M = 10;
+
+/** The numbers on the line: you → ring with its club, ring → green. */
+export function aimLegs(
+	player: LatLng,
+	target: LatLng,
+	green: LatLng,
 	bag: ReadonlyArray<Club>,
-	withClub: boolean,
-): string {
-	const club = withClub ? suggestClub(bag, meters) : null;
-	const n = distanceValue(meters, units);
-	return club ? `${n} · ${club.name}` : n;
+	units: Units,
+): { toTarget: string; club: string | null; toGreen: string | null } {
+	const first = haversineMeters(player, target);
+	const second = haversineMeters(target, green);
+	return {
+		toTarget: distanceValue(first, units),
+		club: suggestClub(bag, first)?.name ?? null,
+		toGreen: second <= AT_GREEN_M ? null : distanceValue(second, units),
+	};
 }
 
 /** Slack beyond the hole's own reach (a wayward drive, the walk to the tee). */
@@ -81,30 +125,65 @@ export function playerPosition(
 	return { fix, player: anchors ? (fix ?? anchors.tee) : null };
 }
 
-export function hazardLabel(hazard: HazardInPlay, units: Units): string {
-	return `${hazard.kind === "water" ? "W" : "B"} ${distanceValue(hazard.reach, units)}/${distanceValue(hazard.carry, units)}`;
+export interface MappedHole {
+	anchors: HoleAnchors | null;
+	geometry: Pick<HoleGeometry, "holeLine"> | null;
 }
 
-export type GpsNotice =
-	| { kind: "offHole" | "noGps" }
+const offLine = (position: LatLng, anchors: HoleAnchors, hole: MappedHole) =>
+	locateOnPolyline(
+		position,
+		hole.geometry?.holeLine ?? [anchors.tee, anchors.green],
+	).offset;
+
+/**
+ * Whether looking at another hole is only a preview: GPS puts you on the hole
+ * in play, and nearer its line than the shown hole's. Otherwise (no GPS, off
+ * the hole, arrived at the next one) the shown hole is the one to play.
+ */
+export function isPreview(
+	position: LatLng | null,
+	current: MappedHole,
+	shown: MappedHole,
+): boolean {
+	if (!position || !current.anchors || !shown.anchors) return false;
+	if (!isOnHole(position, current.anchors)) return false;
+	return (
+		!isOnHole(position, shown.anchors) ||
+		offLine(position, shown.anchors, shown) >=
+			offLine(position, current.anchors, current)
+	);
+}
+
+export type PlayStatus =
+	| { kind: "preview" | "offHole" | "noGps" | "offline" }
 	| { kind: "weak"; meters: number };
 
-/** What the player should know about their fix, if anything. */
-export function gpsNotice({
+/** The accuracy of a fix too weak to trust, else null. */
+export const weakAccuracy = (meters: number | null): number | null =>
+	meters && meters > GPS_WEAK_ACCURACY_M ? meters : null;
+
+/** The one thing to know about the numbers on screen, if anything. */
+export function playStatus({
+	preview,
 	hasAnchors,
 	located,
 	hasFix,
 	accuracyMeters,
+	offline,
 }: {
+	preview: boolean;
 	hasAnchors: boolean;
 	located: boolean;
 	hasFix: boolean;
 	accuracyMeters: number | null;
-}): GpsNotice | null {
+	offline: boolean;
+}): PlayStatus | null {
+	if (preview) return { kind: "preview" };
 	if (!located && hasAnchors) return { kind: hasFix ? "offHole" : "noGps" };
-	return accuracyMeters && accuracyMeters > GPS_WEAK_ACCURACY_M
-		? { kind: "weak", meters: Math.round(accuracyMeters) }
-		: null;
+	const weak = weakAccuracy(accuracyMeters);
+	if (weak) return { kind: "weak", meters: Math.round(weak) };
+	return offline ? { kind: "offline" } : null;
 }
 
 /**

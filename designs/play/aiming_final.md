@@ -127,7 +127,7 @@ The rail widens to 100 at the cap. Known trade-off: on iPhone SE at the cap the 
 Order: Sluiten → Vorige hole → title ("Hole 14, par 4. Alle holes tonen.") → Volgende hole → Rondemenu → status chip → rail rows far to near → Herstel richtpunt → map → Greenweergave → Score hole 14 invoeren → Slag markeren.
 
 - Rail row: button, selected trait when the ring is there. "{name}, {n} meter[, carry {c}]. Richtpunt staat hier." / "… Richtpunt hierheen." Names spelled out: "Midden green", "Bunker rechts".
-- Map: "Kaart. Richtpunt op {d1} meter, {club}[, daarna nog {d2} meter]. Tik of sleep om te richten." Adjustable: increment / decrement moves the ring 10 m along the line toward / away from the green.
+- Map: label "Kaart", value "Richtpunt op {d1} meter, {club}[, daarna nog {d2} meter]" (spoken again after every step), hint "Tik of sleep om te richten." Adjustable: increment / decrement moves the ring 10 m along the line toward / away from the green.
 - Herstel richtpunt: button. Magnification options: "Geen vergroting", "1,5× vergroten", "2× vergroten", "2,5× vergroten".
 - Map imagery, line, dots, labels and the finger marker are hidden from VoiceOver.
 
@@ -166,7 +166,9 @@ New keys in `apps/mobile/src/i18n/messages/play.ts` (nl / en). Existing keys kee
 | `railCarry` | carry {n} | carry {n} |
 | `railRowHere` | {name}, {n} {unitsLong}{carry}. Richtpunt staat hier. | {name}, {n} {unitsLong}{carry}. Target is here. |
 | `railRowMove` | {name}, {n} {unitsLong}{carry}. Richtpunt hierheen. | {name}, {n} {unitsLong}{carry}. Move target here. |
-| `mapTargetLabel` | Kaart. Richtpunt op {d1} {unitsLong}, {club}{then}. Tik of sleep om te richten. | Map. Target at {d1} {unitsLong}, {club}{then}. Tap or drag to aim. |
+| `mapTargetLabel` | Kaart | Map |
+| `mapTargetValue` | Richtpunt op {d1} {unitsLong}, {club}{then} | Target at {d1} {unitsLong}, {club}{then} |
+| `mapTargetHint` | Tik of sleep om te richten. | Tap or drag to aim. |
 | `mapTargetThen` | , daarna nog {d2} {unitsLong} | , then {d2} {unitsLong} to go |
 | `preview` | Voorbeeld · afstanden vanaf de tee | Preview · distances from the tee |
 | `backToHole` | Terug naar hole {n} | Back to hole {n} |
