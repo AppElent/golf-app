@@ -8,6 +8,7 @@ import {
 	interpolate,
 	type LatLng,
 } from "@fairway/core/geo";
+import type { Point, Projector } from "@fairway/core/hole-projection";
 import type { Camera } from "react-native-maps";
 
 export const toCoord = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
@@ -26,6 +27,13 @@ interface HoleCamera {
 const METERS_PER_POINT_Z0 = 156_543.03392;
 /** Apple: camera altitude per metre of full map height (measured, iOS 27). */
 const APPLE_ALTITUDE_PER_METER = 1.867;
+
+const googleZoom = (metersPerPoint: number, { lat }: LatLng) =>
+	Math.log2(
+		(METERS_PER_POINT_Z0 * Math.cos((lat * Math.PI) / 180)) / metersPerPoint,
+	);
+const appleAltitude = (metersPerPoint: number, height: number) =>
+	metersPerPoint * Math.max(height, 1) * APPLE_ALTITUDE_PER_METER;
 
 /** Apple Maps stops near 300 m by itself, too far off to fill the screen with a
  *  green or to magnify the ring there. */
@@ -57,17 +65,38 @@ export function holeCamera({
 	const center = greenView ? green : interpolate(from, green, 0.53);
 	const viewport = Math.max(height - insets.top - insets.bottom, 1);
 	const metersPerPoint = span / viewport;
-	const zoom = Math.log2(
-		(METERS_PER_POINT_Z0 * Math.cos((center.lat * Math.PI) / 180)) /
-			metersPerPoint,
-	);
+	const zoom = googleZoom(metersPerPoint, center);
 
 	return {
 		center,
 		heading,
 		zoom: Math.min(Math.max(zoom, 14), 21),
-		altitude: metersPerPoint * Math.max(height, 1) * APPLE_ALTITUDE_PER_METER,
+		altitude: appleAltitude(metersPerPoint, height),
 		metersPerPoint,
+	};
+}
+
+/** The camera of a map that draws what `projector` says. */
+export function cameraAt({
+	projector,
+	middle,
+	height,
+}: {
+	projector: Projector;
+	/** Where the map draws its camera's centre. */
+	middle: Point;
+	/** Full map height in points. */
+	height: number;
+}): Camera {
+	const center = projector.unproject(middle);
+	const above = projector.unproject({ x: middle.x, y: middle.y - 100 });
+	const metersPerPoint = 1 / projector.scale;
+	return {
+		center: toCoord(center),
+		heading: bearingDegrees(center, above),
+		pitch: 0,
+		zoom: googleZoom(metersPerPoint, center),
+		altitude: appleAltitude(metersPerPoint, height),
 	};
 }
 
