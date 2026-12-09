@@ -35,7 +35,7 @@ type Events = {
 
 declare class FairwayWatchConnectivity extends NativeModule<Events> {
 	updateContext(context: Record<string, unknown>): Promise<"sent" | "queued">;
-	reply(id: string, result: WatchReply): void;
+	reply(id: string, result: WatchReply, rev?: number): void;
 	getState(): WatchState;
 }
 
@@ -62,8 +62,13 @@ export function addWatchMessageListener(
 	return native?.addListener("onMessage", listener) ?? null;
 }
 
-export function replyToWatch(id: string, result: WatchReply) {
-	native?.reply(id, result);
+/**
+ * `rev` comes with "saved": the phone's context revision once the save
+ * resolved (`src/features/watch/round/watch-context-rev.ts`).
+ */
+export function replyToWatch(id: string, result: WatchReply, rev?: number) {
+	if (rev === undefined) native?.reply(id, result);
+	else native?.reply(id, result, rev);
 }
 
 export const watchSupported = () => native !== null;

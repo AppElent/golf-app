@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Rondedetail met grootste lek</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e4e7e1;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+.th-light{--bg:#f3f4ef;--surface:#ffffff;--surface2:#e7ebe3;--accent:#1a7348;--accentFill:#1a7348;--onAccent:#ffffff;--accentDim:rgba(26,115,72,.10);--accentInk:#1c6b45;--text:#16241c;--muted:#506157;--faint:#606b57;--sep:rgba(60,62,50,.12);--borderStrong:rgba(26,32,21,.25);--danger:#b42332}
+.th-dark{--bg:#08130d;--surface:#11201a;--surface2:#1a2c23;--accent:#3fbf7a;--accentFill:#3fbf7a;--onAccent:#06110b;--accentDim:rgba(63,191,122,.14);--accentInk:#7fe0a6;--text:#f1f5f0;--muted:#9aaa9f;--faint:#919789;--sep:rgba(255,255,255,.14);--borderStrong:rgba(255,255,255,.18);--danger:#ff6b6b}
+.board{display:flex;gap:48px;padding:32px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px}
+.cap{font-size:14px;font-weight:600;color:#36423b;max-width:390px}
+.phone{width:390px;height:844px;border-radius:48px;overflow:hidden;position:relative;background:var(--bg);color:var(--text);border:1px solid rgba(0,0,0,.18)}
+.scr{position:absolute;left:0;right:0;top:0;bottom:0;padding:58px 20px 40px;display:flex;flex-direction:column;gap:18px;overflow:hidden}
+.nav{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.navbtn{border:0;background:var(--surface);color:var(--accent);font:600 16px/1 inherit;min-height:40px;min-width:44px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.navt{font-size:17px;font-weight:600}
+.fn{font-size:13px;color:var(--muted);line-height:1.35}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{background:var(--surface);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.tv{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.recap{background:var(--surface);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:13px;font-weight:600;color:var(--muted)}
+.marks{display:flex;justify-content:space-between}
+.mark{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px}
+.mv{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.rl{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+.rl span:first-child{color:var(--muted)}
+.rl span:last-child{font-variant-numeric:tabular-nums}
+.leak{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:2px;padding:10px 0 0;border:0;border-top:1px solid var(--sep);background:none;color:var(--text);font:inherit;text-align:left}
+.lt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.lr{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+.lr span:first-child{color:var(--muted)}
+.lr b{font-weight:600}
+.lr b.bad{color:var(--danger)}
+.chev{color:var(--muted);flex:none}
+.sc{background:var(--surface);border-radius:12px;padding:14px 16px}
+.grid{display:grid;grid-template-columns:44px repeat(9,minmax(0,1fr));font-size:13px;text-align:center;row-gap:6px;font-variant-numeric:tabular-nums}
+.grid .h{text-align:left;color:var(--muted)}
+</style>
+</helmet>
+<div class="board">
+<sc-for list="{{phones}}" as="p" hint-placeholder-count="3">
+<div class="col">
+<div class="cap">{{p.label}}</div>
+<div class="phone {{p.cls}}">
+<div class="scr">
+<div class="nav">
+<button class="navbtn" type="button" aria-label="Terug"><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg></button>
+<span class="navt">Ronde</span>
+<button class="navbtn" type="button">Delen</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<div style="font-size:18px;font-weight:700">{{p.course}}</div>
+<div class="fn" style="font-size:15px">{{p.meta}}</div>
+</div>
+<div class="tiles">
+<div class="tile"><span class="fn">Score</span><span class="tv">{{p.score}}</span></div>
+<div class="tile"><span class="fn">T.o.v. par</span><span class="tv">{{p.toPar}}</span></div>
+<div class="tile"><span class="fn">Punten</span><span class="tv">{{p.points}}</span></div>
+<div class="tile"><span class="fn">Putts</span><span class="tv">{{p.putts}}</span></div>
+<div class="tile"><span class="fn">Fairways</span><span class="tv">{{p.fir}}</span></div>
+<div class="tile"><span class="fn">Greens</span><span class="tv">{{p.gir}}</span></div>
+</div>
+<div class="recap">
+<span class="lbl">Zo ging het</span>
+<div class="marks">
+<div class="mark"><span class="mv">0</span><span class="fn">Eagle</span></div>
+<div class="mark"><span class="mv">{{p.birdies}}</span><span class="fn">Birdie</span></div>
+<div class="mark"><span class="mv">{{p.pars}}</span><span class="fn">Par</span></div>
+<div class="mark"><span class="mv">{{p.bogeys}}</span><span class="fn">Bogey</span></div>
+<div class="mark"><span class="mv">{{p.doubles}}</span><span class="fn">Dubbel+</span></div>
+</div>
+<div class="rl"><span>Beste hole</span><span>{{p.best}}</span></div>
+<div class="rl"><span>Lastigste hole</span><span>{{p.worst}}</span></div>
+<div class="rl"><span>Uit</span><span>{{p.out}}</span></div>
+<div class="rl"><span>In</span><span>{{p.inn}}</span></div>
+<button class="leak" type="button" aria-label="{{p.a11y}}">
+<span class="lt">
+<span class="lr"><span>Grootste lek</span><b class="{{p.vcls}}">{{p.leak}}</b></span>
+<span class="fn">{{p.sub}}</span>
+</span>
+<svg class="chev" width="8" height="13" viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5 7.5 7.5l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+</button>
+</div>
+<div class="sc">
+<div class="fn" style="margin-bottom:8px">Scorekaart</div>
+<div class="grid">
+<span class="h">Hole</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>
+<span class="h">Par</span><span>4</span><span>5</span><span>3</span><span>4</span><span>4</span><span>3</span><span>4</span><span>5</span><span>4</span>
+<span class="h">Eric</span><span>5</span><span>6</span><span>4</span><span>5</span><span>3</span><span>5</span><span>6</span><span>6</span><span>4</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1350,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+const leak = { course: "Golfclub De Pan", meta: "zaterdag 6 december 2026 · Geel · Stableford", score: "88", toPar: "+16", points: "34", putts: "36", fir: "6/14", gir: "4/18", birdies: "1", pars: "6", bogeys: "7", doubles: "4", best: "Birdie op hole 5", worst: "+3 op hole 12", out: "44 (+8)", inn: "44 (+8)", leak: "3 drie-putts", vcls: "bad", sub: "Je 5 beste rondes: 0,8 per ronde", a11y: "Grootste lek deze ronde: 3 drie-putts. In je 5 beste rondes 0,8 per ronde. Open details." };
+const calm = { course: "Spaarnwoude", meta: "woensdag 3 december 2026 · Wit · Strokeplay", score: "82", toPar: "+10", points: "38", putts: "31", fir: "8/14", gir: "6/18", birdies: "2", pars: "8", bogeys: "6", doubles: "2", best: "Birdie op hole 9", worst: "+2 op hole 4", out: "41 (+5)", inn: "41 (+5)", leak: "Geen: in balans", vcls: "", sub: "Niets kostte je een halve slag meer dan in je 5 beste rondes.", a11y: "Grootste lek deze ronde: geen, je spel was in balans. Open details." };
+return { phones: [
+Object.assign({ label: "Licht · regel onderaan Zo ging het, tik opent het detail", cls: "th-light" }, leak),
+Object.assign({ label: "Donker", cls: "th-dark" }, leak),
+Object.assign({ label: "Licht · ronde zonder lek. Geen regel bij minder dan 5 afgeronde rondes of een lopende ronde", cls: "th-light" }, calm)
+] };
+}
+}
+</script>
+</body>
+</html>

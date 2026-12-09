@@ -73,6 +73,12 @@ Designers and coding agents start from it; product decisions below still bind th
   numbers, a group of form controls) uses `InsetSection` from
   `src/ui/inset-section.tsx`. It draws the same header, corners and insets as
   `InsetList`, so Stats, Profile, Home and round detail read as one list.
+  Both header drawings (SwiftUI and RN) use `SECTION_HEADER_INK` (`textMuted`,
+  5.96:1 light / 7.77:1 dark on `bg`), never the system `secondaryLabel`
+  (3.30:1 on light `bg`); `tokens.test.ts` checks 4.5:1.
+- **chartOther** is the fill for chart bars that are not the point (the leak
+  detail's other rounds, APP-1288). It is a mark on `surface`: light `#8b958c`
+  (3.10:1), dark `#6d7b72` (3.80:1). Only use it on `surface`.
 - **Swipe actions:** the glyph on a swipe capsule is `onSwipe`, never a literal.
 - **Live Activity** (`features/live/hole/hole-activity.tsx`) runs in the widget
   runtime and cannot import tokens, so it declares its palette inline; its
@@ -187,6 +193,7 @@ contrast fixes only: field placeholders and the "Connecting…" note
 | Phone: scoring marks `albatross` / `birdie` / `par` / `bogey` / `double` on `bg` (3:1) (APP-1248; birdie was `course.birdie`, par `accentFill`, bogey and double `textMuted`) | light | new tokens | 5.18 / 4.71 / 5.29 / 4.70 / 6.51 |
 | Phone: the same marks on `surface2`, the lowest ground (3:1) (APP-1248) | light | new tokens | 4.74 / 4.31 / 4.84 / 4.30 / 5.96 |
 | Phone: every dark scoring mark on `bg` / `surface` / `surface2` (3:1) (APP-1248) | dark | new tokens | each ≥ 5.1 |
+| Phone: `chartOther` chart mark on `surface` (3:1) (APP-1288) | light / dark | new | 3.10 / 3.80 |
 | Phone: every dark-scheme pair | dark | unchanged | unchanged (already ≥ 4.5) |
 
 

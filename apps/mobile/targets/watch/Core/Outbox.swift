@@ -43,8 +43,26 @@ public actor Outbox {
     case retry
   }
 
+  /// The phone's answer to one entry: `rev` comes with `saved`, the phone's
+  /// context revision once the save resolved (`ConfirmedEntry`).
+  public struct Answer: Equatable, Sendable {
+    public var reply: Reply
+    public var rev: Double?
+
+    public init(_ reply: Reply, rev: Double? = nil) {
+      self.reply = reply
+      self.rev = rev
+    }
+
+    public static let saved = Answer(.saved)
+    public static let rejected = Answer(.rejected)
+    public static let retry = Answer(.retry)
+  }
+
   public struct Outcome: Equatable, Sendable {
     public var saved: [Entry] = []
+    /// The revision of each saved entry the phone sent one with, by id.
+    public var revs: [String: Double] = [:]
     public var rejected: [Entry] = []
     /// Still waiting.
     public var remaining = 0
@@ -91,8 +109,13 @@ public actor Outbox {
   public var count: Int { entries.count }
 
   /// Sends what waits, oldest first, until the outbox is empty, the phone
-  /// asks to retry, or `send` throws (the phone is out of reach).
-  public func flush(_ send: @Sendable (Entry) async throws -> Reply) async -> Outcome {
+  /// asks to retry, `send` throws (the phone is out of reach), or `ready`
+  /// says no. `ready` is asked before each send: the phone can lose its round
+  /// (sign-out) while one is out, and what is left then waits on disk.
+  public func flush(
+    when ready: @Sendable () async -> Bool = { true },
+    _ send: @Sendable (Entry) async throws -> Answer
+  ) async -> Outcome {
     var outcome = Outcome()
     guard !flushing else {
       outcome.remaining = entries.count
@@ -102,19 +125,21 @@ public actor Outbox {
     defer { flushing = false }
     var sent = Set<String>()
     while let entry = entries.first(where: { !sent.contains($0.id) }) {
+      guard await ready() else { break }
       sent.insert(entry.id)
-      let reply: Reply
+      let answer: Answer
       do {
-        reply = try await send(entry)
+        answer = try await send(entry)
       } catch {
         break
       }
-      if reply == .retry { break }
+      if answer.reply == .retry { break }
       // Replaced or removed while it was out: only this one goes.
       entries.removeAll { $0.id == entry.id }
       try? save()
-      if reply == .saved {
+      if answer.reply == .saved {
         outcome.saved.append(entry)
+        outcome.revs[entry.id] = answer.rev
       } else {
         outcome.rejected.append(entry)
       }
@@ -125,5 +150,23 @@ public actor Outbox {
 
   private func save() throws {
     try LocalFile.write(JSONEncoder().encode(entries), to: file)
+  }
+}
+
+extension Outbox {
+  /// Whether the watch sends its outbox while the phone says `phone`
+  /// (APP-1200). With no round on the phone (signed out, or none started)
+  /// nothing there can save an entry: entries wait on disk, unsent, and go
+  /// when a round's context arrives. Before the phone's first context they go
+  /// as soon as it is in reach.
+  public static func sends(phone: PhoneState?) -> Bool {
+    if case .some(.none) = phone { return false }
+    return true
+  }
+
+  /// Whether to send again later: entries still wait and the phone has a
+  /// round to save them to.
+  public static func resends(remaining: Int, phone: PhoneState?) -> Bool {
+    remaining > 0 && sends(phone: phone)
   }
 }

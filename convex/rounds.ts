@@ -1,8 +1,14 @@
 import {
+	haversineMeters,
+	type LatLng,
+	polygonCentroid,
+} from "@fairway/core/geo";
+import {
 	roundDifferential,
 	roundPlayingHandicap,
 	WHS_WINDOW,
 } from "@fairway/core/handicap";
+import { LEAK_WINDOW, type LeakRound } from "@fairway/core/leak";
 import { checkHoleRefs } from "@fairway/core/loops";
 import {
 	countedStrokes,
@@ -731,6 +737,106 @@ export const holeResults = query({
 			});
 		}
 		return results;
+	},
+});
+
+/**
+ * The owner's per-hole fields of one finished round, with each marked shot's
+ * distance to the green centre: the input of `@fairway/core/leak`.
+ */
+async function leakRound(
+	ctx: QueryCtx,
+	round: Doc<"rounds">,
+	load: {
+		holesOf: (courseId: Id<"courses">) => Promise<Doc<"holes">[]>;
+		greensOf: (courseId: Id<"courses">) => Promise<Map<string, LatLng>>;
+		nameOf: (courseId: Id<"courses">) => Promise<string>;
+	},
+): Promise<LeakRound> {
+	const [courseName, allHoles, greens, scores, shots] = await Promise.all([
+		load.nameOf(round.courseId),
+		load.holesOf(round.courseId),
+		load.greensOf(round.courseId),
+		roundScores(ctx, round._id),
+		ctx.db
+			.query("shots")
+			.withIndex("by_round", (q) => q.eq("roundId", round._id))
+			.collect(),
+	]);
+	shots.sort((a, b) => a.markedAt - b.markedAt);
+	return {
+		id: round._id,
+		startedAt: round.startedAt,
+		courseId: round.courseId,
+		courseName,
+		differential: round.scoreDifferential ?? null,
+		holes: holesOfRound(round, allHoles).map((hole, holeIndex) => {
+			const s = scoreAt(scores, holeIndex, OWNER_INDEX);
+			const green = greens.get(hole.ref);
+			const marked = shots.filter(
+				(shot) => shot.holeIndex === holeIndex && shot.userId === round.userId,
+			);
+			return {
+				ref: hole.ref,
+				par: hole.par,
+				strokes: s?.strokes,
+				putts: s?.putts,
+				penalties: s?.penalties,
+				nr: s?.nr,
+				fir: s?.fir,
+				firMiss: s?.firMiss,
+				gir: s?.gir,
+				// Convex leaves an `undefined` field out of the result.
+				shotMeters:
+					green && marked.length > 0
+						? marked.map((shot) =>
+								Math.round(haversineMeters(shot.position, green)),
+							)
+						: undefined,
+			};
+		}),
+	};
+}
+
+/**
+ * The owner's per-hole fields over their latest finished rounds played with
+ * their own ball (the biggest-leak window), and `round` when asked for one of
+ * their finished rounds, whether or not it is in the window. Owner only, like
+ * `holeResults`.
+ */
+export const leakRounds = query({
+	args: { roundId: v.optional(v.id("rounds")) },
+	handler: async (ctx, { roundId }) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return { rounds: [], round: null };
+		const rounds = await finishedRounds(ctx, userId, { limit: LEAK_WINDOW });
+		const load = {
+			holesOf: perCourse((courseId) => courseHoles(ctx, courseId)),
+			greensOf: perCourse(async (courseId) => {
+				const geometry = await ctx.db
+					.query("holeGeometry")
+					.withIndex("by_course", (q) => q.eq("courseId", courseId))
+					.collect();
+				return new Map(
+					geometry.flatMap((g) =>
+						g.greens[0] ? [[g.ref, polygonCentroid(g.greens[0])] as const] : [],
+					),
+				);
+			}),
+			nameOf: perCourse(
+				async (courseId) =>
+					(await ctx.db.get(courseId))?.name ?? "Unknown course",
+			),
+		};
+		const asked = roundId ? await findOwnRound(ctx, roundId) : null;
+		const one =
+			asked?.status === "finished" && countsForPlayer(asked.format)
+				? asked
+				: null;
+		return {
+			rounds: await Promise.all(rounds.map((r) => leakRound(ctx, r, load))),
+			round: one ? await leakRound(ctx, one, load) : null,
+		};
 	},
 });
 

@@ -1257,6 +1257,67 @@ describe("clubs and shots", () => {
 	});
 });
 
+describe("biggest leak", () => {
+	it("returns the owner's per-hole fields and never another user's", async () => {
+		const { t, alice, bob, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.setScore, {
+			roundId,
+			holeIndex: 0,
+			playerIndex: 0,
+			strokes: 6,
+			putts: 3,
+			penalties: 1,
+			fir: false,
+			firMiss: "left",
+		});
+		await alice.mutation(api.shots.mark, {
+			roundId,
+			holeIndex: 0,
+			position: { lat: 51.6, lng: 4.87 },
+		});
+		const active = await alice.query(api.rounds.leakRounds, { roundId });
+		// A round in play is neither in the window nor a round to look at.
+		expect(active).toEqual({ rounds: [], round: null });
+		await alice.mutation(api.rounds.finish, { roundId });
+
+		const own = await alice.query(api.rounds.leakRounds, { roundId });
+		expect(own.rounds).toHaveLength(1);
+		expect(own.round?.id).toBe(roundId);
+		const [first] = own.rounds[0].holes;
+		expect(first).toMatchObject({
+			ref: course.holes[0].ref,
+			strokes: 6,
+			putts: 3,
+			penalties: 1,
+			fir: false,
+			firMiss: "left",
+		});
+		expect(first.par).toBeTypeOf("number");
+		// The catalog course has green geometry, so the shot has a distance.
+		const geometry = await t.run((ctx) =>
+			ctx.db
+				.query("holeGeometry")
+				.withIndex("by_course", (q) => q.eq("courseId", course.course._id))
+				.collect(),
+		);
+		expect(
+			geometry.some((g) => g.ref === first.ref && g.greens.length > 0),
+		).toBe(true);
+		expect(first.shotMeters).toHaveLength(1);
+		expect(own.rounds[0].holes[1].strokes).toBeUndefined();
+
+		expect(await bob.query(api.rounds.leakRounds, { roundId })).toEqual({
+			rounds: [],
+			round: null,
+		});
+		expect(await t.query(api.rounds.leakRounds, { roundId })).toEqual({
+			rounds: [],
+			round: null,
+		});
+	});
+});
+
 describe("account", () => {
 	it("names the verified caller, or nobody", async () => {
 		const { t, alice } = await setup();

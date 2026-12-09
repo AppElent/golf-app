@@ -7,7 +7,7 @@
     "@fairway/core": "workspace:*",
     "@sentry/react-native": "~8.28.0",
     "convex": "^1.50.0",
-    "convex-helpers": "^0.1.135",
+    "convex-helpers": "^0.1.137",
     "expo": "~58.0.0",
     "expo-apple-authentication": "~58.0.0",
     "expo-application": "~58.1.2",
@@ -60,7 +60,8 @@
   },
   "scripts": {
     "start": "expo start --dev-client",
-    "ios": "expo run:ios",
+    "ios": "node scripts/devbuild-ios.mjs",
+    "devbuild:ios": "node scripts/devbuild-ios.mjs",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "test": "jest --passWithNoTests",

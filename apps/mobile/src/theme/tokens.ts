@@ -49,6 +49,9 @@ export const darkColors = {
 	par: "#3fbf7a",
 	bogey: "#5aaeff",
 	double: "#8e8cff",
+	/** Chart bars that are not the point (the leak detail's other rounds): a
+	 *  mark, at least 3:1 against surface. */
+	chartOther: "#6d7b72",
 	/** The bunker toggle when on, and its text; the same in both schemes. */
 	sand: "#c9a35a",
 	onSand: "#1d1608",
@@ -86,6 +89,7 @@ export const lightColors: Tokens = {
 	par: "#1a7348",
 	bogey: "#2b6cc4",
 	double: "#4b48b8",
+	chartOther: "#8b958c",
 	sand: "#c9a35a",
 	onSand: "#1d1608",
 };

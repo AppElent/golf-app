@@ -1,4 +1,5 @@
 const mockCaptureException = jest.fn();
+const mockCaptureMessage = jest.fn();
 const mockProcessors: Array<(event: Record<string, unknown>) => unknown> = [];
 const mockWithScope = jest.fn((callback: (scope: unknown) => void) =>
 	callback({
@@ -8,14 +9,21 @@ const mockWithScope = jest.fn((callback: (scope: unknown) => void) =>
 );
 jest.mock("@sentry/react-native", () => ({
 	captureException: (error: unknown) => mockCaptureException(error),
+	captureMessage: (message: string, context: unknown) =>
+		mockCaptureMessage(message, context),
 	withScope: (callback: (scope: unknown) => void) => mockWithScope(callback),
 }));
 jest.mock("./init", () => ({ sentryEnabled: true }));
 
-import { reportConvexCallFailure, reportError } from "./report";
+import {
+	reportConvexCallFailure,
+	reportError,
+	reportWatchEntryRejected,
+} from "./report";
 
 beforeEach(() => {
 	mockCaptureException.mockReset();
+	mockCaptureMessage.mockReset();
 	mockWithScope.mockClear();
 	mockProcessors.length = 0;
 });
@@ -73,5 +81,30 @@ describe("reportConvexCallFailure", () => {
 				],
 			},
 		});
+	});
+});
+
+describe("reportWatchEntryRejected", () => {
+	it("sends the entry's kind, round and reason only", () => {
+		reportWatchEntryRejected({
+			kind: "score",
+			roundId: "r1",
+			reason: "ConvexError",
+		});
+		expect(mockCaptureMessage).toHaveBeenCalledWith("Watch entry rejected", {
+			level: "warning",
+			tags: { watch_entry_kind: "score", reason: "ConvexError" },
+			contexts: { watchEntry: { roundId: "r1" } },
+			fingerprint: ["watch-entry-rejected", "ConvexError"],
+		});
+	});
+
+	it("never throws into the reply to the watch", () => {
+		mockCaptureMessage.mockImplementationOnce(() => {
+			throw new Error("sdk down");
+		});
+		expect(() =>
+			reportWatchEntryRejected({ kind: "hole", roundId: "r1", reason: "x" }),
+		).not.toThrow();
 	});
 });
