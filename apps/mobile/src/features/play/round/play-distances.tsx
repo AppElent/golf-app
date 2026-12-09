@@ -8,23 +8,17 @@ import {
 	hazardsInPlay,
 } from "@fairway/core/hole-view";
 import { StyleSheet, View } from "react-native";
-import { fmt, useI18n } from "../../../i18n";
+import { useI18n } from "../../../i18n";
 import { course, spacing } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { HudGlass } from "../hud/hud-glass";
 import { hudStyles, hudTextShadow } from "../hud/hud-styles";
+import { hazardText } from "./hazard-text";
 
 /** How far ahead the list reaches: all of a hole, from any tee. */
 const HAZARDS_MAX_METERS = 650;
 /** What fits over the map: the nearest ones, the rest come up as you play. */
 const HAZARDS_LISTED = 5;
-
-/** Which way to look: the same in every language. */
-const SIDE_ARROW: Record<HazardInPlay["side"], string> = {
-	left: "←",
-	right: "→",
-	center: "↑",
-};
 
 export function PlayDistances({
 	top,
@@ -94,26 +88,13 @@ export function PlayDistances({
 
 function HazardRow({ hazard, units }: { hazard: HazardInPlay; units: Units }) {
 	const { t } = useI18n();
-	const reach = distanceValue(hazard.reach, units);
-	const carry = distanceValue(hazard.carry, units);
-	const kind = hazard.kind === "water" ? t.play.water : t.play.bunker;
-	const side = {
-		left: t.play.sideLeft,
-		right: t.play.sideRight,
-		center: t.play.sideCenter,
-	}[hazard.side];
+	const { shown, spoken } = hazardText(hazard, units, t.play);
 	return (
 		<View
 			testID={`hazard-${hazard.kind}`}
 			style={styles.hazard}
 			accessible
-			accessibilityLabel={fmt(t.play.hazardRow, {
-				kind,
-				side,
-				reach,
-				carry,
-				units,
-			})}
+			accessibilityLabel={spoken}
 		>
 			<View
 				style={[
@@ -124,8 +105,8 @@ function HazardRow({ hazard, units }: { hazard: HazardInPlay; units: Units }) {
 					},
 				]}
 			/>
-			<AppText variant="caption" style={styles.hazardText}>
-				{SIDE_ARROW[hazard.side]} {reach}/{carry}
+			<AppText variant="caption" numberOfLines={1} style={styles.hazardText}>
+				{shown}
 			</AppText>
 		</View>
 	);

@@ -8,8 +8,10 @@
  * measurement. `.swipeActions` only exists inside a `List`, which is why the
  * whole group is one.
  *
- * The negative margin undoes the screen gutter so the List's own inset-grouped
- * margins meet the screen edge at the system distance.
+ * The negative margin undoes the screen gutter and the section's horizontal
+ * margin puts it back, so the card sits on the screen gutter like an
+ * `InsetSection` beside it on every width (SwiftUI's own margin varies by
+ * device).
  */
 import {
 	Button,
@@ -52,7 +54,12 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { Children, Fragment, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { metrics, useAppearance, useTokens } from "../theme";
+import {
+	metrics,
+	SECTION_HEADER_INK,
+	useAppearance,
+	useTokens,
+} from "../theme";
 import {
 	type InsetListProps,
 	type InsetRowProps,
@@ -78,7 +85,7 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 		measured ?? estimateHeight(Children.count(children), header, footer);
 
 	return (
-		<View style={{ marginHorizontal: -16 }}>
+		<View style={{ marginHorizontal: -metrics.screenGutter }}>
 			<Host
 				colorScheme={scheme}
 				seedColor={tokens.accent}
@@ -93,8 +100,25 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 					]}
 				>
 					<Section
-						modifiers={[listSectionMargins({ edges: "vertical", length: 0 })]}
-						title={header}
+						modifiers={[
+							listSectionMargins({ edges: "vertical", length: 0 }),
+							listSectionMargins({
+								edges: "horizontal",
+								length: metrics.screenGutter,
+							}),
+						]}
+						header={
+							header ? (
+								<Text
+									modifiers={[
+										font({ textStyle: "subheadline", weight: "semibold" }),
+										foregroundStyle(tokens[SECTION_HEADER_INK]),
+									]}
+								>
+									{header}
+								</Text>
+							) : undefined
+						}
 						footer={footer ? <Text>{footer}</Text> : undefined}
 					>
 						{children}

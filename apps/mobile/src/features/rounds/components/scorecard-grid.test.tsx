@@ -5,7 +5,7 @@ import {
 	PREFERENCE_KEYS,
 	writePreference,
 } from "../../../prefs/local-preference";
-import { AppearanceProvider } from "../../../theme";
+import { AppearanceProvider, darkColors } from "../../../theme";
 import { ScorecardGrid } from "./scorecard-grid";
 import { cardRows } from "./scorecard-model";
 
@@ -71,5 +71,40 @@ describe("ScorecardGrid stroke dots", () => {
 		const { paddingTop } = StyleSheet.flatten(cell?.props.style);
 		const dotsBottom = StyleSheet.flatten(dots.props.style).top + dot.height;
 		expect(paddingTop - dotsBottom).toBeGreaterThanOrEqual(3);
+	});
+});
+
+describe("ScorecardGrid scoring colours (APP-1248)", () => {
+	it("draws each mark in its scoring token, an albatross apart from an eagle", async () => {
+		writePreference(PREFERENCE_KEYS.locale, "en");
+		writePreference(PREFERENCE_KEYS.appearance, "dark");
+		// Par 4s: 1 is an albatross, 2 an eagle, 3 a birdie, 5 a bogey, 7 a double.
+		const marked = [1, 2, 3, 4, 5, 7].map((strokes, holeIndex) => ({
+			holeIndex,
+			playerIndex: 0,
+			strokes,
+		}));
+		const none = [Array.from({ length: 9 }, () => 0)];
+		await render(
+			<AppearanceProvider>
+				<LocaleProvider>
+					<ScorecardGrid
+						holes={holes}
+						players={[{ name: "Piet" }]}
+						rows={cardRows(holes, marked, none)}
+					/>
+				</LocaleProvider>
+			</AppearanceProvider>,
+		);
+		const border = (id: string) =>
+			StyleSheet.flatten(screen.getByTestId(id).props.style).borderColor;
+		expect(border("mark-albatross")).toBe(darkColors.albatross);
+		expect(border("mark-eagle")).toBe(darkColors.eagle);
+		expect(border("mark-birdie")).toBe(darkColors.birdie);
+		expect(border("mark-bogey")).toBe(darkColors.bogey);
+		expect(border("mark-double")).toBe(darkColors.double);
+		// Par has no shape to colour.
+		expect(screen.queryByTestId("mark-par")).toBeNull();
+		writePreference(PREFERENCE_KEYS.appearance, "system");
 	});
 });

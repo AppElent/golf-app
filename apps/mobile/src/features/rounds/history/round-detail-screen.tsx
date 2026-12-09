@@ -16,6 +16,7 @@ import {
 } from "../../../theme";
 import { GhostButton } from "../../../ui/button";
 import { EmptyState } from "../../../ui/empty-state";
+import { InsetSection, InsetSectionHeader } from "../../../ui/inset-section";
 import { NavHeader } from "../../../ui/nav-header";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
@@ -189,25 +190,30 @@ export function RoundDetailScreen() {
 				))}
 			</View>
 			{recap.scored > 0 ? (
-				<RoundRecapCard
-					recap={recap}
-					holes={holes}
-					nineLabels={nineLabels}
-					vsPar={numbers.vsPar}
-					footer={
-						round.status === "finished" ? (
-							<RoundLeakLine roundId={round._id} />
-						) : null
-					}
-				/>
+				<InsetSection header={t.rounds.recap}>
+					<RoundRecapCard
+						recap={recap}
+						holes={holes}
+						nineLabels={nineLabels}
+						vsPar={numbers.vsPar}
+						footer={
+							round.status === "finished" ? (
+								<RoundLeakLine roundId={round._id} />
+							) : null
+						}
+					/>
+				</InsetSection>
 			) : null}
-			<ScorecardGrid
-				holes={holes}
-				players={text.sides}
-				rows={rows}
-				received={text.standing ? text.received : undefined}
-				gameRows={text.cardRows()}
-			/>
+			<View style={styles.section}>
+				<InsetSectionHeader title={t.scorecard.title} />
+				<ScorecardGrid
+					holes={holes}
+					players={text.sides}
+					rows={rows}
+					received={text.standing ? text.received : undefined}
+					gameRows={text.cardRows()}
+				/>
+			</View>
 			{recap.scored > 0 ? (
 				<View style={styles.offscreen} pointerEvents="none">
 					<ShareCard
@@ -250,6 +256,7 @@ const createStyles = (colors: Tokens) =>
 			gap: spacing.lg,
 		},
 		heading: { gap: spacing.xs },
+		section: { gap: spacing.sm },
 		tiles: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
 		tile: {
 			flexGrow: 1,

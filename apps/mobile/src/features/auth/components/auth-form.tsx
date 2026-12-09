@@ -11,6 +11,7 @@ import {
 	useRef,
 } from "react";
 import {
+	Image,
 	Keyboard,
 	Pressable,
 	ScrollView,
@@ -27,12 +28,22 @@ import {
 	spacing,
 	type Tokens,
 	type as typeRamp,
+	useAppearance,
 	useThemedStyles,
 	useTokens,
 } from "../../../theme";
 import { PrimaryButton } from "../../../ui/button";
 import { Screen } from "../../../ui/screen";
 import { AppText } from "../../../ui/text";
+
+/** The Fairway lockup from `docs/brand`: emerald wordmark, mint in dark mode. */
+const LOGO = {
+	light: require("../../../../assets/images/fairway-logo.png"),
+	dark: require("../../../../assets/images/fairway-logo-dark.png"),
+};
+/** The lockup's own proportions (1200 × 320). */
+const LOGO_RATIO = 1200 / 320;
+const LOGO_HEIGHT = 56;
 
 /** Clear space kept between a focused field and the keyboard's top edge. */
 const KEYBOARD_MARGIN = spacing.md;
@@ -48,12 +59,14 @@ export function AuthScreen({
 	footer,
 	children,
 }: {
-	title: string;
+	/** Left out where the logo's wordmark already says it (sign-in). */
+	title?: string;
 	subtitle?: string;
 	footer?: ReactNode;
 	children: ReactNode;
 }) {
 	const styles = useThemedStyles(createStyles);
+	const { scheme } = useAppearance();
 	const scroll = useRef<ScrollViewInstance>(null);
 	const offset = useRef(0);
 	// `automaticallyAdjustKeyboardInsets` scrolls a focused field only until its
@@ -94,10 +107,20 @@ export function AuthScreen({
 				showsVerticalScrollIndicator={false}
 			>
 				<View style={styles.brand}>
-					<View style={styles.mark} />
-					<AppText variant="display" accessibilityRole="header">
-						{title}
-					</AppText>
+					<Image
+						testID="auth-logo"
+						source={LOGO[scheme]}
+						style={styles.logo}
+						resizeMode="contain"
+						accessibilityRole={title ? "image" : "header"}
+						accessibilityLabel="Fairway"
+						accessible
+					/>
+					{title ? (
+						<AppText variant="display" accessibilityRole="header">
+							{title}
+						</AppText>
+					) : null}
 					{subtitle ? <AppText variant="caption">{subtitle}</AppText> : null}
 				</View>
 				<RevealContext value={reveal}>{children}</RevealContext>
@@ -226,11 +249,9 @@ const createStyles = (colors: Tokens) =>
 			gap: spacing.sm,
 		},
 		brand: { gap: spacing.xs, marginBottom: spacing.lg },
-		mark: {
-			width: 40,
-			height: 40,
-			borderRadius: radius.pill,
-			backgroundColor: colors.accentFill,
+		logo: {
+			width: LOGO_HEIGHT * LOGO_RATIO,
+			height: LOGO_HEIGHT,
 			marginBottom: spacing.sm,
 		},
 		input: {

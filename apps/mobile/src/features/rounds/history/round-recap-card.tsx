@@ -4,9 +4,16 @@ import { RESULT_BUCKETS, resultBucket } from "@fairway/core/scoring";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
-import { radius, spacing, type Tokens, useThemedStyles } from "../../../theme";
+import {
+	radius,
+	spacing,
+	type Tokens,
+	useThemedStyles,
+	useTokens,
+} from "../../../theme";
 import { AppText } from "../../../ui/text";
 
+/** What a round's results were, in the round detail's "How it went" section. */
 export function RoundRecapCard({
 	recap,
 	holes,
@@ -22,6 +29,7 @@ export function RoundRecapCard({
 	footer?: ReactNode;
 }) {
 	const { t } = useI18n();
+	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
 	const resultName = (toPar: number) => {
 		const bucket = resultBucket(toPar);
@@ -46,7 +54,6 @@ export function RoundRecapCard({
 
 	return (
 		<View style={styles.recap}>
-			<AppText variant="label">{t.rounds.recap}</AppText>
 			{recap.holesInOne.map((holeIndex) => (
 				<AppText key={holeIndex} variant="row" style={styles.highlight}>
 					{fmt(t.rounds.holeInOne, {
@@ -60,6 +67,10 @@ export function RoundRecapCard({
 						<AppText variant="title" style={styles.value}>
 							{recap.marks[m]}
 						</AppText>
+						<View
+							testID={`recap-mark-${m}`}
+							style={[styles.swatch, { backgroundColor: colors[m] }]}
+						/>
 						<AppText variant="footnote" numberOfLines={1} adjustsFontSizeToFit>
 							{t.rounds.markShort[m]}
 						</AppText>
@@ -101,14 +112,11 @@ function RecapLine({ label, value }: { label: string; value: string }) {
 
 const createStyles = (colors: Tokens) =>
 	StyleSheet.create({
-		recap: {
-			gap: spacing.sm,
-			padding: spacing.md,
-			backgroundColor: colors.surface,
-			borderRadius: radius.lg,
-		},
+		recap: { gap: spacing.sm },
 		marks: { flexDirection: "row", justifyContent: "space-between" },
 		mark: { alignItems: "center", flex: 1, gap: 2 },
+		/** The bucket's scoring colour, as on the Stats distribution. */
+		swatch: { width: 20, height: 4, borderRadius: radius.pill },
 		value: { fontVariant: ["tabular-nums"] },
 		highlight: { color: colors.accent },
 		recapLine: {

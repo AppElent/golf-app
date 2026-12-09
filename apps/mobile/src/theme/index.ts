@@ -13,6 +13,7 @@ export {
 	darkColors,
 	metrics,
 	radius,
+	SECTION_HEADER_INK,
 	spacing,
 	type,
 } from "./tokens";

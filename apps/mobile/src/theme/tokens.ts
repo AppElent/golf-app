@@ -36,8 +36,19 @@ export const darkColors = {
 	accentFill: "#3fbf7a",
 	onDanger: "#08130d",
 	scrim: "rgba(0, 0, 0, 0.6)",
-	/** Eagle chart fill: a mark, so at least 3:1 against bg, surface and surface2. */
+	/**
+	 * Scoring marks, one per result bucket (`ResultBucket` in
+	 * `@fairway/core/scoring`): the Stats distribution, the round recap and the
+	 * scorecard grid. Marks, not text, so each reaches 3:1 against bg, surface
+	 * and surface2 (`tokens.test.ts`). Under par is warm, par is green, over par
+	 * is cool.
+	 */
+	albatross: "#f27bd6",
 	eagle: "#ff9f0a",
+	birdie: "#ff6f5e",
+	par: "#3fbf7a",
+	bogey: "#5aaeff",
+	double: "#8e8cff",
 	/** Chart bars that are not the point (the leak detail's other rounds): a
 	 *  mark, at least 3:1 against surface. */
 	chartOther: "#6d7b72",
@@ -72,7 +83,12 @@ export const lightColors: Tokens = {
 	accentFill: "#1a7348",
 	onDanger: "#ffffff",
 	scrim: "rgba(0, 0, 0, 0.4)",
+	albatross: "#b0308f",
 	eagle: "#c07000",
+	birdie: "#c8372b",
+	par: "#1a7348",
+	bogey: "#2b6cc4",
+	double: "#4b48b8",
 	chartOther: "#8b958c",
 	sand: "#c9a35a",
 	onSand: "#1d1608",
@@ -111,6 +127,8 @@ export const course = {
 	bunkerOverlay: "rgba(233, 216, 166, 0.45)",
 	/** Tee markers, by the color a tee plays from. */
 	teeMarker: TEE_MARKER_COLORS as Record<string, string>,
+	/** The Play map's birdie colour; scoring marks elsewhere use the themed
+	 *  scoring tokens (`birdie`). */
 	birdie: "#e0532f",
 } as const;
 
@@ -225,3 +243,10 @@ export const chrome = {
 } as const;
 
 export type Tokens = { readonly [K in keyof typeof darkColors]: string };
+
+/**
+ * The ink of a grouped-list section header, on both drawings (the SwiftUI
+ * `List` header and the RN one). A themed token, not the system's
+ * `secondaryLabel`, which is 3.3:1 on light `bg` and fails text contrast.
+ */
+export const SECTION_HEADER_INK = "textMuted" satisfies keyof Tokens;
