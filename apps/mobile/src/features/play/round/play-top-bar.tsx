@@ -1,5 +1,6 @@
 import { distanceValue, type Units } from "@fairway/core/format";
 import { useRouter } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, View } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing, type as typeRamp } from "../../../theme";
@@ -13,23 +14,26 @@ import { hudStyles, hudTextCap } from "../hud/hud-styles";
 
 export function PlayTopBar({
 	top,
-	title,
+	holeNumber,
 	meta,
 	holeIndex,
 	holeCount,
 	units,
 	onGoTo,
+	onOpenHoles,
 	ringZoom,
 	onRingZoom,
 	offline = false,
 }: {
 	top: number;
-	title: string;
+	holeNumber: string | number;
 	meta: { par: number; strokeIndex: number; lengthMeters?: number } | undefined;
 	holeIndex: number;
 	holeCount: number;
 	units: Units;
 	onGoTo: (holeIndex: number) => void;
+	/** The title was tapped: lists every hole. */
+	onOpenHoles: () => void;
 	ringZoom: RingZoom;
 	onRingZoom: (zoom: RingZoom) => void;
 	/** No close or scorecard: the offline fallback has nowhere else to go. */
@@ -72,15 +76,33 @@ export function PlayTopBar({
 						‹
 					</AppText>
 				</Pressable>
-				<View style={styles.switcherText} accessibilityRole="header">
-					<AppText
-						variant="row"
-						numberOfLines={1}
-						maxFontSizeMultiplier={hudTextCap.title}
-						style={[hudStyles.onHud, styles.title]}
-					>
-						{title}
-					</AppText>
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel={fmt(t.play.holeTitleLabel, {
+						n: holeNumber,
+						par: par.par,
+					})}
+					onPress={onOpenHoles}
+					style={({ pressed }) => [
+						styles.switcherText,
+						pressed && styles.pressed,
+					]}
+				>
+					<View style={styles.titleLine}>
+						<AppText
+							variant="row"
+							numberOfLines={1}
+							maxFontSizeMultiplier={hudTextCap.title}
+							style={[hudStyles.onHud, styles.title]}
+						>
+							{fmt(t.play.hole, { n: holeNumber })}
+						</AppText>
+						<SymbolView
+							name={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
+							size={14}
+							tintColor={course.hudTextMuted}
+						/>
+					</View>
 					<AppText
 						variant="caption"
 						numberOfLines={1}
@@ -96,7 +118,7 @@ export function PlayTopBar({
 								})
 							: fmt(t.play.holeMeta, par)}
 					</AppText>
-				</View>
+				</Pressable>
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel={t.play.nextHole}
@@ -156,7 +178,14 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		minHeight: hudLayout.barHeight,
 	},
-	switcherText: { flex: 1, alignItems: "center" },
+	switcherText: {
+		flex: 1,
+		alignSelf: "stretch",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	pressed: { opacity: 0.7 },
+	titleLine: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
 	title: { fontWeight: "700" },
 	chevron: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
 	chevronGlyph: { ...typeRamp.title, color: course.hudText },

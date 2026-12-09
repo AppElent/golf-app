@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { OwnerRoundStats } from "./round";
-import { aggregateStats, type RoundStatInput, statSamples } from "./stats";
+import type { HoleScore, OwnerRoundStats } from "./round";
+import {
+	aggregateStats,
+	holeAverages,
+	type RoundStatInput,
+	statSamples,
+} from "./stats";
 
 const round = ({
 	holeCount = 18,
@@ -188,5 +193,107 @@ describe("statSamples", () => {
 		]);
 		expect(a.firPct).toBeNull();
 		expect(a.girPct).toBeNull();
+	});
+});
+
+describe("holeAverages", () => {
+	const card = (from: number, to: number, pars: Record<number, number> = {}) =>
+		Array.from({ length: to - from + 1 }, (_, i) => ({
+			ref: String(from + i),
+			par: pars[from + i] ?? 4,
+		}));
+	const own = (
+		holeIndex: number,
+		result: Partial<HoleScore>,
+		playerIndex = 0,
+	): HoleScore => ({ holeIndex, playerIndex, ...result });
+	const of = (result: ReturnType<typeof holeAverages>, ref: string) =>
+		result.holes.find((h) => h.ref === ref);
+
+	it("has nothing without rounds or results", () => {
+		expect(holeAverages([])).toEqual({ rounds: 0, holes: [] });
+		expect(holeAverages([{ holes: card(1, 18), scores: [] }])).toEqual({
+			rounds: 0,
+			holes: [],
+		});
+	});
+
+	it("averages each stat over the holes that recorded it", () => {
+		const result = holeAverages([
+			{
+				holes: card(1, 18),
+				scores: [own(0, { strokes: 5, putts: 2, fir: true, gir: false })],
+			},
+			{
+				holes: card(1, 18),
+				scores: [own(0, { strokes: 4, putts: 1, fir: false })],
+			},
+			{ holes: card(1, 18), scores: [own(0, { strokes: 6 })] },
+		]);
+		expect(result).toEqual({
+			rounds: 3,
+			holes: [{ ref: "1", strokes: 5, putts: 1.5, firPct: 0.5, girPct: 0 }],
+		});
+	});
+
+	it("pools a hole by its number: full, nine-hole and back-nine rounds", () => {
+		const result = holeAverages([
+			{ holes: card(1, 18), scores: [own(9, { strokes: 4 })] },
+			// A round of the back nine alone: hole 10 is its first hole.
+			{ holes: card(10, 18), scores: [own(0, { strokes: 6 })] },
+			{ holes: card(1, 9), scores: [own(0, { strokes: 7 })] },
+			// Started on 10: the card order, so hole 10 is still index 9.
+			{
+				holes: card(1, 18),
+				scores: [own(9, { strokes: 5 }), own(0, { strokes: 3 })],
+			},
+		]);
+		expect(result.rounds).toBe(4);
+		expect(of(result, "10")?.strokes).toBe(5);
+		expect(of(result, "1")?.strokes).toBe(5);
+	});
+
+	it("leaves a picked-up hole out of strokes and putts, not its fairway", () => {
+		const result = holeAverages([
+			{
+				holes: card(1, 9),
+				scores: [own(0, { strokes: 4, putts: 2, fir: true })],
+			},
+			{
+				holes: card(1, 9),
+				scores: [own(0, { nr: true, strokes: 9, putts: 4, fir: false })],
+			},
+		]);
+		expect(of(result, "1")).toEqual({
+			ref: "1",
+			strokes: 4,
+			putts: 2,
+			firPct: 0.5,
+			girPct: null,
+		});
+	});
+
+	it("doesn't count a round of only picked-up holes", () => {
+		expect(
+			holeAverages([{ holes: card(1, 9), scores: [own(0, { nr: true })] }]),
+		).toEqual({ rounds: 0, holes: [] });
+	});
+
+	it("has no fairway on a par 3", () => {
+		const result = holeAverages([
+			{
+				holes: card(1, 9, { 3: 3 }),
+				scores: [own(2, { strokes: 3, fir: true, gir: true })],
+			},
+		]);
+		expect(of(result, "3")).toMatchObject({ firPct: null, girPct: 1 });
+	});
+
+	it("counts the owner only", () => {
+		expect(
+			holeAverages([
+				{ holes: card(1, 9), scores: [own(0, { strokes: 3 }, 1)] },
+			]),
+		).toEqual({ rounds: 0, holes: [] });
 	});
 });

@@ -11,26 +11,16 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Svg, {
-	Circle,
-	G,
-	Line,
-	Path,
-	Rect,
-	Text as SvgText,
-} from "react-native-svg";
+import Svg, { Circle, G, Line, Text as SvgText } from "react-native-svg";
 import { course, type as typeRamp } from "../../../theme";
 import { type AimArea, inArea } from "./aim-layout";
 import { AimOverlay, RING_SIZE } from "./aim-overlay";
 import type { HoleCanvasProps } from "./hole-canvas-props";
+import { HoleTurf } from "./hole-turf";
 import { shotTrail } from "./shot-trail";
 import { useAimGestures } from "./use-aim-gestures";
 
 type Ring = ReadonlyArray<LatLng>;
-
-/** Stable key from a ring's own first point (OSM rings have no ids). */
-const ringKey = (ring: Ring) =>
-	ring.length > 0 ? `${ring[0].lat},${ring[0].lng},${ring.length}` : "empty";
 
 export function HoleSchematic(props: HoleCanvasProps) {
 	const { geometry, tee, green, target, onTargetChange, greenView, insets } =
@@ -161,24 +151,9 @@ function Ground({
 }) {
 	const trail = shotTrail(shots, player, start);
 	const { project } = projector;
-	const path = (ring: Ring) =>
-		ring.length === 0
-			? ""
-			: `${ring
-					.map((p, i) => {
-						const s = project(p);
-						return `${i === 0 ? "M" : "L"}${s.x.toFixed(1)} ${s.y.toFixed(1)}`;
-					})
-					.join(" ")} Z`;
 	return (
 		<Svg width={width} height={height}>
-			<Rect width={width} height={height} fill={course.rough} />
-			{geometry.fairways.map((r) => (
-				<Path key={`f${ringKey(r)}`} d={path(r)} fill={course.fairway} />
-			))}
-			{geometry.tees.map((r) => (
-				<Path key={`t${ringKey(r)}`} d={path(r)} fill={course.tee} />
-			))}
+			<HoleTurf geometry={geometry} projector={projector} />
 			{(geometry.teeBoxes ?? []).map((box) => {
 				const at = project(box.position);
 				return (
@@ -193,15 +168,6 @@ function Ground({
 					/>
 				);
 			})}
-			{geometry.water.map((r) => (
-				<Path key={`w${ringKey(r)}`} d={path(r)} fill={course.water} />
-			))}
-			{geometry.bunkers.map((r) => (
-				<Path key={`b${ringKey(r)}`} d={path(r)} fill={course.bunker} />
-			))}
-			{geometry.greens.map((r) => (
-				<Path key={`g${ringKey(r)}`} d={path(r)} fill={course.greenFill} />
-			))}
 			{trail.slice(1).map((p, i) => {
 				const a = project(trail[i]);
 				const b = project(p);

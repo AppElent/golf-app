@@ -1257,6 +1257,164 @@ describe("clubs and shots", () => {
 	});
 });
 
+describe("hole averages on a course", () => {
+	type Who = Awaited<ReturnType<typeof setup>>["alice"];
+	type Course = NonNullable<Awaited<ReturnType<typeof setup>>["course"]>;
+
+	const firstNine = (course: Course) =>
+		course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : []));
+
+	/** A finished round with one result on its first hole. */
+	async function played(
+		who: Who,
+		course: Course,
+		result: { strokes?: number; putts?: number; nr?: boolean },
+		options: {
+			teeIndex?: number;
+			refs?: string[];
+			finish?: boolean;
+			simulated?: boolean;
+		} = {},
+	) {
+		const { teeIndex = 0, refs, finish = true, simulated } = options;
+		const roundId = await who.mutation(api.rounds.start, {
+			courseId: course.course._id,
+			teeId: course.tees[teeIndex]._id,
+			holeRefs: refs ?? firstNine(course),
+			format: "stroke",
+			players: [{ name: "Owner", handicapIndex: 18 }, { name: "Guest" }],
+			simulated,
+		});
+		await who.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, ...result },
+				{ playerIndex: 1, strokes: 12 },
+			],
+		});
+		if (finish) await who.mutation(api.rounds.finish, { roundId });
+		return roundId;
+	}
+
+	it("averages the owner's finished rounds, from any tee", async () => {
+		const { t, alice, course } = await setup();
+		const args = { courseId: course.course._id };
+		const first = course.holes[0].ref;
+		expect(await alice.query(api.rounds.courseHoleAverages, args)).toEqual({
+			rounds: 0,
+			holes: [],
+		});
+		await played(alice, course, { strokes: 4, putts: 1 });
+		await played(
+			alice,
+			course,
+			{ strokes: 6, putts: 2 },
+			{ teeIndex: course.tees.length - 1 },
+		);
+		await played(alice, course, { nr: true });
+		const result = await alice.query(api.rounds.courseHoleAverages, args);
+		expect(result.rounds).toBe(2);
+		expect(result.holes).toHaveLength(1);
+		expect(result.holes[0]).toMatchObject({
+			ref: first,
+			strokes: 5,
+			putts: 1.5,
+		});
+		expect(course.tees.length).toBeGreaterThan(1);
+		// Signed out: nothing.
+		expect(await t.query(api.rounds.courseHoleAverages, args)).toEqual({
+			rounds: 0,
+			holes: [],
+		});
+	});
+
+	it("never counts another user's rounds", async () => {
+		const { alice, bob, course } = await setup();
+		const args = { courseId: course.course._id };
+		await played(alice, course, { strokes: 4 });
+		await played(bob, course, { strokes: 9 });
+		const [mine] = (await alice.query(api.rounds.courseHoleAverages, args))
+			.holes;
+		expect(mine.strokes).toBe(4);
+		const his = await bob.query(api.rounds.courseHoleAverages, args);
+		expect(his).toMatchObject({ rounds: 1, holes: [{ strokes: 9 }] });
+	});
+
+	it("matches holes by number, not by their place in the round", async () => {
+		const { alice, course } = await setup();
+		const refs = firstNine(course);
+		// The second hole, played as the round's first.
+		await played(
+			alice,
+			course,
+			{ strokes: 7 },
+			{ refs: [...refs.slice(1), refs[0]] },
+		);
+		const { holes } = await alice.query(api.rounds.courseHoleAverages, {
+			courseId: course.course._id,
+		});
+		expect(holes).toMatchObject([{ ref: refs[1], strokes: 7 }]);
+	});
+
+	it("leaves out active and simulated rounds, scrambles and other courses", async () => {
+		const { t, alice, course } = await setup();
+		const args = { courseId: course.course._id };
+		await played(
+			alice,
+			course,
+			{ strokes: 4 },
+			{ simulated: true, finish: false },
+		);
+		const simulated = await t.run((ctx) => ctx.db.query("rounds").first());
+		if (!simulated) throw new Error("simulation missing");
+		// Finishing deletes a simulation; one left behind still never counts.
+		const { _id, _creationTime, ...copy } = simulated;
+		await t.run(async (ctx) => {
+			const left = await ctx.db.insert("rounds", {
+				...copy,
+				status: "finished",
+				simulated: true,
+			});
+			const scramble = await ctx.db.insert("rounds", {
+				...copy,
+				status: "finished",
+				simulated: undefined,
+				format: "scramble",
+			});
+			for (const roundId of [left, scramble]) {
+				await ctx.db.insert("holeScores", {
+					roundId,
+					holeIndex: 0,
+					playerIndex: 0,
+					strokes: 3,
+				});
+			}
+		});
+		await played(alice, course, { strokes: 5 }, { finish: false });
+		const none = { rounds: 0, holes: [] };
+		expect(await alice.query(api.rounds.courseHoleAverages, args)).toEqual(
+			none,
+		);
+
+		const active = await alice.query(api.rounds.active, {});
+		if (!active) throw new Error("active round missing");
+		await alice.mutation(api.rounds.finish, { roundId: active.round._id });
+		const other = (await alice.query(api.courses.list, {})).find(
+			(c) => c._id !== course.course._id,
+		);
+		if (!other) throw new Error("second course missing");
+		expect(
+			await alice.query(api.rounds.courseHoleAverages, {
+				courseId: other._id,
+			}),
+		).toEqual(none);
+		expect(
+			(await alice.query(api.rounds.courseHoleAverages, args)).rounds,
+		).toBe(1);
+	});
+});
+
 describe("biggest leak", () => {
 	it("returns the owner's per-hole fields and never another user's", async () => {
 		const { t, alice, bob, course } = await setup();

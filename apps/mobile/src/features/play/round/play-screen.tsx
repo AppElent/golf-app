@@ -9,6 +9,7 @@ import { holeLabel, type Units } from "@fairway/core/format";
 import type { LatLng } from "@fairway/core/geo";
 import { stepAlongPlay } from "@fairway/core/hole-view";
 import { learnedBag } from "@fairway/core/shots";
+import type { HoleAverages } from "@fairway/core/stats";
 import { useKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -16,7 +17,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../convex/api";
-import { useQuery } from "../../../convex/query-cache";
+import { useOptionalQuery, useQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing } from "../../../theme";
 import type { CourseDetail } from "../../courses/course-detail";
@@ -32,6 +33,7 @@ import {
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { useWatchDistances } from "../../watch/round/use-watch-distances";
 import { useRingZoom } from "../hole/ring-zoom";
+import { HoleListSheet } from "../hole-list/hole-list-sheet";
 import { hudBottomEdge, hudLayout, hudTopEdge } from "../hud/hud-layout";
 import { PlayBottomBar } from "./play-bottom-bar";
 import { PlayClubTray } from "./play-club-tray";
@@ -82,6 +84,12 @@ export function PlayScreen() {
 	const clubs = useQuery(api.clubs.list);
 	const units = useUnits();
 	const shots = useQuery(api.shots.mine);
+	// Read from the first opening on: every hole change reruns this query.
+	const [listed, setListed] = useState(false);
+	const averages = useOptionalQuery(
+		api.rounds.courseHoleAverages,
+		active && listed ? { courseId: active.round.courseId } : "skip",
+	);
 
 	if (active === null) {
 		return (
@@ -99,6 +107,8 @@ export function PlayScreen() {
 			detail={detail}
 			bag={learnedBag(effectiveBag(clubs ?? []), shots ?? [])}
 			units={units}
+			averages={averages}
+			onListHoles={() => setListed(true)}
 		/>
 	);
 }
@@ -130,12 +140,18 @@ export function PlayHole({
 	detail,
 	bag,
 	units,
+	averages,
+	onListHoles,
 	offline = false,
 }: {
 	active: ActiveRound;
 	detail: CourseDetail | null;
 	bag: ReadonlyArray<Club>;
 	units: Units;
+	/** The owner's averages here; undefined while loading, and offline. */
+	averages?: HoleAverages;
+	/** The hole list opens: time to load `averages`. */
+	onListHoles?: () => void;
 	/** Drawn from the saved copy without a connection: display only. */
 	offline?: boolean;
 }) {
@@ -216,6 +232,7 @@ export function PlayHole({
 	const [cameraMoved, setCameraMoved] = useHoleState(holeKey, () => false);
 	const [frame, setFrame] = useState(0);
 	const { ringZoom, setRingZoom } = useRingZoom();
+	const [holesOpen, setHolesOpen] = useState(false);
 	const { holeShots, pendingShot, marking, onMarkShot, pickClub } = useMarking({
 		roundId: round._id,
 		holeIndex,
@@ -318,12 +335,16 @@ export function PlayHole({
 			)}
 			<PlayTopBar
 				top={hudTop}
-				title={fmt(t.play.hole, { n: holeNumber })}
+				holeNumber={holeNumber}
 				meta={meta}
 				holeIndex={holeIndex}
 				holeCount={round.holeRefs.length}
 				units={units}
 				onGoTo={goTo}
+				onOpenHoles={() => {
+					onListHoles?.();
+					setHolesOpen(true);
+				}}
 				ringZoom={ringZoom}
 				onRingZoom={setRingZoom}
 				offline={offline}
@@ -452,6 +473,19 @@ export function PlayHole({
 						: null
 				}
 				offline={offline}
+			/>
+			<HoleListSheet
+				visible={holesOpen}
+				active={active}
+				detail={detail}
+				averages={averages}
+				units={units}
+				currentIndex={currentIndex}
+				onPick={(index) => {
+					if (index !== holeIndex) goTo(index);
+					setHolesOpen(false);
+				}}
+				onClose={() => setHolesOpen(false)}
 			/>
 		</View>
 	);
