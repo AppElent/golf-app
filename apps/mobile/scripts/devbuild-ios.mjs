@@ -6,7 +6,7 @@
 // build also writes `Debug-watchsimulator`. @expo/cli (58.1.x) picks the app to
 // install from the build log by the *shortest* CONFIGURATION_BUILD_DIR and the
 // *last* product name, so it lands on the watch widget and stops with ENOENT on
-// `watch-widget.app/Info.plist`.
+// `watchwidget.app/Info.plist`.
 //
 // This script runs the same xcodebuild (default DerivedData, so
 // `scripts/run-mobile.mjs up` finds the result), asks Xcode for the phone app's

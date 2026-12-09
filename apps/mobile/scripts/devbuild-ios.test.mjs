@@ -24,7 +24,7 @@ describe("phoneAppPath", () => {
 		const entries = [
 			target("FairwayDev", "iphonesimulator", "app"),
 			target("watch", "watchsimulator", "app"),
-			target("watch-widget", "watchsimulator", "appex"),
+			target("watchwidget", "watchsimulator", "appex"),
 		];
 		expect(phoneAppPath(entries)).toBe(
 			`${PRODUCTS}/Debug-iphonesimulator/FairwayDev.app`,
