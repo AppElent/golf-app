@@ -111,9 +111,10 @@ export function HoleListRow({
 							key={stat}
 							variant={stat === "strokes" ? "row" : "body"}
 							numberOfLines={1}
-							// "100%" is as wide as its column.
+							// "100%" is as wide as its column; it shrinks to keep the gap.
 							adjustsFontSizeToFit
 							style={[
+								styles.column,
 								stat === "strokes" ? styles.average : styles.stat,
 								{ width: columnWidth },
 							]}
@@ -171,6 +172,7 @@ const createStyles = (colors: Tokens) =>
 			fontVariant: ["tabular-nums"],
 		},
 		columns: { flexDirection: "row", alignItems: "baseline" },
+		column: { paddingLeft: 6 },
 		average: {
 			textAlign: "right",
 			fontWeight: "700",
