@@ -32,6 +32,7 @@ import {
 	sideCount,
 	validTeams,
 } from "@fairway/core/round-formats";
+import { type HoleAverages, holeAverages } from "@fairway/core/stats";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -737,6 +738,34 @@ export const holeResults = query({
 			});
 		}
 		return results;
+	},
+});
+
+/** The rounds `courseHoleAverages` reads: years of golf on one course, while
+ *  the query stays far below Convex's read limit. */
+const HOLE_AVERAGE_ROUNDS = 100;
+
+/**
+ * The owner's averages per hole on one course, from any tee, over their latest
+ * finished rounds there with their own ball: the hole list on Play.
+ */
+export const courseHoleAverages = query({
+	args: { courseId: v.id("courses") },
+	handler: async (ctx, { courseId }): Promise<HoleAverages> => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return holeAverages([]);
+		const rounds = (await finishedRounds(ctx, userId, { limit: Infinity }))
+			.filter((round) => round.courseId === courseId && !round.simulated)
+			.slice(0, HOLE_AVERAGE_ROUNDS);
+		const holes = await courseHoles(ctx, courseId);
+		return holeAverages(
+			await Promise.all(
+				rounds.map(async (round) => ({
+					holes: holesOfRound(round, holes),
+					scores: await roundScores(ctx, round._id),
+				})),
+			),
+		);
 	},
 });
 

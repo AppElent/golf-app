@@ -1,4 +1,11 @@
-import type { OwnerRoundStats } from "./round";
+import {
+	countedStrokes,
+	type HoleScore,
+	hasFairway,
+	OWNER_INDEX,
+	type OwnerRoundStats,
+	scoreAt,
+} from "./round";
 
 export interface RoundStatInput {
 	holeCount: number;
@@ -122,3 +129,82 @@ export function statSamples(
 		},
 	};
 }
+
+/** One of the owner's rounds, for averages per hole. */
+export interface PlayedRound {
+	/** The round's own holes, in its card order. */
+	holes: ReadonlyArray<{ ref: string; par: number }>;
+	scores: ReadonlyArray<HoleScore>;
+}
+
+/** The owner's averages on one hole; null where nothing was recorded. */
+export interface HoleAverage {
+	/** Hole on the course card, the same in every round there. */
+	ref: string;
+	strokes: number | null;
+	putts: number | null;
+	/** Share of fairways hit, 0 to 1; always null on a par 3. */
+	firPct: number | null;
+	girPct: number | null;
+}
+
+export interface HoleAverages {
+	/** Rounds with at least one recorded result: the sample behind `holes`. */
+	rounds: number;
+	/** Only holes with something to show. */
+	holes: HoleAverage[];
+}
+
+/**
+ * The owner's averages per hole over rounds on one course. Holes are matched by
+ * `ref`, so a back nine and a full round pool the same hole. Each stat counts
+ * as in `ownerRoundStats`: a picked-up hole has no strokes or putts, but its
+ * tee shot still counts.
+ */
+export function holeAverages(rounds: ReadonlyArray<PlayedRound>): HoleAverages {
+	const tallies = new Map<string, HoleTally>();
+	let counted = 0;
+	for (const { holes, scores } of rounds) {
+		let recorded = false;
+		holes.forEach(({ ref, par }, holeIndex) => {
+			const s = scoreAt(scores, holeIndex, OWNER_INDEX);
+			const strokes = countedStrokes(s);
+			const putts = s?.nr ? undefined : s?.putts;
+			const fir = hasFairway(par) ? s?.fir : undefined;
+			const gir = s?.gir;
+			if (strokes === null && [putts, fir, gir].every((x) => x === undefined))
+				return;
+			recorded = true;
+			const tally = tallies.get(ref) ?? {
+				strokes: [],
+				putts: [],
+				fir: [],
+				gir: [],
+			};
+			tallies.set(ref, tally);
+			if (strokes !== null) tally.strokes.push(strokes);
+			if (putts !== undefined) tally.putts.push(putts);
+			if (fir !== undefined) tally.fir.push(fir ? 1 : 0);
+			if (gir !== undefined) tally.gir.push(gir ? 1 : 0);
+		});
+		if (recorded) counted += 1;
+	}
+	return {
+		rounds: counted,
+		holes: [...tallies].map(([ref, tally]) => ({
+			ref,
+			strokes: mean(tally.strokes),
+			putts: mean(tally.putts),
+			firPct: mean(tally.fir),
+			girPct: mean(tally.gir),
+		})),
+	};
+}
+
+type HoleTally = Record<"strokes" | "putts" | "fir" | "gir", number[]>;
+
+const mean = (values: readonly number[]): number | null =>
+	ratio(
+		values.reduce((t, n) => t + n, 0),
+		values.length,
+	);
