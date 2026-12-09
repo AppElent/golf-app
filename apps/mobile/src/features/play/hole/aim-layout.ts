@@ -1,5 +1,6 @@
 /** Where the target ring and its leg labels may sit on screen. Pure. */
-import type { Point } from "@fairway/core/hole-projection";
+import type { LatLng } from "@fairway/core/geo";
+import type { Point, Projector } from "@fairway/core/hole-projection";
 
 /** The part of the map the ring works in: between the HUD's bars. */
 export interface AimArea {
@@ -34,6 +35,18 @@ export function clampToArea({ x, y }: Point, area: AimArea): Point {
 		x: clamp(x, RING_GUTTER, area.width - RING_GUTTER),
 		y: clamp(y, area.top, area.bottom),
 	};
+}
+
+/** The ring is off screen while the green, where it can go, is on it. */
+export function ringLeftBehind(
+	projector: Projector,
+	{ target, green }: { target: LatLng; green: LatLng },
+	area: AimArea,
+): boolean {
+	return (
+		!inArea(projector.project(target), area) &&
+		inArea(projector.project(green), area)
+	);
 }
 
 /** Where the line from the ring toward `to` leaves the visible map. */

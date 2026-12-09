@@ -1,0 +1,283 @@
+import { localToLatLng } from "@fairway/core/geo";
+import {
+	measuredProjector,
+	type Point,
+	type Projector,
+} from "@fairway/core/hole-projection";
+import { act, renderHook } from "@testing-library/react-native";
+import type MapView from "react-native-maps";
+import type { Camera } from "react-native-maps";
+import { cameraAt, holeCamera, type toCoord } from "./hole-camera";
+import { useHoleMapCamera } from "./use-hole-map-camera";
+
+const tee = { lat: 52, lng: 5.9 };
+const green = { lat: 52.003, lng: 5.903 };
+const insets = { top: 100, bottom: 80, left: 0, right: 0 };
+const size = { width: 400, height: 800 };
+const middle = { x: 200, y: 410 };
+const focal = { x: 150, y: 300 };
+/** Somewhere on the hole, to follow across the screen. */
+const spot = { lat: 52.002, lng: 5.9021 };
+
+const framing = (greenView: boolean) =>
+	holeCamera({ from: tee, green, height: size.height, insets, greenView });
+type Drawn = Pick<
+	ReturnType<typeof framing>,
+	"center" | "heading" | "metersPerPoint"
+>;
+
+/** What a map drawing this shows where. */
+function projectorOf({ center, heading, metersPerPoint }: Drawn): Projector {
+	const turn = (heading * Math.PI) / 180;
+	const projector = measuredProjector(
+		{ at: center, point: middle },
+		{
+			at: localToLatLng(center, { x: 0, y: metersPerPoint * 100 }),
+			point: {
+				x: middle.x - Math.sin(turn) * 100,
+				y: middle.y - Math.cos(turn) * 100,
+			},
+		},
+	);
+	if (!projector) throw new Error("not a map");
+	return projector;
+}
+
+/** A native map: it animates on its own, and like Apple Maps it says so to
+ *  nobody and already calls the end of the animation its camera. */
+function nativeMap() {
+	const altitudePerMeterPerPoint =
+		framing(false).altitude / framing(false).metersPerPoint;
+	const drawnBy = ({ center, heading, altitude = 0 }: Camera): Drawn => ({
+		center: { lat: center.latitude, lng: center.longitude },
+		heading,
+		metersPerPoint: altitude / altitudePerMeterPerPoint,
+	});
+	let drawn: Drawn = framing(false);
+	let animating = false;
+	const native = {
+		pointForCoordinate: jest.fn(
+			async ({ latitude, longitude }: ReturnType<typeof toCoord>) =>
+				projectorOf(drawn).project({ lat: latitude, lng: longitude }),
+		),
+		setCamera: jest.fn((camera: Camera) => {
+			animating = false;
+			drawn = drawnBy(camera);
+		}),
+		animateCamera: jest.fn(() => {
+			animating = true;
+		}),
+	};
+	return {
+		native,
+		ref: { current: native as unknown as MapView },
+		/** The animation gets this far, unless something stopped it. */
+		animateTo: (next: Drawn) => {
+			if (animating) drawn = next;
+		},
+		draws: () => projectorOf(drawn),
+	};
+}
+
+async function play() {
+	const map = nativeMap();
+	const onCameraMoved = jest.fn();
+	const onZoomedIn = jest.fn();
+	const { result, rerender } = await renderHook(
+		(props: { greenView: boolean }) =>
+			useHoleMapCamera({
+				map: map.ref,
+				tee,
+				green,
+				insets,
+				...size,
+				frame: 0,
+				onCameraMoved,
+				onZoomedIn,
+				...props,
+			}),
+		{ initialProps: { greenView: false } },
+	);
+	const read = () => act(async () => result.current.measure());
+	map.animateTo(framing(false));
+	await read();
+	onCameraMoved.mockClear();
+
+	const handlers = () => {
+		// The builder keeps its callbacks to itself.
+		const [pinch, pan] = result.current.gesture.toGestureArray() as unknown as {
+			handlers: Record<"onStart" | "onUpdate" | "onEnd", unknown>;
+		}[];
+		return { pinch: pinch.handlers, pan: pan.handlers };
+	};
+	// Only the fields the hook reads.
+	const fire = (handler: unknown, event: object) =>
+		act(async () => {
+			(handler as (event: object) => void)(event);
+		});
+	return {
+		map,
+		onCameraMoved,
+		onZoomedIn,
+		view: () => result.current,
+		/** Opens the green view and stops the clock part of the way there. */
+		async openGreenView() {
+			await rerender({ greenView: true });
+			const from = framing(false);
+			map.animateTo({ ...from, metersPerPoint: from.metersPerPoint / 3 });
+		},
+		pinchStart: () =>
+			fire(handlers().pinch.onStart, { focalX: focal.x, focalY: focal.y }),
+		pinch: (scale: number) => fire(handlers().pinch.onUpdate, { scale }),
+		pinchEnd: () => fire(handlers().pinch.onEnd, {}),
+		panStart: () => fire(handlers().pan.onStart, focal),
+		pan: ({ x, y }: Point) =>
+			fire(handlers().pan.onUpdate, { translationX: x, translationY: y }),
+		panEnd: () => fire(handlers().pan.onEnd, {}),
+	};
+}
+
+function expectSpot(projector: Projector | null, { x, y }: Point) {
+	const at = projector?.project(spot);
+	expect(at?.x).toBeCloseTo(x, 0);
+	expect(at?.y).toBeCloseTo(y, 0);
+}
+/** The spot after a pinch and a pan of a map that drew it at `from`. */
+const moved = (from: Point, scale: number, shift: Point = { x: 0, y: 0 }) => ({
+	x: focal.x + shift.x + (from.x - focal.x) * scale,
+	y: focal.y + shift.y + (from.y - focal.y) * scale,
+});
+
+describe("cameraAt", () => {
+	it.each([true, false])("finds a framing back (green view: %s)", (toGreen) => {
+		const { center, heading, zoom, altitude } = framing(toGreen);
+		const camera = cameraAt({
+			projector: projectorOf(framing(toGreen)),
+			middle,
+			height: size.height,
+		});
+		expect(camera.center.latitude).toBeCloseTo(center.lat, 6);
+		expect(camera.center.longitude).toBeCloseTo(center.lng, 6);
+		expect(camera.heading).toBeCloseTo(heading, 1);
+		expect(camera.zoom).toBeCloseTo(zoom, 2);
+		expect(camera.altitude).toBeCloseTo(altitude, 0);
+	});
+});
+
+describe("useHoleMapCamera", () => {
+	it("pinches on from where the animation is", async () => {
+		const round = await play();
+		const { map } = round;
+		await round.openGreenView();
+		const seen = map.draws().project(spot);
+
+		await round.pinchStart();
+		await round.pinch(1);
+		expectSpot(map.draws(), seen);
+		await round.pinch(1.2);
+		// What is left of the animation no longer moves the map.
+		map.animateTo(framing(true));
+
+		expectSpot(map.draws(), moved(seen, 1.2));
+		// The ring is drawn with this one.
+		expectSpot(round.view().projector, moved(seen, 1.2));
+		expect(round.onCameraMoved).toHaveBeenLastCalledWith(true);
+	});
+
+	it("pans on from where the animation is", async () => {
+		const round = await play();
+		const { map } = round;
+		await round.openGreenView();
+		const seen = map.draws().project(spot);
+
+		await round.panStart();
+		await round.pan({ x: 30, y: -50 });
+		map.animateTo(framing(true));
+
+		expectSpot(map.draws(), moved(seen, 1, { x: 30, y: -50 }));
+		expectSpot(round.view().projector, moved(seen, 1, { x: 30, y: -50 }));
+	});
+
+	it("catches up with fingers that moved before the map answered", async () => {
+		const round = await play();
+		const { map } = round;
+		const answers: (() => void)[] = [];
+		const seen = map.draws().project(spot);
+		const answer = map.native.pointForCoordinate.getMockImplementation();
+		map.native.pointForCoordinate.mockImplementation(async (at) => {
+			await new Promise<void>((resolve) => answers.push(resolve));
+			return answer?.(at) ?? { x: 0, y: 0 };
+		});
+		map.native.setCamera.mockClear();
+
+		await round.pinchStart();
+		await round.pinch(1.3);
+		await round.pinchEnd();
+		expect(map.native.setCamera).not.toHaveBeenCalled();
+		await act(async () => {
+			for (const resolve of answers) resolve();
+		});
+
+		expectSpot(map.draws(), moved(seen, 1.3));
+		expect(round.onZoomedIn).toHaveBeenCalledTimes(1);
+	});
+
+	it("hands over between pinch and pan in one gesture", async () => {
+		const round = await play();
+		const { map } = round;
+		const seen = map.draws().project(spot);
+
+		await round.pinchStart();
+		await round.pinch(1.4);
+		await round.panStart();
+		await round.pan({ x: 20, y: 40 });
+		expectSpot(map.draws(), moved(seen, 1.4, { x: 20, y: 40 }));
+
+		// The pan goes on when the pinch is over, from the same start.
+		await round.pinchEnd();
+		expect(round.onZoomedIn).not.toHaveBeenCalled();
+		await round.pan({ x: 60, y: 40 });
+		expectSpot(map.draws(), moved(seen, 1.4, { x: 60, y: 40 }));
+		await round.panEnd();
+
+		expect(round.onZoomedIn).toHaveBeenCalledTimes(1);
+		const [zoomed] = round.onZoomedIn.mock.calls[0];
+		expectSpot(zoomed, moved(seen, 1.4, { x: 60, y: 40 }));
+		expectSpot(round.view().projector, moved(seen, 1.4, { x: 60, y: 40 }));
+	});
+
+	it("keeps the zoom between past the hole and past the green", async () => {
+		const round = await play();
+		const scale = () => round.map.draws().scale;
+		await round.pinchStart();
+		await round.pinch(0.01);
+		expect(scale() * framing(false).metersPerPoint).toBeCloseTo(1 / 1.5, 2);
+		await round.pinch(1000);
+		expect(scale() * framing(true).metersPerPoint).toBeCloseTo(1.5, 2);
+		await round.pinchEnd();
+	});
+
+	it("does not jump to its zoom limits from outside them", async () => {
+		const round = await play();
+		const { map } = round;
+		await round.openGreenView();
+		// On its way from a much longer hole.
+		const far = framing(false);
+		map.animateTo({ ...far, metersPerPoint: far.metersPerPoint * 4 });
+		const before = map.draws().scale;
+
+		await round.pinchStart();
+		await round.pinch(0.5);
+		expect(map.draws().scale / before).toBeCloseTo(1, 2);
+		await round.pinch(2);
+		expect(map.draws().scale / before).toBeCloseTo(2, 2);
+	});
+
+	it("reports no zoom after a pinch out", async () => {
+		const round = await play();
+		await round.pinchStart();
+		await round.pinch(0.8);
+		await round.pinchEnd();
+		expect(round.onZoomedIn).not.toHaveBeenCalled();
+	});
+});

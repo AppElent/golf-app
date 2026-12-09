@@ -4,7 +4,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import MapView from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type AimArea, inArea } from "./aim-layout";
+import { type AimArea, inArea, ringLeftBehind } from "./aim-layout";
 import { AimOverlay } from "./aim-overlay";
 import { APPLE_ZOOM_RANGE } from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
@@ -38,19 +38,19 @@ export function HoleSatellite(props: HoleCanvasProps) {
 		green,
 		greenView,
 		insets,
-		height: size.height,
+		...size,
 		frame: props.frame,
 		onCameraMoved: props.onCameraMoved,
 		onZoomedIn: (projector) => {
-			const lost = !inArea(projector.project(target), area);
-			if (lost && inArea(projector.project(green), area)) onTargetChange(green);
+			if (ringLeftBehind(projector, { target, green }, area))
+				onTargetChange(green);
 		},
 	});
 	const { projector, camera, framedProjector } = view;
 	// The green view would otherwise open on a green without its ring.
 	const opened =
 		greenView && size.height > 0
-			? framedProjector(size.width)?.project(target)
+			? framedProjector()?.project(target)
 			: undefined;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: on opening the view only
 	useEffect(() => {
