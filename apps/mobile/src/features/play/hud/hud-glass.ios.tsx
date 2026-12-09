@@ -2,7 +2,7 @@ import { Host, VStack } from "@expo/ui/swift-ui";
 import { frame, glassEffect } from "@expo/ui/swift-ui/modifiers";
 import { StyleSheet, View } from "react-native";
 
-import { radius, useAppearance } from "../../../theme";
+import { radius } from "../../../theme";
 import { isIOS26OrLater } from "../../../ui/platform";
 import { HudGlassFallback, type HudGlassProps } from "./hud-glass-fallback";
 
@@ -17,7 +17,6 @@ export function HudGlass(props: HudGlassProps) {
 }
 
 function LiquidGlass({ children, style, capsule = true }: HudGlassProps) {
-	const { scheme } = useAppearance();
 	return (
 		<View style={style}>
 			<View
@@ -26,7 +25,8 @@ function LiquidGlass({ children, style, capsule = true }: HudGlassProps) {
 				style={StyleSheet.absoluteFill}
 			>
 				<Host
-					colorScheme={scheme}
+					// Always dark: light glass leaves the HUD's white text at 3.5:1.
+					colorScheme="dark"
 					style={StyleSheet.absoluteFill}
 					ignoreSafeArea="all"
 				>

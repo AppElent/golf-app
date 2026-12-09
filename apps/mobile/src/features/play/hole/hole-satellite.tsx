@@ -1,109 +1,140 @@
 // Apple Maps on iOS, Google Maps on Android.
-import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
+import { useEffect, useRef, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import MapView from "react-native-maps";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { type AimArea, inArea } from "./aim-layout";
+import { AimOverlay } from "./aim-overlay";
+import { APPLE_ZOOM_RANGE } from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
-import { HoleLoupe } from "./hole-loupe";
 import { HoleSatelliteOverlays } from "./hole-satellite-overlays";
+import { RingMap } from "./ring-map";
+import { useAimGestures } from "./use-aim-gestures";
 import { useHoleMapCamera } from "./use-hole-map-camera";
-import { useTargetDrag } from "./use-target-drag";
-
-/** The drag handle: a touch target over the target ring. */
-const HANDLE = 64;
 
 export function HoleSatellite(props: HoleCanvasProps) {
-	const {
-		green,
-		player,
-		located,
-		target,
-		onTargetChange,
-		toTargetLabel,
-		greenView,
-		insets,
-	} = props;
+	const { green, target, onTargetChange, onTap, greenView, insets } = props;
+	const safeArea = useSafeAreaInsets();
+	// Apple Maps adds the safe area to the padding by itself.
+	const mapPadding =
+		Platform.OS === "ios"
+			? {
+					...insets,
+					top: insets.top - safeArea.top,
+					bottom: insets.bottom - safeArea.bottom,
+				}
+			: insets;
 	const map = useRef<MapView>(null);
 	const [size, setSize] = useState({ width: 0, height: 0 });
-	const height = size.height;
-	const camera = useHoleMapCamera({
+	const area: AimArea = {
+		width: size.width,
+		top: props.ringInsets.top,
+		bottom: size.height - props.ringInsets.bottom,
+	};
+	const view = useHoleMapCamera({
 		map,
-		player,
+		tee: props.tee,
 		green,
-		located,
 		greenView,
 		insets,
-		height,
+		height: size.height,
+		frame: props.frame,
+		onCameraMoved: props.onCameraMoved,
+		onZoomedIn: (projector) => {
+			const lost = !inArea(projector.project(target), area);
+			if (lost && inArea(projector.project(green), area)) onTargetChange(green);
+		},
 	});
-	const { loupeMap, targetPoint, finger, pan, placeHandle, onRegionChange } =
-		useTargetDrag({ map, target, height, onTargetChange });
+	const { projector, camera, framedProjector } = view;
+	// The green view would otherwise open on a green without its ring.
+	const opened =
+		greenView && size.height > 0
+			? framedProjector(size.width)?.project(target)
+			: undefined;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: on opening the view only
+	useEffect(() => {
+		if (opened && !inArea(opened, area)) onTargetChange(green);
+	}, [greenView, size.height]);
+
+	const { finger, drag, tap } = useAimGestures({
+		projector,
+		area,
+		onTargetChange,
+		onTap,
+	});
 
 	return (
-		<View
-			style={StyleSheet.absoluteFill}
-			onLayout={(e) =>
-				setSize({
-					width: e.nativeEvent.layout.width,
-					height: e.nativeEvent.layout.height,
-				})
-			}
-		>
-			{height > 0 ? (
-				<MapView
-					ref={map}
-					style={StyleSheet.absoluteFill}
-					mapType="satellite"
-					// The pins are drawing, not content: VoiceOver read ~35 "Map pin"s.
-					// The HUD carries the same distances accessibly.
-					accessibilityElementsHidden
-					importantForAccessibility="no-hide-descendants"
-					initialCamera={camera}
-					mapPadding={insets}
-					rotateEnabled={false}
-					pitchEnabled={false}
-					showsCompass={false}
-					showsPointsOfInterests={false}
-					showsBuildings={false}
-					toolbarEnabled={false}
-					moveOnMarkerPress={false}
-					onRegionChange={onRegionChange}
-					onRegionChangeComplete={placeHandle}
-					onPress={(e) =>
-						onTargetChange({
-							lat: e.nativeEvent.coordinate.latitude,
-							lng: e.nativeEvent.coordinate.longitude,
-						})
-					}
-				>
-					<HoleSatelliteOverlays {...props} />
-				</MapView>
-			) : null}
-			{targetPoint ? (
-				<GestureDetector gesture={pan}>
-					<View
-						accessibilityLabel={toTargetLabel}
-						style={[
-							styles.handle,
-							{
-								left: targetPoint.x - HANDLE / 2,
-								top: targetPoint.y - HANDLE / 2,
-							},
-						]}
+		<GestureDetector gesture={Gesture.Race(view.gesture, drag, tap)}>
+			<View
+				style={StyleSheet.absoluteFill}
+				collapsable={false}
+				// The pins are drawing, not content: VoiceOver read ~35 "Map pin"s.
+				// The HUD carries the same distances accessibly.
+				accessibilityElementsHidden
+				importantForAccessibility="no-hide-descendants"
+				onLayout={(e) =>
+					setSize({
+						width: e.nativeEvent.layout.width,
+						height: e.nativeEvent.layout.height,
+					})
+				}
+			>
+				{size.height > 0 ? (
+					<MapView
+						ref={map}
+						style={StyleSheet.absoluteFill}
+						// Apple Maps' own tap recognizer would cancel the aiming tap.
+						pointerEvents="none"
+						mapType="satellite"
+						initialCamera={view.initialCamera}
+						mapPadding={mapPadding}
+						cameraZoomRange={APPLE_ZOOM_RANGE}
+						// One finger aims and two move the map, both by gesture.
+						scrollEnabled={false}
+						zoomEnabled={false}
+						rotateEnabled={false}
+						pitchEnabled={false}
+						showsCompass={false}
+						showsPointsOfInterests={false}
+						showsBuildings={false}
+						toolbarEnabled={false}
+						moveOnMarkerPress={false}
+						onMapReady={view.measure}
+						onRegionChange={view.measure}
+						onRegionChangeComplete={view.measure}
+					>
+						<HoleSatelliteOverlays
+							geometry={props.geometry}
+							green={green}
+							player={props.player}
+							start={props.start}
+							shots={props.shots}
+							dimmed={!greenView}
+						/>
+					</MapView>
+				) : null}
+				{projector && camera ? (
+					<AimOverlay
+						projector={projector}
+						area={area}
+						player={props.player}
+						start={props.start}
+						green={green}
+						target={target}
+						legs={props.legs}
+						finger={finger}
+						lens={
+							<RingMap
+								camera={camera}
+								mapHeight={size.height}
+								target={target}
+								magnification={props.ringZoom}
+							/>
+						}
 					/>
-				</GestureDetector>
-			) : null}
-			{height > 0 ? (
-				<HoleLoupe mapRef={loupeMap} finger={finger} width={size.width} />
-			) : null}
-		</View>
+				) : null}
+			</View>
+		</GestureDetector>
 	);
 }
-
-const styles = StyleSheet.create({
-	handle: {
-		position: "absolute",
-		width: HANDLE,
-		height: HANDLE,
-		borderRadius: HANDLE / 2,
-	},
-});

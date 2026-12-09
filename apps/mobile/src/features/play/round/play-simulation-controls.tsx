@@ -1,9 +1,10 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { useI18n } from "../../../i18n";
-import { course, metrics, spacing } from "../../../theme";
+import { course } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { HudGlass } from "../hud/hud-glass";
-import { hudStyles } from "../hud/hud-styles";
+import { hudLayout } from "../hud/hud-layout";
+import { hudStyles, hudTextCap } from "../hud/hud-styles";
 
 /** Set where the player stands: jump, walk, tap the map, or play the shot. */
 export function PlaySimulationControls({
@@ -37,41 +38,37 @@ export function PlaySimulationControls({
 	return (
 		<View style={[styles.panel, { bottom }]} pointerEvents="box-none">
 			<HudGlass capsule={false} style={styles.glass}>
-				<View style={styles.row}>
-					<Control id="tee" label={t.play.simTee} onPress={onTee} />
-					<Control
-						id="approach"
-						label={t.play.simApproach}
-						onPress={onApproach}
-					/>
-					<Control id="green" label={t.play.simGreen} onPress={onGreen} />
-					<Control
-						id="next-tee"
-						label={t.play.simNextTee}
-						onPress={onNextTee}
-						disabled={!hasNextTee}
-					/>
-				</View>
-				<View style={styles.row}>
-					<Control
-						id="move"
-						label={t.play.simMove}
-						onPress={onToggleMove}
-						active={moving}
-					/>
-					<Control
-						id="walk"
-						label={walking ? t.play.simStop : t.play.simWalk}
-						onPress={onToggleWalk}
-						active={walking}
-					/>
-					<Control
-						id="hit"
-						label={t.play.simHit}
-						onPress={onHit}
-						disabled={busy}
-					/>
-				</View>
+				<Control id="tee" label={t.play.simTee} onPress={onTee} />
+				<Control
+					id="approach"
+					label={t.play.simApproach}
+					onPress={onApproach}
+				/>
+				<Control id="green" label={t.play.simGreen} onPress={onGreen} />
+				<Control
+					id="next-tee"
+					label={t.play.simNextTee}
+					onPress={onNextTee}
+					disabled={!hasNextTee}
+				/>
+				<Control
+					id="move"
+					label={t.play.simMove}
+					onPress={onToggleMove}
+					active={moving}
+				/>
+				<Control
+					id="walk"
+					label={walking ? t.play.simStop : t.play.simWalk}
+					onPress={onToggleWalk}
+					active={walking}
+				/>
+				<Control
+					id="hit"
+					label={t.play.simHit}
+					onPress={onHit}
+					disabled={busy}
+				/>
 			</HudGlass>
 		</View>
 	);
@@ -98,6 +95,7 @@ function Control({
 			accessibilityState={{ disabled, selected: active }}
 			disabled={disabled}
 			onPress={onPress}
+			hitSlop={CHIP_GAP / 2}
 			style={({ pressed }) => [
 				styles.control,
 				active && styles.controlActive,
@@ -105,8 +103,9 @@ function Control({
 			]}
 		>
 			<AppText
-				variant="caption"
+				variant="label"
 				numberOfLines={1}
+				maxFontSizeMultiplier={hudTextCap.chip}
 				style={active ? styles.controlTextActive : hudStyles.onHud}
 			>
 				{label}
@@ -115,17 +114,28 @@ function Control({
 	);
 }
 
+const CHIP_GAP = 6;
+const CHIP_HEIGHT = 36;
 const styles = StyleSheet.create({
-	panel: { position: "absolute", left: spacing.md, right: spacing.md },
-	glass: { padding: spacing.xs, gap: spacing.xs },
-	row: { flexDirection: "row", gap: spacing.xs },
-	control: {
-		flex: 1,
-		minHeight: metrics.hitTarget,
-		alignItems: "center",
+	panel: {
+		position: "absolute",
+		left: hudLayout.gutter,
+		right: hudLayout.gutter,
+	},
+	glass: {
+		flexDirection: "row",
+		flexWrap: "wrap",
 		justifyContent: "center",
-		borderRadius: 12,
+		padding: 8,
+		gap: CHIP_GAP,
+	},
+	control: {
+		height: CHIP_HEIGHT,
+		justifyContent: "center",
+		paddingHorizontal: 12,
+		borderRadius: CHIP_HEIGHT / 2,
+		backgroundColor: course.hudChip,
 	},
 	controlActive: { backgroundColor: course.target },
-	controlTextActive: { color: course.onTarget, fontWeight: "800" },
+	controlTextActive: { color: course.onTarget },
 });

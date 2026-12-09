@@ -107,14 +107,30 @@ export const course = {
 	distanceShadow: "rgba(0, 0, 0, 0.75)",
 	player: "#0a84ff",
 	playerHalo: "rgba(10, 132, 255, 0.22)",
+	/** Around a halo that shows how uncertain the fix is. */
+	playerHaloEdge: "rgba(10, 132, 255, 0.6)",
+	/** The rail row the target ring sits on. */
+	targetSelected: "rgba(255, 214, 10, 0.16)",
+	/** Lifts the target ring off the imagery. */
+	targetShadow:
+		"0px 0px 0px 1.5px rgba(0, 0, 0, 0.55), 0px 4px 14px rgba(0, 0, 0, 0.45)",
+	/** Where the finger is while it drags the ring. */
+	fingerFill: "rgba(255, 255, 255, 0.22)",
+	fingerEdge: "rgba(255, 255, 255, 0.7)",
+	/** Everything but this hole, in hole view. */
+	holeMask: "rgba(0, 0, 0, 0.66)",
 	flag: "#e0532f",
 	ring: "rgba(255, 255, 255, 0.55)",
 	/** Behind distance labels on the imagery. */
 	labelFill: "rgba(0, 0, 0, 0.55)",
+	/** The club after a distance on such a label. */
+	labelClub: "rgba(255, 255, 255, 0.8)",
 	/** HUD controls where Liquid Glass is unavailable (Android, iOS < 26). */
 	hudFill: "rgba(14, 20, 17, 0.72)",
 	hudText: "#ffffff",
 	hudTextMuted: "rgba(255, 255, 255, 0.72)",
+	/** A chip inside a HUD panel. */
+	hudChip: "rgba(255, 255, 255, 0.12)",
 	/** Schematic (no-imagery) ground. */
 	rough: "#2f5d3a",
 	fairway: "#4f9a5c",
@@ -198,6 +214,8 @@ export const type = {
 	body: { fontSize: 15, fontWeight: "500" },
 	label: { fontSize: 13, fontWeight: "600" },
 	caption: { fontSize: 12, fontWeight: "500" },
+	/** A rail row's name, over its number. */
+	railLabel: { fontSize: 11, fontWeight: "600" },
 	/** Dense labels inside chips and plates; never body copy. */
 	micro: { fontSize: 10, fontWeight: "700" },
 	/** Numbers that are the point of the screen. */

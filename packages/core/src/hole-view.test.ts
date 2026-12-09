@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { greenNumbers, hazardsInPlay, holeAnchors } from "./hole-view";
+import { haversineMeters, type LatLng } from "./geo";
+import {
+	doglegAhead,
+	greenNumbers,
+	hazardsInPlay,
+	holeAnchors,
+	railTargets,
+	stepAlongPlay,
+} from "./hole-view";
 
 // A hole running due north: tee at 0, green ~330 m north (0.003°).
 const p = (dLat: number, dLng = 0) => ({ lat: 52 + dLat, lng: 5.9 + dLng });
@@ -248,5 +256,88 @@ describe("greenNumbers", () => {
 		expect(n.back).toBeGreaterThan(n.center);
 		const bare = greenNumbers(p(0), { ...a, greenRing: null });
 		expect(bare.front).toBe(bare.back);
+	});
+});
+
+describe("aiming along a dogleg", () => {
+	// 200 m north, then 150 m east.
+	const north = (m: number) => m / 111_195;
+	const east = (m: number) => m / 68_460;
+	const tee = { lat: 52, lng: 5 };
+	const corner = { lat: 52 + north(200), lng: 5 };
+	const green = { lat: corner.lat, lng: 5 + east(150) };
+	const holeLine = [tee, corner, green];
+	const half = { lat: north(10), lng: east(10) };
+	const square = (c: LatLng): LatLng[] => [
+		{ lat: c.lat - half.lat, lng: c.lng - half.lng },
+		{ lat: c.lat - half.lat, lng: c.lng + half.lng },
+		{ lat: c.lat + half.lat, lng: c.lng + half.lng },
+		{ lat: c.lat + half.lat, lng: c.lng - half.lng },
+	];
+	const geo = {
+		holeLine,
+		fairways: [],
+		greens: [square(green)],
+		tees: [],
+		water: [],
+		bunkers: [square({ lat: 52 + north(100), lng: 5 + east(25) })],
+	};
+	const anchors = holeAnchors(geo);
+	if (!anchors) throw new Error("no anchors");
+
+	it("finds the corner until you reach it", () => {
+		expect(doglegAhead(tee, green, holeLine)).toEqual(corner);
+		expect(doglegAhead(corner, green, holeLine)).toBeNull();
+		expect(doglegAhead(tee, green, [tee, green])).toBeNull();
+	});
+
+	it("lists every target far to near, hazards with their side", () => {
+		const rows = railTargets(tee, anchors, geo, 4);
+		expect(rows.map((r) => r.kind)).toEqual([
+			"back",
+			"center",
+			"front",
+			"dogleg",
+			"bunker",
+		]);
+		const bunker = rows[4];
+		expect(bunker.side).toBe("right");
+		expect(bunker.carry).toBeGreaterThan(bunker.meters);
+		expect(rows[3].meters).toBeCloseTo(200, 0);
+	});
+
+	it("aims the green's rows as far away as they say", () => {
+		for (const row of railTargets(tee, anchors, geo, 0).slice(0, 3)) {
+			expect(haversineMeters(tee, row.at)).toBeCloseTo(row.meters, 0);
+		}
+	});
+
+	it("leaves out what lies behind you and the cap", () => {
+		const beyond = { lat: corner.lat, lng: 5 + east(40) };
+		expect(railTargets(beyond, anchors, geo, 4).map((r) => r.kind)).toEqual([
+			"back",
+			"center",
+			"front",
+		]);
+		const capped = railTargets(tee, anchors, geo, 0);
+		expect(capped.some((r) => r.kind === "bunker")).toBe(false);
+	});
+
+	it("lists only the middle of a green without an outline", () => {
+		const bare = { ...geo, greens: [] };
+		const point = holeAnchors(bare);
+		if (!point) throw new Error("no anchors");
+		const kinds = railTargets(tee, point, bare, 0).map((r) => r.kind);
+		expect(kinds).toEqual(["center", "dogleg"]);
+	});
+
+	it("steps along the line of play and around the corner", () => {
+		const at = { lat: 52 + north(195), lng: 5 };
+		const next = stepAlongPlay(at, tee, green, holeLine, 10);
+		expect(haversineMeters(corner, next)).toBeCloseTo(5, 0);
+		expect(next.lng).toBeGreaterThan(5);
+		const back = stepAlongPlay(at, tee, green, holeLine, -10);
+		expect(haversineMeters(tee, back)).toBeCloseTo(185, 0);
+		expect(stepAlongPlay(tee, tee, green, holeLine, -10)).toEqual(tee);
 	});
 });

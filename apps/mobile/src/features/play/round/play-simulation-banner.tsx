@@ -3,7 +3,8 @@ import { useI18n } from "../../../i18n";
 import { course, spacing } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { HudGlass } from "../hud/hud-glass";
-import { hudStyles } from "../hud/hud-styles";
+import { hudLayout } from "../hud/hud-layout";
+import { hudStyles, hudTextCap } from "../hud/hud-styles";
 
 /** Always on screen in simulation mode: nothing here is the real round. */
 export function PlaySimulationBanner({
@@ -15,42 +16,55 @@ export function PlaySimulationBanner({
 }) {
 	const { t } = useI18n();
 	return (
-		<View style={[styles.banner, { top }]} pointerEvents="box-none">
-			<Pressable
-				testID="simulation-exit"
-				accessibilityRole="button"
-				accessibilityLabel={t.play.simulationExitLabel}
-				onPress={onExit}
-				hitSlop={6}
-			>
-				<HudGlass style={styles.pill}>
-					<View style={styles.dot} />
-					<AppText variant="caption" style={hudStyles.onHud}>
-						{t.play.simulationBanner}
-					</AppText>
-					<AppText variant="caption" style={styles.exit}>
+		<View style={[styles.place, { top }]} pointerEvents="box-none">
+			<HudGlass style={styles.banner}>
+				<AppText
+					variant="label"
+					numberOfLines={1}
+					maxFontSizeMultiplier={hudTextCap.chip}
+					style={[hudStyles.onHud, styles.message]}
+				>
+					{t.play.simulationBanner}
+				</AppText>
+				<Pressable
+					testID="simulation-exit"
+					accessibilityRole="button"
+					accessibilityLabel={t.play.simulationExitLabel}
+					onPress={onExit}
+					hitSlop={4}
+					style={({ pressed }) => [styles.exit, pressed && hudStyles.pressed]}
+				>
+					<AppText
+						variant="label"
+						maxFontSizeMultiplier={hudTextCap.chip}
+						style={styles.exitLabel}
+					>
 						{t.play.simulationExit}
 					</AppText>
-				</HudGlass>
-			</Pressable>
+				</Pressable>
+			</HudGlass>
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	banner: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-	pill: {
+	place: {
+		position: "absolute",
+		left: hudLayout.gutter,
+		right: hudLayout.gutter,
+	},
+	banner: {
+		height: hudLayout.bannerHeight,
 		flexDirection: "row",
 		alignItems: "center",
-		gap: spacing.xs,
-		paddingHorizontal: spacing.md,
-		paddingVertical: spacing.xs,
+		paddingLeft: 14,
+		paddingRight: spacing.xs,
 	},
-	dot: {
-		width: 8,
-		height: 8,
-		borderRadius: 4,
-		backgroundColor: course.flag,
+	message: { flex: 1 },
+	exit: {
+		alignSelf: "stretch",
+		justifyContent: "center",
+		paddingHorizontal: spacing.sm,
 	},
-	exit: { color: course.target, fontWeight: "800" },
+	exitLabel: { color: course.target, fontWeight: "700" },
 });
