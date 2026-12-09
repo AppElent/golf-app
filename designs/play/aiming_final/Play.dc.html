@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Play · richtpunt</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>body{margin:0}</style>
+</helmet>
+<div style="position: relative; width: {{ v.W }}px; height: {{ v.H }}px; overflow: hidden; background: #08130d; color: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; font-variant-numeric: tabular-nums">
+
+<sc-if value="{{ v.green }}" hint-placeholder-val="{{ false }}">
+<img src="{{ v.gmap }}" alt="" style="position: absolute; left: {{ v.gl }}px; top: {{ v.gt }}px; width: {{ v.gw }}px; height: {{ v.gh }}px; max-width: none">
+</sc-if>
+<sc-if value="{{ v.mapOn }}" hint-placeholder-val="{{ true }}">
+<img src="{{ v.map }}" alt="" style="position: absolute; left: {{ v.mx }}px; top: {{ v.my }}px; width: {{ v.mw }}px; height: {{ v.mh }}px; max-width: none">
+</sc-if>
+<sc-if value="{{ v.noMap }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 24px; top: 168px; width: {{ v.innerW }}px; text-align: center">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"></path></svg>
+<div style="margin-top: 10px; font-size: {{ v.f.title }}px; font-weight: 700">Geen kaart voor deze hole</div>
+<div style="margin-top: 4px; font-size: {{ v.f.chip }}px; line-height: 1.35; color: rgba(255,255,255,0.72)">De geometrie van deze hole ontbreekt in OpenStreetMap.</div>
+</div>
+</sc-if>
+<sc-if value="{{ v.loading }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: absolute; left: 0; top: 0; width: {{ v.W }}px; height: {{ v.H }}px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: rgba(255,255,255,0.72); font-size: {{ v.f.pill }}px">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9" opacity="0.9"></path></svg>
+Ronde laden…</div>
+</sc-if>
+
+<sc-if value="{{ v.showMask }}" hint-placeholder-val="{{ true }}">
+<svg width="{{ v.W }}" height="{{ v.H }}" viewBox="{{ v.vb }}" style="position: absolute; left: 0; top: 0" aria-hidden="true">
+<defs>
+<filter id="soft"><feGaussianBlur stdDeviation="{{ v.mBlur }}"></feGaussianBlur></filter>
+<mask id="hole"><rect width="{{ v.W }}" height="{{ v.H }}" fill="#fff"></rect><g filter="url(#soft)"><polyline points="{{ v.maskPts }}" fill="none" stroke="#000" stroke-width="{{ v.mSw }}" stroke-linecap="round" stroke-linejoin="round"></polyline><circle cx="{{ v.mcx }}" cy="{{ v.mcy }}" r="{{ v.mR }}" fill="#000"></circle></g></mask>
+</defs>
+<rect width="{{ v.W }}" height="{{ v.H }}" fill="#000" opacity="0.66" mask="url(#hole)"></rect>
+</svg>
+</sc-if>
+
+<sc-if value="{{ v.aimOn }}" hint-placeholder-val="{{ true }}">
+<svg width="{{ v.W }}" height="{{ v.H }}" viewBox="{{ v.vb }}" style="position: absolute; left: 0; top: 0; overflow: visible" aria-hidden="true">
+<polyline points="{{ v.linePts }}" fill="none" stroke="#ffd60a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></polyline>
+<circle cx="{{ v.gx }}" cy="{{ v.gy }}" r="6" fill="#e0532f" stroke="#ffffff" stroke-width="2"></circle>
+</svg>
+<sc-if value="{{ v.showPlayer }}" hint-placeholder-val="{{ true }}">
+<svg width="{{ v.W }}" height="{{ v.H }}" viewBox="{{ v.vb }}" style="position: absolute; left: 0; top: 0" aria-hidden="true">
+<circle cx="{{ v.px }}" cy="{{ v.py }}" r="{{ v.halo }}" fill="rgba(10,132,255,0.22)" stroke="{{ v.haloStroke }}" stroke-width="1.5"></circle>
+<circle cx="{{ v.px }}" cy="{{ v.py }}" r="7.5" fill="#0a84ff" stroke="#ffffff" stroke-width="3"></circle>
+</svg>
+</sc-if>
+<sc-if value="{{ v.showTee }}" hint-placeholder-val="{{ false }}">
+<svg width="{{ v.W }}" height="{{ v.H }}" viewBox="{{ v.vb }}" style="position: absolute; left: 0; top: 0" aria-hidden="true">
+<circle cx="{{ v.px }}" cy="{{ v.py }}" r="7" fill="#ffd400" stroke="#1a1600" stroke-width="2"></circle>
+</svg>
+</sc-if>
+
+<div style="position: absolute; left: {{ v.loupeL }}px; top: {{ v.loupeT }}px; width: 68px; height: 68px; box-sizing: border-box; border-radius: 50%; border: 3px solid #ffd60a; overflow: hidden; background: #08130d; box-shadow: 0 0 0 1.5px rgba(0,0,0,0.55), 0 4px 14px rgba(0,0,0,0.45)">
+<img src="{{ v.loupeSrc }}" alt="" style="position: absolute; left: {{ v.lix }}px; top: {{ v.liy }}px; width: {{ v.liw }}px; height: {{ v.lih }}px; max-width: none">
+</div>
+<div style="position: absolute; left: {{ v.dotL }}px; top: {{ v.dotT }}px; width: 6px; height: 6px; border-radius: 3px; background: #ffd60a; box-shadow: 0 0 0 1.5px rgba(0,0,0,0.6)"></div>
+
+<div style="position: absolute; left: {{ v.l1x }}px; top: {{ v.l1y }}px; padding: 3px 9px; border-radius: 8px; background: rgba(0,0,0,0.55); font-size: {{ v.f.leg }}px; font-weight: 800; white-space: nowrap">{{ v.d1 }} <span style="font-weight: 600; color: rgba(255,255,255,0.8)">· {{ v.club }}</span></div>
+<sc-if value="{{ v.leg2 }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: {{ v.l2x }}px; top: {{ v.l2y }}px; padding: 3px 9px; border-radius: 8px; background: rgba(0,0,0,0.55); font-size: {{ v.f.leg }}px; font-weight: 800; white-space: nowrap">{{ v.d2 }}</div>
+</sc-if>
+
+<button type="button" aria-label="{{ v.mapLabel }}" onPointerDown="{{ v.down }}" onPointerMove="{{ v.move }}" onPointerUp="{{ v.up }}" onPointerCancel="{{ v.cancel }}" style="position: absolute; left: 0; top: 0; width: {{ v.W }}px; height: {{ v.H }}px; padding: 0; border: 0; background: transparent; cursor: crosshair; touch-action: none"></button>
+
+<sc-if value="{{ v.dragging }}" hint-placeholder-val="{{ false }}">
+<svg width="{{ v.W }}" height="{{ v.H }}" viewBox="{{ v.vb }}" style="position: absolute; left: 0; top: 0; pointer-events: none" aria-hidden="true">
+<line x1="{{ v.fx }}" y1="{{ v.fy }}" x2="{{ v.rx }}" y2="{{ v.stemY }}" stroke="rgba(255,255,255,0.7)" stroke-width="1.5" stroke-dasharray="3 4"></line>
+<circle cx="{{ v.fx }}" cy="{{ v.fy }}" r="22" fill="rgba(255,255,255,0.22)" stroke="rgba(255,255,255,0.7)" stroke-width="1.5"></circle>
+</svg>
+</sc-if>
+
+<sc-if value="{{ v.hole }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 8px; top: {{ v.railTop }}px; width: {{ v.railW }}px; box-sizing: border-box; border-radius: 18px; padding: 4px 0; display: flex; flex-direction: column; gap: 2px; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<sc-for list="{{ v.rail }}" as="t" hint-placeholder-count="5">
+<sc-if value="{{ t.on }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-label="{{ t.aria }}" aria-pressed="true" onClick="{{ t.pick }}" style="background: rgba(255,214,10,0.16); border: 0; color: inherit; font: inherit; padding: 6px 8px; margin: 0 4px; border-radius: 12px; display: flex; flex-direction: column; align-items: flex-end; cursor: pointer">
+<span style="font-size: {{ v.f.rail }}px; font-weight: 600; color: #ffd60a; display: flex; align-items: center; gap: 4px; white-space: nowrap"><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 2px solid #ffd60a"></span>{{ t.label }}</span>
+<span style="font-size: {{ t.size }}px; font-weight: 800; line-height: {{ t.lh }}px; color: #ffd60a">{{ t.m }}</span>
+<sc-if value="{{ t.hasCarry }}" hint-placeholder-val="{{ false }}"><span style="font-size: {{ v.f.carry }}px; font-weight: 600; color: rgba(255,214,10,0.85)">carry {{ t.carry }}</span></sc-if>
+</button>
+</sc-if>
+<sc-if value="{{ t.off }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-label="{{ t.aria }}" aria-pressed="false" onClick="{{ t.pick }}" style="background: none; border: 0; color: inherit; font: inherit; padding: 6px 8px; margin: 0 4px; border-radius: 12px; display: flex; flex-direction: column; align-items: flex-end; cursor: pointer">
+<span style="font-size: {{ v.f.rail }}px; font-weight: 600; color: rgba(255,255,255,0.72); white-space: nowrap">{{ t.label }}</span>
+<span style="font-size: {{ t.size }}px; font-weight: 800; line-height: {{ t.lh }}px">{{ t.m }}</span>
+<sc-if value="{{ t.hasCarry }}" hint-placeholder-val="{{ false }}"><span style="font-size: {{ v.f.carry }}px; font-weight: 600; color: rgba(255,255,255,0.72)">carry {{ t.carry }}</span></sc-if>
+</button>
+</sc-if>
+</sc-for>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ v.chipOn }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: absolute; left: 96px; top: {{ v.chipTop }}px; width: {{ v.chipW }}px; display: flex; justify-content: center; pointer-events: none">
+<div style="min-height: 32px; box-sizing: border-box; border-radius: 16px; padding: 6px 14px; display: flex; align-items: center; gap: 6px; font-size: {{ v.f.chip }}px; font-weight: 600; line-height: 1.25; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.14)">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.01"></path></svg>
+{{ v.chip }}</div>
+</div>
+</sc-if>
+<sc-if value="{{ v.sim }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 12px; top: 112px; width: {{ v.innerW2 }}px; height: 40px; box-sizing: border-box; border-radius: 20px; padding: 0 4px 0 14px; display: flex; align-items: center; justify-content: space-between; font-size: {{ v.f.chip }}px; font-weight: 600; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<span>Simulatie — niet opgeslagen</span>
+<button type="button" aria-label="Simulatie, niet opgeslagen. Stoppen" style="height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: none; color: #ffd60a; font: inherit; font-weight: 700">Stoppen</button>
+</div>
+<div style="position: absolute; left: 12px; top: {{ v.simTop }}px; width: {{ v.innerW2 }}px; box-sizing: border-box; border-radius: 18px; padding: 8px; display: flex; flex-wrap: wrap; gap: 6px; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<sc-for list="{{ v.simCtl }}" as="c" hint-placeholder-count="7">
+<button type="button" style="height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: rgba(255,255,255,0.12); color: #ffffff; font: inherit; font-size: {{ v.f.chip }}px; font-weight: 600">{{ c }}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ v.moved }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; top: {{ v.resetTop }}px; width: {{ v.W }}px; display: flex; justify-content: center; pointer-events: none">
+<button type="button" onClick="{{ v.reset }}" style="pointer-events: auto; height: 40px; border-radius: 20px; padding: 0 16px 0 12px; color: #ffffff; font: inherit; font-size: {{ v.f.reset }}px; font-weight: 600; display: flex; align-items: center; gap: 6px; cursor: pointer; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"></path></svg>
+Herstel richtpunt</button>
+</div>
+</sc-if>
+
+<button type="button" aria-label="Sluiten" style="position: absolute; left: 12px; top: 58px; width: 44px; height: 44px; border-radius: 22px; padding: 0; color: #ffffff; display: flex; align-items: center; justify-content: center; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+</button>
+<sc-if value="{{ v.full }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 64px; top: 56px; width: {{ v.barW }}px; height: 48px; box-sizing: border-box; border-radius: 24px; display: flex; align-items: center; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<sc-if value="{{ v.preview }}" hint-placeholder-val="{{ false }}">
+<a href="Play.dc.html" aria-label="Vorige hole" style="width: 44px; height: 46px; color: #ffffff; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+</sc-if>
+<sc-if value="{{ v.notPreview }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-label="Vorige hole" style="width: 44px; height: 46px; background: none; border: 0; color: #ffffff; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+</sc-if>
+<a href="HoleList.dc.html" aria-label="{{ v.titleLabel }}" style="flex: 1; min-width: 0; color: #ffffff; text-decoration: none; display: flex; flex-direction: column; align-items: center">
+<span style="font-size: {{ v.f.title }}px; font-weight: 700; line-height: 1.2; display: flex; align-items: center; gap: 4px">{{ v.title }} <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span>
+<span style="font-size: {{ v.f.sub }}px; font-weight: 500; color: rgba(255,255,255,0.72)">{{ v.sub }}</span>
+</a>
+<sc-if value="{{ v.notPreview }}" hint-placeholder-val="{{ true }}">
+<a href="J3-Hole15.dc.html" aria-label="Volgende hole" style="width: 44px; height: 46px; color: #ffffff; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
+</sc-if>
+<sc-if value="{{ v.preview }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-label="Volgende hole" style="width: 44px; height: 46px; background: none; border: 0; color: #ffffff; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</sc-if>
+</div>
+<button type="button" aria-label="Menu" aria-expanded="{{ v.menuExp }}" onClick="{{ v.toggleMenu }}" style="cursor: pointer; position: absolute; left: {{ v.rEdge }}px; top: 58px; width: 44px; height: 44px; border-radius: 22px; padding: 0; color: #ffffff; display: flex; align-items: center; justify-content: center; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>
+</button>
+</sc-if>
+
+<sc-if value="{{ v.menuOpen }}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="Vergroting richtpunt" style="position: absolute; left: {{ v.popL }}px; top: 110px; width: 248px; box-sizing: border-box; padding: 12px 12px 10px; border-radius: 18px; background: rgba(14,20,17,0.86); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<div style="font-size: 15px; font-weight: 700">Vergroting richtpunt</div>
+<div style="margin-top: 2px; font-size: 13px; line-height: 17px; color: rgba(255,255,255,0.7)">Hoe sterk de ring de kaart vergroot.</div>
+<div style="margin-top: 10px; display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,0.1)">
+<sc-for list="{{ v.steps }}" as="o" hint-placeholder-count="4">
+<sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-label="{{ o.aria }}" aria-pressed="true" onClick="{{ o.pick }}" style="flex: 1; height: 44px; padding: 0; border: 0; border-radius: 9px; background: #ffd60a; color: #1a1600; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">{{ o.txt }}</button>
+</sc-if>
+<sc-if value="{{ o.off }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-label="{{ o.aria }}" aria-pressed="false" onClick="{{ o.pick }}" style="flex: 1; height: 44px; padding: 0; border: 0; border-radius: 9px; background: none; color: #ffffff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">{{ o.txt }}</button>
+</sc-if>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ v.gtOn }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ v.green }}" hint-placeholder-val="{{ false }}">
+<button type="button" aria-label="Greenweergave" aria-pressed="true" onClick="{{ v.toggleView }}" style="position: absolute; left: 12px; top: {{ v.bb }}px; width: 44px; height: 44px; border-radius: 22px; padding: 0; border: 0; background: #ffd60a; color: #1a1600; display: flex; align-items: center; justify-content: center; cursor: pointer">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4h11l-2.5 4L17 12H6"></path></svg>
+</button>
+</sc-if>
+<sc-if value="{{ v.hole }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-label="Greenweergave" aria-pressed="false" onClick="{{ v.toggleView }}" style="position: absolute; left: 12px; top: {{ v.bb }}px; width: 44px; height: 44px; border-radius: 22px; padding: 0; color: #ffffff; display: flex; align-items: center; justify-content: center; cursor: pointer; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4h11l-2.5 4L17 12H6"></path></svg>
+</button>
+</sc-if>
+</sc-if>
+<sc-if value="{{ v.scoreOn }}" hint-placeholder-val="{{ true }}">
+<button type="button" style="position: absolute; left: 64px; top: {{ v.bp }}px; width: {{ v.barW }}px; height: 48px; border-radius: 24px; border: 0; background: #ffd60a; color: #1a1600; font: inherit; font-size: {{ v.f.pill }}px; font-weight: 700">Score hole 14 invoeren</button>
+</sc-if>
+<sc-if value="{{ v.offline }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 64px; top: {{ v.bp }}px; width: {{ v.barW }}px; height: 48px; box-sizing: border-box; border-radius: 24px; background: rgba(14,20,17,0.72); color: rgba(255,255,255,0.72); font-size: {{ v.f.reset }}px; font-weight: 600; display: flex; align-items: center; justify-content: center">Scoren kan weer met bereik</div>
+</sc-if>
+<sc-if value="{{ v.preview }}" hint-placeholder-val="{{ false }}">
+<a href="Play.dc.html" style="position: absolute; left: 64px; top: {{ v.bp }}px; width: {{ v.barW }}px; height: 48px; box-sizing: border-box; border-radius: 24px; background: #ffd60a; color: #1a1600; font-size: {{ v.f.pill }}px; font-weight: 700; text-decoration: none; display: flex; align-items: center; justify-content: center">Terug naar hole 14</a>
+</sc-if>
+<sc-if value="{{ v.markOn }}" hint-placeholder-val="{{ true }}">
+<button type="button" aria-label="Slag markeren" style="position: absolute; left: {{ v.rEdge }}px; top: {{ v.bb }}px; width: 44px; height: 44px; border-radius: 22px; padding: 0; color: #ffffff; display: flex; align-items: center; justify-content: center; background: rgba(14,20,17,0.72); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,0.14)">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="6" r="2.6"></circle><path d="M12 8.6V16"></path><ellipse cx="12" cy="17" rx="7" ry="3"></ellipse></svg>
+</button>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"hole":{"editor":"enum","options":["14","15"],"default":"14"},"at":{"editor":"enum","options":["tee","ball","preview"],"default":"tee"},"view":{"editor":"enum","options":["hole","green"],"default":"hole"},"state":{"editor":"enum","options":["ok","nogps","weak","offline","nomap","loading","sim"],"default":"ok"},"device":{"editor":"enum","options":["pro","se"],"default":"pro"},"text":{"editor":"enum","options":["default","large"],"default":"default"},"loupe":{"editor":"enum","options":["1","1.5","2","2.5"],"default":"1.5"},"ringX":{"editor":null},"ringY":{"editor":null},"fingerX":{"editor":null},"fingerY":{"editor":null},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  holes() {
+    return {
+      '14': {
+        map: '/_blob/1fbd53a4a3f351a739b6d5261950ea86', gmap: '/_blob/813712f05aeb1b12398fb4ce9b09f739',
+        goff: [165, 444], s: 1.561, gs: 3.453, G: [211, 189], Gg: [174, 401],
+        title: 'Hole 14', sub: 'Par 4 · HCP 6 · 359 m', label: 'Hole 14, par 4. Alle holes tonen.', mask: true,
+        at: {
+          tee: { p: [226, 750], def: 'dogleg', targets: [
+            { id: 'back', label: 'Achter', m: 372 },
+            { id: 'mid', label: 'Midden', aria: 'Midden green', m: 359, big: true },
+            { id: 'front', label: 'Voor', m: 347 },
+            { id: 'bunker', label: 'Bunker R', aria: 'Bunker rechts', m: 339, carry: 349, pt: [223, 214] },
+            { id: 'dogleg', label: 'Dogleg', m: 218, pt: [123, 425] }
+          ] },
+          ball: { p: [134, 397], def: 'mid', targets: [
+            { id: 'back', label: 'Achter', m: 153 },
+            { id: 'mid', label: 'Midden', aria: 'Midden green', m: 142, big: true },
+            { id: 'front', label: 'Voor', m: 128 },
+            { id: 'bunker', label: 'Bunker R', aria: 'Bunker rechts', m: 123, carry: 138, pt: [223, 214] }
+          ] }
+        }
+      },
+      '15': {
+        map: '/_blob/557eb876b98f2dd9538ab9cf15b1394f', gmap: '/_blob/9deb56aafe04d5281ff316a1c99882eb',
+        goff: [220, 403], s: 2.693, gs: 2.002, G: [207, 243], Gg: [195, 400],
+        title: 'Hole 15', sub: 'Par 3 · HCP 14 · 151 m', label: 'Hole 15, par 3. Alle holes tonen.', mask: false,
+        at: {
+          preview: { p: [196, 650], def: 'mid', tee: true, targets: [
+            { id: 'back', label: 'Achter', m: 164 },
+            { id: 'mid', label: 'Midden', aria: 'Midden green', m: 151, big: true },
+            { id: 'front', label: 'Voor', m: 139 },
+            { id: 'bunker', label: 'Bunker L', aria: 'Bunker links', m: 129, carry: 138, pt: [162, 291] },
+            { id: 'water', label: 'Water', m: 51, carry: 111, pt: [205, 430] }
+          ] }
+        }
+      }
+    };
+  }
+
+  club(m) {
+    var t = [[205, 'Driver'], [190, '3-hout'], [176, 'Hybride'], [166, '6-ijzer'], [156, '7-ijzer'], [146, '8-ijzer'], [136, '9-ijzer'], [121, 'PW'], [106, 'GW'], [86, 'SW'], [0, 'LW']];
+    for (var i = 0; i < t.length; i++) { if (m >= t[i][0]) return t[i][1]; }
+    return 'LW';
+  }
+
+  renderVals() {
+    var self = this;
+    var p = this.props || {};
+    var st = this.state || {};
+    var all = this.holes();
+    var H = all[String(p.hole) === '15' ? '15' : '14'];
+    var atKey = p.at && H.at[p.at] ? p.at : Object.keys(H.at)[0];
+    var A = H.at[atKey];
+    var view = st.view || (p.view === 'green' ? 'green' : 'hole');
+    var green = view === 'green';
+    var P = A.p, G = H.G, s = H.s;
+    var dist = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    var along = function (m) { var L = dist(P, G); return [P[0] + (G[0] - P[0]) / L * m * s, P[1] + (G[1] - P[1]) / L * m * s]; };
+    var targets = A.targets.map(function (t) { return Object.assign({}, t, { pt: t.pt || (t.id === 'mid' ? G : along(t.m)) }); });
+    var defT = targets.filter(function (t) { return t.id === A.def; })[0];
+    var preset = (!st.touched && p.ringX != null && p.ringX !== '') ? [Number(p.ringX), Number(p.ringY)] : null;
+    var ring = st.ring || preset || defT.pt;
+    var moved = dist(ring, defT.pt) > 1;
+    var sel = st.ring ? st.sel : (preset ? null : A.def);
+    var gs = H.gs, gl = -H.goff[0], gt = -H.goff[1];
+    // Ring magnification: a setting with four steps (1× is a plain ring). Default 1,5× (Eric, 8 Dec).
+    var steps = [1, 1.5, 2, 2.5];
+    var k = st.lk != null ? st.lk : (p.loupe && steps.indexOf(Number(p.loupe)) >= 0 ? Number(p.loupe) : 1.5);
+    // Screen: iPhone 15 (390x844) or iPhone SE (375x667). SE hole view uses its own snapshot of hole 14.
+    var se = p.device === 'se';
+    var W = se ? 375 : 390, SH = se ? 667 : 844;
+    var fk = 1, fo = [0, 0], mapRect = [0, 0, 390, 844], mapSrc = H.map;
+    if (se && !green) { fk = 0.7594; fo = [211 - 226 * fk, 561 - 750 * fk]; mapRect = [0, -52, 375, 727]; mapSrc = '/_blob/77d93b09c9c27f1797e2342b47dea8b9'; }
+    if (se && green) { fo = [(W - 390) / 2, (SH - 844) / 2]; }
+    gl += fo[0]; gt += fo[1];
+    var F = function (h) { return [h[0] * fk + fo[0], h[1] * fk + fo[1]]; };
+    var toView = function (h) { return F(green ? [(h[0] - G[0]) * gs + H.Gg[0], (h[1] - G[1]) * gs + H.Gg[1]] : h); };
+    var toHole = function (v0) { var v = [(v0[0] - fo[0]) / fk, (v0[1] - fo[1]) / fk]; return green ? [(v[0] - H.Gg[0]) / gs + G[0], (v[1] - H.Gg[1]) / gs + G[1]] : v; };
+    // States from the existing Play screen, with its copy.
+    var state = p.state || 'ok';
+    var sim = state === 'sim', offline = state === 'offline', noMap = state === 'nomap', loading = state === 'loading';
+    var noGps = state === 'nogps', weak = state === 'weak';
+    var aimOn = !noMap && !loading;
+    var big = p.text === 'large';
+    var fs = big ? { rail: 14, carry: 15, title: 20, sub: 15, leg: 21, pill: 20, reset: 18, chip: 16 } : { rail: 11, carry: 12, title: 17, sub: 12, leg: 17, pill: 17, reset: 15, chip: 13 };
+    var chip = A.tee ? 'Voorbeeld · afstanden vanaf de tee' : noGps ? 'Geen GPS — afstanden vanaf de tee' : weak ? 'GPS ±18 m' : offline ? 'Offline — opgeslagen kopie van je ronde' : '';
+    var bottomLimit = sim ? SH - 200 : SH - 100;
+    var Pv = toView(P), Rv = toView(ring), Gv = toView(G);
+    var d1 = Math.round(dist(P, ring) / s), d2 = Math.round(dist(ring, G) / s);
+    var leg2 = d2 > 10;
+    // Keep the first label on screen: clip the player end of the line to the visible map.
+    var clip = function (from, to) {
+      var t = 1, box = [4, 112, W - 4, bottomLimit];
+      var dx = to[0] - from[0], dy = to[1] - from[1];
+      if (to[0] < box[0]) t = Math.min(t, (box[0] - from[0]) / dx);
+      if (to[0] > box[2]) t = Math.min(t, (box[2] - from[0]) / dx);
+      if (to[1] < box[1]) t = Math.min(t, (box[1] - from[1]) / dy);
+      if (to[1] > box[3]) t = Math.min(t, (box[3] - from[1]) / dy);
+      return [from[0] + dx * t, from[1] + dy * t];
+    };
+    var Pc = clip(Rv, Pv);
+    var m1 = [(Rv[0] + Pc[0]) / 2, (Rv[1] + Pc[1]) / 2];
+    var Gc = clip(Rv, Gv);
+    var m2 = [(Rv[0] + Gc[0]) / 2, (Rv[1] + Gc[1]) / 2];
+    var cl = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
+    var finger = st.finger || ((!st.touched && p.fingerX != null && p.fingerX !== '') ? [Number(p.fingerX), Number(p.fingerY)] : null);
+    var pt = function (e) {
+      var r = e.currentTarget.getBoundingClientRect();
+      var k = r.width / W;
+      return [(e.clientX - r.left) / k, (e.clientY - r.top) / k];
+    };
+    var clampV = function (v) { return [cl(v[0], 10, W - 10), cl(v[1], 110, bottomLimit + 6)]; };
+    var rail = targets.map(function (t) {
+      var on = sel === t.id;
+      return {
+        label: t.label, m: t.m, carry: t.carry, hasCarry: !!t.carry, on: on, off: !on,
+        size: (t.big ? 28 : 22) + (big ? 4 : 0), lh: (t.big ? 32 : 26) + (big ? 4 : 0),
+        aria: (t.aria || t.label) + ', ' + t.m + ' meter' + (t.carry ? ', carry ' + t.carry : '') + (on ? '. Richtpunt staat hier.' : '. Richtpunt hierheen.'),
+        pick: function () { self.setState({ touched: true, ring: t.pt, sel: t.id, finger: null }); }
+      };
+    });
+    var linePts = [Pv, Rv].concat(leg2 ? [Gv] : []).map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ');
+    var club = this.club(d1);
+    var liScale = k;
+    var lsx = green ? Rv[0] - gl : Rv[0] - mapRect[0];
+    var lsy = green ? Rv[1] - gt : Rv[1] - mapRect[1];
+    var maskPts = [[226, 790], [123, 425], [211, 189]].map(function (q) { var r = F(q); return r[0].toFixed(1) + ',' + r[1].toFixed(1); }).join(' ');
+    var mc = F([214, 182]);
+    return {
+      v: {
+        green: green, hole: !green, map: mapSrc, mx: mapRect[0], my: mapRect[1], mw: mapRect[2], mh: mapRect[3], gmap: H.gmap, gl: gl, gt: gt, gw: 780, gh: 1688,
+        showMask: H.mask && !green && aimOn, maskPts: maskPts, mcx: mc[0], mcy: mc[1], mR: 80 * fk, mSw: 150 * fk, mBlur: 14 * fk, preview: !!A.tee, notPreview: !A.tee,
+        showPlayer: !A.tee && !noGps, showTee: !!A.tee || noGps, halo: weak ? Math.round(18 * s * fk) : 20, haloStroke: weak ? 'rgba(10,132,255,0.6)' : 'none',
+        px: Pv[0], py: Pv[1], gx: Gv[0], gy: Gv[1], rx: Rv[0],
+        linePts: linePts,
+        loupeL: Rv[0] - 34, loupeT: Rv[1] - 34, dotL: Rv[0] - 3, dotT: Rv[1] - 3,
+        loupeSrc: green ? H.gmap : mapSrc,
+        lix: -(lsx * liScale - 31), liy: -(lsy * liScale - 31),
+        liw: (green ? 780 : mapRect[2]) * k, lih: (green ? 1688 : mapRect[3]) * k,
+        d1: d1, club: club, d2: d2, leg2: leg2,
+        l1x: cl(m1[0] + 8, 8, W - (big ? 150 : 120)), l1y: cl(m1[1] - 13, 112, bottomLimit - 16),
+        l2x: cl(m2[0] + 8, 8, W - 70), l2y: cl(m2[1] - 13, 112, bottomLimit - 16),
+        mapLabel: 'Kaart. Richtpunt op ' + d1 + ' meter, ' + club + (leg2 ? ', daarna nog ' + d2 + ' meter' : '') + '. Tik of sleep om te richten.',
+        dragging: !!finger, fx: finger ? finger[0] : 0, fy: finger ? finger[1] : 0, stemY: Rv[1] + 34,
+        rail: rail, moved: moved, resetTop: (chip || sim) ? 160 : 116,
+        W: W, H: SH, vb: '0 0 ' + W + ' ' + SH, f: fs, innerW: W - 48, innerW2: W - 24, chipW: W - 104, barW: W - 128, rEdge: W - 56, popL: W - 260,
+        bb: SH - 80, bp: SH - 82, railTop: sim ? 160 : 118, railW: big ? 100 : 80,
+        mapOn: !green && aimOn, aimOn: aimOn, noMap: noMap, loading: loading, full: !loading,
+        chipOn: !!chip && !sim, chip: chip, chipTop: 116, sim: sim, simTop: SH - 186,
+        simCtl: ['Tee', '100 m', 'Green', 'Volgende tee', 'Tik om te lopen', 'Lopen', 'Sla bal'],
+        gtOn: !loading && !noMap, scoreOn: !A.tee && !offline && !loading, offline: offline, markOn: !loading && !offline,
+        title: H.title, sub: H.sub, titleLabel: H.label,
+        reset: function () { self.setState({ touched: true, ring: null, sel: null, finger: null }); },
+        menuOpen: !!st.menu, menuExp: st.menu ? 'true' : 'false',
+        toggleMenu: function () { self.setState({ menu: !st.menu }); },
+        steps: steps.map(function (x) {
+          var on = x === k, txt = String(x).replace('.', ',') + '×';
+          return { txt: txt, on: on, off: !on, aria: x === 1 ? 'Geen vergroting' : txt + ' vergroten',
+            pick: function () { self.setState({ lk: x, menu: false }); } };
+        }),
+        toggleView: function () { self.setState({ view: green ? 'hole' : 'green', touched: true, finger: null, ring: ring, sel: sel }); },
+        down: function (e) {
+          self.press = { start: pt(e), drag: false };
+          if (e.currentTarget.setPointerCapture) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} }
+        },
+        move: function (e) {
+          if (!self.press) return;
+          var q = pt(e);
+          if (!self.press.drag && dist(q, self.press.start) > 8) self.press.drag = true;
+          if (self.press.drag) {
+            self.setState({ touched: true, ring: toHole(clampV([q[0], q[1] - 84])), sel: null, finger: q });
+          }
+        },
+        up: function (e) {
+          if (!self.press) return;
+          var q = pt(e);
+          if (!self.press.drag) self.setState({ touched: true, ring: toHole(clampV(q)), sel: null, finger: null });
+          else self.setState({ finger: null });
+          self.press = null;
+        },
+        cancel: function () { self.press = null; self.setState({ finger: null }); }
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
