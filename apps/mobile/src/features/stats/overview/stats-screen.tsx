@@ -1,13 +1,14 @@
 import { distanceValue, formatDistance } from "@fairway/core/format";
-import {
-	MIN_DIFFERENTIALS,
-	WHS_WINDOW,
-	wouldBeFromHistory,
-} from "@fairway/core/handicap";
+import { TREND_ROUNDS, WHS_WINDOW } from "@fairway/core/handicap";
 import { parTypeAverages, scoringDistribution } from "@fairway/core/par-stats";
 import { aggregateStats, type Sample, statSamples } from "@fairway/core/stats";
 import { useRouter } from "expo-router";
-import { ScrollView, StyleSheet, View } from "react-native";
+import {
+	ScrollView,
+	StyleSheet,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { api } from "../../../convex/api";
 import { useQuery } from "../../../convex/query-cache";
 import { fmt, plural, useI18n } from "../../../i18n";
@@ -22,35 +23,38 @@ import {
 import { EmptyState } from "../../../ui/empty-state";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { InsetSection } from "../../../ui/inset-section";
-import { SkeletonCard } from "../../../ui/skeleton";
+import { SkeletonCard, SkeletonChartCard } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { useUnits } from "../../profile/use-units";
 import { LeakCard } from "../leak/leak-card";
 import { useLeak } from "../leak/use-leak";
-import { Sparkline } from "./sparkline";
+import { HandicapCard } from "./handicap-card";
+import { ParStrip } from "./par-strip";
 import { clubRows, distributionShares } from "./stats-model";
-import { StepRing } from "./step-ring";
 
 export function StatsScreen() {
 	const router = useRouter();
 	const { t, locale, numbers } = useI18n();
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
-	const history = useQuery(api.rounds.history, {});
+	const { fontScale } = useWindowDimensions();
+	// The handicap line looks back further; everything else is the last 20.
+	const trendRounds = useQuery(api.rounds.history, { limit: TREND_ROUNDS });
+	const history = trendRounds?.slice(0, WHS_WINDOW);
 	const results = useQuery(api.rounds.holeResults, {});
 	const clubs = useQuery(api.clubs.list);
 	const shots = useQuery(api.shots.mine);
 	const leak = useLeak();
 	const units = useUnits();
 
-	if (history === undefined) {
+	if (trendRounds === undefined || history === undefined) {
 		return (
 			<ScrollView
 				contentInsetAdjustmentBehavior="automatic"
 				contentContainerStyle={styles.content}
 			>
+				<SkeletonChartCard />
 				<SkeletonCard lines={2} />
-				<SkeletonCard lines={4} />
 			</ScrollView>
 		);
 	}
@@ -68,15 +72,10 @@ export function StatsScreen() {
 	}
 
 	const pct = (v: number) => `${Math.round(v * 100)}%`;
-	const { index: wouldBe, counted, trend } = wouldBeFromHistory(history);
 	const stats = aggregateStats(history);
 	const samples = statSamples(history);
 	const sample = ({ rounds, holes }: Sample) =>
 		fmt(plural(locale, rounds, t.stats.sample), { holes });
-	// Par types and buckets without a scored hole have nothing to show.
-	const parTypes = results
-		? parTypeAverages(results).filter((p) => p.average !== null)
-		: [];
 	const shares = results
 		? distributionShares(scoringDistribution(results))
 		: [];
@@ -88,49 +87,7 @@ export function StatsScreen() {
 			contentInsetAdjustmentBehavior="automatic"
 			contentContainerStyle={styles.content}
 		>
-			<View style={[styles.hero, wouldBe === null && styles.heroPending]}>
-				{wouldBe !== null ? (
-					<View style={styles.heroText}>
-						<AppText variant="label">{t.stats.wouldBe}</AppText>
-						<AppText variant="quantity" style={styles.heroValue}>
-							{numbers.handicap(wouldBe)}
-						</AppText>
-						<AppText variant="footnote">
-							{fmt(t.stats.wouldBeHint, { count: counted })}
-						</AppText>
-					</View>
-				) : (
-					<>
-						<StepRing
-							steps={MIN_DIFFERENTIALS}
-							done={counted}
-							color={colors.accent}
-							track={colors.borderStrong}
-							label={fmt(t.stats.wouldBeProgress, {
-								count: counted,
-								total: MIN_DIFFERENTIALS,
-							})}
-						/>
-						<View style={styles.heroText}>
-							<AppText variant="label">{t.stats.wouldBe}</AppText>
-							<AppText variant="row">
-								{plural(
-									locale,
-									MIN_DIFFERENTIALS - counted,
-									t.stats.wouldBeRemaining,
-								)}
-							</AppText>
-						</View>
-					</>
-				)}
-				{trend.length >= 2 ? (
-					<Sparkline
-						values={trend}
-						color={colors.accent}
-						label={t.stats.trend}
-					/>
-				) : null}
-			</View>
+			<HandicapCard rounds={trendRounds} />
 
 			{leak?.analysis ? <LeakCard analysis={leak.analysis} /> : null}
 
@@ -211,24 +168,7 @@ export function StatsScreen() {
 				/>
 			</InsetList>
 
-			{parTypes.length > 0 ? (
-				<InsetList header={t.stats.parTypes}>
-					{parTypes.map((p) => (
-						<InsetRow
-							key={p.par}
-							title={fmt(t.stats.parN, { n: p.par })}
-							secondary={
-								p.average === null
-									? undefined
-									: numbers.vsPar(p.average - p.par, 1)
-							}
-							value={
-								p.average === null ? undefined : numbers.decimal(p.average, 2)
-							}
-						/>
-					))}
-				</InsetList>
-			) : null}
+			{results ? <ParStrip types={parTypeAverages(results)} /> : null}
 
 			{distribution ? (
 				<InsetSection header={t.stats.distribution}>
@@ -253,7 +193,14 @@ export function StatsScreen() {
 										]}
 									/>
 								</View>
-								<AppText variant="footnote" style={styles.barValue}>
+								<AppText
+									variant="footnote"
+									style={[
+										styles.barValue,
+										// Grows with its text, or "37%" breaks before the sign.
+										{ width: 40 * Math.max(1, fontScale) },
+									]}
+								>
 									{pct(bucket.share)}
 								</AppText>
 							</View>
@@ -309,17 +256,6 @@ const createStyles = (colors: Tokens) =>
 			paddingBottom: spacing.xxl,
 			gap: spacing.lg,
 		},
-		hero: {
-			flexDirection: "row",
-			alignItems: "flex-end",
-			gap: spacing.md,
-			padding: spacing.lg,
-			borderRadius: radius.contentCard,
-			backgroundColor: colors.surface,
-		},
-		heroPending: { alignItems: "center" },
-		heroText: { flex: 1, gap: spacing.xs },
-		heroValue: { fontVariant: ["tabular-nums"] },
 		bars: { gap: spacing.sm },
 		barRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
 		barLabel: { width: 132 },
@@ -331,5 +267,5 @@ const createStyles = (colors: Tokens) =>
 			overflow: "hidden",
 		},
 		bar: { height: "100%", borderRadius: radius.pill },
-		barValue: { width: 40, textAlign: "right", fontVariant: ["tabular-nums"] },
+		barValue: { textAlign: "right", fontVariant: ["tabular-nums"] },
 	});

@@ -92,6 +92,12 @@ export const statsEn = {
 	emptyHint: "Finish a round and your averages show up here.",
 	wouldBe: "Would-be handicap",
 	wouldBeHint: "From your last {count} rounds. Not an official index.",
+	/** Why the index is below every point: the WHS small-sample adjustment. */
+	wouldBeAdjustment: {
+		3: "With 3 rounds your best round counts, minus 2 strokes.",
+		4: "With 4 rounds your best round counts, minus 1 stroke.",
+		6: "With 6 rounds your 2 best count, minus 1 stroke.",
+	},
 	wouldBeRemaining: {
 		one: "{count} more round to your would-be handicap",
 		other: "{count} more rounds to your would-be handicap",
@@ -133,7 +139,29 @@ export const statsEn = {
 	noBagHint: "Add your clubs for distances and club suggestions on the course.",
 	clubShots: { one: "{count} shot", other: "{count} shots" },
 	typical: "Typically {low}–{high}",
-	trend: "Would-be index after each round",
+	/** The handicap trend (APP-1287). */
+	trendCaption: "Differential per round",
+	trendBetter: "↑ better",
+	trendStart: "{n} rounds ago",
+	trendEnd: "Latest round",
+	trendCounting: { one: "{count} counts", other: "{count} count" },
+	trendOther: "Doesn't count",
+	trendLine: "Handicap",
+	trendSpoken:
+		"Would-be handicap {index}. Last {n} rounds, {counting}, best {best}.",
+	trendRound: "{date} · {counts}",
+	trendRoundSpoken: "{course}, {date}, differential {differential}, {counts}",
+	trendOpenRound: "{round}. Open round.",
+	roundCounts: "counts",
+	roundDoesNotCount: "doesn't count",
+	/** The per-par strip (APP-1287). */
+	parHoles: { one: "{count} hole", other: "{count} holes" },
+	parNone: "No holes played yet",
+	parScale: "Par",
+	parAverage: "Average {x} · {holes}",
+	parSpoken: "Average score by par.",
+	parRowSpoken: "Par {n} average {x}, {diff}.",
+	parRowNoneSpoken: "Par {n} no holes yet.",
 };
 
 export const statsNl: typeof statsEn = {
@@ -142,6 +170,11 @@ export const statsNl: typeof statsEn = {
 	emptyHint: "Rond een ronde af en je gemiddelden verschijnen hier.",
 	wouldBe: "Indicatieve handicap",
 	wouldBeHint: "Uit je laatste {count} rondes. Geen officiële handicap.",
+	wouldBeAdjustment: {
+		3: "Met 3 rondes telt je beste ronde, met 2 slagen aftrek.",
+		4: "Met 4 rondes telt je beste ronde, met 1 slag aftrek.",
+		6: "Met 6 rondes tellen je 2 beste, met 1 slag aftrek.",
+	},
 	wouldBeRemaining: {
 		one: "Nog {count} ronde tot je indicatieve handicap",
 		other: "Nog {count} rondes tot je indicatieve handicap",
@@ -181,7 +214,27 @@ export const statsNl: typeof statsEn = {
 	noBagHint: "Voeg je clubs toe voor afstanden en clubadvies op de baan.",
 	clubShots: { one: "{count} slag", other: "{count} slagen" },
 	typical: "Meestal {low}–{high}",
-	trend: "Indicatieve handicap na elke ronde",
+	trendCaption: "Differential per ronde",
+	trendBetter: "↑ beter",
+	trendStart: "{n} rondes geleden",
+	trendEnd: "Laatste ronde",
+	trendCounting: { one: "{count} telt mee", other: "{count} tellen mee" },
+	trendOther: "Telt niet mee",
+	trendLine: "Handicap",
+	trendSpoken:
+		"Indicatieve handicap {index}. Laatste {n} rondes, {counting}, beste {best}.",
+	trendRound: "{date} · {counts}",
+	trendRoundSpoken: "{course}, {date}, differential {differential}, {counts}",
+	trendOpenRound: "{round}. Open ronde.",
+	roundCounts: "telt mee",
+	roundDoesNotCount: "telt niet mee",
+	parHoles: { one: "{count} hole", other: "{count} holes" },
+	parNone: "Nog geen holes gespeeld",
+	parScale: "Par",
+	parAverage: "Gemiddeld {x} · {holes}",
+	parSpoken: "Gemiddelde score per par.",
+	parRowSpoken: "Par {n} gemiddeld {x}, {diff}.",
+	parRowNoneSpoken: "Par {n} nog geen holes.",
 };
 
 export const profileEn = {

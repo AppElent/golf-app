@@ -94,6 +94,25 @@ export function SkeletonCard({ lines = 2 }: { lines?: number }) {
 	);
 }
 
+/** A content card around one number and a chart. */
+export function SkeletonChartCard() {
+	const tokens = useTokens();
+	return (
+		<View
+			style={[
+				styles.card,
+				styles.chartCard,
+				{ backgroundColor: tokens.surface, borderColor: tokens.border },
+			]}
+		>
+			<SkeletonBlock width="45%" height={14} />
+			<SkeletonBlock width="32%" height={44} />
+			<SkeletonBlock height={150} />
+			<SkeletonBlock width="60%" height={14} />
+		</View>
+	);
+}
+
 const styles = StyleSheet.create({
 	list: {
 		borderRadius: radius.card,
@@ -118,4 +137,5 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		padding: spacing.md,
 	},
+	chartCard: { gap: 12, borderRadius: radius.contentCard },
 });

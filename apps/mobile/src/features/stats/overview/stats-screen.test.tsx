@@ -1,5 +1,10 @@
 import type { LeakHole, LeakRound } from "@fairway/core/leak";
-import { render, screen } from "@testing-library/react-native";
+import {
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
 import { StatsScreen } from "./stats-screen";
@@ -17,11 +22,24 @@ type Owner = {
 	girHoles: number;
 };
 
-let mockHistory: {
+interface HistoryRow {
+	_id: string;
+	startedAt: number;
+	courseName: string;
 	holeCount: number;
 	differential: number | null;
 	owner: Owner;
-}[] = [];
+}
+
+/** A window that can take large text. */
+const mockWindow = { width: 390, height: 844, scale: 3, fontScale: 1 };
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+	__esModule: true,
+	default: () => mockWindow,
+}));
+const mockPush = jest.fn();
+
+let mockHistory: HistoryRow[] = [];
 let mockResults: { par: number; strokes: number | null }[] = [];
 let mockLeak: { rounds: LeakRound[]; round: null } = {
 	rounds: [],
@@ -55,7 +73,7 @@ jest.mock("../../../ui/inset-list", () =>
 	jest.requireActual("../../../ui/inset-list.tsx"),
 );
 jest.mock("expo-router", () => ({
-	useRouter: () => ({ navigate: jest.fn(), push: jest.fn() }),
+	useRouter: () => ({ navigate: jest.fn(), push: mockPush }),
 }));
 
 const owner = (o: Partial<Owner> = {}): Owner => ({
@@ -72,8 +90,15 @@ const owner = (o: Partial<Owner> = {}): Owner => ({
 	...o,
 });
 
+const played = {
+	_id: "n",
+	startedAt: Date.UTC(2026, 5, 1, 12),
+	courseName: "De Pan",
+};
+
 /** A 9-hole round with every stat recorded. */
-const nine = {
+const nine: HistoryRow = {
+	...played,
 	holeCount: 9,
 	differential: 20.1,
 	owner: owner({
@@ -101,6 +126,8 @@ beforeEach(() => {
 	mockHistory = [];
 	mockResults = [];
 	mockLeak = { rounds: [], round: null };
+	mockWindow.fontScale = 1;
+	mockPush.mockClear();
 });
 
 describe("StatsScreen on sparse data", () => {
@@ -110,7 +137,9 @@ describe("StatsScreen on sparse data", () => {
 	});
 
 	it("hides every average of an 18-hole round without owner scores", async () => {
-		mockHistory = [{ holeCount: 18, differential: null, owner: owner() }];
+		mockHistory = [
+			{ ...played, holeCount: 18, differential: null, owner: owner() },
+		];
 		await stats();
 		expect(screen.queryByText("Score (18 holes)")).toBeNull();
 		expect(screen.queryByText("To par (18 holes)")).toBeNull();
@@ -146,6 +175,8 @@ describe("StatsScreen on sparse data", () => {
 	it("separates 9 and 18-hole rounds and buckets an albatross", async () => {
 		mockHistory = [
 			{
+				...played,
+				_id: "eighteen",
 				holeCount: 18,
 				differential: 18.4,
 				owner: owner({
@@ -244,5 +275,168 @@ describe("StatsScreen biggest leak", () => {
 		expect(
 			screen.getByText("No clear leak: your game is balanced"),
 		).toBeTruthy();
+	});
+});
+
+/** Finished rounds with these differentials, the oldest first as drawn. */
+const rounds = (...differentials: number[]): HistoryRow[] =>
+	differentials
+		.map((differential, i) => ({
+			_id: `r${i + 1}`,
+			startedAt: Date.UTC(2026, 5, i + 1, 12),
+			courseName: `Course ${i + 1}`,
+			holeCount: 18,
+			differential,
+			owner: owner(),
+		}))
+		.reverse();
+
+describe("StatsScreen handicap trend", () => {
+	const chart = () => screen.getByTestId("trend-chart");
+	const row = () => within(screen.getByTestId("trend-round"));
+	const tap = async (locationX: number) =>
+		fireEvent.press(screen.getByTestId("trend-plot"), {
+			nativeEvent: { locationX },
+		});
+	const swipe = async (actionName: string) =>
+		fireEvent(chart(), "accessibilityAction", { nativeEvent: { actionName } });
+
+	it("stays hidden below 3 rounds with a differential", async () => {
+		mockHistory = [
+			...rounds(20, 18),
+			{ ...played, holeCount: 18, differential: null, owner: owner() },
+		];
+		await stats();
+		expect(screen.queryByTestId("trend-chart")).toBeNull();
+		expect(screen.getByLabelText("2 of 3 rounds")).toBeTruthy();
+	});
+
+	it("explains an index below every point with 3 rounds", async () => {
+		mockHistory = rounds(20, 18, 19);
+		await stats();
+		expect(screen.getByText("16.0")).toBeTruthy();
+		expect(
+			screen.getByText(
+				"From your last 3 rounds. Not an official index. With 3 rounds your best round counts, minus 2 strokes.",
+			),
+		).toBeTruthy();
+		expect(chart().props.accessibilityLabel).toBe(
+			"Would-be handicap 16.0. Last 3 rounds, 1 counts, best 18.0.",
+		);
+	});
+
+	it("draws the last 20 of more rounds, 8 of them counting", async () => {
+		// The two oldest are the best, and no longer count.
+		mockHistory = rounds(5, 6, ...Array.from({ length: 20 }, (_, i) => 30 - i));
+		await stats();
+		expect(chart().props.accessibilityLabel).toBe(
+			"Would-be handicap 14.5. Last 20 rounds, 8 count, best 11.0.",
+		);
+		// The legend is for the eye: the summary above already says it.
+		expect(screen.queryByText("8 count")).toBeNull();
+		expect(
+			screen.getByText("8 count", { includeHiddenElements: true }),
+		).toBeTruthy();
+		expect(screen.getByText("20 rounds ago")).toBeTruthy();
+	});
+
+	it("selects the latest round, then the one tapped, and opens it", async () => {
+		mockHistory = rounds(20, 18, 19, 25);
+		await stats();
+		expect(row().getByText("Course 4")).toBeTruthy();
+		expect(row().getByText("25.0")).toBeTruthy();
+		expect(row().getByText(/doesn't count$/)).toBeTruthy();
+
+		// The plot is 318 wide, 26 of it for the ticks: slots of 73.
+		await tap(100);
+		expect(row().getByText("Course 2")).toBeTruthy();
+		expect(row().getByText("18.0")).toBeTruthy();
+		expect(row().getByText(/· counts$/)).toBeTruthy();
+
+		await fireEvent.press(screen.getByTestId("trend-round"));
+		expect(mockPush).toHaveBeenCalledWith("/rounds/r2");
+	});
+
+	it("steps through the rounds with VoiceOver and stops at the ends", async () => {
+		mockHistory = rounds(20, 18, 19);
+		await stats();
+		const value = () => chart().props.accessibilityValue.text;
+		expect(value()).toMatch(/^Course 3, .*, differential 19.0, doesn't count$/);
+		await swipe("increment");
+		expect(value()).toMatch(/^Course 3/);
+		await swipe("decrement");
+		expect(value()).toMatch(/^Course 2, .*, differential 18.0, counts$/);
+		await swipe("activate");
+		expect(value()).toMatch(/^Course 2/);
+		await swipe("decrement");
+		await swipe("decrement");
+		expect(value()).toMatch(/^Course 1/);
+	});
+
+	it("returns to the latest round when a new one is finished", async () => {
+		mockHistory = rounds(20, 18, 19);
+		const view = await stats();
+		await tap(0);
+		expect(row().getByText("Course 1")).toBeTruthy();
+		mockHistory = rounds(20, 18, 19, 22);
+		await view.rerender(
+			<AppearanceProvider>
+				<LocaleProvider>
+					<StatsScreen />
+				</LocaleProvider>
+			</AppearanceProvider>,
+		);
+		expect(row().getByText("Course 4")).toBeTruthy();
+	});
+});
+
+describe("StatsScreen by par", () => {
+	beforeEach(() => {
+		mockHistory = [nine];
+	});
+
+	it("shows over, on and under par in one spoken summary", async () => {
+		mockResults = [
+			{ par: 3, strokes: 4 },
+			{ par: 4, strokes: 4 },
+			{ par: 5, strokes: 4 },
+			{ par: 5, strokes: 5 },
+		];
+		await stats();
+		const strip = within(screen.getByTestId("par-strip"));
+		for (const text of ["+1.0", "0.0", "−0.5", "−1", "+1", "2 holes"]) {
+			expect(strip.getByText(text)).toBeTruthy();
+		}
+		expect(screen.getByTestId("par-strip").props.accessibilityLabel).toBe(
+			"Average score by par. Par 3 average 4.00, +1.0. Par 4 average 4.00, 0.0. Par 5 average 4.50, −0.5.",
+		);
+	});
+
+	it("keeps a par type without holes as an empty row", async () => {
+		mockResults = [
+			{ par: 4, strokes: 5 },
+			{ par: 5, strokes: null },
+		];
+		await stats();
+		const strip = within(screen.getByTestId("par-strip"));
+		expect(strip.getByText("Par 5")).toBeTruthy();
+		expect(strip.getAllByText("No holes played yet")).toHaveLength(2);
+		expect(strip.getAllByText("0 holes")).toHaveLength(2);
+		expect(strip.getAllByText("–")).toHaveLength(2);
+		expect(screen.getByTestId("par-strip").props.accessibilityLabel).toContain(
+			"Par 5 no holes yet.",
+		);
+	});
+
+	it("is absent without any scored hole", async () => {
+		await stats();
+		expect(screen.queryByTestId("par-strip")).toBeNull();
+	});
+
+	it("puts the average under the bar with large text", async () => {
+		mockWindow.fontScale = 1.5;
+		mockResults = [{ par: 4, strokes: 5 }];
+		await stats();
+		expect(screen.getByText("Average 5.00 · 1 hole")).toBeTruthy();
 	});
 });

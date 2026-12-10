@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	adjustedGrossScore,
+	countingDifferentials,
 	courseHandicap,
+	differentialTrend,
 	expectedNineHoleDifferential,
 	formatHandicapIndex,
 	parseHandicapIndex,
@@ -11,9 +13,10 @@ import {
 	roundDifferential,
 	roundPlayingHandicap,
 	scoreDifferential,
+	TREND_ROUNDS,
+	WHS_WINDOW,
 	wouldBeFromHistory,
 	wouldBeIndex,
-	wouldBeIndexHistory,
 } from "./handicap";
 
 describe("courseHandicap / playingHandicap", () => {
@@ -173,20 +176,88 @@ describe("wouldBeIndex", () => {
 	});
 });
 
-describe("wouldBeIndexHistory", () => {
-	it("is empty until three differentials exist", () => {
-		expect(wouldBeIndexHistory([])).toEqual([]);
-		expect(wouldBeIndexHistory([10, 12])).toEqual([]);
+describe("countingDifferentials", () => {
+	const values = (differentials: number[]) =>
+		countingDifferentials(differentials).map((i) => differentials[i]);
+
+	it("is empty below 3 differentials", () => {
+		expect(countingDifferentials([])).toEqual([]);
+		expect(countingDifferentials([10, 12])).toEqual([]);
 	});
 
-	it("emits the running index from the third round on", () => {
-		const history = wouldBeIndexHistory([20, 18, 22, 16]);
-		// One point per round once >= 3 differentials are available.
-		expect(history).toHaveLength(2);
-		// Each entry matches wouldBeIndex over that prefix.
-		expect(history[0]).toBe(wouldBeIndex([20, 18, 22]));
-		expect(history[1]).toBe(wouldBeIndex([20, 18, 22, 16]));
+	// 24.0 down to 0.0, so the newest rounds are the best ones.
+	const improving = Array.from({ length: 25 }, (_, i) => 24 - i);
+	it.each([
+		[3, 1],
+		[5, 1],
+		[6, 2],
+		[19, 7],
+		[20, 8],
+	])("of %i rounds counts the best %i", (rounds, count) => {
+		const differentials = improving.slice(0, rounds);
+		expect(values(differentials)).toEqual(
+			[...differentials].sort((a, b) => a - b).slice(0, count),
+		);
 	});
+
+	it("of 25 rounds counts 8 of the latest 20, never an older one", () => {
+		// The 5 oldest are the best ever played.
+		const differentials = [
+			...[1, 1, 1, 1, 1],
+			...Array.from({ length: 20 }, (_, i) => 10 + i),
+		];
+		expect(countingDifferentials(differentials)).toEqual([
+			5, 6, 7, 8, 9, 10, 11, 12,
+		]);
+	});
+
+	it("counts the newest of equal differentials", () => {
+		expect(countingDifferentials([12, 15, 12])).toEqual([2]);
+	});
+});
+
+describe("differentialTrend", () => {
+	const history = (differentials: (number | null)[]) =>
+		differentials.map((differential, id) => ({ id, differential }));
+	/** 45 rounds, newest first, with no order in the values. */
+	const many = history(
+		Array.from({ length: 45 }, (_, i) => 10 + ((i * 7) % 13)),
+	);
+
+	it("is oldest first, with the index from the third round on", () => {
+		const trend = differentialTrend(history([16, 22, 18, 20]));
+		expect(trend.map((p) => p.round.id)).toEqual([3, 2, 1, 0]);
+		expect(trend.map((p) => p.differential)).toEqual([20, 18, 22, 16]);
+		expect(trend.map((p) => p.index)).toEqual([null, null, 16, 15]);
+		expect(trend.map((p) => p.counts)).toEqual([false, false, false, true]);
+	});
+
+	it("shows 20 points and looks back 20 rounds at each", () => {
+		const trend = differentialTrend(many.slice(0, TREND_ROUNDS));
+		expect(trend).toHaveLength(20);
+		expect(trend.filter((p) => p.counts)).toHaveLength(8);
+		// The rows past TREND_ROUNDS would change nothing.
+		expect(trend).toEqual(differentialTrend(many));
+		expect(trend[0].index).toBe(wouldBeFromHistory(many.slice(19, 39)).index);
+	});
+
+	it("gives a round without a differential no point", () => {
+		const rounds = history([20, null, 18, null, 22]);
+		expect(differentialTrend(rounds).map((p) => p.round.id)).toEqual([4, 2, 0]);
+	});
+
+	it.each([0, 1, 2, 3])(
+		"ends at the index Home shows, also with rounds that don't count (%i)",
+		(gap) => {
+			const rounds = many.map((round, i) =>
+				i % 4 === gap ? { ...round, differential: null } : round,
+			);
+			const trend = differentialTrend(rounds.slice(0, TREND_ROUNDS));
+			const current = wouldBeFromHistory(rounds.slice(0, WHS_WINDOW));
+			expect(trend).toHaveLength(current.counted);
+			expect(trend.at(-1)?.index).toBe(current.index);
+		},
+	);
 });
 
 describe("parseHandicapIndex", () => {
@@ -236,7 +307,7 @@ describe("wouldBeFromHistory", () => {
 	it("needs three differentials, skipping rounds that don't count", () => {
 		expect(
 			wouldBeFromHistory([{ differential: 20 }, { differential: null }]),
-		).toEqual({ index: null, counted: 1, trend: [] });
+		).toEqual({ index: null, counted: 1 });
 	});
 	it("reads history newest first", () => {
 		const rounds = [30, 20, null, 10].map((differential) => ({ differential }));
@@ -244,7 +315,6 @@ describe("wouldBeFromHistory", () => {
 		expect(wouldBeFromHistory(rounds)).toEqual({
 			index: 8,
 			counted: 3,
-			trend: [8],
 		});
 	});
 });

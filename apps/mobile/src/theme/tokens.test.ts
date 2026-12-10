@@ -54,6 +54,12 @@ describe("scoring tokens", () => {
 		expect(contrast(colors[bucket], colors[ground])).toBeGreaterThanOrEqual(3);
 	});
 
+	it.each(schemes)("%s trend chart marks reach 3:1 on surface", (_, colors) => {
+		for (const mark of ["accentFill", "chartOther", "text"] as const) {
+			expect(contrast(colors[mark], colors.surface)).toBeGreaterThanOrEqual(3);
+		}
+	});
+
 	it("keeps the eagle chart-mark values", () => {
 		expect(lightColors.eagle).toBe("#c07000");
 		expect(darkColors.eagle).toBe("#ff9f0a");
