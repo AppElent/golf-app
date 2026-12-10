@@ -58,11 +58,20 @@ export function HomeSummaryScreen() {
 	const wouldBe = wouldBeFromHistory(history ?? []);
 	const recent = history?.slice(0, RECENT) ?? [];
 	const index = settings?.handicapIndex ?? null;
-	const progress = active
+	// The card's own lines, so VoiceOver reads what the card shows.
+	const resumeLines = active
 		? {
-				hole: holeLabel(active.holes[active.round.currentHoleIndex]?.ref ?? ""),
-				n: playedHoles(active.holes.length, active.scores).length,
-				total: active.holes.length,
+				eyebrow: active.round.simulated
+					? t.home.resumeSimulation
+					: t.home.resumeTitle,
+				course: active.course.name,
+				progress: fmt(t.home.resumeDetail, {
+					hole: holeLabel(
+						active.holes[active.round.currentHoleIndex]?.ref ?? "",
+					),
+					n: playedHoles(active.holes.length, active.scores).length,
+					total: active.holes.length,
+				}),
 			}
 		: null;
 
@@ -99,10 +108,10 @@ export function HomeSummaryScreen() {
 			contentInsetAdjustmentBehavior="automatic"
 			contentContainerStyle={styles.content}
 		>
-			{active ? (
+			{resumeLines ? (
 				<Pressable
 					accessibilityRole="button"
-					accessibilityLabel={`${t.home.resumeTitle}. ${active.course.name}`}
+					accessibilityLabel={`${resumeLines.eyebrow}. ${resumeLines.course}. ${resumeLines.progress}`}
 					// A slow stop still lands, and would take new scores with it.
 					disabled={stopping}
 					accessibilityState={{ disabled: stopping }}
@@ -115,15 +124,13 @@ export function HomeSummaryScreen() {
 				>
 					<View style={[styles.resumeText, !stacked && styles.resumeBeside]}>
 						<AppText variant="label" style={styles.resumeEyebrow}>
-							{active.round.simulated
-								? t.home.resumeSimulation
-								: t.home.resumeTitle}
+							{resumeLines.eyebrow}
 						</AppText>
 						<AppText variant="heading" style={styles.onAccent}>
-							{active.course.name}
+							{resumeLines.course}
 						</AppText>
 						<AppText variant="footnote" style={styles.onAccent}>
-							{progress ? fmt(t.home.resumeDetail, progress) : null}
+							{resumeLines.progress}
 						</AppText>
 					</View>
 					<AppText variant="control" style={styles.onAccent}>
