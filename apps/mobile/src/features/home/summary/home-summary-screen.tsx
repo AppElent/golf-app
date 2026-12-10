@@ -25,6 +25,7 @@ import { useToast } from "../../../ui/toast";
 import { useAppUpdate } from "../../../updates/use-app-update";
 import { RoundRow } from "../../rounds/components/round-row";
 import { teamRoundName } from "../../rounds/components/round-row-model";
+import { stopRoundQuestion } from "../../rounds/stop-round-question";
 import { useActiveRound } from "../../rounds/use-active-round";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 
@@ -58,17 +59,10 @@ export function HomeSummaryScreen() {
 
 	/** A stale round blocks a new one: resume it, or stop it and start over. */
 	async function onStartNew() {
-		if (!active || !progress) return;
-		const { round, course } = active;
+		if (!active) return;
+		const { round } = active;
 		const stop = await confirm({
-			title: t.home.newRoundTitle,
-			message: fmt(t.home.newRoundMessage, {
-				course: course.name,
-				n: progress.n,
-				total: progress.total,
-			}),
-			confirmLabel: t.home.stopRound,
-			destructive: true,
+			...stopRoundQuestion(active, t),
 			alternative: {
 				label: t.home.resume,
 				onPress: () => router.push("/play"),

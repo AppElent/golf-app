@@ -41,7 +41,7 @@ export function CoursePickerScreen() {
 				contentContainerStyle={styles.content}
 			>
 				<Stack.Screen options={{ title: t.courses.title }} />
-				<RoundInProgress courseName={active.course.name} />
+				<RoundInProgress active={active} />
 			</ScrollView>
 		);
 	}
