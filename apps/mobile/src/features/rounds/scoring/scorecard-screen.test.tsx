@@ -80,6 +80,7 @@ async function openScorecard(simulated = false) {
 			play: () => <Text>Play</Text>,
 			scorecard: ScorecardScreen,
 			score: () => <Text>Score sheet</Text>,
+			"handicap-table": () => <Text>Handicap table</Text>,
 		},
 		{ initialUrl: "/" },
 	);
@@ -139,6 +140,16 @@ describe("ScorecardScreen while the round is being abandoned (APP-1489)", () => 
 		mockActive = null;
 		await act(async () => succeed());
 		expect(screen).toHavePathname("/");
+	});
+
+	it("closes the handicap table with it when that is open on top", async () => {
+		await openScorecard();
+		const { succeed } = await startAbandon();
+		await act(async () => router.push("/handicap-table"));
+		expect(screen).toHavePathname("/handicap-table");
+		await act(async () => succeed());
+		expect(screen).toHavePathname("/");
+		expect(router.canGoBack()).toBe(false);
 	});
 
 	it("shows the error and opens up again when it fails", async () => {
