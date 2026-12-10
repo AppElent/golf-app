@@ -5,23 +5,24 @@ import { course, spacing } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { HoleCanvas } from "../hole/hole-canvas";
 import type { HoleCanvasProps } from "../hole/hole-canvas-props";
+import { hudLayout } from "../hud/hud-layout";
 import { hudStyles } from "../hud/hud-styles";
 
-export function PlayHoleView(props: HoleCanvasProps) {
+export function PlayHoleView({
+	creditBottom,
+	...props
+}: HoleCanvasProps & { creditBottom: number }) {
 	const { t } = useI18n();
 	return (
 		<>
 			<HoleCanvas {...props} />
 			<AppText
 				variant="caption"
-				// Larger, it covers Apple's own legal link, which does not scale either.
+				// Larger, it runs under the bottom bar; Apple's legal link does not
+				// scale either.
 				allowFontScaling={false}
 				pointerEvents="none"
-				style={[
-					hudStyles.onHud,
-					styles.credit,
-					{ bottom: props.insets.bottom },
-				]}
+				style={[hudStyles.onHud, styles.credit, { bottom: creditBottom }]}
 			>
 				{t.play.osmCredit}
 			</AppText>
@@ -53,9 +54,13 @@ export function PlayNoMap({ top }: { top: number }) {
 }
 
 const styles = StyleSheet.create({
-	// The hole layouts come from OpenStreetMap; its licence requires this
-	// credit. It sits level with the map's own legal link, on the other side.
-	credit: { position: "absolute", right: spacing.md, opacity: 0.85 },
+	// The hole layouts come from OpenStreetMap; its licence requires the credit.
+	credit: {
+		position: "absolute",
+		alignSelf: "center",
+		lineHeight: hudLayout.credit,
+		opacity: 0.85,
+	},
 	noMap: {
 		flex: 1,
 		alignItems: "center",

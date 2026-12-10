@@ -216,6 +216,12 @@ export const type = {
 	caption: { fontSize: 12, fontWeight: "500" },
 	/** A rail row's name, over its number. */
 	railLabel: { fontSize: 11, fontWeight: "600" },
+	/** The same rail with more rows than fit at `titleSm` and `metric`. */
+	railCompact: { fontSize: 17, fontWeight: "800", letterSpacing: -0.3 },
+	railCompactBig: { fontSize: 25, fontWeight: "800" },
+	/** And with more than fit at those: the smallest the rail gets. */
+	railTight: { fontSize: 16.5, fontWeight: "800", letterSpacing: -0.3 },
+	railTightLabel: { fontSize: 10.5, fontWeight: "600" },
 	/** Dense labels inside chips and plates; never body copy. */
 	micro: { fontSize: 10, fontWeight: "700" },
 	/** Numbers that are the point of the screen. */

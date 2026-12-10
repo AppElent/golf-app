@@ -38,6 +38,7 @@ Play is not themed: light and dark screenshots are identical, so there is one of
 | Space kept for the capsule | Always the tall height: capsule bottom = `hudTop` + 68, + 78 at large text, + 96 in simulation (the 48 capsule and the banner). So the column and the hole never move when a notice comes or goes. |
 | Column | Left 8, width 80 (100 at large text). Top = capsule bottom + 8. It may grow down to H − `hudBottom` − 56. |
 | Reset | 44 round glass button, `course.target` ↺ 20. Centre x = W − 34, bottom edge at H − `hudBottom` − 56 (8 above Mark shot). With the club tray or the next-tee offer open: 8 above that. Shown when the ring or the camera moved, as today. |
+| OpenStreetMap credit | Centred under the bottom bar, 14 high (added in the build: the boards leave it out, and beside Apple's legal link it ran into the reset button). |
 | Leg labels | As today, but x from column right + 8 in hole view. |
 
 ### Framing (hole view)

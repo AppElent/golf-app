@@ -4,7 +4,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import MapView from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type AimArea, inArea, ringLeftBehind } from "./aim-layout";
+import { aimArea, inArea, ringLeftBehind } from "./aim-layout";
 import { AimOverlay } from "./aim-overlay";
 import { APPLE_ZOOM_RANGE } from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
@@ -27,17 +27,18 @@ export function HoleSatellite(props: HoleCanvasProps) {
 			: insets;
 	const map = useRef<MapView>(null);
 	const [size, setSize] = useState({ width: 0, height: 0 });
-	const area: AimArea = {
-		width: size.width,
-		top: props.ringInsets.top,
-		bottom: size.height - props.ringInsets.bottom,
-	};
+	const area = aimArea(size, props.cover);
 	const view = useHoleMapCamera({
 		map,
 		tee: props.tee,
 		green,
+		greenRing: props.greenRing,
+		holeLine: props.geometry.holeLine,
+		home: props.home,
+		target,
 		greenView,
 		insets,
+		area,
 		...size,
 		frame: props.frame,
 		onCameraMoved: props.onCameraMoved,
@@ -63,6 +64,12 @@ export function HoleSatellite(props: HoleCanvasProps) {
 		onTargetChange,
 		onTap,
 	});
+
+	// Not during a drag: that stops beside the column by itself.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: on a new target only
+	useEffect(() => {
+		if (!finger) view.reachRing();
+	}, [target.lat, target.lng]);
 
 	return (
 		<GestureDetector gesture={Gesture.Race(view.gesture, drag, tap)}>

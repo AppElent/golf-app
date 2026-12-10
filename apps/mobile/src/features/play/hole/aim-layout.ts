@@ -2,13 +2,32 @@
 import type { LatLng } from "@fairway/core/geo";
 import type { Point, Projector } from "@fairway/core/hole-projection";
 
-/** The part of the map the ring works in: between the HUD's bars. */
+/** The part of the map the HUD leaves free, in points from its top left. */
 export interface AimArea {
+	/** The map's width: it runs to the screen's right edge. */
 	width: number;
+	/** The right edge of the column, 0 without one. */
+	left: number;
 	top: number;
 	bottom: number;
 }
 
+/** The free map of a canvas this size under `cover`. */
+export const aimArea = (
+	{ width, height }: { width: number; height: number },
+	cover: { top: number; bottom: number; left: number },
+): AimArea => ({
+	width,
+	left: cover.left,
+	top: cover.top,
+	bottom: height - cover.bottom,
+});
+
+/** From the ring's centre to its outer edge. */
+export const RING_RADIUS = 34;
+/** The ring stays this far off the column and the top bar. */
+const RING_CLEAR = RING_RADIUS + 4;
+/** Over the screen's edge and toward the bottom bar it may hang. */
 const RING_GUTTER = 10;
 const LABEL_GUTTER = 8;
 const LINE_GUTTER = 4;
@@ -21,20 +40,34 @@ const LABEL_HEIGHT = 22;
 const clamp = (n: number, min: number, max: number) =>
 	Math.max(min, Math.min(max, n));
 
+/** Where the ring's centre may be. */
+const ringLimits = ({ width, left, top, bottom }: AimArea) => ({
+	left: left > 0 ? left + RING_CLEAR : RING_GUTTER,
+	right: width - RING_GUTTER,
+	top: top + RING_CLEAR,
+	bottom: bottom - LINE_GUTTER,
+});
+
 export function inArea({ x, y }: Point, area: AimArea): boolean {
-	return (
-		x >= RING_GUTTER &&
-		x <= area.width - RING_GUTTER &&
-		y >= area.top &&
-		y <= area.bottom
-	);
+	const { left, right, top, bottom } = ringLimits(area);
+	return x >= left && x <= right && y >= top && y <= bottom;
 }
 
 export function clampToArea({ x, y }: Point, area: AimArea): Point {
-	return {
-		x: clamp(x, RING_GUTTER, area.width - RING_GUTTER),
-		y: clamp(y, area.top, area.bottom),
-	};
+	const { left, right, top, bottom } = ringLimits(area);
+	return { x: clamp(x, left, right), y: clamp(y, top, bottom) };
+}
+
+/** How far the map has to go to the right for the ring at `target` to be beside
+ *  the column; negative at the other edge, 0 where it is in reach. */
+export function shiftIntoReach(
+	projector: Projector,
+	target: LatLng,
+	area: AimArea,
+): number {
+	const at = projector.project(target);
+	const shift = clampToArea(at, area).x - at.x;
+	return Math.abs(shift) < 0.5 ? 0 : shift;
 }
 
 /** The ring is off screen while the green, where it can go, is on it. */
@@ -57,8 +90,8 @@ function clipped(ring: Point, to: Point, area: AimArea): Point {
 		from + d < min ? (min - from) / d : from + d > max ? (max - from) / d : 1;
 	const t = clamp(
 		Math.min(
-			part(ring.x, dx, LINE_GUTTER, area.width - LINE_GUTTER),
-			part(ring.y, dy, area.top, area.bottom),
+			part(ring.x, dx, area.left + LINE_GUTTER, area.width - LINE_GUTTER),
+			part(ring.y, dy, area.top + LINE_GUTTER, area.bottom - LINE_GUTTER),
 		),
 		0,
 		1,
@@ -91,11 +124,15 @@ export function legLabelPosition({
 			? CLUB_LABEL_ROOM_LARGE
 			: CLUB_LABEL_ROOM;
 	return {
-		x: clamp((ring.x + seen.x) / 2 + 8, LABEL_GUTTER, area.width - room),
+		x: clamp(
+			(ring.x + seen.x) / 2 + 8,
+			area.left + LABEL_GUTTER,
+			area.width - room,
+		),
 		y: clamp(
 			(ring.y + seen.y) / 2 - 13,
-			area.top + 2,
-			area.bottom - LABEL_HEIGHT,
+			area.top + LABEL_GUTTER,
+			area.bottom - LINE_GUTTER - LABEL_HEIGHT,
 		),
 	};
 }

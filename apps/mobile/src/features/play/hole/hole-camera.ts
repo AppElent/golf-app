@@ -2,14 +2,15 @@
  * Cameras for the satellite map. Both map SDKs draw a camera's centre in the
  * middle of the map's padded area, so a framing only says what belongs there.
  */
+import { bearingDegrees, type LatLng, localToLatLng } from "@fairway/core/geo";
 import {
-	bearingDegrees,
-	haversineMeters,
-	interpolate,
-	type LatLng,
-} from "@fairway/core/geo";
-import type { Point, Projector } from "@fairway/core/hole-projection";
+	measuredProjector,
+	type Point,
+	type Projector,
+} from "@fairway/core/hole-projection";
 import type { Camera } from "react-native-maps";
+import { type EdgeInsets, resetSpot } from "../hud/hud-layout";
+import { frameHole, type HoleContent, plainHole } from "./hole-framing";
 
 export const toCoord = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
@@ -43,41 +44,107 @@ export const APPLE_ZOOM_RANGE = {
 	animated: false,
 };
 
+/** Where a map this size draws its camera's centre. */
+export const mapMiddle = (
+	{ width, height }: { width: number; height: number },
+	{ top, bottom, left, right }: EdgeInsets,
+): Point => ({
+	x: (left + width - right) / 2,
+	y: (top + height - bottom) / 2,
+});
+
 export function holeCamera({
 	from,
 	green,
+	width,
 	height,
 	insets,
 	greenView,
+	content,
 	closestMetersPerPoint = 0,
 }: {
 	from: LatLng;
 	green: LatLng;
-	/** Full map height in points. */
+	/** Full map size in points. */
+	width: number;
 	height: number;
-	/** Points covered by the HUD above and below the hole. */
-	insets: { top: number; bottom: number };
+	/** Points around the frame the hole goes in. */
+	insets: EdgeInsets;
 	greenView: boolean;
+	/** What has to fit in the hole view; without it only tee and green do. */
+	content?: HoleContent;
 	/** The closest the map can show the green: it shows more ground instead. */
 	closestMetersPerPoint?: number;
 }): HoleCamera {
-	const heading = bearingDegrees(from, green);
-	const length = haversineMeters(from, green);
-	// Whole hole: tee to just past the green. Green view: ~45 m around it.
-	const span = greenView ? 45 : Math.max(length * 1.18, 80);
-	const center = greenView ? green : interpolate(from, green, 0.53);
 	const viewport = Math.max(height - insets.top - insets.bottom, 1);
-	const metersPerPoint = Math.max(span / viewport, closestMetersPerPoint);
-	const zoom = googleZoom(metersPerPoint, center);
+	const framed = () => {
+		// Green view: ~45 m around it.
+		if (greenView) return { center: green, metersPerPoint: 45 / viewport };
+		const { center, span } = plainHole(from, green);
+		if (!content) return { center, metersPerPoint: span / viewport };
+		const middle = mapMiddle({ width, height }, insets);
+		const { x, y, radius } = resetSpot({ width, height }, insets);
+		return frameHole({
+			tee: from,
+			green,
+			content,
+			span,
+			box: { width: width - insets.left - insets.right, height: viewport },
+			reset: { x: x - middle.x, y: y - middle.y, radius },
+		});
+	};
+	const { center, metersPerPoint: wanted } = framed();
+	const metersPerPoint = Math.max(wanted, closestMetersPerPoint);
 
 	return {
 		center,
-		heading,
-		zoom: Math.min(Math.max(zoom, 14), 21),
+		heading: bearingDegrees(from, green),
+		zoom: Math.min(Math.max(googleZoom(metersPerPoint, center), 14), 21),
 		altitude: appleAltitude(metersPerPoint, height),
 		metersPerPoint,
 	};
 }
+
+/** What a map shows where, from its framing. */
+export function framingProjector(
+	{
+		center,
+		heading,
+		metersPerPoint,
+	}: Pick<HoleCamera, "center" | "heading" | "metersPerPoint">,
+	middle: Point,
+): Projector | null {
+	const turn = (heading * Math.PI) / 180;
+	return measuredProjector(
+		{ at: center, point: middle },
+		{
+			at: localToLatLng(center, { x: 0, y: metersPerPoint * 100 }),
+			point: {
+				x: middle.x - Math.sin(turn) * 100,
+				y: middle.y - Math.cos(turn) * 100,
+			},
+		},
+	);
+}
+
+/** What a map shows where once it is at `camera`: `cameraAt` backwards. */
+export const projectorAt = ({
+	camera: { center, heading, altitude = 0 },
+	middle,
+	height,
+}: {
+	camera: Camera;
+	middle: Point;
+	height: number;
+}): Projector | null =>
+	framingProjector(
+		{
+			center: { lat: center.latitude, lng: center.longitude },
+			heading,
+			metersPerPoint: altitude / appleAltitude(1, height),
+		},
+		middle,
+	);
 
 /** The camera of a map that draws what `projector` says. */
 export function cameraAt({
@@ -126,16 +193,19 @@ export function appleClosestMetersPerPoint({
 	/** Full map size in points. */
 	width: number;
 	height: number;
-	/** Points covered by the HUD above and below the hole. */
-	insets: { top: number; bottom: number };
+	/** Points covered by the HUD around the hole. */
+	insets: EdgeInsets;
 }): number {
 	const turn = (heading * Math.PI) / 180;
-	const eastWest = (tall: number) =>
-		width * Math.abs(Math.cos(turn)) + tall * Math.abs(Math.sin(turn));
-	const uncovered = Math.max(height - insets.top - insets.bottom, 1);
+	const eastWest = (wide: number, tall: number) =>
+		wide * Math.abs(Math.cos(turn)) + tall * Math.abs(Math.sin(turn));
+	const uncovered = eastWest(
+		Math.max(width - insets.left - insets.right, 1),
+		Math.max(height - insets.top - insets.bottom, 1),
+	);
 	return (
 		googleMetersPerPoint(APPLE_HIGHEST_ZOOM, at) *
-		(eastWest(height) / eastWest(uncovered)) *
+		(eastWest(width, height) / uncovered) *
 		APPLE_ZOOM_SLACK
 	);
 }
@@ -171,7 +241,7 @@ export function ringCamera({
 		heading: camera.heading,
 		width: size,
 		height: size,
-		insets: { top: 0, bottom: 0 },
+		insets: { top: 0, bottom: 0, left: 0, right: 0 },
 	});
 	const lowest = Math.max(wanted, appleAltitude(closest, size));
 	const highest = Math.min(zoom, GOOGLE_HIGHEST_ZOOM);

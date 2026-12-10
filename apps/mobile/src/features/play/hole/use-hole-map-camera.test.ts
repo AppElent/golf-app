@@ -1,4 +1,4 @@
-import { localToLatLng } from "@fairway/core/geo";
+import { interpolate, type LatLng, localToLatLng } from "@fairway/core/geo";
 import {
 	measuredProjector,
 	type Point,
@@ -25,8 +25,16 @@ const focal = { x: 150, y: 300 };
 /** Somewhere on the hole, to follow across the screen. */
 const spot = { lat: 52.002, lng: 5.9021 };
 
+const content = {
+	greenRing: null,
+	holeLine: undefined,
+	home: interpolate(tee, green, 0.6),
+};
+const area = { width: size.width, left: 0, top: 100, bottom: 720 };
+const aim = { ...content, target: content.home, area };
+
 const framing = (greenView: boolean) =>
-	holeCamera({ from: tee, green, height: size.height, insets, greenView });
+	holeCamera({ from: tee, green, ...size, insets, greenView, content });
 type Drawn = Pick<
 	ReturnType<typeof framing>,
 	"center" | "heading" | "metersPerPoint"
@@ -110,6 +118,7 @@ async function play() {
 				map: map.ref,
 				tee,
 				green,
+				...aim,
 				insets,
 				...size,
 				frame: 0,
@@ -339,8 +348,14 @@ describe("useHoleMapCamera", () => {
 		const hole = {
 			from: { ...south, lng: -3.734 },
 			green: south,
+			width: 402,
 			height: 874,
 			insets: { top: 122, bottom: 90, left: 0, right: 0 },
+		};
+		const home = {
+			greenRing: null,
+			holeLine: undefined,
+			home: interpolate(hole.from, south, 0.6),
 		};
 		/** Metres per point where Apple Maps turned this north up (iOS 27.0). */
 		const appleTurnsAt = 0.0731;
@@ -351,8 +366,11 @@ describe("useHoleMapCamera", () => {
 					map: { current: { animateCamera } as unknown as MapView },
 					tee: hole.from,
 					green: hole.green,
+					...home,
+					target: home.home,
+					area: { width: hole.width, left: 0, top: 122, bottom: 784 },
 					insets: hole.insets,
-					width: 402,
+					width: hole.width,
 					height: hole.height,
 					greenView,
 					frame: 0,
@@ -379,13 +397,77 @@ describe("useHoleMapCamera", () => {
 
 		it("leaves the whole hole, and Android, as they were", async () => {
 			const framed = (greenView: boolean) => {
-				const { zoom, altitude } = holeCamera({ ...hole, greenView });
+				const { zoom, altitude } = holeCamera({
+					...hole,
+					greenView,
+					content: home,
+				});
 				return { zoom, altitude };
 			};
 			expect((await open(false)).camera).toMatchObject(framed(false));
 			const platform = jest.replaceProperty(Platform, "OS", "android");
 			expect((await open(true)).camera).toMatchObject(framed(true));
 			platform.restore();
+		});
+	});
+
+	describe("beside the column", () => {
+		/** Somewhere on the hole, `x` points across the screen. */
+		const across = (projector: Projector, x: number) =>
+			projector.unproject({ x, y: 400 });
+		const open = async (greenView = false) => {
+			const setCamera = jest.fn();
+			const onCameraMoved = jest.fn();
+			const map = { animateCamera: jest.fn(), setCamera };
+			const { result, rerender } = await renderHook(
+				(target: LatLng) =>
+					useHoleMapCamera({
+						map: { current: map as unknown as MapView },
+						tee,
+						green,
+						...content,
+						target,
+						area: { ...area, left: greenView ? 0 : 88 },
+						insets: greenView ? insets : { ...insets, left: 96, right: 8 },
+						...size,
+						greenView,
+						frame: 0,
+						onCameraMoved,
+						onZoomedIn: jest.fn(),
+					}),
+				{ initialProps: content.home },
+			);
+			const framed = result.current.framedProjector();
+			if (!framed) throw new Error("not a map");
+			onCameraMoved.mockClear();
+			const aimAt = async (x: number) => {
+				const target = across(framed, x);
+				await rerender(target);
+				await act(async () => result.current.reachRing());
+				return result.current.projector?.project(target);
+			};
+			return { aimAt, setCamera, onCameraMoved };
+		};
+
+		it.each([
+			{ x: 40, limit: 126 },
+			{ x: 396, limit: 390 },
+		])("moves the map sideways for a ring at $x", async ({ x, limit }) => {
+			const { aimAt, setCamera, onCameraMoved } = await open();
+			const ring = await aimAt(x);
+			expect(ring?.x).toBeCloseTo(limit, 0);
+			expect(ring?.y).toBeCloseTo(400, 0);
+			expect(setCamera).toHaveBeenCalledTimes(1);
+			expect(onCameraMoved).toHaveBeenLastCalledWith(true);
+		});
+
+		it("stays put for a ring in reach, and in the green view", async () => {
+			const hole = await open();
+			await hole.aimAt(200);
+			expect(hole.setCamera).not.toHaveBeenCalled();
+			const view = await open(true);
+			await view.aimAt(40);
+			expect(view.setCamera).not.toHaveBeenCalled();
 		});
 	});
 

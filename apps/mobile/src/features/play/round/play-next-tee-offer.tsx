@@ -11,14 +11,12 @@ import { hudStyles } from "../hud/hud-styles";
  * no score yet (`unscoredRef`).
  */
 export function PlayNextTeeOffer({
-	bottom,
 	nextRef,
 	unscoredRef,
 	onDismiss,
 	onGo,
 	onScore,
 }: {
-	bottom: number;
 	nextRef: string;
 	unscoredRef: string | null;
 	onDismiss: () => void;
@@ -31,46 +29,44 @@ export function PlayNextTeeOffer({
 		? fmt(t.play.scoreBeforeNext, { n: holeLabel(unscoredRef) })
 		: fmt(t.play.goToHole, { n });
 	return (
-		<View style={[hudStyles.tray, { bottom }]} pointerEvents="box-none">
-			<HudGlass capsule={false} style={styles.offer}>
-				<AppText
-					variant="control"
-					style={hudStyles.onHud}
-					accessibilityRole="alert"
+		<HudGlass capsule={false} style={styles.offer}>
+			<AppText
+				variant="control"
+				style={hudStyles.onHud}
+				accessibilityRole="alert"
+			>
+				{fmt(t.play.nextTee, { n })}
+			</AppText>
+			<View style={styles.actions}>
+				<Pressable
+					accessibilityRole="button"
+					onPress={onDismiss}
+					hitSlop={6}
+					style={({ pressed }) => [
+						styles.offerButton,
+						pressed && hudStyles.pressed,
+					]}
 				>
-					{fmt(t.play.nextTee, { n })}
-				</AppText>
-				<View style={styles.actions}>
-					<Pressable
-						accessibilityRole="button"
-						onPress={onDismiss}
-						hitSlop={6}
-						style={({ pressed }) => [
-							styles.offerButton,
-							pressed && hudStyles.pressed,
-						]}
-					>
-						<AppText variant="control" style={hudStyles.onHudMuted}>
-							{t.play.notNow}
-						</AppText>
-					</Pressable>
-					<Pressable
-						accessibilityRole="button"
-						onPress={unscoredRef ? onScore : onGo}
-						hitSlop={6}
-						style={({ pressed }) => [
-							styles.offerButton,
-							styles.offerGo,
-							pressed && hudStyles.pressed,
-						]}
-					>
-						<AppText variant="control" style={styles.offerGoText}>
-							{actionLabel}
-						</AppText>
-					</Pressable>
-				</View>
-			</HudGlass>
-		</View>
+					<AppText variant="control" style={hudStyles.onHudMuted}>
+						{t.play.notNow}
+					</AppText>
+				</Pressable>
+				<Pressable
+					accessibilityRole="button"
+					onPress={unscoredRef ? onScore : onGo}
+					hitSlop={6}
+					style={({ pressed }) => [
+						styles.offerButton,
+						styles.offerGo,
+						pressed && hudStyles.pressed,
+					]}
+				>
+					<AppText variant="control" style={styles.offerGoText}>
+						{actionLabel}
+					</AppText>
+				</Pressable>
+			</View>
+		</HudGlass>
 	);
 }
 

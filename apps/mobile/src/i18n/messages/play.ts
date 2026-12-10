@@ -48,9 +48,18 @@ export const playEn = {
 	offHole: "Not on this hole — distances from the tee",
 	/** Looking at a hole other than the one in play. */
 	preview: "Preview · distances from the tee",
+	/** The same four as one line inside the hole title; those are spoken. */
+	notice: {
+		preview: "Preview · from the tee",
+		noGps: "No GPS · from the tee",
+		offHole: "Not on this hole · from the tee",
+		offline: "Offline · saved copy",
+	},
 	backToHole: "Back to hole {n}",
 	water: "Water",
 	bunker: "Bunker",
+	/** Neighbouring bunkers that share a row of the rail. */
+	bunkers: "Bunkers",
 	sideLeft: "left",
 	sideRight: "right",
 	sideShort: { left: "L", right: "R" },
@@ -151,9 +160,16 @@ export const playNl: typeof playEn = {
 	noGps: "Geen GPS — afstanden vanaf de tee",
 	offHole: "Niet op deze hole — afstanden vanaf de tee",
 	preview: "Voorbeeld · afstanden vanaf de tee",
+	notice: {
+		preview: "Voorbeeld · vanaf de tee",
+		noGps: "Geen GPS · vanaf de tee",
+		offHole: "Niet op deze hole · vanaf de tee",
+		offline: "Offline · opgeslagen kopie",
+	},
 	backToHole: "Terug naar hole {n}",
 	water: "Water",
 	bunker: "Bunker",
+	bunkers: "Bunkers",
 	sideLeft: "links",
 	sideRight: "rechts",
 	sideShort: { left: "L", right: "R" },

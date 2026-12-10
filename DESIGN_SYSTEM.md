@@ -46,6 +46,11 @@ Designers and coding agents start from it; product decisions below still bind th
   and the only way to aim. A tap, a drag and a row of the rail on the left all
   move it; each leg of the line carries its own distance. Never add a second
   marker, handle or loupe.
+- **Nothing covers the hole** (`designs/play/hole-view_final.md`): the hole is
+  framed beside the rail, and the ring cannot be aimed under it. A notice (GPS,
+  offline, the game's standing) is one line inside the hole title, one at a time;
+  never float it over the map. The rail lists every target: it gets more compact,
+  then merges neighbours, and scrolls only as a last resort.
 - **Course palette:** the `course` tokens in `src/theme/tokens.ts` are chosen for
   contrast against imagery and are not themed; Play looks the same in light and
   dark mode. Everything else uses `useTokens()`.

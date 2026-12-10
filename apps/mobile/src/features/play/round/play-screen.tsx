@@ -14,10 +14,11 @@ import { useKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../convex/api";
 import { useOptionalQuery, useQuery } from "../../../convex/query-cache";
+import { useAnnounceChange } from "../../../feedback/announce";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing } from "../../../theme";
 import type { CourseDetail } from "../../courses/course-detail";
@@ -35,7 +36,7 @@ import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { useWatchDistances } from "../../watch/round/use-watch-distances";
 import { useRingZoom } from "../hole/ring-zoom";
 import { HoleListSheet } from "../hole-list/hole-list-sheet";
-import { hudBottomEdge, hudLayout, hudTopEdge } from "../hud/hud-layout";
+import { hudLayout, isLargeHudText, playLayout } from "../hud/hud-layout";
 import { PlayBottomBar } from "./play-bottom-bar";
 import { PlayClubTray } from "./play-club-tray";
 import { PlayHoleView, PlayNoMap } from "./play-hole-view";
@@ -43,6 +44,7 @@ import { PlayLoading } from "./play-loading";
 import { PlayMapAccess } from "./play-map-access";
 import {
 	aimLegs,
+	defaultTarget,
 	nextTeeAction,
 	nextTeeHole,
 	playerPosition,
@@ -51,8 +53,9 @@ import {
 	weakAccuracy,
 } from "./play-model";
 import { PlayNextTeeOffer } from "./play-next-tee-offer";
-import { PlayNotices } from "./play-notices";
+import { playNotice } from "./play-notice";
 import { PlayRail } from "./play-rail";
+import { PlayResetTarget } from "./play-reset-target";
 import { PlaySimulationBanner } from "./play-simulation-banner";
 import { PlaySimulationControls } from "./play-simulation-controls";
 import { PlayTopBar } from "./play-top-bar";
@@ -258,15 +261,31 @@ export function PlayHole({
 		onTee: offerNext && nextIndex !== null,
 	});
 
-	const hudTop = hudTopEdge(insets);
-	const hudBottom =
-		hudBottomEdge(insets) + (simulated ? hudLayout.simulationPanel : 0);
-	const barBottom = hudBottomEdge(insets);
-	const noticesTop =
-		hudTop + (simulated ? hudLayout.noticesBelowBanner : hudLayout.noticesTop);
-	const belowBanner = simulated
-		? hudLayout.noticesBelowBanner - hudLayout.noticesTop
-		: 0;
+	const { fontScale } = useWindowDimensions();
+	const layout = playLayout(insets, {
+		largeText: isLargeHudText(fontScale),
+		simulated,
+		greenView,
+	});
+
+	const standing = game(round, holes, active.scores).capsule(holeIndex);
+	// Also while a status hides it.
+	useAnnounceChange(standing ?? "");
+	const notice = playNotice(
+		{
+			status: playStatus({
+				preview,
+				hasAnchors: !!anchors,
+				located: fix !== null,
+				hasFix: !!gps.position,
+				accuracyMeters: gps.accuracyMeters,
+				offline,
+			}),
+			standing,
+			simulated,
+		},
+		t.play,
+	);
 
 	/** Simulation mode: stand somewhere else and aim from there. */
 	function standAt(position: LatLng | null) {
@@ -295,6 +314,27 @@ export function PlayHole({
 				}
 			: null;
 
+	const tray = pendingShot ? (
+		<PlayClubTray bag={bag} onPick={pickClub} />
+	) : offerNext && nextIndex !== null ? (
+		<PlayNextTeeOffer
+			nextRef={round.holeRefs[nextIndex] ?? ""}
+			unscoredRef={
+				!offline && nextTeeAction(active.scores, currentIndex) === "score"
+					? (round.holeRefs[currentIndex] ?? null)
+					: null
+			}
+			onDismiss={dismissOffer}
+			onGo={() => play(nextIndex)}
+			onScore={() =>
+				router.push({
+					pathname: "/score",
+					params: { hole: String(currentIndex) },
+				})
+			}
+		/>
+	) : null;
+
 	return (
 		<View style={styles.root}>
 			<StatusBar style="light" />
@@ -303,6 +343,13 @@ export function PlayHole({
 					geometry={aim.geometry}
 					tee={aim.anchors.tee}
 					green={aim.anchors.green}
+					greenRing={aim.anchors.greenRing}
+					home={defaultTarget(
+						aim.anchors.tee,
+						aim.anchors.green,
+						bag,
+						aim.geometry.holeLine,
+					)}
 					player={aim.player}
 					start={
 						fix
@@ -321,22 +368,15 @@ export function PlayHole({
 					frame={frame}
 					onCameraMoved={setCameraMoved}
 					shots={holeShots}
-					insets={{
-						top: hudTop + hudLayout.canvasTop + belowBanner,
-						bottom: hudBottom + hudLayout.canvasBottom,
-						left: 0,
-						right: 0,
-					}}
-					ringInsets={{
-						top: hudTop + hudLayout.ringTop + belowBanner,
-						bottom: hudBottom + hudLayout.ringBottom,
-					}}
+					insets={layout.frame}
+					cover={layout.cover}
+					creditBottom={layout.creditBottom}
 				/>
 			) : (
-				<PlayNoMap top={hudTop + hudLayout.noMapTop} />
+				<PlayNoMap top={layout.top + hudLayout.noMapTop} />
 			)}
 			<PlayTopBar
-				top={hudTop}
+				top={layout.top}
 				holeNumber={holeNumber}
 				meta={meta}
 				holeIndex={holeIndex}
@@ -350,11 +390,12 @@ export function PlayHole({
 				ringZoom={ringZoom}
 				onRingZoom={setRingZoom}
 				lockedGps={simulated ? undefined : lockedGps}
+				notice={notice}
 				offline={offline}
 			/>
 			{simulated ? (
 				<PlaySimulationBanner
-					top={hudTop + hudLayout.bannerTop}
+					top={layout.top + hudLayout.bannerTop}
 					onExit={() => {
 						endSimulation("paused");
 						router.back();
@@ -363,8 +404,7 @@ export function PlayHole({
 			) : null}
 			{aim && !greenView ? (
 				<PlayRail
-					top={hudTop + hudLayout.railTop + belowBanner}
-					bottom={hudBottom + hudLayout.canvasBottom}
+					{...layout.rail}
 					anchors={aim.anchors}
 					geometry={aim.geometry}
 					player={aim.player}
@@ -373,35 +413,11 @@ export function PlayHole({
 					onAim={setTarget}
 				/>
 			) : null}
-			<PlayNotices
-				top={noticesTop}
-				// Off a game there is no capsule, and nothing moves.
-				gameStanding={game(round, holes, active.scores).capsule(holeIndex)}
-				status={
-					simulated
-						? null
-						: playStatus({
-								preview,
-								hasAnchors: !!anchors,
-								located: fix !== null,
-								hasFix: !!gps.position,
-								accuracyMeters: gps.accuracyMeters,
-								offline,
-							})
-				}
-				onReset={
-					moved || cameraMoved
-						? () => {
-								reset();
-								setFrame((n) => n + 1);
-							}
-						: null
-				}
-			/>
 			{aim ? (
 				<PlayMapAccess
-					top={noticesTop + hudLayout.mapAccessTop}
-					bottom={hudBottom + hudLayout.canvasBottom}
+					top={layout.rail.top}
+					bottom={layout.rail.bottom}
+					left={layout.besideRail}
 					legs={aim.legs}
 					units={units}
 					onStep={(meters) =>
@@ -417,9 +433,28 @@ export function PlayHole({
 					}
 				/>
 			) : null}
+			<View
+				style={[
+					styles.aboveBar,
+					{ bottom: tray ? layout.trayBottom : layout.frame.bottom },
+				]}
+				pointerEvents="box-none"
+			>
+				{moved || cameraMoved ? (
+					<View style={styles.reset}>
+						<PlayResetTarget
+							onPress={() => {
+								reset();
+								setFrame((n) => n + 1);
+							}}
+						/>
+					</View>
+				) : null}
+				{tray}
+			</View>
 			{simulated ? (
 				<PlaySimulationControls
-					bottom={barBottom + hudLayout.trayBottom}
+					bottom={layout.barBottom + hudLayout.trayBottom}
 					hasNextTee={sim.nextTee !== null}
 					walking={sim.walking}
 					moving={sim.moving}
@@ -433,33 +468,8 @@ export function PlayHole({
 					onHit={() => void hit()}
 				/>
 			) : null}
-			{pendingShot ? (
-				<PlayClubTray
-					bottom={hudBottom + hudLayout.trayBottom}
-					bag={bag}
-					onPick={pickClub}
-				/>
-			) : offerNext && nextIndex !== null ? (
-				<PlayNextTeeOffer
-					bottom={hudBottom + hudLayout.trayBottom}
-					nextRef={round.holeRefs[nextIndex] ?? ""}
-					unscoredRef={
-						!offline && nextTeeAction(active.scores, currentIndex) === "score"
-							? (round.holeRefs[currentIndex] ?? null)
-							: null
-					}
-					onDismiss={dismissOffer}
-					onGo={() => play(nextIndex)}
-					onScore={() =>
-						router.push({
-							pathname: "/score",
-							params: { hole: String(currentIndex) },
-						})
-					}
-				/>
-			) : null}
 			<PlayBottomBar
-				bottom={barBottom}
+				bottom={layout.barBottom}
 				holeIndex={holeIndex}
 				holeNumber={holeNumber}
 				hasAnchors={!!anchors}
@@ -496,6 +506,13 @@ export function PlayHole({
 
 const styles = StyleSheet.create({
 	root: { flex: 1, backgroundColor: course.rough },
+	aboveBar: {
+		position: "absolute",
+		left: hudLayout.gutter,
+		right: hudLayout.gutter,
+		gap: hudLayout.gap,
+	},
+	reset: { alignSelf: "flex-end" },
 	empty: {
 		flex: 1,
 		backgroundColor: course.rough,

@@ -214,26 +214,6 @@ function mergeWater(hazards: readonly HazardInPlay[]): HazardInPlay[] {
 }
 
 /**
- * A capped list keeps water to carry, then the nearest bunker, then the rest in
- * order. Otherwise a bank that lines a whole hole would fill it.
- */
-function capHazards(
-	hazards: ReadonlyArray<HazardInPlay>,
-	limit: number,
-): HazardInPlay[] {
-	const crossing = (h: HazardInPlay) =>
-		h.kind === "water" && h.side === "center";
-	const bunker = hazards.find((h) => h.kind === "bunker");
-	const ranked = [
-		...hazards.filter(crossing),
-		...(bunker ? [bunker] : []),
-		...hazards.filter((h) => !crossing(h) && h !== bunker),
-	];
-	const kept = new Set(ranked.slice(0, limit));
-	return hazards.filter((h) => kept.has(h));
-}
-
-/**
  * Hazards ahead of you on the line of play, up to just behind the green,
  * reachable within `maxMeters`. Nearest first. Follows the hole line, so the
  * hazards of a dogleg's far leg count, and neighbouring holes' hazards do not.
@@ -242,7 +222,7 @@ export function hazardsInPlay(
 	position: LatLng,
 	green: LatLng,
 	geo: Pick<HoleGeometry, "water" | "bunkers" | "holeLine">,
-	{ maxMeters = 330, limit = 4 }: { maxMeters?: number; limit?: number } = {},
+	{ maxMeters = 330 }: { maxMeters?: number } = {},
 ): HazardInPlay[] {
 	const line = lineOfPlay(position, green, geo.holeLine);
 	const toGreen = locateOnPolyline(green, line).along;
@@ -296,7 +276,7 @@ export function hazardsInPlay(
 	const found = [...water, ...bunkers]
 		.filter((h) => h.reach <= maxMeters)
 		.sort((a, b) => a.reach - b.reach);
-	return capHazards(mergeWater(found), limit);
+	return mergeWater(found);
 }
 
 export interface HoleNumbers {
@@ -361,7 +341,6 @@ export function railTargets(
 	position: LatLng,
 	anchors: HoleAnchors,
 	geo: Pick<HoleGeometry, "water" | "bunkers" | "holeLine">,
-	hazardLimit: number,
 ): RailTarget[] {
 	const { front, center, back } = greenNumbers(position, anchors);
 	const onAxis = (meters: number) =>
@@ -377,7 +356,6 @@ export function railTargets(
 	const ahead: RailTarget[] = [
 		...hazardsInPlay(position, anchors.green, geo, {
 			maxMeters: RAIL_HAZARD_MAX_M,
-			limit: hazardLimit,
 		}).map(({ kind, at, reach, carry, side }) => ({
 			kind,
 			at,

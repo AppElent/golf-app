@@ -1,7 +1,13 @@
 import { distanceValue, type Units } from "@fairway/core/format";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import {
+	Platform,
+	Pressable,
+	StyleSheet,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing, type as typeRamp } from "../../../theme";
 import { AppText } from "../../../ui/text";
@@ -9,9 +15,11 @@ import type { LockedGps } from "../../location/background/use-locked-gps";
 import { RING_ZOOMS, type RingZoom } from "../hole/ring-zoom";
 import { HudButton } from "../hud/hud-button";
 import { HudGlass } from "../hud/hud-glass";
-import { hudLayout } from "../hud/hud-layout";
+import { hudLayout, isLargeHudText } from "../hud/hud-layout";
 import { type HudMenuAction, HudMenuButton } from "../hud/hud-menu-button";
 import { hudStyles, hudTextCap } from "../hud/hud-styles";
+import type { PlayNotice } from "./play-notice";
+import { PlayNoticeLine } from "./play-notice-line";
 
 export function PlayTopBar({
 	top,
@@ -25,6 +33,7 @@ export function PlayTopBar({
 	ringZoom,
 	onRingZoom,
 	lockedGps,
+	notice,
 	offline = false,
 }: {
 	top: number;
@@ -40,11 +49,24 @@ export function PlayTopBar({
 	onRingZoom: (zoom: RingZoom) => void;
 	/** "GPS while locked", for the live hole card. Never in a simulation. */
 	lockedGps?: LockedGps;
+	/** One line inside the hole title, which grows for it. */
+	notice: PlayNotice | null;
 	/** No close or scorecard: the offline fallback has nowhere else to go. */
 	offline?: boolean;
 }) {
 	const { t, numbers } = useI18n();
 	const router = useRouter();
+	const large = isLargeHudText(useWindowDimensions().fontScale);
+	const height = !notice
+		? hudLayout.barHeight
+		: large
+			? hudLayout.titleWithNoticeLarge
+			: hudLayout.titleWithNotice;
+	const titleHeight = !notice
+		? height
+		: large
+			? hudLayout.titleAboveNoticeLarge
+			: hudLayout.titleAboveNotice;
 	const par = { par: meta?.par ?? "—", si: meta?.strokeIndex ?? "—" };
 	const magnification: HudMenuAction = {
 		id: "ring-zoom",
@@ -75,111 +97,136 @@ export function PlayTopBar({
 	return (
 		<View style={[styles.topBar, { top }]} pointerEvents="box-none">
 			{offline ? null : (
-				<HudButton
-					symbol={{ ios: "xmark", android: "close" }}
-					label={t.play.close}
-					onPress={() => router.back()}
-				/>
+				<View style={styles.button}>
+					<HudButton
+						symbol={{ ios: "xmark", android: "close" }}
+						label={t.play.close}
+						onPress={() => router.back()}
+					/>
+				</View>
 			)}
-			<HudGlass style={styles.switcher}>
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel={t.play.previousHole}
-					disabled={holeIndex === 0}
-					onPress={() => onGoTo(holeIndex - 1)}
-					hitSlop={8}
-					style={[styles.chevron, holeIndex === 0 && styles.disabled]}
-				>
-					<AppText maxFontSizeMultiplier={1} style={styles.chevronGlyph}>
-						‹
-					</AppText>
-				</Pressable>
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel={fmt(t.play.holeTitleLabel, {
-						n: holeNumber,
-						par: par.par,
-					})}
-					onPress={onOpenHoles}
-					style={({ pressed }) => [
-						styles.switcherText,
-						pressed && styles.pressed,
-					]}
-				>
-					<View style={styles.titleLine}>
-						<AppText
-							variant="row"
-							numberOfLines={1}
-							maxFontSizeMultiplier={hudTextCap.title}
-							style={[hudStyles.onHud, styles.title]}
-						>
-							{fmt(t.play.hole, { n: holeNumber })}
-						</AppText>
-						<SymbolView
-							name={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
-							size={14}
-							tintColor={course.hudTextMuted}
-						/>
-					</View>
-					<AppText
-						variant="caption"
-						numberOfLines={1}
-						adjustsFontSizeToFit
-						maxFontSizeMultiplier={hudTextCap.subtitle}
-						style={hudStyles.onHudMuted}
+			<HudGlass
+				capsule={false}
+				cornerRadius={hudLayout.barHeight / 2}
+				style={[styles.switcher, { height }]}
+			>
+				<View style={[styles.switcherRow, { height: titleHeight }]}>
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel={t.play.previousHole}
+						disabled={holeIndex === 0}
+						onPress={() => onGoTo(holeIndex - 1)}
+						hitSlop={8}
+						style={[styles.chevron, holeIndex === 0 && styles.disabled]}
 					>
-						{meta?.lengthMeters
-							? fmt(t.play.holeMetaLength, {
-									...par,
-									length: distanceValue(meta.lengthMeters, units),
-									units,
-								})
-							: fmt(t.play.holeMeta, par)}
-					</AppText>
-				</Pressable>
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel={t.play.nextHole}
-					disabled={isLast}
-					onPress={() => onGoTo(holeIndex + 1)}
-					hitSlop={8}
-					style={[styles.chevron, isLast && styles.disabled]}
-				>
-					<AppText maxFontSizeMultiplier={1} style={styles.chevronGlyph}>
-						›
-					</AppText>
-				</Pressable>
+						<AppText maxFontSizeMultiplier={1} style={styles.chevronGlyph}>
+							‹
+						</AppText>
+					</Pressable>
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel={fmt(t.play.holeTitleLabel, {
+							n: holeNumber,
+							par: par.par,
+						})}
+						onPress={onOpenHoles}
+						style={({ pressed }) => [
+							styles.switcherText,
+							pressed && styles.pressed,
+						]}
+					>
+						<View style={styles.titleLine}>
+							<AppText
+								variant="row"
+								numberOfLines={1}
+								maxFontSizeMultiplier={hudTextCap.title}
+								style={[hudStyles.onHud, styles.title]}
+							>
+								{fmt(t.play.hole, { n: holeNumber })}
+							</AppText>
+							<SymbolView
+								name={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
+								size={14}
+								tintColor={course.hudTextMuted}
+							/>
+						</View>
+						<AppText
+							variant="caption"
+							numberOfLines={1}
+							adjustsFontSizeToFit
+							maxFontSizeMultiplier={hudTextCap.subtitle}
+							style={hudStyles.onHudMuted}
+						>
+							{meta?.lengthMeters
+								? fmt(t.play.holeMetaLength, {
+										...par,
+										length: distanceValue(meta.lengthMeters, units),
+										units,
+									})
+								: fmt(t.play.holeMeta, par)}
+						</AppText>
+					</Pressable>
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel={t.play.nextHole}
+						disabled={isLast}
+						onPress={() => onGoTo(holeIndex + 1)}
+						hitSlop={8}
+						style={[styles.chevron, isLast && styles.disabled]}
+					>
+						<AppText maxFontSizeMultiplier={1} style={styles.chevronGlyph}>
+							›
+						</AppText>
+					</Pressable>
+				</View>
 			</HudGlass>
-			<HudMenuButton
-				symbol={{ ios: "list.number", android: "format_list_numbered" }}
-				label={t.play.roundMenu}
-				actions={
-					offline
-						? phone
-						: [
-								{
-									id: "scorecard",
-									title: t.play.scorecard,
-									image: "list.number",
-									onPress: () => router.push("/scorecard"),
-								},
-								{
-									id: "handicap-table",
-									title: t.handicapTable.title,
-									image: "circle.grid.2x2",
-									onPress: () =>
-										router.push({
-											pathname: "/handicap-table",
-											params: { hole: String(holeIndex) },
-										}),
-								},
-								...phone,
-							]
-				}
-			/>
+			<View style={styles.button}>
+				<HudMenuButton
+					symbol={{ ios: "list.number", android: "format_list_numbered" }}
+					label={t.play.roundMenu}
+					actions={
+						offline
+							? phone
+							: [
+									{
+										id: "scorecard",
+										title: t.play.scorecard,
+										image: "list.number",
+										onPress: () => router.push("/scorecard"),
+									},
+									{
+										id: "handicap-table",
+										title: t.handicapTable.title,
+										image: "circle.grid.2x2",
+										onPress: () =>
+											router.push({
+												pathname: "/handicap-table",
+												params: { hole: String(holeIndex) },
+											}),
+									},
+									...phone,
+								]
+					}
+				/>
+			</View>
+			{/* Last, so it is read after the menu; it lies on the title. */}
+			{notice ? (
+				<PlayNoticeLine
+					notice={notice}
+					style={[
+						styles.notice,
+						offline && styles.noticeWithoutClose,
+						{ top: titleHeight - 2, bottom: 2 },
+					]}
+				/>
+			) : null}
 		</View>
 	);
 }
+
+const BUTTON_GAP = spacing.sm;
+/** Where the title starts, from the bar's edge. */
+const BESIDE_BUTTON = hudLayout.button + BUTTON_GAP;
 
 const styles = StyleSheet.create({
 	topBar: {
@@ -187,15 +234,19 @@ const styles = StyleSheet.create({
 		left: hudLayout.gutter,
 		right: hudLayout.gutter,
 		flexDirection: "row",
-		alignItems: "center",
-		gap: spacing.sm,
+		// The title grows downward; the buttons stay level with its first lines.
+		alignItems: "flex-start",
+		gap: BUTTON_GAP,
 	},
-	switcher: {
-		flex: 1,
-		flexDirection: "row",
-		alignItems: "center",
-		minHeight: hudLayout.barHeight,
+	button: { marginTop: (hudLayout.barHeight - hudLayout.button) / 2 },
+	switcher: { flex: 1 },
+	switcherRow: { flexDirection: "row", alignItems: "center" },
+	notice: {
+		position: "absolute",
+		left: BESIDE_BUTTON,
+		right: BESIDE_BUTTON,
 	},
+	noticeWithoutClose: { left: 0 },
 	switcherText: {
 		flex: 1,
 		alignSelf: "stretch",

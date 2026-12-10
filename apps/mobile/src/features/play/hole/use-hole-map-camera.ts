@@ -1,4 +1,4 @@
-import { bearingDegrees, localToLatLng } from "@fairway/core/geo";
+import { bearingDegrees } from "@fairway/core/geo";
 import {
 	measuredProjector,
 	movedProjector,
@@ -10,11 +10,15 @@ import { Platform } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import type MapView from "react-native-maps";
 import type { Camera } from "react-native-maps";
+import { type AimArea, shiftIntoReach } from "./aim-layout";
 import {
 	appleClosestMetersPerPoint,
 	cameraAt,
+	framingProjector,
 	holeCamera,
+	mapMiddle,
 	movedCamera,
+	projectorAt,
 	toCoord,
 } from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
@@ -34,8 +38,13 @@ export function useHoleMapCamera({
 	map,
 	tee,
 	green,
+	greenRing,
+	holeLine,
+	home,
+	target,
 	greenView,
 	insets,
+	area,
 	width,
 	height,
 	frame,
@@ -43,9 +52,20 @@ export function useHoleMapCamera({
 	onZoomedIn,
 }: Pick<
 	HoleCanvasProps,
-	"tee" | "green" | "greenView" | "insets" | "frame" | "onCameraMoved"
+	| "tee"
+	| "green"
+	| "greenRing"
+	| "home"
+	| "target"
+	| "greenView"
+	| "insets"
+	| "frame"
+	| "onCameraMoved"
 > & {
 	map: RefObject<MapView | null>;
+	holeLine: HoleCanvasProps["geometry"]["holeLine"];
+	/** Where the ring may be. */
+	area: AimArea;
 	width: number;
 	height: number;
 	/** A pinch ended closer in than it started. */
@@ -66,23 +86,47 @@ export function useHoleMapCamera({
 		holeCamera({
 			from: tee,
 			green,
+			width,
 			height,
 			insets,
 			greenView: toGreen,
+			content: { greenRing, holeLine, home },
 			closestMetersPerPoint: closestMetersPerPoint(bearingDegrees(tee, green)),
 		});
 	/** Where the map draws its camera's centre. */
-	const middle = {
-		x: width / 2,
-		y: (insets.top + height - insets.bottom) / 2,
+	const middle = mapMiddle({ width, height }, insets);
+	/** In the hole view a camera that leaves the ring in reach: the map goes
+	 *  sideways when it would sit under the column. */
+	const withRing = (camera: Camera): Camera => {
+		const drawn = greenView ? null : projectorAt({ camera, middle, height });
+		const shift = drawn ? shiftIntoReach(drawn, target, area) : 0;
+		return drawn && shift !== 0
+			? movedCamera(
+					camera,
+					drawn.unproject({ x: middle.x - shift, y: middle.y }),
+					1,
+				)
+			: camera;
 	};
-	const framed = (toGreen: boolean): Camera => {
-		const { center, heading, zoom, altitude } = frameOf(toGreen);
-		return { center: toCoord(center), pitch: 0, heading, zoom, altitude };
+	const framed = (): Camera => {
+		const { center, heading, zoom, altitude } = frameOf(greenView);
+		return withRing({
+			center: toCoord(center),
+			pitch: 0,
+			heading,
+			zoom,
+			altitude,
+		});
 	};
 	const [camera, setCamera] = useState<Camera | null>(null);
 	const [projector, setProjector] = useState<Projector | null>(null);
 	const gesture = useRef<MapGesture | null>(null);
+	/** What the map was last asked to show; `camera` follows a render later. */
+	const asked = useRef<Camera | null>(null);
+	const ask = (next: Camera) => {
+		asked.current = next;
+		setCamera(next);
+	};
 
 	/** Reads where the map really draws two places near the green. */
 	const readProjector = async () => {
@@ -105,15 +149,26 @@ export function useHoleMapCamera({
 	};
 
 	// Re-frame on hole change, view toggle and reset, not on every GPS tick.
-	const frameKey = `${tee.lat},${tee.lng},${green.lat},${green.lng},${greenView},${height},${frame}`;
+	const frameKey = `${tee.lat},${tee.lng},${green.lat},${green.lng},${greenView},${width},${height},${insets.top},${insets.left},${frame}`;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: frameKey is the trigger
 	useEffect(() => {
 		if (height === 0) return;
-		const next = framed(greenView);
-		setCamera(next);
+		const next = framed();
+		ask(next);
 		onCameraMoved(false);
 		map.current?.animateCamera(next, { duration: FRAME_MS });
 	}, [frameKey]);
+
+	/** Moves the map for a ring that was put down beyond its reach. */
+	const reachRing = () => {
+		if (!asked.current || gesture.current) return;
+		const next = withRing(asked.current);
+		if (next === asked.current) return;
+		map.current?.setCamera(next);
+		ask(next);
+		setProjector(projectorAt({ camera: next, middle, height }));
+		onCameraMoved(true);
+	};
 
 	/**
 	 * Takes hold of the map as it is drawn now. It may still be animating to its
@@ -170,7 +225,7 @@ export function useHoleMapCamera({
 		const centre = base.projector.project({ lat, lng });
 		const next = movedCamera(base.camera, moved.unproject(centre), limited);
 		map.current?.setCamera(next);
-		setCamera(next);
+		ask(next);
 		setProjector(moved);
 		onCameraMoved(true);
 		current.latest = moved;
@@ -212,26 +267,12 @@ export function useHoleMapCamera({
 		)
 		.onEnd(end);
 
-	/** Where the framing will draw things, before the camera gets there. */
-	const framedProjector = (): Projector | null => {
-		const { center, heading, metersPerPoint } = frameOf(greenView);
-		const turn = (heading * Math.PI) / 180;
-		return measuredProjector(
-			{ at: center, point: middle },
-			{
-				at: localToLatLng(center, { x: 0, y: metersPerPoint * 100 }),
-				point: {
-					x: middle.x - Math.sin(turn) * 100,
-					y: middle.y - Math.cos(turn) * 100,
-				},
-			},
-		);
-	};
-
 	return {
-		framedProjector,
+		/** Where the framing will draw things, before the camera gets there. */
+		framedProjector: () => framingProjector(frameOf(greenView), middle),
+		reachRing,
 		/** For the map's first mount. */
-		initialCamera: framed(greenView),
+		initialCamera: framed(),
 		camera,
 		projector,
 		measure: () => void measure(),

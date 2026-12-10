@@ -13,22 +13,28 @@ export function HudButton({
 	onPress,
 	disabled,
 	active,
+	tint = course.hudText,
+	testID,
 }: {
 	symbol: Symbol;
 	label: string;
 	onPress: () => void;
 	disabled?: boolean;
 	active?: boolean;
+	/** The symbol's colour while not active. */
+	tint?: string;
+	testID?: string;
 }) {
 	const icon = (
 		<SymbolView
 			name={symbol}
 			size={20}
-			tintColor={active ? course.onTarget : course.hudText}
+			tintColor={active ? course.onTarget : tint}
 		/>
 	);
 	return (
 		<Pressable
+			testID={testID}
 			accessibilityRole="button"
 			accessibilityLabel={label}
 			accessibilityState={{ disabled, selected: active }}

@@ -8,13 +8,14 @@ import {
 	movedProjector,
 	type Projector,
 } from "@fairway/core/hole-projection";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, G, Line, Text as SvgText } from "react-native-svg";
 import { course, type as typeRamp } from "../../../theme";
-import { type AimArea, inArea } from "./aim-layout";
+import { aimArea, inArea, shiftIntoReach } from "./aim-layout";
 import { AimOverlay, RING_SIZE } from "./aim-overlay";
+import { framingProjector, holeCamera, mapMiddle } from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
 import { HoleTurf } from "./hole-turf";
 import { shotTrail } from "./shot-trail";
@@ -28,43 +29,37 @@ export function HoleSchematic(props: HoleCanvasProps) {
 	const [size, setSize] = useState({ width: 0, height: 0 });
 	const innerHeight = size.height - insets.top - insets.bottom;
 	const innerWidth = size.width - insets.left - insets.right;
-	const area: AimArea = {
-		width: size.width,
-		top: props.ringInsets.top,
-		bottom: size.height - props.ringInsets.bottom,
-	};
+	const area = aimArea(size, props.cover);
 
-	const projector = useMemo(() => {
-		if (innerWidth <= 0 || innerHeight <= 0) return null;
-		const nearGreen = (ring: Ring) =>
-			ring.some((p) => haversineMeters(p, green) < 25);
-		const features: Ring[] = greenView
-			? [...geometry.greens, ...geometry.bunkers.filter(nearGreen)]
-			: [...geometry.fairways, ...geometry.greens, ...geometry.tees, [tee]];
-		const inner = buildProjector({
-			tee,
-			green,
-			features: features.length > 0 ? features : [[green]],
-			width: innerWidth,
-			height: innerHeight,
-			padding: greenView ? 48 : 28,
-			includeTee: !greenView,
-		});
-		return movedProjector(inner, {
+	const framed =
+		innerWidth <= 0 || innerHeight <= 0
+			? null
+			: greenView
+				? greenProjector({ ...props, innerWidth, innerHeight })
+				: framingProjector(
+						holeCamera({
+							from: tee,
+							green,
+							...size,
+							insets,
+							greenView,
+							content: {
+								greenRing: props.greenRing,
+								holeLine: geometry.holeLine,
+								home: props.home,
+							},
+						}),
+						mapMiddle(size, insets),
+					);
+	/** How far the ground went sideways to bring the ring beside the column. */
+	const [slid, setSlid] = useState(0);
+	const projector =
+		framed &&
+		movedProjector(framed, {
 			scale: 1,
 			from: { x: 0, y: 0 },
-			to: { x: insets.left, y: insets.top },
+			to: { x: slid, y: 0 },
 		});
-	}, [
-		innerWidth,
-		innerHeight,
-		insets.left,
-		insets.top,
-		geometry,
-		green,
-		tee,
-		greenView,
-	]);
 
 	// The green view would otherwise open on a green without its ring.
 	const opened = greenView ? projector?.project(target) : undefined;
@@ -79,6 +74,19 @@ export function HoleSchematic(props: HoleCanvasProps) {
 		onTargetChange,
 		onTap: props.onTap,
 	});
+
+	// Not during a drag: that stops beside the column by itself.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: on a new target only
+	useEffect(() => {
+		if (!projector || finger || greenView) return;
+		setSlid(slid + shiftIntoReach(projector, target, area));
+	}, [target.lat, target.lng]);
+	// After the one above: a new framing starts over.
+	const frameKey = `${tee.lat},${tee.lng},${green.lat},${green.lng},${greenView},${size.height},${props.frame}`;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: frameKey is the trigger
+	useEffect(() => {
+		setSlid(framed && !greenView ? shiftIntoReach(framed, target, area) : 0);
+	}, [frameKey]);
 
 	/** The ground around the ring, as its glass shows it. */
 	const magnified =
@@ -134,6 +142,40 @@ export function HoleSchematic(props: HoleCanvasProps) {
 			</View>
 		</GestureDetector>
 	);
+}
+
+/** The green and its bunkers, as large as they fit. */
+function greenProjector({
+	geometry,
+	tee,
+	green,
+	insets,
+	innerWidth,
+	innerHeight,
+}: Pick<HoleCanvasProps, "geometry" | "tee" | "green" | "insets"> & {
+	innerWidth: number;
+	innerHeight: number;
+}): Projector {
+	const nearGreen = (ring: Ring) =>
+		ring.some((p) => haversineMeters(p, green) < 25);
+	const features: Ring[] = [
+		...geometry.greens,
+		...geometry.bunkers.filter(nearGreen),
+	];
+	const inner = buildProjector({
+		tee,
+		green,
+		features: features.length > 0 ? features : [[green]],
+		width: innerWidth,
+		height: innerHeight,
+		padding: 48,
+		includeTee: false,
+	});
+	return movedProjector(inner, {
+		scale: 1,
+		from: { x: 0, y: 0 },
+		to: { x: insets.left, y: insets.top },
+	});
 }
 
 function Ground({

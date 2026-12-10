@@ -11,11 +11,11 @@ import { course } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { isLargeHudText } from "../hud/hud-layout";
 import { hudTextCap } from "../hud/hud-styles";
-import { type AimArea, legLabelPosition } from "./aim-layout";
+import { type AimArea, legLabelPosition, RING_RADIUS } from "./aim-layout";
 import type { HoleCanvasProps, StartMarker } from "./hole-canvas-props";
 
 /** The ring, edge to edge. */
-export const RING_SIZE = 68;
+export const RING_SIZE = 2 * RING_RADIUS;
 const RING_BORDER = 3;
 const LINE_WIDTH = 2.5;
 const FINGER_SIZE = 44;
