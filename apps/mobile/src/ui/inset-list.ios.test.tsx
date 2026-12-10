@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { AppearanceProvider } from "../theme";
-import { InsetRow } from "./inset-list.ios";
+import { InsetList, InsetRow } from "./inset-list.ios";
 import type { InsetRowProps } from "./inset-list.shared";
 
 const mockWindow = { width: 375, height: 667, scale: 2, fontScale: 1 };
@@ -118,3 +118,16 @@ it.each([DEFAULT, XX_LARGE, LARGEST])(
 		expect(labelsOf(row)).toEqual([`${TITLE}, ${SECONDARY}, ${VALUE}`]);
 	},
 );
+
+it("keeps the rows in place when the list scrolls under a bar", async () => {
+	const view = await render(
+		<AppearanceProvider>
+			<InsetList>
+				<InsetRow title={TITLE} />
+			</InsetList>
+		</AppearanceProvider>,
+	);
+	expect(JSON.parse(JSON.stringify(view.toJSON()))).toMatchObject({
+		children: [{ props: { ignoreSafeArea: "all" } }],
+	});
+});

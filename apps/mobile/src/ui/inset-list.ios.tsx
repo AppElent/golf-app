@@ -8,6 +8,10 @@
  * measurement. `.swipeActions` only exists inside a `List`, which is why the
  * whole group is one.
  *
+ * The screen's `ScrollView` already keeps clear of the bars, so the `Host`
+ * ignores the safe area. Otherwise a list that scrolls under the navigation bar
+ * can push its rows down by the bar's height, which cuts off the last one.
+ *
  * The negative margin undoes the screen gutter and the section's horizontal
  * margin puts it back, so the card sits on the screen gutter like an
  * `InsetSection` beside it on every width (SwiftUI's own margin varies by
@@ -94,6 +98,7 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 			<Host
 				colorScheme={scheme}
 				seedColor={tokens.accent}
+				ignoreSafeArea="all"
 				style={{ width: "100%", height }}
 			>
 				<List
