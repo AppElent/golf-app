@@ -59,14 +59,13 @@ export function RoundInProgress({ active }: { active: ActiveRound }) {
 				style={styles.stop}
 			/>
 			{submit.error ? (
-				// `abandon` only fails with technical text, so never show that.
 				<AppText
 					selectable
 					variant="footnote"
 					accessibilityRole="alert"
 					style={{ color: colors.danger }}
 				>
-					{t.home.stopError}
+					{submit.error}
 				</AppText>
 			) : null}
 		</View>
