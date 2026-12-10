@@ -106,6 +106,9 @@ Designers and coding agents start from it; product decisions below still bind th
   `ChoiceGrid` shows one tile per line instead of two (APP-1476). Use the same
   threshold for any row that puts a label beside a value.
   A Dutch word wider than the row needs a soft hyphen, or iOS breaks it without one.
+  From `ACCESSIBILITY_FONT_SCALE` (the five iOS accessibility sizes) the primary
+  action of a `FormScreen` scrolls as the last item of the form instead of staying
+  fixed at the bottom (APP-1477).
 - **Copy:** every string is in `src/i18n/messages/*` in English and Dutch.
 - **The Score hole pill** uses `radius.pill`, like every other pill.
 

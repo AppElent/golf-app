@@ -29,7 +29,7 @@ import { PrimaryButton } from "./button";
 import { Segmented } from "./segmented";
 import type { SegmentedOption } from "./segmented.shared";
 import { AppText } from "./text";
-import { STACK_FONT_SCALE } from "./text-scale";
+import { ACCESSIBILITY_FONT_SCALE, STACK_FONT_SCALE } from "./text-scale";
 
 type PrimaryAction = {
 	label: string;
@@ -41,8 +41,10 @@ type PrimaryAction = {
 /**
  * Owns the mechanics every long mobile form otherwise reimplements: keyboard
  * avoidance, safe-area footer, one scrolling content column and one primary
- * action. Route-backed screens use the navigator's header; a screen presented
- * without one passes its own as `header`, above the scrolling content.
+ * action. At the iOS accessibility text sizes that action scrolls as the last
+ * item, because a fixed footer leaves the form too little room. Route-backed
+ * screens use the navigator's header; a screen presented without one passes its
+ * own as `header`, above the scrolling content.
  */
 export function FormScreen({
 	children,
@@ -64,6 +66,9 @@ export function FormScreen({
 }) {
 	const styles = useThemedStyles(createStyles);
 	const insets = useSafeAreaInsets();
+	const { fontScale } = useWindowDimensions();
+	const actionScrolls =
+		Platform.OS === "ios" && fontScale >= ACCESSIBILITY_FONT_SCALE;
 	// How far below the top of the window this form starts. A navigator header
 	// that pushes the content down counts; a transparent one the content slides
 	// under does not, so it is measured instead of read from the header height.
@@ -72,6 +77,14 @@ export function FormScreen({
 	const measureTop = () =>
 		frame.current?.measureInWindow((_x, y) => setWindowTop(y));
 
+	const action = primaryAction ? (
+		<PrimaryButton
+			label={primaryAction.label}
+			onPress={primaryAction.onPress}
+			loading={primaryAction.loading}
+			disabled={primaryAction.disabled}
+		/>
+	) : null;
 	const content = (
 		<>
 			{header}
@@ -86,20 +99,16 @@ export function FormScreen({
 				contentContainerStyle={styles.content}
 			>
 				{children}
+				{actionScrolls ? action : null}
 			</ScrollView>
-			{primaryAction ? (
+			{action && !actionScrolls ? (
 				<View
 					style={[
 						styles.footer,
 						{ paddingBottom: Math.max(insets.bottom, spacing.sm) },
 					]}
 				>
-					<PrimaryButton
-						label={primaryAction.label}
-						onPress={primaryAction.onPress}
-						loading={primaryAction.loading}
-						disabled={primaryAction.disabled}
-					/>
+					{action}
 				</View>
 			) : null}
 		</>

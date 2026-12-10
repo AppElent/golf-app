@@ -1,14 +1,27 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
-import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
+import {
+	Platform,
+	StyleSheet,
+	type TextStyle,
+	type ViewStyle,
+} from "react-native";
 import { setupNl } from "../i18n/messages/start";
 import { AppearanceProvider } from "../theme";
-import { FormInlineTextRow, FormSegmentedRow, FormSwitchRow } from "./form";
+import {
+	FormInlineTextRow,
+	FormScreen,
+	FormSegmentedRow,
+	FormSwitchRow,
+} from "./form";
 
 const mockWindow = { width: 375, height: 667, scale: 2, fontScale: 1 };
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 	__esModule: true,
 	default: () => mockWindow,
+}));
+jest.mock("react-native-safe-area-context", () => ({
+	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 afterEach(() => {
 	mockWindow.fontScale = 1;
@@ -17,11 +30,16 @@ afterEach(() => {
 const DEFAULT = 1;
 /** Large enough for a menu, not yet for a stacked row. */
 const LARGER = 1.235;
+/** `fontScale` at the largest text size that is not an accessibility size. */
+const LARGEST_NORMAL = 1.353;
+/** `fontScale` at the first accessibility text size. */
+const FIRST_ACCESSIBILITY = 1.786;
 /** `fontScale` at the largest accessibility text size. */
 const LARGEST = 3.57;
 
 /** A rendered view: React Native's own, or a SwiftUI one from Expo UI. */
 type Node = {
+	type: string;
 	props: {
 		style?: ViewStyle;
 		accessible?: boolean;
@@ -242,5 +260,86 @@ describe("a switch row", () => {
 		expect(screen.getByRole("switch").props.accessibilityLabel).toBe(
 			"Doorschuiven bij gelijkspel",
 		);
+	});
+});
+
+describe("a form screen with a primary action", () => {
+	const onPress = jest.fn();
+	const form = (avoidKeyboard = true) => (
+		<AppearanceProvider>
+			<FormScreen
+				avoidKeyboard={avoidKeyboard}
+				primaryAction={{ label: "Start", onPress }}
+			>
+				<Handicap />
+			</FormScreen>
+		</AppearanceProvider>
+	);
+	const scrollTexts = () => {
+		const scroll = nodesOf(screen.toJSON() as unknown as Node).find(
+			(n) => n.type === "RCTScrollView",
+		);
+		return textsOf(scroll as Node);
+	};
+	const allTexts = () => textsOf(screen.toJSON() as unknown as Node);
+
+	afterEach(() => {
+		jest.restoreAllMocks();
+		onPress.mockClear();
+	});
+
+	it.each([DEFAULT, LARGEST_NORMAL])(
+		"keeps the action fixed below the form at font scale %s",
+		async (fontScale) => {
+			mockWindow.fontScale = fontScale;
+			await render(form());
+			expect(scrollTexts()).toEqual(["Handicap"]);
+			expect(allTexts()).toEqual(["Handicap", "Start"]);
+		},
+	);
+
+	it.each([
+		[FIRST_ACCESSIBILITY, true],
+		[LARGEST, true],
+		[FIRST_ACCESSIBILITY, false],
+	])(
+		"scrolls the action as the last item at font scale %s (avoidKeyboard %s)",
+		async (fontScale, avoidKeyboard) => {
+			mockWindow.fontScale = fontScale;
+			await render(form(avoidKeyboard));
+			expect(scrollTexts()).toEqual(["Handicap", "Start"]);
+			// Only there: nothing stays fixed below the form.
+			expect(allTexts()).toEqual(["Handicap", "Start"]);
+
+			await fireEvent.press(screen.getByRole("button", { name: "Start" }));
+			expect(onPress).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it("keeps what was filled in when the text size changes", async () => {
+		const field = () => screen.getByLabelText("Handicap");
+		const view = await render(form());
+		await fireEvent.changeText(field(), "+2.4");
+		const before = field();
+
+		mockWindow.fontScale = FIRST_ACCESSIBILITY;
+		await view.rerender(form());
+		expect(scrollTexts()).toEqual(["Handicap", "Start"]);
+		expect(field()).toBe(before);
+		expect(field().props.value).toBe("+2.4");
+
+		mockWindow.fontScale = DEFAULT;
+		await view.rerender(form());
+		expect(scrollTexts()).toEqual(["Handicap"]);
+		expect(field()).toBe(before);
+		expect(field().props.value).toBe("+2.4");
+	});
+
+	it("keeps the action fixed on Android at every text size", async () => {
+		jest.replaceProperty(Platform, "OS", "android");
+		mockWindow.fontScale = LARGEST;
+		await render(form());
+		expect(scrollTexts()).toEqual(["Handicap"]);
+		expect(allTexts()).toEqual(["Handicap", "Start"]);
 	});
 });
