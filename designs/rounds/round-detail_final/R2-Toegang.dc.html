@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Rondedetail ronde 2: iPhone SE en grootste tekst</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e4e7e1;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+.th-light{--bg:#f3f4ef;--surface:#ffffff;--surface2:#e7ebe3;--accent:#1a7348;--text:#16241c;--muted:#506157;--sep:rgba(60,62,50,.12);--border:rgba(26,32,21,.25);--danger:#b42332;--albatross:#0b3a22;--eagle:#14593a;--birdie:#1f8a55;--par:#6f7a71;--bogey:#d4503f;--double:#9c1f1a;--f-eagle:#17683f;--t-eagle:#ffffff;--f-birdie:#b9e3c7;--t-birdie:#0c3a21;--f-bogey:#f9d6cf;--t-bogey:#6e1b12;--f-double:#ee8c7c;--t-double:#3f0a04;--f-triple:#b8302a;--t-triple:#ffffff}
+.th-dark{--bg:#08130d;--surface:#11201a;--surface2:#1a2c23;--accent:#3fbf7a;--text:#f1f5f0;--muted:#9aaa9f;--sep:rgba(255,255,255,.14);--border:rgba(255,255,255,.18);--danger:#ff6b6b;--albatross:#b5f0cd;--eagle:#6fdc9f;--birdie:#34a56a;--par:#7f8d84;--bogey:#cf6a5b;--double:#ff7a6b;--f-eagle:#3fbf7a;--t-eagle:#03130a;--f-birdie:#1d5236;--t-birdie:#d6f4e2;--f-bogey:#5c2b26;--t-bogey:#ffd7cf;--f-double:#9c3a2d;--t-double:#ffffff;--f-triple:#e45a4b;--t-triple:#1a0402}
+.board{display:flex;gap:48px;padding:32px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px}
+.cap{font-size:14px;font-weight:600;color:#36423b;line-height:1.35;min-height:38px}
+.phone{width:390px;height:844px;border-radius:48px;overflow:hidden;position:relative;background:var(--bg);color:var(--text);border:1px solid rgba(0,0,0,.18);box-sizing:border-box}
+.scr{position:absolute;left:0;right:0;top:0;bottom:0;padding:58px 20px 40px;display:flex;flex-direction:column;gap:24px;overflow:hidden}
+.se .scr{padding-top:28px}
+.nav{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:-8px;flex:none}
+.navbtn{border:0;background:var(--surface);color:var(--text);font-family:inherit;font-size:16px;font-weight:500;line-height:1;min-height:44px;min-width:44px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center}
+.navt{font-size:17px;font-weight:600}
+.head{display:flex;flex-direction:column;gap:4px;flex:none}
+.course{font-size:18px;font-weight:700}
+.meta{font-size:15px;color:var(--muted);line-height:1.3}
+.fn{font-size:13px;color:var(--muted);line-height:1.3}
+.card{background:var(--surface);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:16px;flex:none;box-sizing:border-box}
+.hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+.big{display:flex;align-items:baseline;gap:8px;font-size:52px;font-weight:600;letter-spacing:-1.5px;line-height:1.08;font-variant-numeric:tabular-nums}
+.rel{font-size:22px;font-weight:800;letter-spacing:-.3px;color:var(--muted)}
+.hl{font-size:15px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 12px;border-top:1px solid var(--sep);padding-top:14px}
+.sv{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.sv small{font-size:13px;font-weight:400;color:var(--muted)}
+.sect{display:flex;flex-direction:column;gap:8px;flex:none}
+.hdr{font-size:15px;font-weight:600;color:var(--muted);padding:0 16px}
+.hio{font-size:17px;font-weight:600;color:var(--accent)}
+.sh{display:flex;justify-content:space-between;align-items:baseline}
+.sh b{font-size:13px;font-weight:600;color:var(--muted)}
+.nines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.nines b{color:var(--text);font-weight:600}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted)}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.marks{display:flex;justify-content:space-between}
+.mark{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.mv{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.sw{width:20px;height:4px;border-radius:2px}
+.ml{font-size:13px;color:var(--muted)}
+.rl{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+.rl span:first-child{color:var(--muted)}
+.rows{display:flex;flex-direction:column;gap:8px}
+.leak{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 0 0;border:0;border-top:1px solid var(--sep);background:none;color:var(--text);font:inherit;text-align:left}
+.lt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.lr{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+.lr span{color:var(--muted)}.lr b{font-weight:600;color:var(--danger)}
+.grid{background:var(--surface);border-radius:12px;padding:4px 8px;overflow:hidden;flex:none}
+.gr{display:flex;align-items:center;height:36px;width:356px}
+.gr.h{border-bottom:1px solid var(--sep);font-weight:700;font-size:13px}
+.gn{width:52px;flex:none;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gc{width:28px;flex:none;display:flex;justify-content:center;font-size:13px;font-variant-numeric:tabular-nums}
+.gt{width:52px;flex:none;text-align:center;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.mk{width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:500;box-sizing:border-box}
+.res{background:var(--surface);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:4px;flex:none}
+.res b{font-size:24px;font-weight:800}
+.sk{background:var(--surface2);border-radius:8px}
+.del{border:1px solid var(--border);background:none;color:var(--danger);font-family:inherit;font-size:16px;font-weight:600;min-height:48px;border-radius:999px;flex:none}
+.ax .course{font-size:26px}.ax .meta{font-size:21px}
+.ax .hero{grid-template-columns:minmax(0,1fr)}.ax .big{font-size:68px}.ax .rel{font-size:30px}.ax .hl{font-size:21px}
+.ax .stats{grid-template-columns:minmax(0,1fr);gap:10px}
+.ax .stats .cell{flex-direction:row-reverse;justify-content:space-between;align-items:baseline;gap:12px}
+.ax .sv{font-size:24px}.ax .sv small,.ax .fn,.ax .sh b{font-size:19px}.ax .stats .fn{font-size:21px}.ax .hdr{font-size:21px}
+.ax .nines{grid-template-columns:minmax(0,1fr);font-size:21px;gap:4px}.ax .nines div{display:flex;justify-content:space-between}
+.ax .marks{flex-direction:column;gap:8px}.ax .mark{flex-direction:row;align-items:center;gap:12px}.ax .mark .mv{order:3;margin-left:auto}.ax .mark .ml{font-size:21px}
+.note{border:1px dashed rgba(26,32,21,.35);border-radius:16px;padding:12px 14px;font-size:13px;color:#36423b;line-height:1.4;background:rgba(255,255,255,.5);box-sizing:border-box}
+.sc{display:flex;flex-direction:column;gap:14px}
+.sg{display:flex;flex-direction:column}
+.sr{display:grid;grid-template-columns:42px repeat(9,minmax(0,1fr)) 30px;align-items:center;min-height:34px;font-variant-numeric:tabular-nums;font-size:13px}
+.sr.solo{grid-template-columns:38px repeat(9,minmax(0,1fr)) 44px}
+.sr.h{border-bottom:1px solid var(--sep);font-weight:700}
+.sr.par{color:var(--muted)}
+.sr.g{border-top:1px solid var(--sep);min-height:32px}
+.sr>span{text-align:center}.sr>.nm{text-align:left;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sr.par>.nm,.sr.g>.nm{font-weight:400}
+.sr>.tt{text-align:right;font-weight:800;font-size:15px}.sr.h>.tt{font-size:13px;font-weight:700}.sr.par>.tt{font-size:13px;font-weight:400}
+.k{margin:0 1px;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;border-radius:6px;font-size:15px;font-weight:500;box-sizing:border-box}
+.k.c{font-weight:700}.k.u{border-radius:50%}
+.chip{margin:0 1px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1.5px solid transparent;font-size:12px;font-weight:700;box-sizing:border-box}
+.ax .sr{grid-template-columns:repeat(9,minmax(0,1fr));font-size:16px}.ax .k{font-size:18px}
+.ax .ln{display:flex;justify-content:space-between;font-size:21px;padding:4px 0}.ax .ln span{color:var(--muted)}.ax .ln b{font-weight:700}
+.ax .sg{gap:2px}
+.bl{display:grid;grid-template-columns:repeat(9,minmax(0,1fr)) 38px;gap:3px;align-items:center}
+.bl.solo{grid-template-columns:repeat(9,minmax(0,1fr))}
+.bh{font-size:11px;font-weight:600;color:var(--muted);text-align:center;line-height:14px;font-variant-numeric:tabular-nums}
+.b{aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;letter-spacing:-.2px;font-variant-numeric:tabular-nums;box-sizing:border-box;border-radius:6px}
+.b.u{border-radius:999px}
+.b.p{border:1px solid var(--border);color:var(--muted);font-weight:600}
+.b.pu{border:1.5px dashed var(--muted);color:var(--muted)}
+.b.np::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--muted);opacity:.75}
+.bt{font-size:15px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.bh.bt{font-size:11px;font-weight:600}
+.two{display:flex;flex-direction:column;gap:8px}
+.one{display:flex;flex-direction:column;gap:3px}
+.sw.r{width:14px;height:14px;border-radius:4px;box-sizing:border-box;margin:1px 0 2px}
+.sw.r.u{border-radius:50%}
+.sw.r.p{border:1px solid var(--border)}
+.ax .bl{grid-template-columns:repeat(9,minmax(0,1fr))}
+.ax .b{font-size:17px}.ax .bh{font-size:15px;line-height:19px}
+.ax .tot{display:flex;justify-content:space-between;font-size:21px}.ax .tot span{color:var(--muted)}.ax .tot b{font-weight:700}
+.ax .sw.r{width:20px;height:20px}
+.ax .rl,.ax .lr{font-size:21px;flex-direction:column;gap:0}
+.ax .leg{font-size:19px}
+</style>
+</helmet>
+<div class="board" style="width:1300px;height:1674px;box-sizing:border-box">
+<div class="col" style="width:375px"><div class="cap">Licht · iPhone SE (375 × 667)</div><div class="phone th-light se " style="width:375px;height:667px"><div class="scr"><div class="nav"><button class="navbtn" type="button" aria-label="Terug"><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg></button><span class="navt">Ronde</span><button class="navbtn" type="button">Delen</button></div><div class="head"><div class="course">Golfclub De Pan</div><div class="meta">zaterdag 5 december 2026 · Geel · Stableford</div></div><div class="card"><div class="hero"><div class="cell"><span class="big">88<span class="rel">+16</span></span><span class="hl">Score</span></div><div class="cell"><span class="big">39</span><span class="hl">Punten</span></div></div><div class="stats"><div class="cell"><span class="sv">69 <small>−3</small></span><span class="fn">Netto</span></div><div class="cell"><span class="sv">13,9</span><span class="fn">Differential</span></div><div class="cell"><span class="sv">36</span><span class="fn">Putts</span></div><div class="cell"><span class="sv">6/14</span><span class="fn">Fairways</span></div><div class="cell"><span class="sv">4/18</span><span class="fn">Greens</span></div></div></div><div class="sect"><div class="hdr">Scorekaart</div><div class="card"><div class="sc"><div class="sg"><div class="sr h"><span class="nm">Hole</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="tt">Uit</span></div><div class="sr par"><span class="nm">Par</span><span>4</span><span>5</span><span>3</span><span>4</span><span>4</span><span>3</span><span>4</span><span>5</span><span>4</span><span class="tt">36</span></div><div class="sr" role="img" aria-label="Eric, Uit 44: hole 1 5, hole 2 6, hole 3 4, hole 4 5, hole 5 3, hole 6 5, hole 7 6, hole 8 6, hole 9 4"><span class="nm">Eric</span><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">4</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c u" style="background:var(--f-birdie);color:var(--t-birdie)">3</div><div class="k c" style="background:var(--f-double);color:var(--t-double)">5</div><div class="k c" style="background:var(--f-double);color:var(--t-double)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k">4</div><span class="tt">44</span></div></div><div class="sg"><div class="sr h"><span class="nm">Hole</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span class="tt">In</span></div><div class="sr par"><span class="nm">Par</span><span>4</span><span>4</span><span>3</span><span>5</span><span>4</span><span>4</span><span>3</span><span>4</span><span>5</span><span class="tt">36</span></div><div class="sr" role="img" aria-label="Eric, In 44: hole 10 5, hole 11 4, hole 12 6, hole 13 6, hole 14 4, hole 15 5, hole 16 3, hole 17 5, hole 18 6"><span class="nm">Eric</span><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k">4</div><div class="k c" style="background:var(--f-triple);color:var(--t-triple)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k">4</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k">3</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><span class="tt">44</span></div></div></div><div class="marks"><div class="mark"><span class="mv">0</span><span class="sw r u" style="background:var(--f-eagle)"></span><span class="ml" >Eagle</span></div><div class="mark"><span class="mv">1</span><span class="sw r u" style="background:var(--f-birdie)"></span><span class="ml" >Birdie</span></div><div class="mark"><span class="mv">4</span><span class="sw r p"></span><span class="ml" >Par</span></div><div class="mark"><span class="mv">10</span><span class="sw r" style="background:var(--f-bogey)"></span><span class="ml" >Bogey</span></div><div class="mark"><span class="mv">3</span><span class="sw r" style="background:var(--f-double)"></span><span class="ml" >Dubbel+</span></div></div><div class="rows"><div class="rl"><span>Beste hole</span><span>Birdie op hole 5</span></div><div class="rl"><span>Lastigste hole</span><span>+3 op hole 12</span></div></div><button class="leak" type="button" aria-label="Grootste lek deze ronde: 3 drie-putts. In je 5 beste rondes 0,8 per ronde. Open details."><span class="lt"><span class="lr"><span>Grootste lek</span><b>3 drie-putts</b></span><span class="fn">Je 5 beste rondes: 0,8 per ronde</span></span><svg width="8" height="13" viewBox="0 0 9 15" aria-hidden="true" style="color:var(--muted);flex:none"><path d="M1.5 1.5 7.5 7.5l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></div></div></div></div>
+<div class="col" style="width:375px"><div class="cap">Donker · iPhone SE</div><div class="phone th-dark se " style="width:375px;height:667px"><div class="scr"><div class="nav"><button class="navbtn" type="button" aria-label="Terug"><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg></button><span class="navt">Ronde</span><button class="navbtn" type="button">Delen</button></div><div class="head"><div class="course">Golfclub De Pan</div><div class="meta">zaterdag 5 december 2026 · Geel · Stableford</div></div><div class="card"><div class="hero"><div class="cell"><span class="big">88<span class="rel">+16</span></span><span class="hl">Score</span></div><div class="cell"><span class="big">39</span><span class="hl">Punten</span></div></div><div class="stats"><div class="cell"><span class="sv">69 <small>−3</small></span><span class="fn">Netto</span></div><div class="cell"><span class="sv">13,9</span><span class="fn">Differential</span></div><div class="cell"><span class="sv">36</span><span class="fn">Putts</span></div><div class="cell"><span class="sv">6/14</span><span class="fn">Fairways</span></div><div class="cell"><span class="sv">4/18</span><span class="fn">Greens</span></div></div></div><div class="sect"><div class="hdr">Scorekaart</div><div class="card"><div class="sc"><div class="sg"><div class="sr h"><span class="nm">Hole</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="tt">Uit</span></div><div class="sr par"><span class="nm">Par</span><span>4</span><span>5</span><span>3</span><span>4</span><span>4</span><span>3</span><span>4</span><span>5</span><span>4</span><span class="tt">36</span></div><div class="sr" role="img" aria-label="Eric, Uit 44: hole 1 5, hole 2 6, hole 3 4, hole 4 5, hole 5 3, hole 6 5, hole 7 6, hole 8 6, hole 9 4"><span class="nm">Eric</span><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">4</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c u" style="background:var(--f-birdie);color:var(--t-birdie)">3</div><div class="k c" style="background:var(--f-double);color:var(--t-double)">5</div><div class="k c" style="background:var(--f-double);color:var(--t-double)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k">4</div><span class="tt">44</span></div></div><div class="sg"><div class="sr h"><span class="nm">Hole</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span class="tt">In</span></div><div class="sr par"><span class="nm">Par</span><span>4</span><span>4</span><span>3</span><span>5</span><span>4</span><span>4</span><span>3</span><span>4</span><span>5</span><span class="tt">36</span></div><div class="sr" role="img" aria-label="Eric, In 44: hole 10 5, hole 11 4, hole 12 6, hole 13 6, hole 14 4, hole 15 5, hole 16 3, hole 17 5, hole 18 6"><span class="nm">Eric</span><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k">4</div><div class="k c" style="background:var(--f-triple);color:var(--t-triple)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k">4</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k">3</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><span class="tt">44</span></div></div></div><div class="marks"><div class="mark"><span class="mv">0</span><span class="sw r u" style="background:var(--f-eagle)"></span><span class="ml" >Eagle</span></div><div class="mark"><span class="mv">1</span><span class="sw r u" style="background:var(--f-birdie)"></span><span class="ml" >Birdie</span></div><div class="mark"><span class="mv">4</span><span class="sw r p"></span><span class="ml" >Par</span></div><div class="mark"><span class="mv">10</span><span class="sw r" style="background:var(--f-bogey)"></span><span class="ml" >Bogey</span></div><div class="mark"><span class="mv">3</span><span class="sw r" style="background:var(--f-double)"></span><span class="ml" >Dubbel+</span></div></div><div class="rows"><div class="rl"><span>Beste hole</span><span>Birdie op hole 5</span></div><div class="rl"><span>Lastigste hole</span><span>+3 op hole 12</span></div></div><button class="leak" type="button" aria-label="Grootste lek deze ronde: 3 drie-putts. In je 5 beste rondes 0,8 per ronde. Open details."><span class="lt"><span class="lr"><span>Grootste lek</span><b>3 drie-putts</b></span><span class="fn">Je 5 beste rondes: 0,8 per ronde</span></span><svg width="8" height="13" viewBox="0 0 9 15" aria-hidden="true" style="color:var(--muted);flex:none"><path d="M1.5 1.5 7.5 7.5l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></div></div></div></div>
+<div class="col" style="width:390px"><div class="cap">Licht · grootste tekst: totaal boven de rij, blokken over de volle breedte</div><div class="phone th-light  ax" style="width:390px;height:1560px"><div class="scr"><div class="nav"><button class="navbtn" type="button" aria-label="Terug"><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg></button><span class="navt">Ronde</span><button class="navbtn" type="button">Delen</button></div><div class="head"><div class="course">Golfclub De Pan</div><div class="meta">zaterdag 5 december 2026 · Geel · Stableford</div></div><div class="card"><div class="hero"><div class="cell"><span class="big">88<span class="rel">+16</span></span><span class="hl">Score</span></div><div class="cell"><span class="big">39</span><span class="hl">Punten</span></div></div><div class="stats"><div class="cell"><span class="sv">69 <small>−3</small></span><span class="fn">Netto</span></div><div class="cell"><span class="sv">13,9</span><span class="fn">Differential</span></div><div class="cell"><span class="sv">36</span><span class="fn">Putts</span></div><div class="cell"><span class="sv">6/14</span><span class="fn">Fairways</span></div><div class="cell"><span class="sv">4/18</span><span class="fn">Greens</span></div></div></div><div class="sect"><div class="hdr">Scorekaart</div><div class="card"><div class="sc"><div class="sg"><div class="ln"><span>Uit · par 36</span><b>44</b></div><div class="sr h"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div><div class="sr par"><span>4</span><span>5</span><span>3</span><span>4</span><span>4</span><span>3</span><span>4</span><span>5</span><span>4</span></div><div class="sr"><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">4</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c u" style="background:var(--f-birdie);color:var(--t-birdie)">3</div><div class="k c" style="background:var(--f-double);color:var(--t-double)">5</div><div class="k c" style="background:var(--f-double);color:var(--t-double)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k">4</div></div></div><div class="sg"><div class="ln"><span>In · par 36</span><b>44</b></div><div class="sr h"><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span></div><div class="sr par"><span>4</span><span>4</span><span>3</span><span>5</span><span>4</span><span>4</span><span>3</span><span>4</span><span>5</span></div><div class="sr"><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k">4</div><div class="k c" style="background:var(--f-triple);color:var(--t-triple)">6</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div><div class="k">4</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k">3</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">5</div><div class="k c" style="background:var(--f-bogey);color:var(--t-bogey)">6</div></div></div></div><div class="marks"><div class="mark"><span class="mv">0</span><span class="sw r u" style="background:var(--f-eagle)"></span><span class="ml" >Eagle</span></div><div class="mark"><span class="mv">1</span><span class="sw r u" style="background:var(--f-birdie)"></span><span class="ml" >Birdie</span></div><div class="mark"><span class="mv">4</span><span class="sw r p"></span><span class="ml" >Par</span></div><div class="mark"><span class="mv">10</span><span class="sw r" style="background:var(--f-bogey)"></span><span class="ml" >Bogey</span></div><div class="mark"><span class="mv">3</span><span class="sw r" style="background:var(--f-double)"></span><span class="ml" >Dubbel+</span></div></div><div class="rows"><div class="rl"><span>Beste hole</span><span>Birdie op hole 5</span></div><div class="rl"><span>Lastigste hole</span><span>+3 op hole 12</span></div></div><button class="leak" type="button" aria-label="Grootste lek deze ronde: 3 drie-putts. In je 5 beste rondes 0,8 per ronde. Open details."><span class="lt"><span class="lr"><span>Grootste lek</span><b>3 drie-putts</b></span><span class="fn">Je 5 beste rondes: 0,8 per ronde</span></span><svg width="8" height="13" viewBox="0 0 9 15" aria-hidden="true" style="color:var(--muted);flex:none"><path d="M1.5 1.5 7.5 7.5l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></div></div></div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1300,"height":1674}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
