@@ -33,6 +33,7 @@ import { useUnits } from "../../profile/use-units";
 import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
 import { RoundInProgress } from "../components/round-in-progress";
 import { setupParam } from "../handicap-table/handicap-table-params";
+import type { ActiveRound } from "../use-active-round";
 import { FormatOptions, gameArgs, useFormatOptions } from "./format-options";
 import {
 	defaultTeeId,
@@ -112,7 +113,7 @@ function RoundSetupForm({
 	simulate: boolean;
 	detail: CourseDetail;
 	lastTeeId: Id<"tees"> | null;
-	active: { course: { name: string } } | null;
+	active: ActiveRound | null;
 	settings: ReturnType<typeof useQuery<typeof api.settings.get>>;
 }) {
 	const router = useRouter();
@@ -350,7 +351,7 @@ function RoundSetupForm({
 		return (
 			<FormScreen>
 				<Stack.Screen options={{ title: detail.course.name }} />
-				<RoundInProgress courseName={active.course.name} />
+				<RoundInProgress active={active} />
 			</FormScreen>
 		);
 	}
