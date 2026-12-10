@@ -19,6 +19,8 @@ const mustTransform = [
 	"jest-expo",
 	"react-native",
 	"react-native-.*",
+	// ESM only; expo-router's stack imports it.
+	"standard-navigation",
 ].join("|");
 
 module.exports = {
