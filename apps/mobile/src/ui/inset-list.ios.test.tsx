@@ -13,7 +13,11 @@ afterEach(() => {
 	mockWindow.fontScale = 1;
 });
 
+/** `fontScale` one step below the default text size. */
+const SMALL = 0.941;
 const DEFAULT = 1;
+/** `fontScale` at xxLarge: above the default, below `STACK_FONT_SCALE`. */
+const XX_LARGE = 1.235;
 /** `fontScale` at the largest accessibility text size. */
 const LARGEST = 3.57;
 
@@ -70,11 +74,21 @@ function labelsOf(view: View): (string | undefined)[] {
 	];
 }
 
-it("keeps the value beside two-line text at the default text size", async () => {
-	const row = await renderRow(DEFAULT);
+it.each([SMALL, DEFAULT])(
+	"keeps the value beside two-line text at font scale %s",
+	async (fontScale) => {
+		const row = await renderRow(fontScale);
+		expect(textsOf(columnOf(row))).toEqual([TITLE, SECONDARY]);
+		expect(textsOf(row)).toContain(VALUE);
+		expect(limitedTexts(row)).toEqual([TITLE, SECONDARY]);
+	},
+);
+
+it("keeps the value beside text without a line limit at xxLarge", async () => {
+	const row = await renderRow(XX_LARGE);
 	expect(textsOf(columnOf(row))).toEqual([TITLE, SECONDARY]);
 	expect(textsOf(row)).toContain(VALUE);
-	expect(limitedTexts(row)).toEqual([TITLE, SECONDARY]);
+	expect(limitedTexts(row)).toEqual([]);
 });
 
 it("puts the value under text without a line limit at the largest size", async () => {
@@ -84,7 +98,7 @@ it("puts the value under text without a line limit at the largest size", async (
 	expect(limitedTexts(row)).toEqual([]);
 });
 
-it.each([DEFAULT, LARGEST])(
+it.each([DEFAULT, XX_LARGE, LARGEST])(
 	"keeps a control beside the text at font scale %s",
 	async (fontScale) => {
 		const row = await renderRow(fontScale, {
@@ -97,7 +111,7 @@ it.each([DEFAULT, LARGEST])(
 	},
 );
 
-it.each([DEFAULT, LARGEST])(
+it.each([DEFAULT, XX_LARGE, LARGEST])(
 	"speaks one label per row at font scale %s",
 	async (fontScale) => {
 		const row = await renderRow(fontScale, { chevron: true });
