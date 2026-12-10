@@ -10,7 +10,7 @@ import {
 } from "../../../theme";
 import { InsetSection } from "../../../ui/inset-section";
 import { AppText } from "../../../ui/text";
-import { STACK_FONT_SCALE } from "../leak/leak-card";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { signedStrokes } from "../leak/leak-model";
 import { type ParStripRow, parStrip } from "./par-strip-model";
 

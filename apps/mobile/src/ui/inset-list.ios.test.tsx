@@ -1,0 +1,106 @@
+import { render } from "@testing-library/react-native";
+import { Text } from "react-native";
+import { AppearanceProvider } from "../theme";
+import { InsetRow } from "./inset-list.ios";
+import type { InsetRowProps } from "./inset-list.shared";
+
+const mockWindow = { width: 375, height: 667, scale: 2, fontScale: 1 };
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+	__esModule: true,
+	default: () => mockWindow,
+}));
+afterEach(() => {
+	mockWindow.fontScale = 1;
+});
+
+const DEFAULT = 1;
+/** `fontScale` at the largest accessibility text size. */
+const LARGEST = 3.57;
+
+/** A SwiftUI view as Expo UI hands it to the native side. */
+type View = {
+	props: {
+		text?: string;
+		modifiers?: { $type: string; label?: string }[];
+	};
+	children: (View | string)[] | null;
+};
+
+const TITLE = "Fairways geraakt";
+const SECONDARY = "129 van 280 · Gemist: 60% links · 40% rechts";
+const VALUE = "46%";
+
+async function renderRow(
+	fontScale: number,
+	props: Partial<InsetRowProps> = {},
+): Promise<View> {
+	mockWindow.fontScale = fontScale;
+	const view = await render(
+		<AppearanceProvider>
+			<InsetRow title={TITLE} secondary={SECONDARY} value={VALUE} {...props} />
+		</AppearanceProvider>,
+	);
+	return view.toJSON() as unknown as View;
+}
+
+const childrenOf = (view: View) =>
+	(view.children ?? []).filter((c): c is View => typeof c !== "string");
+const textsOf = (view: View) => childrenOf(view).map((c) => c.props.text);
+
+/** The column of texts: the child that holds the title. */
+function columnOf(row: View): View {
+	const column = childrenOf(row).find((c) => textsOf(c).includes(TITLE));
+	if (!column) throw new Error("no text column");
+	return column;
+}
+
+/** The texts of the column that end in "…" when they run out of lines. */
+const limitedTexts = (row: View) =>
+	childrenOf(columnOf(row))
+		.filter((c) => c.props.modifiers?.some((m) => m.$type === "lineLimit"))
+		.map((c) => c.props.text);
+
+/** Every spoken label in the row. */
+function labelsOf(view: View): (string | undefined)[] {
+	return [
+		...(view.props.modifiers ?? [])
+			.filter((m) => m.$type === "accessibilityLabel")
+			.map((m) => m.label),
+		...childrenOf(view).flatMap(labelsOf),
+	];
+}
+
+it("keeps the value beside two-line text at the default text size", async () => {
+	const row = await renderRow(DEFAULT);
+	expect(textsOf(columnOf(row))).toEqual([TITLE, SECONDARY]);
+	expect(textsOf(row)).toContain(VALUE);
+	expect(limitedTexts(row)).toEqual([TITLE, SECONDARY]);
+});
+
+it("puts the value under text without a line limit at the largest size", async () => {
+	const row = await renderRow(LARGEST);
+	expect(textsOf(columnOf(row))).toEqual([TITLE, SECONDARY, VALUE]);
+	expect(textsOf(row)).not.toContain(VALUE);
+	expect(limitedTexts(row)).toEqual([]);
+});
+
+it.each([DEFAULT, LARGEST])(
+	"keeps a control beside the text at font scale %s",
+	async (fontScale) => {
+		const row = await renderRow(fontScale, {
+			value: undefined,
+			trailing: <Text>switch</Text>,
+		});
+		expect(textsOf(columnOf(row))).toEqual([TITLE, SECONDARY]);
+		expect(JSON.stringify(columnOf(row))).not.toContain("switch");
+		expect(JSON.stringify(row)).toContain("switch");
+	},
+);
+
+it.each([DEFAULT, LARGEST])(
+	"speaks one label per row at font scale %s",
+	async (fontScale) => {
+		const row = await renderRow(fontScale, { chevron: true });
+		expect(labelsOf(row)).toEqual([`${TITLE}, ${SECONDARY}, ${VALUE}`]);
+	},
+);
