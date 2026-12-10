@@ -6,6 +6,10 @@ import {
 	within,
 } from "@testing-library/react-native";
 import { LocaleProvider } from "../../../i18n";
+import {
+	PREFERENCE_KEYS,
+	writePreference,
+} from "../../../prefs/local-preference";
 import { AppearanceProvider } from "../../../theme";
 import type { ActiveRound } from "../../rounds/use-active-round";
 import { HomeSummaryScreen } from "./home-summary-screen";
@@ -80,8 +84,7 @@ const home = (fontScale: number) => {
 		</AppearanceProvider>,
 	);
 };
-const card = () =>
-	screen.getByRole("button", { name: "Round in progress. De Oosterhoutse" });
+const card = () => screen.getByRole("button", { name: /De Oosterhoutse/ });
 const textColumn = () => within(card()).getByText("De Oosterhoutse").parent;
 
 beforeEach(() => {
@@ -128,6 +131,36 @@ describe("the round in progress on Home (APP-1474)", () => {
 		await home(3.571);
 		expect(card()).toHaveStyle({ flexDirection: "column" });
 		expect(within(card()).getByText("Simulation — not saved")).toBeTruthy();
+	});
+});
+
+describe("the card's VoiceOver label (APP-1484)", () => {
+	afterEach(() => writePreference(PREFERENCE_KEYS.locale, "en"));
+
+	it.each([
+		[
+			"en",
+			"real",
+			"Round in progress. De Oosterhoutse. Hole 2 · 1 of 3 played",
+		],
+		[
+			"en",
+			"simulated",
+			"Simulation — not saved. De Oosterhoutse. Hole 2 · 1 of 3 played",
+		],
+		["nl", "real", "Ronde bezig. De Oosterhoutse. Hole 2 · 1 van 3 gespeeld"],
+		[
+			"nl",
+			"simulated",
+			"Simulatie — niet opgeslagen. De Oosterhoutse. Hole 2 · 1 van 3 gespeeld",
+		],
+	])("reads the card in %s for a %s round", async (locale, kind, label) => {
+		writePreference(PREFERENCE_KEYS.locale, locale);
+		mockActive = round(kind === "simulated");
+		await home(1);
+		expect(card()).toHaveAccessibleName(label);
+		await fireEvent.press(card());
+		expect(mockPush.mock.calls).toEqual([["/play"]]);
 	});
 });
 
