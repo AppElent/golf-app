@@ -38,6 +38,41 @@ describe("convexErrorMessage", () => {
 		expect(shown(refusal(data))).toBe("Course not found.");
 	});
 
+	it.each([
+		["one prefix", "[rounds] Round not found."],
+		[
+			"more prefixes",
+			"[CONVEX M(rounds:get)] [Request ID: 1] Round not found.",
+		],
+		["a prefix after a space", " [rounds]Round not found."],
+	])("shows a ConvexError's message without %s", (_case, message) => {
+		expect(shown(refusal(message))).toBe("Round not found.");
+		expect(shown(refusal({ code: "invalid", message }))).toBe(
+			"Round not found.",
+		);
+	});
+
+	it("keeps brackets inside a ConvexError's message", () => {
+		expect(shown(refusal("Hole 3 [par 4] not found."))).toBe(
+			"Hole 3 [par 4] not found.",
+		);
+	});
+
+	it.each([
+		["the client's technical text", TECHNICAL],
+		["a request ID and a server error", "[Request ID: 1] Server Error"],
+		["a server error", "Server Error"],
+		["a request ID further on", "Round not found. [Request ID: 1]"],
+		["a Convex marker further on", "Failed: [CONVEX M(rounds:get)] refused"],
+		["only a prefix", "[rounds]"],
+	])(
+		"shows the screen's own text for a ConvexError whose message is %s",
+		(_case, message) => {
+			expect(shown(refusal(message))).toBe("Own text.");
+			expect(shown(refusal({ code: "invalid", message }))).toBe("Own text.");
+		},
+	);
+
 	it.each<[string, Value]>([
 		["only a code", { code: "courseInActiveRound" }],
 		["a message that is no text", { message: 42 }],
