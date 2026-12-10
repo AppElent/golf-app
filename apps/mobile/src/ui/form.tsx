@@ -252,7 +252,17 @@ export function FormSegmentedRow<Value extends string>({
 	);
 }
 
-/** An on/off setting as one grouped form row: the label, then a native switch. */
+/** On iOS a label and its control no longer fit side by side at large text. */
+function useStackedRow() {
+	const { fontScale } = useWindowDimensions();
+	return Platform.OS === "ios" && fontScale >= STACK_FONT_SCALE;
+}
+
+/**
+ * An on/off setting as one grouped form row: the label, then a native switch.
+ * On iOS the switch sits under its label from `STACK_FONT_SCALE`. A soft hyphen
+ * in the label lets iOS hyphenate a word wider than the row; it is never read out.
+ */
 export function FormSwitchRow({
 	label,
 	value,
@@ -265,28 +275,40 @@ export function FormSwitchRow({
 	disabled?: boolean;
 }) {
 	const styles = useThemedStyles(createStyles);
+	const stacked = useStackedRow();
+	const spoken = label.replaceAll("\u00AD", "");
 	return (
-		<View style={styles.inlineRow}>
-			<AppText style={styles.rowLabel}>{label}</AppText>
+		<View style={stacked ? styles.stackedRow : styles.inlineRow}>
+			<AppText
+				accessibilityLabel={spoken}
+				style={stacked ? undefined : styles.rowLabel}
+			>
+				{stacked ? label : spoken}
+			</AppText>
 			<Switch
 				value={value}
 				onValueChange={onValueChange}
 				disabled={disabled}
-				accessibilityLabel={label}
+				accessibilityLabel={spoken}
 			/>
 		</View>
 	);
 }
 
-/** A text field on one line with its label; the value sits at the trailing edge. */
+/**
+ * A text field on one line with its label; the value sits at the trailing edge.
+ * On iOS the field sits under its label from `STACK_FONT_SCALE`. The field is not
+ * remounted when that changes, so it keeps the keyboard.
+ */
 export function FormInlineTextRow({
 	label,
 	...props
 }: TextInputProps & { label: string }) {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
+	const stacked = useStackedRow();
 	return (
-		<View style={styles.inlineRow}>
+		<View style={stacked ? styles.stackedField : styles.inlineRow}>
 			<AppText variant="row" style={styles.inlineLabel}>
 				{label}
 			</AppText>
@@ -295,7 +317,8 @@ export function FormInlineTextRow({
 				accessibilityLabel={props.accessibilityLabel ?? label}
 				placeholderTextColor={colors.textFaint}
 				style={[
-					styles.inlineInput,
+					styles.rowInput,
+					!stacked && styles.inlineInput,
 					props.editable === false && { color: colors.textMuted },
 				]}
 			/>
@@ -433,18 +456,23 @@ const createStyles = (colors: Tokens) =>
 			alignItems: "center",
 			gap: spacing.sm,
 		},
+		stackedRow: { padding: spacing.md, gap: spacing.sm },
+		// Tight, so the player sheet opens with both of its values in view.
+		stackedField: {
+			paddingHorizontal: spacing.md,
+			paddingVertical: spacing.sm,
+		},
 		rowLabel: { flex: 1, minWidth: 0 },
 		fullHeightLabel: { alignSelf: "stretch", justifyContent: "center" },
 		inlineChoices: { flex: 1.2 },
 		inlineLabel: { fontWeight: "400" },
-		inlineInput: {
-			flex: 1,
+		rowInput: {
 			minHeight: metrics.hitTarget,
 			color: colors.text,
 			fontSize: 17,
 			fontVariant: ["tabular-nums"],
-			textAlign: "right",
 		},
+		inlineInput: { flex: 1, textAlign: "right" },
 		pressedRow: { backgroundColor: colors.surface2 },
 		textAction: {
 			minHeight: metrics.hitTarget,

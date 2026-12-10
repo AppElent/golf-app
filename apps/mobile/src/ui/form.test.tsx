@@ -1,7 +1,9 @@
-import { render } from "@testing-library/react-native";
-import { StyleSheet, type ViewStyle } from "react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { useState } from "react";
+import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
+import { setupNl } from "../i18n/messages/start";
 import { AppearanceProvider } from "../theme";
-import { FormSegmentedRow } from "./form";
+import { FormInlineTextRow, FormSegmentedRow, FormSwitchRow } from "./form";
 
 const mockWindow = { width: 375, height: 667, scale: 2, fontScale: 1 };
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
@@ -131,4 +133,114 @@ it("follows the text size and the choice while the row is on screen", async () =
 	await view.rerender(rowAt("en"));
 	expect(direction(row())).toBe("row");
 	expect(pickerStyles(row())).toEqual(["segmented"]);
+});
+
+/** A handicap field that holds its own draft, like the player sheet. */
+function Handicap() {
+	const [value, setValue] = useState("11.5");
+	return (
+		<AppearanceProvider>
+			<FormInlineTextRow
+				label="Handicap"
+				value={value}
+				onChangeText={setValue}
+			/>
+		</AppearanceProvider>
+	);
+}
+
+describe("a text field row", () => {
+	const row = () => screen.toJSON() as unknown as Node;
+	const field = () => screen.getByLabelText("Handicap");
+	const fieldStyle = () => StyleSheet.flatten(field().props.style as TextStyle);
+
+	it("keeps the value at the trailing edge at the default text size", async () => {
+		mockWindow.fontScale = DEFAULT;
+		await render(<Handicap />);
+		expect(direction(row())).toBe("row");
+		expect(fieldStyle()).toMatchObject({ flex: 1, textAlign: "right" });
+	});
+
+	it("gives the value the full width under its label at the largest text size", async () => {
+		mockWindow.fontScale = LARGEST;
+		await render(<Handicap />);
+		expect(direction(row())).toBe("column");
+		expect(textsOf(row())[0]).toBe("Handicap");
+		expect(fieldStyle()?.flex).toBeUndefined();
+		expect(fieldStyle()?.textAlign).toBeUndefined();
+		expect(field().props.value).toBe("11.5");
+	});
+
+	it("keeps the typed value and the same field when the text size changes", async () => {
+		mockWindow.fontScale = DEFAULT;
+		const view = await render(<Handicap />);
+		await fireEvent.changeText(field(), "+2.4");
+		const before = field();
+
+		mockWindow.fontScale = LARGEST;
+		await view.rerender(<Handicap />);
+		expect(direction(row())).toBe("column");
+		expect(field().props.value).toBe("+2.4");
+		expect(field()).toBe(before);
+
+		mockWindow.fontScale = DEFAULT;
+		await view.rerender(<Handicap />);
+		expect(direction(row())).toBe("row");
+		expect(field().props.value).toBe("+2.4");
+	});
+});
+
+describe("a switch row", () => {
+	const onValueChange = jest.fn();
+	const carryOver = (value = true) => (
+		<AppearanceProvider>
+			<FormSwitchRow
+				label={setupNl.carryOver}
+				value={value}
+				onValueChange={onValueChange}
+			/>
+		</AppearanceProvider>
+	);
+	const row = () => screen.toJSON() as unknown as Node;
+
+	it("keeps the switch beside its label at the default text size", async () => {
+		mockWindow.fontScale = DEFAULT;
+		await render(carryOver());
+		expect(direction(row())).toBe("row");
+		// Without the soft hyphen, which shifts the letters after it a little.
+		const label = screen.getByText("Doorschuiven bij gelijkspel");
+		expect(StyleSheet.flatten(label.props.style)).toMatchObject({ flex: 1 });
+	});
+
+	it("puts the switch under its label at the largest text size", async () => {
+		mockWindow.fontScale = LARGEST;
+		await render(carryOver());
+		expect(direction(row())).toBe("column");
+		expect(
+			StyleSheet.flatten(screen.getByText(setupNl.carryOver).props.style).flex,
+		).toBeUndefined();
+
+		await fireEvent(screen.getByRole("switch"), "valueChange", false);
+		expect(onValueChange).toHaveBeenCalledWith(false);
+	});
+
+	it("follows the text size while the row is on screen", async () => {
+		mockWindow.fontScale = DEFAULT;
+		const view = await render(carryOver());
+		mockWindow.fontScale = LARGEST;
+		await view.rerender(carryOver(false));
+		expect(direction(row())).toBe("column");
+		expect(screen.getByRole("switch").props.value).toBe(false);
+	});
+
+	it("lets iOS hyphenate the long Dutch word, and never reads the hyphen out", async () => {
+		expect(setupNl.carryOver).toContain("\u00AD");
+		await render(carryOver());
+		expect(
+			screen.getAllByLabelText("Doorschuiven bij gelijkspel"),
+		).toHaveLength(2);
+		expect(screen.getByRole("switch").props.accessibilityLabel).toBe(
+			"Doorschuiven bij gelijkspel",
+		);
+	});
 });
