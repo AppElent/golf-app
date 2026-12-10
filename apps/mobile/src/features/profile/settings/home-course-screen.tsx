@@ -30,7 +30,9 @@ export function HomeCourseScreen() {
 		<>
 			<NavHeader title={t.profile.homeCourse} />
 			{settings === undefined || courses === undefined ? (
-				<SkeletonList rows={3} />
+				<FormScreen>
+					<SkeletonList rows={3} />
+				</FormScreen>
 			) : (
 				<FormScreen>
 					<FormSection>

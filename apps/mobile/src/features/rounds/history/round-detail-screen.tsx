@@ -64,14 +64,17 @@ export function RoundDetailScreen() {
 	}
 	if (detail === null) {
 		return (
-			<>
+			<ScrollView
+				contentInsetAdjustmentBehavior="automatic"
+				contentContainerStyle={styles.content}
+			>
 				{header}
 				<EmptyState
 					title={t.rounds.notFound}
 					body={t.rounds.emptyHint}
 					action={{ label: t.common.back, onPress: () => router.back() }}
 				/>
-			</>
+			</ScrollView>
 		);
 	}
 
