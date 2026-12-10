@@ -6,13 +6,14 @@ import { useEffect } from "react";
 import { fmt, useI18n } from "../../../i18n";
 import { liveHolePosition, setLiveHole } from "../../live/hole/live-hole";
 import { useBackgroundLocationWhilePlaying } from "../../location/background/background-location";
-import { backgroundLocationPreferred } from "../../location/background/background-location-preference";
+import { useBackgroundLocationPreferred } from "../../location/background/background-location-preference";
 import { lockScreenHole } from "./play-model";
 
 /**
  * Keeps the lock screen on this hole while playing: background tracking and the
- * Live Activity showing the current hole's distances. Never for a simulated
- * round (`enabled` off): the lock screen would show made-up distances.
+ * Live Activity showing the current hole's distances, for as long as "GPS
+ * while locked" is on. Never for a simulated round (`enabled` off): the lock
+ * screen would show made-up distances.
  */
 export function useLockScreenHole({
 	anchors,
@@ -35,16 +36,22 @@ export function useLockScreenHole({
 	enabled: boolean;
 }) {
 	const { t } = useI18n();
+	const preferred = useBackgroundLocationPreferred();
 	useBackgroundLocationWhilePlaying(
 		{ title: t.play.trackingTitle, body: t.play.trackingBody },
-		enabled,
+		{ enabled, preferred },
 	);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: per hole, score and language
 	useEffect(() => {
-		if (!anchors || !meta || !enabled) return;
+		if (!enabled) return;
+		// Nothing would update it while locked, and stale distances mislead.
+		if (!preferred) {
+			setLiveHole(null);
+			return;
+		}
+		if (!anchors || !meta) return;
 		setLiveHole(
 			lockScreenHole({
-				preferred: backgroundLocationPreferred(),
 				anchors,
 				title: holeTitle,
 				holeRef: meta.ref,
@@ -56,11 +63,13 @@ export function useLockScreenHole({
 				url: Linking.createURL("/play"),
 			}),
 		);
-	}, [anchors, holeTitle, score, units, t, enabled]);
+	}, [anchors, holeTitle, score, units, t, enabled, preferred]);
 	useEffect(() => () => setLiveHole(null), []);
 	// Real fixes only: the tee fallback would read as where the player stands.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: on a new fix only
+	// Switched on mid-round it takes the fix there is: standing at the ball
+	// brings no new one.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: on a new fix, or switched on
 	useEffect(() => {
 		if (position && enabled) liveHolePosition(position, "foreground");
-	}, [position?.lat, position?.lng]);
+	}, [position?.lat, position?.lng, preferred]);
 }

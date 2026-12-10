@@ -1,4 +1,5 @@
 import * as Location from "expo-location";
+import { AppState, type AppStateStatus } from "react-native";
 import {
 	backgroundLocationPreferred,
 	setBackgroundLocationPreferred,
@@ -14,9 +15,19 @@ const loc = Location as jest.Mocked<typeof Location>;
 const perm = (granted: boolean, canAskAgain = true) =>
 	({ granted, canAskAgain }) as Location.LocationPermissionResponse;
 
+/** The system prompt covers the app ("inactive") until it is answered. */
+let appState: (state: AppStateStatus) => void = () => {};
+const removeListener = jest.fn();
+
 beforeEach(async () => {
 	jest.useFakeTimers();
 	jest.resetAllMocks();
+	jest.spyOn(AppState, "addEventListener").mockImplementation((_, listener) => {
+		appState = listener as typeof appState;
+		return { remove: removeListener } as ReturnType<
+			typeof AppState.addEventListener
+		>;
+	});
 	loc.requestForegroundPermissionsAsync.mockResolvedValue(perm(true));
 	await setBackgroundLocationPreferred(false);
 });
@@ -36,12 +47,45 @@ it("waits for the iOS 'Change to Always' prompt before deciding", async () => {
 	expect(backgroundLocationPreferred()).toBe(true);
 });
 
-it("stays off when the prompt closes without Always", async () => {
+it("says so soon after the prompt closes without Always", async () => {
 	loc.getBackgroundPermissionsAsync.mockResolvedValue(perm(false, true));
 	loc.requestBackgroundPermissionsAsync.mockResolvedValue(perm(false, true));
 
+	const done = jest.fn();
+	const result = setBackgroundLocationPreferred(true).then(done);
+	await jest.advanceTimersByTimeAsync(100);
+	appState("inactive");
+	await jest.advanceTimersByTimeAsync(5000);
+	expect(done).not.toHaveBeenCalled();
+	appState("active");
+	await jest.advanceTimersByTimeAsync(1000);
+	await result;
+
+	expect(done).toHaveBeenCalledWith({ on: false, needsSettings: true });
+	expect(backgroundLocationPreferred()).toBe(false);
+	expect(removeListener).toHaveBeenCalled();
+});
+
+it("does not wait out a prompt iOS never shows", async () => {
+	// Refused in an earlier launch: expo-location says it can still ask.
+	loc.getBackgroundPermissionsAsync.mockResolvedValue(perm(false, true));
+	loc.requestBackgroundPermissionsAsync.mockResolvedValue(perm(false, false));
+
 	const result = setBackgroundLocationPreferred(true);
-	await jest.advanceTimersByTimeAsync(60_000);
+	await jest.advanceTimersByTimeAsync(2000);
+
+	await expect(result).resolves.toEqual({ on: false, needsSettings: true });
+});
+
+it("keeps a later off when the prompt is answered with Always", async () => {
+	loc.getBackgroundPermissionsAsync
+		.mockResolvedValueOnce(perm(false, true))
+		.mockResolvedValue(perm(true));
+	loc.requestBackgroundPermissionsAsync.mockResolvedValue(perm(false, false));
+
+	const result = setBackgroundLocationPreferred(true);
+	await setBackgroundLocationPreferred(false);
+	await jest.advanceTimersByTimeAsync(1000);
 
 	await expect(result).resolves.toEqual({ on: false, needsSettings: false });
 	expect(backgroundLocationPreferred()).toBe(false);

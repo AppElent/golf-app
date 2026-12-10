@@ -2,13 +2,14 @@
  * With "GPS while locked" off nothing would update the activity while locked,
  * so Play doesn't set a hole at all (stale distances mislead).
  *
- * iOS only, best effort: every call swallows its errors, and the module state
- * lives as long as the JS runtime does.
+ * iOS only, best effort: every call swallows its errors (a refused start is
+ * reported), and the module state lives as long as the JS runtime does.
  */
 import type { LatLng } from "@fairway/core/geo";
 import { greenNumbers, type HoleAnchors } from "@fairway/core/hole-view";
 import type { LiveActivity } from "expo-widgets";
 import { Platform } from "react-native";
+import { reportLiveCardRefused } from "../../../monitoring/report";
 import HoleActivity, { type HoleActivityProps } from "./hole-activity";
 
 export type LiveHole = {
@@ -106,11 +107,36 @@ function show(position: LatLng, trigger: FixSource | "hole") {
 			// doubled.
 			const existing = adopt();
 			if (existing) void existing.update(props).catch(() => {});
-			activity = existing ?? HoleActivity.start(props, current.url);
+			activity = existing ?? start(props, current.url);
+			// Refused: the next fix tries again, even with the same distances.
+			if (!activity) lastShown = "";
 		}
 	} catch {
 		activity = null;
 	}
+}
+
+/** What expo-widgets throws when the user has Live Activities off. */
+const SWITCHED_OFF = "ERR_LIVE_ACTIVITIES_NOT_SUPPORTED";
+
+function start(
+	props: HoleActivityProps,
+	url: string,
+): LiveActivity<HoleActivityProps> | null {
+	try {
+		return HoleActivity.start(props, url);
+	} catch (error) {
+		const reason = errorClass(error);
+		if (reason !== SWITCHED_OFF) reportLiveCardRefused(reason);
+		return null;
+	}
+}
+
+/** The native error's code, which names its class; never its message. */
+function errorClass(error: unknown): string {
+	if (!(error instanceof Error)) return "unknown";
+	const { code } = error as Error & { code?: unknown };
+	return typeof code === "string" ? code : error.name;
 }
 
 /** Running activities from an earlier launch: keep the first, end the rest. */

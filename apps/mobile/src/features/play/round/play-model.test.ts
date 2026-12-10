@@ -227,7 +227,6 @@ describe("lockScreenHole", () => {
 		spanMeters: 445,
 	};
 	const input = {
-		preferred: true,
 		anchors,
 		title: "Hole 6",
 		holeRef: "(6)",
@@ -239,12 +238,9 @@ describe("lockScreenHole", () => {
 		url: "fairway://play",
 	};
 
-	it("is nothing with GPS while locked off", () => {
-		expect(lockScreenHole({ ...input, preferred: false })).toBeNull();
-	});
 	it("describes the hole in the player's units", () => {
 		const hole = lockScreenHole(input);
-		expect(hole?.props).toEqual({
+		expect(hole.props).toEqual({
 			hole: "Hole 6",
 			holeShort: "6",
 			detail: "Par 4 · Welderen",
@@ -255,13 +251,13 @@ describe("lockScreenHole", () => {
 			centerLabel: "C",
 			backLabel: "B",
 		});
-		expect(hole?.format(150)).toBe("164");
-		expect(hole?.url).toBe("fairway://play");
+		expect(hole.format(150)).toBe("164");
+		expect(hole.url).toBe("fairway://play");
 	});
 	it("accepts only fixes on the hole", () => {
 		const hole = lockScreenHole(input);
-		expect(hole?.accepts({ lat: 52.001, lng: 5 })).toBe(true);
-		expect(hole?.accepts({ lat: 51.9, lng: 5 })).toBe(false);
+		expect(hole.accepts({ lat: 52.001, lng: 5 })).toBe(true);
+		expect(hole.accepts({ lat: 51.9, lng: 5 })).toBe(false);
 	});
 });
 

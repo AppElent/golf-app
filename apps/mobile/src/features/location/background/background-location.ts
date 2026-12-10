@@ -2,18 +2,17 @@
  * Opt-in "GPS while locked". The task's positions keep the receiver awake (so
  * the fix is warm when the screen comes back) and feed the Lock Screen's Live
  * Activity. If the app was killed with Play open, the first update after the OS
- * relaunches it finds no Play mounted and stops them.
+ * relaunches it finds no Play tracking and stops them.
  */
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { useEffect } from "react";
 import { liveHolePosition } from "../../live/hole/live-hole";
 import { fixReading } from "../location-fix";
-import { backgroundLocationPreferred } from "./background-location-preference";
 
 const TASK = "fairway-background-location";
 
-/** Whether a Play screen is mounted in this JS runtime. */
+/** Whether a Play screen is tracking in this JS runtime. */
 let playing = false;
 
 // Must run at module scope (app entry imports this file) so the OS can wake
@@ -34,49 +33,59 @@ if (!TaskManager.isTaskDefined(TASK)) {
 	);
 }
 
-/** Runs background updates while the calling screen (Play) is mounted. */
+/** What tracking should do now; null is off. */
+let wanted: Location.LocationTaskOptions | null = null;
+let settled: Promise<void> = Promise.resolve();
+
+/**
+ * One native call at a time, and only the latest choice: switched off and on
+ * again, a slow stop must not end the tracking that came after it.
+ */
+function track(options: Location.LocationTaskOptions | null) {
+	wanted = options;
+	settled = settled.then(async () => {
+		if (wanted !== options) return;
+		await (options ? start(options) : stop());
+	});
+}
+
+/**
+ * Runs background updates while the calling screen (Play) is mounted and the
+ * preference is on; switching it during a round starts or stops them at once.
+ */
 export function useBackgroundLocationWhilePlaying(
 	notification: { title: string; body: string },
-	enabled: boolean,
+	{ enabled, preferred }: { enabled: boolean; preferred: boolean },
 ) {
 	const { title, body } = notification;
 	useEffect(() => {
-		if (!enabled) return;
+		if (!enabled || !preferred) return;
 		playing = true;
-		if (!backgroundLocationPreferred()) {
-			return () => {
-				playing = false;
-			};
-		}
-		let started = false;
-		let cancelled = false;
-		(async () => {
-			try {
-				const { granted } = await Location.getBackgroundPermissionsAsync();
-				if (!granted || cancelled) return;
-				await Location.startLocationUpdatesAsync(TASK, {
-					accuracy: Location.Accuracy.High,
-					distanceInterval: 5,
-					pausesUpdatesAutomatically: false,
-					activityType: Location.ActivityType.Fitness,
-					showsBackgroundLocationIndicator: true,
-					foregroundService: {
-						notificationTitle: title,
-						notificationBody: body,
-					},
-				});
-				started = true;
-				if (cancelled) await stop();
-			} catch {
-				// Best effort: the foreground watch still works.
-			}
-		})();
+		track({
+			accuracy: Location.Accuracy.High,
+			distanceInterval: 5,
+			pausesUpdatesAutomatically: false,
+			activityType: Location.ActivityType.Fitness,
+			showsBackgroundLocationIndicator: true,
+			foregroundService: {
+				notificationTitle: title,
+				notificationBody: body,
+			},
+		});
 		return () => {
 			playing = false;
-			cancelled = true;
-			if (started) void stop();
+			track(null);
 		};
-	}, [title, body, enabled]);
+	}, [title, body, enabled, preferred]);
+}
+
+async function start(options: Location.LocationTaskOptions) {
+	try {
+		const { granted } = await Location.getBackgroundPermissionsAsync();
+		if (granted) await Location.startLocationUpdatesAsync(TASK, options);
+	} catch {
+		// Best effort: the foreground watch still works.
+	}
 }
 
 async function stop() {

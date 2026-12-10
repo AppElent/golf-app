@@ -18,6 +18,7 @@ jest.mock("./init", () => ({ sentryEnabled: true }));
 import {
 	reportConvexCallFailure,
 	reportError,
+	reportLiveCardRefused,
 	reportWatchEntryRejected,
 } from "./report";
 
@@ -81,6 +82,23 @@ describe("reportConvexCallFailure", () => {
 				],
 			},
 		});
+	});
+});
+
+describe("reportLiveCardRefused", () => {
+	it("sends the error class only, once per launch", () => {
+		reportLiveCardRefused("ERR_START_LIVE_ACTIVITY");
+		reportLiveCardRefused("ERR_START_LIVE_ACTIVITY");
+		expect(mockCaptureMessage.mock.calls).toEqual([
+			[
+				"Live hole card refused",
+				{
+					level: "warning",
+					tags: { reason: "ERR_START_LIVE_ACTIVITY" },
+					fingerprint: ["live-hole-card-refused", "ERR_START_LIVE_ACTIVITY"],
+				},
+			],
+		]);
 	});
 });
 

@@ -418,8 +418,13 @@ after reading the contact sheets; never `--replace` an existing set without Eric
 - Online first: Convex is the source of truth; a write counts as saved when the
   server acknowledges it. Anything stored on the phone (`expo-sqlite/kv-store`
   preferences, the query cache) can be deleted at any time without data loss.
-- "GPS while locked" (Profile) is opt-in, needs Always location, and runs
-  background updates only while the Play screen is mounted. On iOS the "Change to
+- "GPS while locked" (Profile, and on iPhone Play's round menu) is opt-in, needs
+  Always location, and runs background updates only while the Play screen is
+  mounted. Switching it during a round starts or ends them and the live hole
+  card (Lock Screen and Apple Watch Smart Stack) at once. The card starts only
+  with a fix on the hole being played, never in a simulated round. A start iOS
+  refuses reaches Sentry once per launch as "Live hole card refused", with the
+  error class only; Live Activities switched off in Settings is not reported. On iOS the "Change to
   Always" prompt answers late; `background-location-preference.ts` re-reads for 15 s.
 - Monitoring: Sentry project `appelent/fairway` (`src/monitoring/`). Errors
   only — no tracing, replay, sessions or screenshots — with user, request and
