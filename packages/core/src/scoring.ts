@@ -97,15 +97,7 @@ export function formatVsPar(diff: number, decimals?: number): string {
 	return `${diff > 0 ? "+" : "−"}${magnitude}`;
 }
 
-export const SCORE_MARKS = [
-	"eagle",
-	"birdie",
-	"par",
-	"bogey",
-	"double",
-] as const;
-
-export type ScoreMark = (typeof SCORE_MARKS)[number];
+export type ScoreMark = "eagle" | "birdie" | "par" | "bogey" | "double";
 
 export function markForToPar(toPar: number): ScoreMark {
 	if (toPar <= -2) return "eagle";
@@ -115,9 +107,18 @@ export function markForToPar(toPar: number): ScoreMark {
 	return "double";
 }
 
+/** The colour steps of a scorecard cell: every mark, and a triple on its own. */
+export type FillStep = ScoreMark | "triple";
+
+/** An albatross fills as an eagle; three over par or worse as a triple. */
+export function fillStep(toPar: number): FillStep {
+	return toPar >= 3 ? "triple" : markForToPar(toPar);
+}
+
 /**
- * Result buckets for a recap or a scoring distribution. Finer than the
- * scorecard's notation (`ScoreMark`), which draws an albatross as an eagle.
+ * Result buckets for a recap or a scoring distribution. They count an albatross
+ * apart from an eagle, and a triple as a double; the scorecard's colours
+ * (`FillStep`) do the opposite.
  */
 export const RESULT_BUCKETS = [
 	"albatross",
@@ -139,14 +140,6 @@ export function resultBucket(toPar: number): ResultBucket {
 /** Zero counts for every result bucket. */
 export function emptyBuckets(): Record<ResultBucket, number> {
 	return { albatross: 0, eagle: 0, birdie: 0, par: 0, bogey: 0, double: 0 };
-}
-
-/** Classic scorecard notation class for a hole result. */
-export function scoreMark(
-	par: number,
-	strokes: number | null,
-): ScoreMark | null {
-	return strokes === null ? null : markForToPar(strokes - par);
 }
 
 const NINE = 9;

@@ -1,0 +1,167 @@
+import { render, screen } from "@testing-library/react-native";
+import { useQuery } from "../../../convex/query-cache";
+import { LocaleProvider } from "../../../i18n";
+import {
+	PREFERENCE_KEYS,
+	writePreference,
+} from "../../../prefs/local-preference";
+import { AppearanceProvider } from "../../../theme";
+import { RoundDetailScreen } from "./round-detail-screen";
+import { ShareCard } from "./share-card";
+
+jest.mock("../../../convex/query-cache", () => ({ useQuery: jest.fn() }));
+jest.mock("expo-router", () => ({
+	useLocalSearchParams: () => ({ roundId: "round" }),
+	useRouter: () => ({ back: jest.fn() }),
+}));
+jest.mock("../../../ui/nav-header", () => {
+	const { Text } =
+		jest.requireActual<typeof import("react-native")>("react-native");
+	return {
+		NavHeader: ({ right }: { right?: { label: string } }) => (
+			<Text>{right ? right.label : "no action"}</Text>
+		),
+	};
+});
+jest.mock("./use-delete-round", () => ({
+	useDeleteRound: () => ({ pending: false, error: null }),
+}));
+jest.mock("./round-share", () => ({ shareRound: jest.fn() }));
+jest.mock("./share-card", () => ({ ShareCard: jest.fn(() => null) }));
+jest.mock("../../stats/leak/round-leak-line", () => {
+	const { Text } =
+		jest.requireActual<typeof import("react-native")>("react-native");
+	return { RoundLeakLine: () => <Text>leak line</Text> };
+});
+
+type Score = {
+	holeIndex: number;
+	playerIndex: number;
+	strokes?: number;
+	nr?: boolean;
+	putts?: number;
+};
+
+const holes = Array.from({ length: 18 }, (_, i) => ({
+	ref: String(i + 1),
+	par: 4,
+	strokeIndex: i + 1,
+}));
+/** Every hole in `strokes`, one entry per hole; null is a pick-up. */
+const played = (strokes: (number | null)[], playerIndex = 0): Score[] =>
+	strokes.map((n, holeIndex) =>
+		n === null
+			? { holeIndex, playerIndex, nr: true }
+			: { holeIndex, playerIndex, strokes: n },
+	);
+
+async function open(round: object, scores: Score[]) {
+	writePreference(PREFERENCE_KEYS.locale, "nl");
+	jest.mocked(useQuery).mockReturnValue({
+		round: {
+			_id: "round",
+			status: "finished",
+			format: "stableford",
+			startedAt: Date.UTC(2026, 11, 5, 12),
+			holeRefs: holes.map(({ ref }) => ref),
+			players: [{ name: "Eric", playingHandicap: 18 }],
+			...round,
+		},
+		course: { name: "Golfclub De Pan" },
+		tee: { name: "Geel" },
+		holes,
+		scores,
+	});
+	await render(
+		<AppearanceProvider>
+			<LocaleProvider>
+				<RoundDetailScreen />
+			</LocaleProvider>
+		</AppearanceProvider>,
+	);
+}
+
+describe("RoundDetailScreen", () => {
+	it("leads a stableford round with score and points", async () => {
+		await open({ scoreDifferential: 13.9 }, played(holes.map(() => 5)));
+		expect(screen.getByLabelText("Score, 90, +18")).toBeTruthy();
+		expect(screen.getByLabelText("Punten, 36")).toBeTruthy();
+		expect(screen.getByLabelText("Netto, 72, E")).toBeTruthy();
+		expect(screen.getByLabelText("Differential, 13,9")).toBeTruthy();
+		expect(screen.queryByText(/^Over /)).toBeNull();
+		expect(screen.getByLabelText("18 bogeys")).toBeTruthy();
+		expect(screen.getByText("leak line")).toBeTruthy();
+		expect(screen.getByText("Delen")).toBeTruthy();
+		expect(screen.getByText("Ronde verwijderen")).toBeTruthy();
+	});
+
+	it("gives the share image the same stats as before", async () => {
+		await open({ scoreDifferential: 13.9 }, played(holes.map(() => 5)));
+		const [props] = jest.mocked(ShareCard).mock.lastCall ?? [];
+		expect([
+			props?.score,
+			props?.toPar,
+			...(props?.stats ?? []).map(({ label }) => label),
+		]).toEqual(["90", "+18", "Netto", "Punten", "Differential"]);
+	});
+
+	it("says a hole was picked up", async () => {
+		await open({}, played([null, ...holes.slice(1).map(() => 4)]));
+		expect(screen.getByText("Over 17 van 18 holes · 1 opgeraapt")).toBeTruthy();
+	});
+
+	it("shows a round in play over the holes played so far", async () => {
+		await open({ status: "active" }, played([4, 5, 3]));
+		expect(screen.getByText(/ · Bezig$/)).toBeTruthy();
+		expect(screen.getByText("Over 3 van 18 holes")).toBeTruthy();
+		expect(screen.queryByText("leak line")).toBeNull();
+		expect(screen.queryByText("Ronde verwijderen")).toBeNull();
+	});
+
+	it("has dashes, an empty card and nothing to share before the first score", async () => {
+		await open({ status: "active" }, []);
+		expect(screen.getByLabelText("Score, –")).toBeTruthy();
+		expect(screen.getByLabelText("Punten, –")).toBeTruthy();
+		expect(screen.getByText("Scorekaart")).toBeTruthy();
+		expect(screen.queryByText("Beste hole")).toBeNull();
+		expect(screen.getByText("no action")).toBeTruthy();
+	});
+
+	it("shows the team's score in a scramble", async () => {
+		await open(
+			{
+				format: "scramble",
+				formatOptions: { scoring: "gross" },
+				players: [{ name: "Eric" }, { name: "Piet" }],
+				teams: [{ playerIndexes: [0, 1] }],
+			},
+			played(holes.map(() => 4)),
+		);
+		expect(screen.getByLabelText("Teamscore, 72")).toBeTruthy();
+		expect(screen.getByLabelText("T.o.v. par, E")).toBeTruthy();
+		expect(screen.getByLabelText(/^Team, Uit 36: hole 1 4, /)).toBeTruthy();
+	});
+
+	it("gives every side of a match a row", async () => {
+		await open(
+			{
+				format: "match",
+				formatOptions: { scoring: "net" },
+				players: [
+					{ name: "Eric", playingHandicap: 0 },
+					{ name: "Piet", playingHandicap: 0 },
+				],
+			},
+			[
+				...played(holes.map(() => 4)),
+				...played(
+					holes.map(() => 5),
+					1,
+				),
+			],
+		);
+		expect(screen.getByText("Eric wint 10&8")).toBeTruthy();
+		expect(screen.getByLabelText(/^Eric, Uit 36: /)).toBeTruthy();
+		expect(screen.getByLabelText(/^Piet, In 45: /)).toBeTruthy();
+	});
+});

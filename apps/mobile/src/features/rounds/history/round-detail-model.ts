@@ -4,16 +4,21 @@ import { RESULT_BUCKETS } from "@fairway/core/scoring";
 import type { Messages } from "../../../i18n/messages/en";
 import type { GameBox } from "../formats/game-text";
 
-interface RoundTile {
+export interface RoundTile {
 	label: string;
 	value: string;
 	sub?: string;
 }
 
-/** The two headline figures, and the optional stats that follow them. */
+/**
+ * A round's figures. The share text and the share image take the first of
+ * `stats`, so their order is what a shared round shows.
+ */
 export interface RoundTiles {
 	score: RoundTile;
 	toPar: RoundTile;
+	/** Also in `stats`; null outside stableford. */
+	points: RoundTile | null;
 	stats: RoundTile[];
 }
 
@@ -56,12 +61,17 @@ export function roundTiles({
 	vsPar: (n: number) => string;
 	copy: RoundsCopy;
 }): RoundTiles {
+	const points =
+		format === "stableford"
+			? { label: copy.points, value: String(owner.points) }
+			: null;
 	return {
 		score: {
 			label: copy.score,
 			value: owner.scored > 0 ? String(owner.total) : "–",
 		},
 		toPar: { label: copy.toPar, value: owner.toPar ?? "–" },
+		points,
 		stats: [
 			recap.net !== null && recap.netToPar !== null
 				? {
@@ -70,9 +80,7 @@ export function roundTiles({
 						sub: vsPar(recap.netToPar),
 					}
 				: null,
-			format === "stableford"
-				? { label: copy.points, value: String(owner.points) }
-				: null,
+			points,
 			differential != null
 				? {
 						label: holeCount === 9 ? copy.differentialNine : copy.differential,
@@ -95,6 +103,49 @@ export function roundTiles({
 					}
 				: null,
 		].filter((tile): tile is RoundTile => Boolean(tile)),
+	};
+}
+
+/** What the score card at the top of the round detail shows. */
+export interface ScoreFigures {
+	/** The two figures that lead the screen. */
+	figures: [RoundTile, RoundTile];
+	/** The holes behind them, when some have no score. */
+	partial: { scored: number; holes: number; pickedUp: number } | null;
+	/** Everything else, smaller. */
+	stats: RoundTile[];
+}
+
+export function scoreFigures({
+	tiles,
+	format,
+	scored,
+	holes,
+	pickedUp,
+	copy,
+}: {
+	tiles: RoundTiles;
+	format: RoundFormat;
+	/** Holes in the shown total. */
+	scored: number;
+	holes: number;
+	pickedUp: number;
+	copy: Pick<RoundsCopy, "teamScore">;
+}): ScoreFigures {
+	const { score, toPar, points, stats } = tiles;
+	const any = scored > 0;
+	return {
+		figures: points
+			? [
+					any ? { ...score, sub: toPar.value } : score,
+					any ? points : { ...points, value: "–" },
+				]
+			: [
+					format === "scramble" ? { ...score, label: copy.teamScore } : score,
+					toPar,
+				],
+		partial: any && scored < holes ? { scored, holes, pickedUp } : null,
+		stats: any ? stats.filter((tile) => tile !== points) : [],
 	};
 }
 

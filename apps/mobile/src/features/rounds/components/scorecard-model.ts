@@ -5,12 +5,10 @@ import {
 	scoreAt,
 } from "@fairway/core/round";
 import {
+	type FillStep,
+	fillStep,
 	formatVsPar,
 	nineTotals,
-	type ResultBucket,
-	resultBucket,
-	type ScoreMark,
-	scoreMark,
 	stablefordPoints,
 	totalStrokes,
 	vsPar,
@@ -25,9 +23,8 @@ export interface CardHole {
 
 interface CardCell {
 	strokes: number | null;
-	mark: ScoreMark | null;
-	/** Finer than the mark (an albatross draws as an eagle): picks its colour. */
-	result: ResultBucket | null;
+	/** The result's colour step; null without a score. */
+	step: FillStep | null;
 	nr: boolean;
 	/** No result on a hole another side does have one on. */
 	missing: boolean;
@@ -35,7 +32,7 @@ interface CardCell {
 
 export interface CardPlayerRow {
 	cells: CardCell[];
-	/** Out / In for 18 holes, one total for 9. */
+	/** Out / In for 18 holes, one total for 9; 0 without a score in it. */
 	nines: number[];
 	total: number;
 	/** "+3", "E", "−1" over the holes scored so far; null when none are. */
@@ -59,8 +56,7 @@ export function cardRows(
 			const strokes = countedStrokes(s);
 			return {
 				strokes,
-				mark: scoreMark(hole.par, strokes),
-				result: strokes === null ? null : resultBucket(strokes - hole.par),
+				step: strokes === null ? null : fillStep(strokes - hole.par),
 				nr: s?.nr ?? false,
 				missing: played.has(holeIndex) && !hasResult(s),
 			};

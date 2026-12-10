@@ -61,8 +61,24 @@ describe("scoring tokens", () => {
 	});
 
 	it("keeps the eagle chart-mark values", () => {
-		expect(lightColors.eagle).toBe("#c07000");
-		expect(darkColors.eagle).toBe("#ff9f0a");
+		expect(lightColors.eagle).toBe("#14593a");
+		expect(darkColors.eagle).toBe("#6fdc9f");
+	});
+
+	it.each(
+		schemes.flatMap(([scheme, colors]) =>
+			(
+				[
+					["eagleFill", "onEagleFill"],
+					["birdieFill", "onBirdieFill"],
+					["bogeyFill", "onBogeyFill"],
+					["doubleFill", "onDoubleFill"],
+					["tripleFill", "onTripleFill"],
+				] as const
+			).map(([fill, ink]) => ({ scheme, colors, fill, ink })),
+		),
+	)("$scheme $ink reaches 4.5:1 on $fill", ({ colors, fill, ink }) => {
+		expect(contrast(colors[ink], colors[fill])).toBeGreaterThanOrEqual(4.5);
 	});
 
 	it("tells every bucket apart from its neighbours", () => {
@@ -101,8 +117,8 @@ describe("section header ink", () => {
 describe("contrast", () => {
 	it("matches the recorded eagle ratios", () => {
 		// DESIGN_SYSTEM.md, Contrast: light eagle on bg / surface / surface2.
-		expect(contrast("#c07000", "#f3f4ef")).toBeCloseTo(3.42, 2);
-		expect(contrast("#c07000", "#ffffff")).toBeCloseTo(3.78, 2);
-		expect(contrast("#c07000", "#e7ebe3")).toBeCloseTo(3.13, 2);
+		expect(contrast("#14593a", "#f3f4ef")).toBeCloseTo(7.54, 2);
+		expect(contrast("#14593a", "#ffffff")).toBeCloseTo(8.33, 2);
+		expect(contrast("#14593a", "#e7ebe3")).toBeCloseTo(6.9, 2);
 	});
 });

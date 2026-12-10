@@ -1,14 +1,15 @@
 import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import type { Id } from "../../../convex/api";
 import { fmt, useI18n } from "../../../i18n";
 import { metrics, spacing, type Tokens, useThemedStyles } from "../../../theme";
 import { AppText } from "../../../ui/text";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { leakCount } from "./leak-model";
 import { useLeak } from "./use-leak";
 
 /**
- * "Grootste lek" at the end of a finished round's recap: that round's leak
+ * "Grootste lek" at the end of a finished round's scorecard: that round's leak
  * against the best rounds, opening the leak detail. Nothing under 5 finished
  * rounds, nor for a round in play or a scramble.
  */
@@ -16,6 +17,7 @@ export function RoundLeakLine({ roundId }: { roundId: Id<"rounds"> }) {
 	const router = useRouter();
 	const { t, locale, numbers } = useI18n();
 	const styles = useThemedStyles(createStyles);
+	const stacked = useWindowDimensions().fontScale >= STACK_FONT_SCALE;
 	const state = useLeak(roundId);
 	if (state?.round === undefined) return null;
 	const leak = state.round;
@@ -40,9 +42,15 @@ export function RoundLeakLine({ roundId }: { roundId: Id<"rounds"> }) {
 			style={({ pressed }) => [styles.line, pressed && styles.pressed]}
 		>
 			<View style={styles.text}>
-				<View style={styles.top}>
+				<View style={stacked ? null : styles.top}>
 					<AppText variant="secondary">{t.leak.roundLine}</AppText>
-					<AppText style={[styles.value, leak ? styles.bad : null]}>
+					<AppText
+						style={[
+							styles.value,
+							!stacked && styles.right,
+							leak ? styles.bad : null,
+						]}
+					>
 						{count ?? t.leak.roundNoLeak}
 					</AppText>
 				</View>
@@ -81,7 +89,8 @@ const createStyles = (colors: Tokens) =>
 			justifyContent: "space-between",
 			gap: spacing.md,
 		},
-		value: { fontWeight: "600", flexShrink: 1, textAlign: "right" },
+		value: { fontWeight: "600", flexShrink: 1 },
+		right: { textAlign: "right" },
 		bad: { color: colors.danger },
 		chevron: { color: colors.textFaint },
 	});

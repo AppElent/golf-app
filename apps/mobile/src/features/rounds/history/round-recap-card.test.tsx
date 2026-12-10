@@ -1,7 +1,7 @@
 import { roundRecap } from "@fairway/core/recap";
 import { render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
-import { LocaleProvider } from "../../../i18n";
+import { StyleSheet, Text } from "react-native";
+import { type Locale, LocaleProvider } from "../../../i18n";
 import {
 	PREFERENCE_KEYS,
 	writePreference,
@@ -9,23 +9,40 @@ import {
 import { AppearanceProvider, darkColors } from "../../../theme";
 import { RoundRecapCard } from "./round-recap-card";
 
+const mockWindow = { width: 375, height: 667, scale: 2, fontScale: 1 };
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+	__esModule: true,
+	default: () => mockWindow,
+}));
+
 const pars = [4, 4, 3, 4, 5, 4, 4, 4, 4];
 const holes = pars.map((par, i) => ({ par, strokeIndex: i + 1 }));
 const refs = pars.map((_, i) => ({ ref: String(i + 1) }));
 
-const card = (strokes: number[]) =>
-	render(
+const card = (strokes: (number | null)[], locale: Locale = "en") => {
+	writePreference(PREFERENCE_KEYS.locale, locale);
+	return render(
 		<AppearanceProvider>
 			<LocaleProvider>
 				<RoundRecapCard
 					recap={roundRecap(holes, strokes, undefined)}
 					holes={refs}
-					nineLabels={["Out"]}
 					vsPar={(n) => (n > 0 ? `+${n}` : String(n))}
+					grid={<Text>grid</Text>}
+					footer={<Text>leak</Text>}
 				/>
 			</LocaleProvider>
 		</AppearanceProvider>,
 	);
+};
+
+const swatch = (bucket: string) =>
+	StyleSheet.flatten(screen.getByTestId(`recap-mark-${bucket}`).props.style);
+
+afterEach(() => {
+	mockWindow.fontScale = 1;
+	writePreference(PREFERENCE_KEYS.appearance, "system");
+});
 
 describe("RoundRecapCard", () => {
 	it("counts an albatross on its own and names a hole-in-one", async () => {
@@ -44,22 +61,55 @@ describe("RoundRecapCard", () => {
 		expect(screen.getByText("Double+")).toBeTruthy();
 	});
 
-	it("marks each result in its scoring colour", async () => {
+	it("draws each result as the grid does", async () => {
 		writePreference(PREFERENCE_KEYS.appearance, "dark");
 		await card([4, 4, 1, 4, 2, 4, 4, 4, 4]);
-		for (const bucket of [
-			"albatross",
-			"eagle",
-			"birdie",
-			"par",
-			"bogey",
-			"double",
-		] as const) {
-			const swatch = StyleSheet.flatten(
-				screen.getByTestId(`recap-mark-${bucket}`).props.style,
-			);
-			expect(swatch.backgroundColor).toBe(darkColors[bucket]);
-		}
-		writePreference(PREFERENCE_KEYS.appearance, "system");
+		expect(swatch("albatross").backgroundColor).toBe(darkColors.eagleFill);
+		expect(swatch("eagle").backgroundColor).toBe(darkColors.eagleFill);
+		expect(swatch("birdie").backgroundColor).toBe(darkColors.birdieFill);
+		expect(swatch("bogey").backgroundColor).toBe(darkColors.bogeyFill);
+		expect(swatch("double").backgroundColor).toBe(darkColors.doubleFill);
+		expect(swatch("par").backgroundColor).toBeUndefined();
+		expect(swatch("par").borderColor).toBe(darkColors.borderStrong);
+		// Under par is a circle, over par a square.
+		expect(swatch("birdie").borderRadius).toBeGreaterThan(7);
+		expect(swatch("bogey").borderRadius).toBe(4);
+	});
+
+	it("reads the counts as one sentence without the zeros", async () => {
+		const strokes = [3, 4, 3, 5, 6, 5, 6, 7, 4];
+		await card(strokes);
+		expect(
+			screen.getByLabelText(
+				"1 birdie, 3 pars, 3 bogeys, 2 double bogeys or worse",
+			),
+		).toBeTruthy();
+		await screen.unmount();
+		await card(strokes, "nl");
+		expect(
+			screen.getByLabelText(
+				"1 birdie, 3 pars, 3 bogeys, 2 dubbel bogeys of slechter",
+			),
+		).toBeTruthy();
+	});
+
+	it("shows only the grid before the first score", async () => {
+		await card(pars.map(() => null));
+		expect(screen.getByText("grid")).toBeTruthy();
+		expect(screen.queryByText("Double+")).toBeNull();
+		expect(screen.queryByText("leak")).toBeNull();
+	});
+
+	it("turns the counts into rows at the large text sizes", async () => {
+		const direction = () => {
+			const row = screen.getByTestId("recap-mark-bogey").parent;
+			return StyleSheet.flatten(row?.props.style).flexDirection;
+		};
+		await card(pars);
+		expect(direction()).toBeUndefined();
+		await screen.unmount();
+		mockWindow.fontScale = 1.35;
+		await card(pars);
+		expect(direction()).toBe("row");
 	});
 });

@@ -14,6 +14,7 @@ import {
 import { GhostButton } from "../../../ui/button";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import { FormScreen } from "../../../ui/form";
+import { InsetSection } from "../../../ui/inset-section";
 import { NavHeader } from "../../../ui/nav-header";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
@@ -142,20 +143,22 @@ export function ScorecardScreen() {
 					))}
 				</View>
 				{standing ? <StandingBox {...standing} /> : null}
-				<ScorecardGrid
-					holes={holes}
-					players={sides}
-					rows={rows}
-					received={standing ? received : undefined}
-					gameRows={text.cardRows()}
-					currentHole={round.currentHoleIndex}
-					onHolePress={(hole) =>
-						router.push({
-							pathname: "/score",
-							params: { hole: String(hole) },
-						})
-					}
-				/>
+				<InsetSection>
+					<ScorecardGrid
+						holes={holes}
+						players={sides}
+						rows={rows}
+						received={standing ? received : undefined}
+						gameRows={text.cardRows()}
+						currentHole={round.currentHoleIndex}
+						onHolePress={(hole) =>
+							router.push({
+								pathname: "/score",
+								params: { hole: String(hole) },
+							})
+						}
+					/>
+				</InsetSection>
 				{totals ? <GameTotals {...totals} /> : null}
 				{error ? (
 					<AppText

@@ -5,7 +5,8 @@
 import { type DimensionValue, StyleSheet, View } from "react-native";
 import { metrics, radius, spacing, useTokens } from "../theme";
 
-function SkeletonBlock({
+/** One grey block, for a screen that draws its own shape. */
+export function SkeletonBlock({
 	width = "100%",
 	height = 14,
 	style,

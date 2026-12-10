@@ -7,18 +7,11 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useQuery } from "../../../convex/query-cache";
 import { dateLocale, useI18n } from "../../../i18n";
-import {
-	metrics,
-	radius,
-	spacing,
-	type Tokens,
-	useThemedStyles,
-} from "../../../theme";
+import { metrics, spacing, type Tokens, useThemedStyles } from "../../../theme";
 import { GhostButton } from "../../../ui/button";
 import { EmptyState } from "../../../ui/empty-state";
-import { InsetSection, InsetSectionHeader } from "../../../ui/inset-section";
+import { InsetSection } from "../../../ui/inset-section";
 import { NavHeader } from "../../../ui/nav-header";
-import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { RoundLeakLine } from "../../stats/leak/round-leak-line";
 import { ScorecardGrid } from "../components/scorecard-grid";
@@ -29,11 +22,14 @@ import { useGame } from "../formats/use-game";
 import {
 	markCounts,
 	roundTiles,
+	scoreFigures,
 	shareCardStats,
 	shareFileName,
 	shareMessage,
 } from "./round-detail-model";
+import { RoundDetailSkeleton } from "./round-detail-skeleton";
 import { RoundRecapCard } from "./round-recap-card";
+import { RoundScoreCard } from "./round-score-card";
 import { shareRound } from "./round-share";
 import { ShareCard } from "./share-card";
 import { useDeleteRound } from "./use-delete-round";
@@ -58,7 +54,7 @@ export function RoundDetailScreen() {
 				contentContainerStyle={styles.content}
 			>
 				{header}
-				<SkeletonList rows={4} />
+				<RoundDetailSkeleton />
 			</ScrollView>
 		);
 	}
@@ -107,6 +103,15 @@ export function RoundDetailScreen() {
 		differential: round.scoreDifferential,
 		decimal: numbers.decimal,
 		vsPar: numbers.vsPar,
+		copy: t.rounds,
+	});
+
+	const figures = scoreFigures({
+		tiles,
+		format: round.format,
+		scored: (compared ?? owner).scored,
+		holes: holes.length,
+		pickedUp: owner.cells.filter((cell) => cell.nr).length,
 		copy: t.rounds,
 	});
 
@@ -172,51 +177,28 @@ export function RoundDetailScreen() {
 				</AppText>
 			</View>
 			{result ? <GameResultCard {...result} /> : null}
-			<View style={styles.tiles}>
-				{[tiles.score, tiles.toPar, ...tiles.stats].map((tile) => (
-					<View
-						key={tile.label}
-						style={styles.tile}
-						accessible
-						accessibilityLabel={[tile.label, tile.value, tile.sub]
-							.filter(Boolean)
-							.join(", ")}
-					>
-						<AppText variant="footnote">{tile.label}</AppText>
-						<AppText variant="title" style={styles.tileValue}>
-							{tile.value}
-							{tile.sub ? (
-								<AppText variant="footnote">{` ${tile.sub}`}</AppText>
-							) : null}
-						</AppText>
-					</View>
-				))}
-			</View>
-			{recap.scored > 0 ? (
-				<InsetSection header={t.rounds.recap}>
-					<RoundRecapCard
-						recap={recap}
-						holes={holes}
-						nineLabels={nineLabels}
-						vsPar={numbers.vsPar}
-						footer={
-							round.status === "finished" ? (
-								<RoundLeakLine roundId={round._id} />
-							) : null
-						}
-					/>
-				</InsetSection>
-			) : null}
-			<View style={styles.section}>
-				<InsetSectionHeader title={t.scorecard.title} />
-				<ScorecardGrid
+			<RoundScoreCard {...figures} />
+			<InsetSection header={t.scorecard.title}>
+				<RoundRecapCard
+					recap={recap}
 					holes={holes}
-					players={text.sides}
-					rows={rows}
-					received={text.standing ? text.received : undefined}
-					gameRows={text.cardRows()}
+					vsPar={numbers.vsPar}
+					grid={
+						<ScorecardGrid
+							holes={holes}
+							players={text.sides}
+							rows={rows}
+							received={text.standing ? text.received : undefined}
+							gameRows={text.cardRows()}
+						/>
+					}
+					footer={
+						round.status === "finished" ? (
+							<RoundLeakLine roundId={round._id} />
+						) : null
+					}
 				/>
-			</View>
+			</InsetSection>
 			{recap.scored > 0 ? (
 				<View style={styles.offscreen} pointerEvents="none">
 					<ShareCard
@@ -259,17 +241,6 @@ const createStyles = (colors: Tokens) =>
 			gap: spacing.lg,
 		},
 		heading: { gap: spacing.xs },
-		section: { gap: spacing.sm },
-		tiles: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-		tile: {
-			flexGrow: 1,
-			flexBasis: "30%",
-			padding: spacing.md,
-			gap: 2,
-			backgroundColor: colors.surface,
-			borderRadius: radius.lg,
-		},
-		tileValue: { fontVariant: ["tabular-nums"] },
 		error: { color: colors.danger },
 		// Rendered off-screen rather than hidden: view-shot needs it laid out.
 		offscreen: { position: "absolute", left: -10_000, top: 0 },

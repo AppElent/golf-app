@@ -57,27 +57,50 @@ Designers and coding agents start from it; product decisions below still bind th
 - **Light-scheme green:** `accentFill` and `accent` are both `#1a7348`, so white
   `onAccent` labels on primary buttons and selected segments reach 5.85:1;
   `accentPressed` is the darker `#135a37`, so a press is visible in light mode.
-- **Scoring colours** (APP-1248): one themed token per result bucket in
-  `src/theme/tokens.ts`, keyed like `ResultBucket` in `@fairway/core/scoring`, so
-  `colors[bucket]` picks the mark. Under par is warm, par is green, over par is
-  cool:
+- **Scoring colours** (APP-1248, APP-1292, `designs/rounds/round-detail_final.md`):
+  greener under par, par without colour, redder over par, the same everywhere
+  outside the Play map. There are two sets in `src/theme/tokens.ts`.
+
+  **Marks** are for bars without a number (Stats). One token per result bucket,
+  keyed like `ResultBucket` in `@fairway/core/scoring`, so `colors[bucket]` picks
+  the mark:
 
   | Token | Light | Dark |
   | --- | --- | --- |
-  | `albatross` | `#b0308f` | `#f27bd6` |
-  | `eagle` | `#c07000` | `#ff9f0a` |
-  | `birdie` | `#c8372b` | `#ff6f5e` |
-  | `par` | `#1a7348` | `#3fbf7a` |
-  | `bogey` | `#2b6cc4` | `#5aaeff` |
-  | `double` | `#4b48b8` | `#8e8cff` |
+  | `albatross` | `#0b3a22` | `#b5f0cd` |
+  | `eagle` | `#14593a` | `#6fdc9f` |
+  | `birdie` | `#1f8a55` | `#34a56a` |
+  | `par` | `#6f7a71` | `#7f8d84` |
+  | `bogey` | `#d4503f` | `#cf6a5b` |
+  | `double` | `#9c1f1a` | `#ff7a6b` |
 
-  They are marks, not text: each reaches **3:1** against `bg`, `surface` and
-  `surface2` in both schemes, and `src/theme/tokens.test.ts` fails a value that
-  does not. Every scoring mark outside Play uses them: the Stats distribution,
-  the round recap swatches and the scorecard grid's circles and boxes (round
-  detail and Play). A number inside a mark stays in `text`, so it keeps 4.5:1.
-  Never draw a scoring mark in `course.birdie`, `accentFill` or `textMuted`;
+  Each reaches **3:1** against `bg`, `surface` and `surface2` in both schemes.
+
+  **Fills** are for a cell with a number on it or a swatch. One pair per colour
+  step (`fillStep` in `@fairway/core/scoring`): an albatross fills as an eagle,
+  and three over or worse has its own step. Par has no fill; its number is
+  `text`.
+
+  | Token (number on it) | Light | Dark | Number contrast, light / dark |
+  | --- | --- | --- | --- |
+  | `eagleFill` (`onEagleFill`) | `#17683f` (`#ffffff`) | `#3fbf7a` (`#03130a`) | 6.80 / 8.12 |
+  | `birdieFill` (`onBirdieFill`) | `#b9e3c7` (`#0c3a21`) | `#1d5236` (`#d6f4e2`) | 9.05 / 7.74 |
+  | `bogeyFill` (`onBogeyFill`) | `#f9d6cf` (`#6e1b12`) | `#5c2b26` (`#ffd7cf`) | 8.50 / 8.68 |
+  | `doubleFill` (`onDoubleFill`) | `#ee8c7c` (`#3f0a04`) | `#9c3a2d` (`#ffffff`) | 6.91 / 6.87 |
+  | `tripleFill` (`onTripleFill`) | `#b8302a` (`#ffffff`) | `#e45a4b` (`#1a0402`) | 6.01 / 5.52 |
+
+  The number on a fill keeps **4.5:1**. The pale fills are below 3:1 on a card,
+  which is accepted there because the number and the shape carry the meaning:
+  **never use a fill as a chart mark**. `src/theme/tokens.test.ts` checks both
+  sets. Never draw a result in `course.birdie`, `accentFill` or `textMuted`;
   `course.birdie` is the Play map's colour only.
+- **Scorecard grid** (`features/rounds/components/scorecard-grid.tsx`): one grid
+  for the round detail and the scorecard during play, inside an `InsetSection`.
+  It fits the card and never scrolls sideways. A result is a filled circle under
+  par, a filled square (radius `sm`) over par and a bare number on par, so the
+  card reads without colour; `SCORE_FILLS` in `score-fill.ts` holds colour and
+  shape, also for the swatches of the result counts. Stroke dots stay above a
+  fill. From `STACK_FONT_SCALE` names and totals move to a line above the cells.
 - **Section headers:** a section that is not a list of rows (a chart, a card of
   numbers, a group of form controls) uses `InsetSection` from
   `src/ui/inset-section.tsx`. It draws the same header, corners and insets as
@@ -210,12 +233,13 @@ contrast fixes only: field placeholders and the "Connecting…" note
 | Phone: `accent` on `surface2` | light | **4.42** | 4.84 |
 | Phone: `accent` on `accentDim` over `bg` | light | **4.23** | 4.62 |
 | Phone: `accent` on `accentDim` over `surface` | light | 4.66 | 5.08 |
-| Phone: `eagle` chart mark on `bg` (3:1) | light | **1.99** | 3.42 |
-| Phone: `eagle` chart mark on `surface` (3:1) | light | **2.20** | 3.78 |
-| Phone: `eagle` chart mark on `surface2` (3:1) | light | **1.82** | 3.13 |
-| Phone: scoring marks `albatross` / `birdie` / `par` / `bogey` / `double` on `bg` (3:1) (APP-1248; birdie was `course.birdie`, par `accentFill`, bogey and double `textMuted`) | light | new tokens | 5.18 / 4.71 / 5.29 / 4.70 / 6.51 |
-| Phone: the same marks on `surface2`, the lowest ground (3:1) (APP-1248) | light | new tokens | 4.74 / 4.31 / 4.84 / 4.30 / 5.96 |
-| Phone: every dark scoring mark on `bg` / `surface` / `surface2` (3:1) (APP-1248) | dark | new tokens | each ≥ 5.1 |
+| Phone: scoring marks `albatross` / `eagle` / `birdie` / `par` / `bogey` / `double` on `bg` (3:1) (APP-1292) | light | 5.18 / 3.42 / 4.71 / 5.29 / 4.70 / 6.51 | 11.57 / 7.54 / 3.94 / 4.04 / 3.79 / 7.24 |
+| Phone: the same marks on `surface` (3:1) (APP-1292) | light | 5.73 / 3.78 / 5.20 / 5.85 / 5.19 / 7.20 | 12.78 / 8.33 / 4.35 / 4.47 / 4.18 / 8.00 |
+| Phone: the same marks on `surface2`, the lowest ground (3:1) (APP-1292) | light | 4.74 / 3.13 / 4.31 / 4.84 / 4.30 / 5.96 | 10.59 / 6.90 / 3.60 / 3.70 / 3.47 / 6.63 |
+| Phone: the same marks on `surface2`, the lowest ground (3:1) (APP-1292) | dark | each ≥ 5.1 | 11.42 / 8.69 / 4.72 / 4.23 / 4.11 / 5.77 |
+| Phone: the number on each scoring fill, eagle to triple (APP-1292) | light | `text` in an outline | 6.80 / 9.05 / 8.50 / 6.91 / 6.01 |
+| Phone: the number on each scoring fill, eagle to triple (APP-1292) | dark | `text` in an outline | 8.12 / 7.74 / 8.68 / 6.87 / 5.52 |
+| Phone: scoring fills `birdieFill` / `bogeyFill` / `doubleFill` on `surface` (below 3:1, accepted: number and shape carry the meaning) (APP-1292) | light / dark | n/a | 1.41 / 1.35 / 2.42 (dark: 1.86 / 1.47 / 2.45) |
 | Phone: `chartOther` chart mark on `surface` (3:1) (APP-1288) | light / dark | new | 3.10 / 3.80 |
 | Phone: every dark-scheme pair | dark | unchanged | unchanged (already ≥ 4.5) |
 
