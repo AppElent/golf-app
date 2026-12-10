@@ -13,8 +13,8 @@ import {
 import { AppText } from "../../../ui/text";
 import { barWidths } from "./leak-model";
 
-/** From this text size the comparison rows stack: label and value over the bar. */
-const STACK_FONT_SCALE = 1.35;
+/** From this text size a row with a bar stacks: label and value over the bar. */
+export const STACK_FONT_SCALE = 1.35;
 
 /** "Je grootste lek" on Stats: the leak against the best rounds, or none. */
 export function LeakCard({ analysis }: { analysis: LeakAnalysis }) {

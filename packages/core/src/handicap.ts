@@ -3,6 +3,10 @@ import { strokesPerHole } from "./scoring";
 /** WHS counts a player's most recent 20 rounds. */
 export const WHS_WINDOW = 20;
 
+/** Finished rounds an index line over the last 20 needs: its oldest value looks
+ *  back over a window of its own. */
+export const TREND_ROUNDS = 2 * WHS_WINDOW - 1;
+
 /** WHS gives a first index once there are 3 differentials. */
 export const MIN_DIFFERENTIALS = 3;
 
@@ -200,6 +204,29 @@ const SMALL_SAMPLE: Record<number, { count: number; adjustment: number }> = {
 	19: { count: 7, adjustment: 0 },
 };
 
+function countingRule(sample: number): { count: number; adjustment: number } {
+	if (sample < MIN_DIFFERENTIALS) return { count: 0, adjustment: 0 };
+	return SMALL_SAMPLE[sample] ?? { count: 8, adjustment: 0 };
+}
+
+/**
+ * Which of the chronological differentials (oldest first) count towards the
+ * would-be index: the positions of the lowest ones in the latest 20, best
+ * first. Of equal differentials the newest counts. Empty below 3.
+ */
+export function countingDifferentials(
+	differentials: ReadonlyArray<number>,
+): number[] {
+	const start = Math.max(0, differentials.length - WHS_WINDOW);
+	const recent = differentials
+		.map((value, position) => ({ value, position }))
+		.slice(start);
+	return recent
+		.sort((a, b) => a.value - b.value || b.position - a.position)
+		.slice(0, countingRule(recent.length).count)
+		.map(({ position }) => position);
+}
+
 /**
  * "Would-be" handicap index from chronological differentials (oldest first).
  * Not an official index — official handicaps stay with the NGF.
@@ -207,40 +234,22 @@ const SMALL_SAMPLE: Record<number, { count: number; adjustment: number }> = {
 export function wouldBeIndex(
 	differentials: ReadonlyArray<number>,
 ): number | null {
-	if (differentials.length < MIN_DIFFERENTIALS) return null;
-	const recent = differentials.slice(-WHS_WINDOW);
-	const { count, adjustment } =
-		recent.length >= WHS_WINDOW
-			? { count: 8, adjustment: 0 }
-			: SMALL_SAMPLE[recent.length];
-	const best = [...recent].sort((a, b) => a - b).slice(0, count);
-	const avg = best.reduce((total, d) => total + d, 0) / count;
-	return Math.round((avg + adjustment) * 10) / 10;
-}
-
-/**
- * Running would-be index after each round, oldest first. Emits one entry per
- * round once at least three differentials are available (before that WHS has no
- * index). Nulls are filtered — every entry is a real number for the sparkline.
- */
-export function wouldBeIndexHistory(
-	differentials: ReadonlyArray<number>,
-): number[] {
-	const history: number[] = [];
-	for (let i = MIN_DIFFERENTIALS; i <= differentials.length; i++) {
-		const index = wouldBeIndex(differentials.slice(0, i));
-		if (index !== null) history.push(index);
-	}
-	return history;
+	const counting = countingDifferentials(differentials);
+	if (counting.length === 0) return null;
+	const { adjustment } = countingRule(
+		Math.min(differentials.length, WHS_WINDOW),
+	);
+	const total = counting.reduce((sum, i) => sum + differentials[i], 0);
+	return Math.round((total / counting.length + adjustment) * 10) / 10;
 }
 
 /**
  * The would-be index from `rounds.history` rows (newest first): its current
- * value, how many differentials count towards it, and the running trend.
+ * value and how many differentials it looks at.
  */
 export function wouldBeFromHistory(
 	rounds: ReadonlyArray<{ differential: number | null }>,
-): { index: number | null; counted: number; trend: number[] } {
+): { index: number | null; counted: number } {
 	const differentials = rounds
 		.map((r) => r.differential)
 		.filter((d): d is number => d !== null)
@@ -248,6 +257,44 @@ export function wouldBeFromHistory(
 	return {
 		index: wouldBeIndex(differentials),
 		counted: Math.min(differentials.length, WHS_WINDOW),
-		trend: wouldBeIndexHistory(differentials),
 	};
+}
+
+export interface DifferentialPoint<Round> {
+	round: Round;
+	differential: number;
+	/** One of the differentials the current index is made of. */
+	counts: boolean;
+	/** The would-be index until the next point; null before the third
+	 *  differential. */
+	index: number | null;
+}
+
+/**
+ * The differentials among the latest 20 finished rounds, oldest first, each
+ * with the running index. Pass `TREND_ROUNDS` rows of `rounds.history` (newest
+ * first). Every index looks at 20 finished rounds, as `wouldBeFromHistory` does
+ * over the latest 20, so the last one equals it: rounds without a differential
+ * after a point are in its window too.
+ */
+export function differentialTrend<
+	Round extends { differential: number | null },
+>(rounds: ReadonlyArray<Round>): DifferentialPoint<Round>[] {
+	const points: Omit<DifferentialPoint<Round>, "counts">[] = [];
+	let windowStart = 0;
+	for (const [i, round] of rounds.slice(0, WHS_WINDOW).entries()) {
+		if (round.differential === null) continue;
+		const window = rounds.slice(windowStart, windowStart + WHS_WINDOW);
+		points.push({
+			round,
+			differential: round.differential,
+			index: wouldBeFromHistory(window).index,
+		});
+		windowStart = i + 1;
+	}
+	points.reverse();
+	const counting = new Set(
+		countingDifferentials(points.map((p) => p.differential)),
+	);
+	return points.map((point, i) => ({ ...point, counts: counting.has(i) }));
 }
