@@ -55,10 +55,13 @@ export function LeakScreen() {
 	);
 	if (!analysis || !current) {
 		return (
-			<>
+			<ScrollView
+				contentInsetAdjustmentBehavior="automatic"
+				contentContainerStyle={styles.content}
+			>
 				{header}
 				<EmptyState title={t.stats.empty} body={t.stats.emptyHint} />
-			</>
+			</ScrollView>
 		);
 	}
 

@@ -15,7 +15,13 @@ import { parseCarry } from "./club-model";
 export function ClubEditorScreen() {
 	const { clubId } = useLocalSearchParams<{ clubId?: string }>();
 	const clubs = useLiveQuery(api.clubs.list);
-	if (clubId && clubs === undefined) return <SkeletonList rows={2} />;
+	if (clubId && clubs === undefined) {
+		return (
+			<FormScreen>
+				<SkeletonList rows={2} />
+			</FormScreen>
+		);
+	}
 	const club = clubId ? clubs?.find((c) => c._id === clubId) : undefined;
 	return <ClubForm key={club?._id ?? "new"} club={club} />;
 }

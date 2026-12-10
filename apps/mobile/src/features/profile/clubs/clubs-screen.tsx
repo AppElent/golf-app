@@ -69,22 +69,34 @@ export function ClubsScreen() {
 		return (
 			<>
 				{header}
-				<SkeletonList rows={4} />
+				<ScrollView
+					contentInsetAdjustmentBehavior="automatic"
+					contentContainerStyle={styles.content}
+				>
+					<SkeletonList rows={4} />
+				</ScrollView>
 			</>
 		);
 	}
 	if (clubs.length === 0) {
+		// Inside the scroll view, so it sits below the large title, not under
+		// the status bar.
 		return (
 			<>
 				{header}
-				<EmptyState
-					title={t.clubs.empty}
-					body={`${t.clubs.emptyHint} ${t.clubs.standardBagHint}`}
-					action={{
-						label: t.clubs.standardBag,
-						onPress: () => void fillBag(clubs),
-					}}
-				/>
+				<ScrollView
+					contentInsetAdjustmentBehavior="automatic"
+					contentContainerStyle={styles.content}
+				>
+					<EmptyState
+						title={t.clubs.empty}
+						body={`${t.clubs.emptyHint} ${t.clubs.standardBagHint}`}
+						action={{
+							label: t.clubs.standardBag,
+							onPress: () => void fillBag(clubs),
+						}}
+					/>
+				</ScrollView>
 			</>
 		);
 	}

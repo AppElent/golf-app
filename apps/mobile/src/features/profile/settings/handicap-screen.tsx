@@ -12,7 +12,13 @@ import { SkeletonList } from "../../../ui/skeleton";
 
 export function HandicapScreen() {
 	const settings = useLiveQuery(api.settings.get);
-	if (settings === undefined) return <SkeletonList rows={1} />;
+	if (settings === undefined) {
+		return (
+			<FormScreen>
+				<SkeletonList rows={1} />
+			</FormScreen>
+		);
+	}
 	return <HandicapForm initial={settings.handicapIndex} />;
 }
 
