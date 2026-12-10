@@ -1,10 +1,11 @@
 import { distanceValue, type Units } from "@fairway/core/format";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing, type as typeRamp } from "../../../theme";
 import { AppText } from "../../../ui/text";
+import type { LockedGps } from "../../location/background/use-locked-gps";
 import { RING_ZOOMS, type RingZoom } from "../hole/ring-zoom";
 import { HudButton } from "../hud/hud-button";
 import { HudGlass } from "../hud/hud-glass";
@@ -23,6 +24,7 @@ export function PlayTopBar({
 	onOpenHoles,
 	ringZoom,
 	onRingZoom,
+	lockedGps,
 	offline = false,
 }: {
 	top: number;
@@ -36,6 +38,8 @@ export function PlayTopBar({
 	onOpenHoles: () => void;
 	ringZoom: RingZoom;
 	onRingZoom: (zoom: RingZoom) => void;
+	/** "GPS while locked", for the live hole card. Never in a simulation. */
+	lockedGps?: LockedGps;
 	/** No close or scorecard: the offline fallback has nowhere else to go. */
 	offline?: boolean;
 }) {
@@ -53,6 +57,20 @@ export function PlayTopBar({
 			onPress: () => onRingZoom(zoom),
 		})),
 	};
+	// The same switch as in Profile. iPhone only: the card is a Live Activity.
+	const phone: HudMenuAction[] =
+		lockedGps && Platform.OS === "ios"
+			? [
+					magnification,
+					{
+						id: "locked-gps",
+						title: t.profile.locationLocked,
+						image: "location",
+						selected: lockedGps.on,
+						onPress: () => lockedGps.setOn(!lockedGps.on),
+					},
+				]
+			: [magnification];
 	const isLast = holeIndex >= holeCount - 1;
 	return (
 		<View style={[styles.topBar, { top }]} pointerEvents="box-none">
@@ -137,7 +155,7 @@ export function PlayTopBar({
 				label={t.play.roundMenu}
 				actions={
 					offline
-						? [magnification]
+						? phone
 						: [
 								{
 									id: "scorecard",
@@ -155,7 +173,7 @@ export function PlayTopBar({
 											params: { hole: String(holeIndex) },
 										}),
 								},
-								magnification,
+								...phone,
 							]
 				}
 			/>

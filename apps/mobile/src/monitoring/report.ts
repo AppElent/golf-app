@@ -56,6 +56,27 @@ export function reportWatchEntryRejected(rejection: WatchEntryRejection) {
 	}
 }
 
+let liveCardRefused = false;
+
+/**
+ * Reports that iOS refused to start the live hole card (APP-1414), as the
+ * error class only: never its message, the hole or a position. Every fix
+ * retries the start, so once per app launch.
+ */
+export function reportLiveCardRefused(errorClass: string) {
+	if (!sentryEnabled || liveCardRefused) return;
+	liveCardRefused = true;
+	try {
+		Sentry.captureMessage("Live hole card refused", {
+			level: "warning",
+			tags: { reason: errorClass },
+			fingerprint: ["live-hole-card-refused", errorClass],
+		});
+	} catch {
+		// Reporting must never break the round.
+	}
+}
+
 function send(error: unknown, failure?: ConvexCallFailure) {
 	if (!sentryEnabled) return;
 	const value =

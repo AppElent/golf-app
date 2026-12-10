@@ -26,10 +26,7 @@ import { FormSegmentedRow } from "../../../ui/form";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { InsetSection } from "../../../ui/inset-section";
 import { useToast } from "../../../ui/toast";
-import {
-	backgroundLocationPreferred,
-	setBackgroundLocationPreferred,
-} from "../../location/background/background-location-preference";
+import { useLockedGps } from "../../location/background/use-locked-gps";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import { displayName } from "../account/account-model";
 import { AccountPortalRow } from "../account/account-portal-row";
@@ -57,16 +54,7 @@ export function ProfileScreen() {
 	const updateSettings = useMutation(api.settings.update);
 	const convex = useConvex();
 	const [exporting, setExporting] = useState(false);
-	const [lockedGps, setLockedGps] = useState(backgroundLocationPreferred);
-
-	async function onLockedGps(on: boolean) {
-		setLockedGps(on);
-		const result = await setBackgroundLocationPreferred(on);
-		setLockedGps(result.on);
-		if (result.needsSettings) {
-			showAlert(t.profile.locationLocked, t.profile.locationLockedDenied);
-		}
-	}
+	const lockedGps = useLockedGps();
 
 	const homeCourse =
 		settings?.homeCourseId && courses
@@ -173,8 +161,8 @@ export function ProfileScreen() {
 					title={t.profile.locationLocked}
 					trailing={
 						<Switch
-							value={lockedGps}
-							onValueChange={(on) => void onLockedGps(on)}
+							value={lockedGps.on}
+							onValueChange={lockedGps.setOn}
 							accessibilityLabel={t.profile.locationLocked}
 						/>
 					}

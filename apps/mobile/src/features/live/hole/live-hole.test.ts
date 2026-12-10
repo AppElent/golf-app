@@ -10,6 +10,10 @@ jest.mock("./hole-activity", () => ({
 	__esModule: true,
 	default: mockFactory,
 }));
+const mockReportRefused = jest.fn();
+jest.mock("../../../monitoring/report", () => ({
+	reportLiveCardRefused: (reason: string) => mockReportRefused(reason),
+}));
 
 // ~111 m per 0.001° latitude: the green 0.003° north of the tee.
 const anchors = {
@@ -143,6 +147,34 @@ it("shows a hole scored on the phone at once, on the same hole", () => {
 	mockInstance.update.mockClear();
 	live.setLiveHole(hole("4", "+1"));
 	expect(mockInstance.update).not.toHaveBeenCalled();
+});
+
+/** A native expo-widgets error, as it reaches JS. */
+const refusal = (code: string) =>
+	Object.assign(new Error("Failed at 52.0012, 5.0034"), { code });
+
+it("reports a refused start by its class, and tries again on the next fix", () => {
+	mockFactory.start.mockImplementationOnce(() => {
+		throw refusal("ERR_START_LIVE_ACTIVITY");
+	});
+	live.setLiveHole(hole("1"));
+	live.liveHolePosition(anchors.tee, "foreground");
+	expect(mockReportRefused.mock.calls).toEqual([["ERR_START_LIVE_ACTIVITY"]]);
+
+	// The same distances: a refused card was never shown.
+	live.liveHolePosition(anchors.tee, "foreground");
+	expect(mockFactory.start).toHaveBeenCalledTimes(2);
+	expect(mockReportRefused).toHaveBeenCalledTimes(1);
+});
+
+it("does not report Live Activities the user switched off", () => {
+	mockFactory.start.mockImplementationOnce(() => {
+		throw refusal("ERR_LIVE_ACTIVITIES_NOT_SUPPORTED");
+	});
+	live.setLiveHole(hole("1"));
+	live.liveHolePosition(anchors.tee, "foreground");
+	expect(mockFactory.start).toHaveBeenCalledTimes(1);
+	expect(mockReportRefused).not.toHaveBeenCalled();
 });
 
 it("does nothing on Android", () => {

@@ -21,6 +21,7 @@ import { useOptionalQuery, useQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing } from "../../../theme";
 import type { CourseDetail } from "../../courses/course-detail";
+import { useLockedGps } from "../../location/background/use-locked-gps";
 import { useWatchPosition } from "../../location/position/use-watch-position";
 import { useUnits } from "../../profile/use-units";
 import { NoActiveRound } from "../../rounds/components/no-active-round";
@@ -208,6 +209,7 @@ export function PlayHole({
 		return hole ? holeLabel(hole.ref) : index + 1;
 	};
 	const holeNumber = numberOf(holeIndex);
+	const lockedGps = useLockedGps();
 	// The lock screen and the watch follow the round, not what is browsed.
 	useLockScreenHole({
 		anchors: current.anchors,
@@ -347,6 +349,7 @@ export function PlayHole({
 				}}
 				ringZoom={ringZoom}
 				onRingZoom={setRingZoom}
+				lockedGps={simulated ? undefined : lockedGps}
 				offline={offline}
 			/>
 			{simulated ? (

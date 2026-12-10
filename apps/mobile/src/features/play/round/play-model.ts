@@ -186,12 +186,8 @@ export function playStatus({
 	return offline ? { kind: "offline" } : null;
 }
 
-/**
- * What the Lock Screen shows for this hole. Null with "GPS while locked" off:
- * nothing would update it while locked, and stale distances mislead.
- */
+/** What the Lock Screen shows for this hole. */
 export function lockScreenHole({
-	preferred,
 	anchors,
 	title,
 	holeRef,
@@ -202,7 +198,6 @@ export function lockScreenHole({
 	labels,
 	url,
 }: {
-	preferred: boolean;
 	anchors: HoleAnchors;
 	title: string;
 	holeRef: string;
@@ -214,8 +209,7 @@ export function lockScreenHole({
 	units: Units;
 	labels: { front: string; center: string; back: string };
 	url: string;
-}): LiveHole | null {
-	if (!preferred) return null;
+}): LiveHole {
 	return {
 		anchors,
 		props: {
