@@ -299,6 +299,8 @@ export function FormSwitchRow({
 				onValueChange={onValueChange}
 				disabled={disabled}
 				accessibilityLabel={spoken}
+				// On iOS React Native's own style puts the switch at the top of the row.
+				style={stacked ? undefined : styles.centredSwitch}
 			/>
 		</View>
 	);
@@ -472,6 +474,7 @@ const createStyles = (colors: Tokens) =>
 			paddingVertical: spacing.sm,
 		},
 		rowLabel: { flex: 1, minWidth: 0 },
+		centredSwitch: { alignSelf: "center" },
 		fullHeightLabel: { alignSelf: "stretch", justifyContent: "center" },
 		inlineChoices: { flex: 1.2 },
 		inlineLabel: { fontWeight: "400" },

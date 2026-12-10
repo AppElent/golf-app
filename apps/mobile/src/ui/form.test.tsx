@@ -220,20 +220,27 @@ describe("a switch row", () => {
 		</AppearanceProvider>
 	);
 	const row = () => screen.toJSON() as unknown as Node;
+	const switchAlign = () =>
+		StyleSheet.flatten(screen.getByRole("switch").props.style).alignSelf;
 
-	it("keeps the switch beside its label at the default text size", async () => {
-		mockWindow.fontScale = DEFAULT;
-		await render(carryOver());
-		expect(direction(row())).toBe("row");
-		// Without the soft hyphen, which shifts the letters after it a little.
-		const label = screen.getByText("Doorschuiven bij gelijkspel");
-		expect(StyleSheet.flatten(label.props.style)).toMatchObject({ flex: 1 });
-	});
+	it.each([DEFAULT, LARGER])(
+		"centres the switch beside its label at font scale %s",
+		async (fontScale) => {
+			mockWindow.fontScale = fontScale;
+			await render(carryOver());
+			expect(direction(row())).toBe("row");
+			// Without the soft hyphen, which shifts the letters after it a little.
+			const label = screen.getByText("Doorschuiven bij gelijkspel");
+			expect(StyleSheet.flatten(label.props.style)).toMatchObject({ flex: 1 });
+			expect(switchAlign()).toBe("center");
+		},
+	);
 
-	it("puts the switch under its label at the largest text size", async () => {
+	it("puts the switch under its label, at the leading edge, at the largest text size", async () => {
 		mockWindow.fontScale = LARGEST;
 		await render(carryOver());
 		expect(direction(row())).toBe("column");
+		expect(switchAlign()).toBe("flex-start");
 		expect(
 			StyleSheet.flatten(screen.getByText(setupNl.carryOver).props.style).flex,
 		).toBeUndefined();
