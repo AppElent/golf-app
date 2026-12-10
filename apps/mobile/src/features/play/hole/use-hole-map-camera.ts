@@ -1,4 +1,4 @@
-import { localToLatLng } from "@fairway/core/geo";
+import { bearingDegrees, localToLatLng } from "@fairway/core/geo";
 import {
 	measuredProjector,
 	movedProjector,
@@ -51,6 +51,17 @@ export function useHoleMapCamera({
 	/** A pinch ended closer in than it started. */
 	onZoomedIn: (projector: Projector) => void;
 }) {
+	/** The closest the map can show the green, held at `heading`. */
+	const closestMetersPerPoint = (heading: number) =>
+		Platform.OS === "ios"
+			? appleClosestMetersPerPoint({
+					at: green,
+					heading,
+					width,
+					height,
+					insets,
+				})
+			: 0;
 	const frameOf = (toGreen: boolean) =>
 		holeCamera({
 			from: tee,
@@ -58,6 +69,7 @@ export function useHoleMapCamera({
 			height,
 			insets,
 			greenView: toGreen,
+			closestMetersPerPoint: closestMetersPerPoint(bearingDegrees(tee, green)),
 		});
 	/** Where the map draws its camera's centre. */
 	const middle = {
@@ -138,21 +150,16 @@ export function useHoleMapCamera({
 		Object.assign(gesture.current, change);
 		apply(gesture.current);
 	};
-	/** A bit past the green view, as far as the map can show it. */
-	const closestMetersPerPoint = (heading: number) => {
-		const wanted = frameOf(true).metersPerPoint / ZOOM_MARGIN;
-		if (Platform.OS !== "ios") return wanted;
-		return Math.max(
-			wanted,
-			appleClosestMetersPerPoint({ at: green, heading, width, height, insets }),
-		);
-	};
 	const apply = (current: MapGesture) => {
 		const { base, from, shift } = current;
 		if (!base) return;
 		const limited = limitScale(current.scale, base.projector.scale, {
 			widest: frameOf(false).metersPerPoint * ZOOM_MARGIN,
-			closest: closestMetersPerPoint(base.camera.heading),
+			// A bit past the green view, as far as the map can show it.
+			closest: Math.max(
+				frameOf(true).metersPerPoint / ZOOM_MARGIN,
+				closestMetersPerPoint(base.camera.heading),
+			),
 		});
 		const moved = movedProjector(base.projector, {
 			scale: limited,

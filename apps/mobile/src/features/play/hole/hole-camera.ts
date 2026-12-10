@@ -49,6 +49,7 @@ export function holeCamera({
 	height,
 	insets,
 	greenView,
+	closestMetersPerPoint = 0,
 }: {
 	from: LatLng;
 	green: LatLng;
@@ -57,6 +58,8 @@ export function holeCamera({
 	/** Points covered by the HUD above and below the hole. */
 	insets: { top: number; bottom: number };
 	greenView: boolean;
+	/** The closest the map can show the green: it shows more ground instead. */
+	closestMetersPerPoint?: number;
 }): HoleCamera {
 	const heading = bearingDegrees(from, green);
 	const length = haversineMeters(from, green);
@@ -64,7 +67,7 @@ export function holeCamera({
 	const span = greenView ? 45 : Math.max(length * 1.18, 80);
 	const center = greenView ? green : interpolate(from, green, 0.53);
 	const viewport = Math.max(height - insets.top - insets.bottom, 1);
-	const metersPerPoint = span / viewport;
+	const metersPerPoint = Math.max(span / viewport, closestMetersPerPoint);
 	const zoom = googleZoom(metersPerPoint, center);
 
 	return {
@@ -137,8 +140,6 @@ export function appleClosestMetersPerPoint({
 	);
 }
 
-/** Below ~10 m Apple Maps stops zooming and turns north up (measured, iOS 27). */
-const APPLE_LOWEST_ALTITUDE = 12;
 /** Google Maps' closest zoom. */
 const GOOGLE_HIGHEST_ZOOM = 21;
 
@@ -152,17 +153,27 @@ export function ringCamera({
 	camera,
 	at,
 	magnification,
-	heightRatio,
+	mapHeight,
+	size,
 }: {
 	camera: Camera;
 	at: LatLng;
 	magnification: number;
-	/** The ring map's height over the main map's. */
-	heightRatio: number;
+	/** The main map's height in points. */
+	mapHeight: number;
+	/** The ring map's width and height in points. */
+	size: number;
 }): { apple: RingCamera; google: RingCamera } {
 	const { altitude = 0, zoom = 0 } = movedCamera(camera, at, magnification);
-	const wanted = altitude * heightRatio;
-	const lowest = Math.max(wanted, APPLE_LOWEST_ALTITUDE);
+	const wanted = altitude * (size / mapHeight);
+	const closest = appleClosestMetersPerPoint({
+		at,
+		heading: camera.heading,
+		width: size,
+		height: size,
+		insets: { top: 0, bottom: 0 },
+	});
+	const lowest = Math.max(wanted, appleAltitude(closest, size));
 	const highest = Math.min(zoom, GOOGLE_HIGHEST_ZOOM);
 	const base = { center: toCoord(at), heading: camera.heading, pitch: 0 };
 	return {

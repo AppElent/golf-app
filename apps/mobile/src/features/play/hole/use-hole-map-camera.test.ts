@@ -333,4 +333,69 @@ describe("useHoleMapCamera", () => {
 		await round.pinchEnd();
 		expect(round.onZoomedIn).not.toHaveBeenCalled();
 	});
+
+	describe("on a hole running east at 40° north", () => {
+		const south = { lat: 40.4531, lng: -3.73 };
+		const hole = {
+			from: { ...south, lng: -3.734 },
+			green: south,
+			height: 874,
+			insets: { top: 122, bottom: 90, left: 0, right: 0 },
+		};
+		/** Metres per point where Apple Maps turned this north up (iOS 27.0). */
+		const appleTurnsAt = 0.0731;
+		const open = async (greenView: boolean) => {
+			const animateCamera = jest.fn();
+			const { result } = await renderHook(() =>
+				useHoleMapCamera({
+					map: { current: { animateCamera } as unknown as MapView },
+					tee: hole.from,
+					green: hole.green,
+					insets: hole.insets,
+					width: 402,
+					height: hole.height,
+					greenView,
+					frame: 0,
+					onCameraMoved: jest.fn(),
+					onZoomedIn: jest.fn(),
+				}),
+			);
+			const [camera]: Camera[] = animateCamera.mock.calls[0];
+			expect(result.current.initialCamera).toEqual(camera);
+			return { camera, projector: result.current.framedProjector() };
+		};
+
+		it("opens the green view on iOS no closer than Apple Maps can show", async () => {
+			const { camera, projector } = await open(true);
+			const asked = holeCamera({ ...hole, greenView: true });
+			const turnsAt = (asked.altitude / asked.metersPerPoint) * appleTurnsAt;
+			expect(asked.altitude).toBeLessThan(turnsAt);
+			expect(camera.altitude).toBeGreaterThan(turnsAt * 1.01);
+			expect(camera.altitude).toBeLessThan(turnsAt * 1.06);
+			expect(camera.heading).toBeCloseTo(90, 1);
+			// The ring is placed by what the map will really show.
+			expect(1 / (projector?.scale ?? 0)).toBeGreaterThan(appleTurnsAt);
+		});
+
+		it("leaves the whole hole, and Android, as they were", async () => {
+			const framed = (greenView: boolean) => {
+				const { zoom, altitude } = holeCamera({ ...hole, greenView });
+				return { zoom, altitude };
+			};
+			expect((await open(false)).camera).toMatchObject(framed(false));
+			const platform = jest.replaceProperty(Platform, "OS", "android");
+			expect((await open(true)).camera).toMatchObject(framed(true));
+			platform.restore();
+		});
+	});
+
+	it("leaves the green view of a Dutch hole as it was", async () => {
+		const round = await play();
+		await round.openGreenView();
+		const { altitude, heading } = framing(true);
+		expect(round.map.native.animateCamera).toHaveBeenLastCalledWith(
+			expect.objectContaining({ altitude, heading }),
+			expect.anything(),
+		);
+	});
 });
