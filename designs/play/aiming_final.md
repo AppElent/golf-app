@@ -6,6 +6,8 @@ Approved by Eric in the design thread, 9 Dec 2026 ("approved"), after round 2.
 - Final artboard source: [`aiming_final/`](aiming_final/). `Play.dc.html` and `HoleList.dc.html` are the two components; every other file is a board that imports one of them with fixed props (`J1-Moved` = ring moved, `R2-Offline` = `state="offline"`, …). Satellite images are canvas assets (`/_blob/…`) and only render on the canvas.
 - Build from this file. The artboards are the visual reference. All numbers below are points on a 390×844 screen unless marked.
 
+> **Partly replaced on 10 Dec 2026** by [Hole view without covers](hole-view_final.md) (APP-1410): the position of the rail, status chip and Herstel richtpunt, the hole view framing, the ring's limits, the rail's row sizes and number of hazards, the notice copy, and the place of the notice and the reset in the VoiceOver order. Where the two differ, that file wins.
+
 ## Decisions
 
 1. **One target ring** replaces the drag handle and the floating loupe (`hole-loupe.tsx`, `use-target-drag.ts`). The ring is a magnifier at the real target spot, in hole view and green view.

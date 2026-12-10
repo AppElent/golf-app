@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Probeer zelf · sleep of tik</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>body{margin:0}button{cursor:default}</style>
+</helmet>
+<div  style="position:relative;width:390px;height:844px;overflow:hidden;background:#08130d;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;font-variant-numeric:tabular-nums"><div style="position:absolute;left:{{ v.mapX }}px;top:-40px;width:470px;height:924px">
+<img src="/_blob/aef8492970075ae77df3521744f12f21" alt="" style="position:absolute;left:0;top:0;width:470px;height:924px;max-width:none">
+<svg width="470" height="924" viewBox="0 0 470 924" style="position:absolute;left:0;top:0" aria-hidden="true"><defs><filter id="liveb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6.4"></feGaussianBlur></filter><mask id="livem" maskUnits="userSpaceOnUse" x="0" y="0" width="470" height="924"><rect width="470" height="924" fill="#fff"></rect><g filter="url(#liveb)"><polyline points="345.5,762.3 316.6,666.8 229.2,467.4 237.5,362.4 293.2,268.5 345.5,234.4" fill="none" stroke="#000" stroke-width="122.7" stroke-linecap="round" stroke-linejoin="round"></polyline><circle cx="345.5" cy="234.4" r="65.2" fill="#000"></circle></g></mask></defs><rect width="470" height="924" fill="rgba(0,0,0,.66)" mask="url(#livem)"></rect></svg>
+</div>
+<svg width="390" height="844" viewBox="0 0 390 844" style="position:absolute;left:0;top:0;pointer-events:none" aria-hidden="true"><polyline points="{{ v.line }}" fill="none" stroke="#ffd60a" stroke-width="2.5"></polyline><circle cx="{{ v.fx }}" cy="{{ v.fy }}" r="6" fill="#e0532f" stroke="#fff" stroke-width="2"></circle><circle cx="{{ v.tx }}" cy="{{ v.ty }}" r="7" fill="#ffd400" stroke="#1a1600" stroke-width="2"></circle></svg>
+<div style="position:absolute;left:{{ v.ringL }}px;top:{{ v.ringT }}px;width:68px;height:68px;box-sizing:border-box;border-radius:50%;border:3px solid #ffd60a;overflow:hidden;background:#08130d;box-shadow:0 0 0 1.5px rgba(0,0,0,.55),0 4px 14px rgba(0,0,0,.45);pointer-events:none"><img src="/_blob/aef8492970075ae77df3521744f12f21" alt="" style="position:absolute;left:{{ v.lensL }}px;top:{{ v.lensT }}px;width:705px;height:1386px;max-width:none"><span style="position:absolute;left:28px;top:28px;width:6px;height:6px;border-radius:3px;background:#ffd60a;box-shadow:0 0 0 1.5px rgba(0,0,0,.6)"></span></div>
+<div style="position:absolute;left:{{ v.l1x }}px;top:{{ v.l1y }}px;padding:3px 9px;border-radius:8px;background:rgba(0,0,0,.55);font-size:17px;font-weight:800;white-space:nowrap;pointer-events:none">{{ v.d1 }} <span style="font-weight:600;color:rgba(255,255,255,.8)">· {{ v.club }}</span></div>
+<sc-if value="{{ v.two }}" hint-placeholder-val="{{ true }}"><div style="position:absolute;left:{{ v.l2x }}px;top:{{ v.l2y }}px;padding:3px 9px;border-radius:8px;background:rgba(0,0,0,.55);font-size:17px;font-weight:800;white-space:nowrap;pointer-events:none">{{ v.d2 }}</div></sc-if>
+<button type="button" aria-label="{{ v.spoken }}" onPointerDown="{{ v.down }}" onPointerMove="{{ v.move }}" onPointerUp="{{ v.up }}" onPointerCancel="{{ v.cancel }}" style="position:absolute;left:0;top:0;width:390px;height:844px;padding:0;border:0;background:transparent;cursor:crosshair;touch-action:none"></button>
+<div data-rail="live" data-room="623" style="position:absolute;left:8px;top:131px;width:80px;border-radius:18px;padding:4px 0;display:flex;flex-direction:column;gap:2px;background:rgba(14,20,17,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);box-sizing:border-box"><sc-for list="{{ v.rows }}" as="t" hint-placeholder-count="11"><sc-if value="{{ t.on }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ t.pick }}" aria-label="{{ t.aria }}" aria-pressed="true" style="cursor:pointer;margin:0 4px;padding:5px 6px;border:0;border-radius:12px;background:rgba(255,214,10,.16);font:inherit;display:flex;flex-direction:column;align-items:flex-end"><span style="font-size:11px;line-height:13px;font-weight:600;color:#ffd60a;white-space:nowrap;display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;box-sizing:border-box;border-radius:50%;border:2px solid #ffd60a"></span>{{ t.name }}</span><span style="font-size:{{ t.size }}px;line-height:{{ t.line }}px;font-weight:800;color:#ffd60a;white-space:nowrap;display:flex;align-items:center;gap:1px">{{ t.m }}<span style="font-size:11px;font-weight:600;color:#ffd60a">{{ t.range }}</span></span></button></sc-if><sc-if value="{{ t.off }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ t.pick }}" aria-label="{{ t.aria }}" aria-pressed="false" style="cursor:pointer;margin:0 4px;padding:5px 6px;border:0;border-radius:12px;background:none;font:inherit;display:flex;flex-direction:column;align-items:flex-end"><span style="font-size:11px;line-height:13px;font-weight:600;color:rgba(255,255,255,.72);white-space:nowrap;display:flex;align-items:center;gap:4px">{{ t.name }}</span><span style="font-size:{{ t.size }}px;line-height:{{ t.line }}px;font-weight:800;color:#fff;white-space:nowrap;display:flex;align-items:center;gap:1px">{{ t.m }}<span style="font-size:11px;font-weight:600;color:rgba(255,255,255,.72)">{{ t.range }}</span></span></button></sc-if></sc-for></div>
+<sc-if value="{{ v.finger }}" hint-placeholder-val="{{ false }}"><svg width="390" height="844" viewBox="0 0 390 844" style="position:absolute;left:0;top:0;pointer-events:none" aria-hidden="true"><line x1="{{ v.px }}" y1="{{ v.py }}" x2="{{ v.rx }}" y2="{{ v.ry }}" stroke="rgba(255,255,255,.7)" stroke-width="1.5" stroke-dasharray="3 4"></line><circle cx="{{ v.px }}" cy="{{ v.py }}" r="22" fill="rgba(255,255,255,.22)" stroke="rgba(255,255,255,.7)" stroke-width="1.5"></circle></svg></sc-if>
+<button type="button" aria-label="Sluiten" style="position:absolute;left:12px;top:57px;width:44px;height:44px;border-radius:22px;padding:0;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(14,20,17,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);box-sizing:border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+<button type="button" aria-label="Menu" style="position:absolute;left:334px;top:57px;width:44px;height:44px;border-radius:22px;padding:0;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(14,20,17,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);box-sizing:border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></button>
+<div  style="position:absolute;left:64px;top:55px;width:262px;height:{{ v.capsule }}px;border-radius:24px;background:rgba(14,20,17,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);box-sizing:border-box"><div style="height:46px;display:flex;align-items:center"><button type="button" aria-label="Vorige hole" style="width:44px;height:46px;padding:0;background:none;border:0;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M15 5l-7 7 7 7"></path></svg></button><div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center"><span style="font-size:17px;font-weight:700;line-height:1.2;display:flex;align-items:center;gap:4px">Hole 1 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.72)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 9l6 6 6-6"></path></svg></span><span style="font-size:12px;line-height:1.2;font-weight:500;color:rgba(255,255,255,.72);white-space:nowrap">Par 5 · HCP 11 · 457 m</span></div><button type="button" aria-label="Volgende hole" style="width:44px;height:46px;padding:0;background:none;border:0;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 5l7 7-7 7"></path></svg></button></div><button type="button" onClick="{{ v.nextNotice }}" aria-label="Melding: {{ v.notice }}. Tik voor de volgende." style="width:100%;height:22px;margin-top:-3px;padding:0 12px;border:0;background:none;color:#fff;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px"><sc-if value="{{ v.warn }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.01"></path></svg></sc-if><span>{{ v.notice }}</span></button></div>
+<sc-if value="{{ v.moved }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Herstel richtpunt" onClick="{{ v.reset }}" style="position:absolute;left:334px;top:710px;width:44px;height:44px;border-radius:22px;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;background:rgba(14,20,17,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);box-sizing:border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"></path></svg></button></sc-if>
+<button type="button" aria-label="Greenweergave" style="position:absolute;left:12px;top:764px;width:44px;height:44px;border-radius:22px;padding:0;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(14,20,17,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);box-sizing:border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 21V4h11l-2.5 4L17 12H6"></path></svg></button>
+<button type="button" style="position:absolute;left:64px;top:762px;width:262px;height:48px;border-radius:24px;border:0;background:#ffd60a;color:#1a1600;font:inherit;font-size:17px;font-weight:700;white-space:nowrap">Score hole 1 invoeren</button>
+<button type="button" aria-label="Slag markeren" style="position:absolute;left:334px;top:764px;width:44px;height:44px;border-radius:22px;padding:0;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(14,20,17,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.14);box-sizing:border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="6" r="2.6"></circle><path d="M12 8.6V16"></path><ellipse cx="12" cy="17" rx="7" ry="3"></ellipse></svg></button></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  data() { return {"scale":1.277824081572435,"tee":[305.5,722.3],"flag":[305.5,194.4],"home":[189.2,427.4],"limit":{"left":126,"right":380,"top":161,"bottom":750},"rows":[{"name":"Achter","m":425,"carry":0,"at":[305.5,179.2],"big":false},{"name":"Midden","m":413,"carry":0,"at":[305.5,194.4],"big":true},{"name":"Voor","m":401,"carry":0,"at":[305.5,209.6],"big":false},{"name":"Bunker L","m":427,"carry":435,"at":[313.4,171.4],"big":false},{"name":"Bunker L","m":415,"carry":424,"at":[234.1,190.2],"big":false},{"name":"Bunker L","m":412,"carry":421,"at":[280,190.3],"big":false},{"name":"Bunker L","m":335,"carry":346,"at":[183.4,304.9],"big":false},{"name":"Water L","m":252,"carry":323,"at":[169.1,430.4],"big":false},{"name":"Dogleg","m":248,"carry":0,"at":[189.2,427.4],"big":false},{"name":"Water R","m":237,"carry":387,"at":[255.1,245.7],"big":false}],"clubs":[["Driver",230],["3w",210],["5w",195],["4i",180],["5i",170],["6i",160],["7i",150],["8i",140],["9i",130],["PW",120],["GW",105],["SW",90]]}; }
+  renderVals() {
+    var self = this, st = this.state || {}, D = this.data(), L = D.limit;
+    var sx = st.sx || 0, ring = st.ring || D.home;
+    var see = function (q) { return [q[0] + sx, q[1]]; };
+    var dist = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    var cl = function (x, a, b) { return Math.max(a, Math.min(b, x)); };
+    // Tap and row: the ring goes to the spot, the map slides until it is clear of the column.
+    var aim = function (q) {
+      var y = cl(q[1], L.top, L.bottom);
+      self.setState({ ring: [q[0], y], sx: Math.max(sx, Math.min(40, L.left - q[0])), finger: null });
+    };
+    var T = see(D.tee), F = see(D.flag), R = see(ring);
+    var d1 = Math.round(dist(D.tee, ring) / D.scale), d2 = Math.round(dist(ring, D.flag) / D.scale);
+    var club = D.clubs.reduce(function (a, b) { return Math.abs(b[1] - d1) < Math.abs(a[1] - d1) ? b : a; })[0];
+    var notes = [['Skin 1 waard · Sanne 2', false], ['Niet op deze hole · vanaf de tee', true], ['', false]];
+    var note = notes[(st.note || 0) % 3];
+    var pt = function (e) {
+      var b = e.currentTarget.getBoundingClientRect(), k = b.width / 390;
+      return [(e.clientX - b.left) / k, (e.clientY - b.top) / k];
+    };
+    var done = false;
+    return { v: {
+      mapX: sx - 40, line: [T, R].concat(d2 > 10 ? [F] : []).map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' '),
+      fx: F[0], fy: F[1], tx: T[0], ty: T[1], rx: R[0], ry: R[1] + 34, ringL: R[0] - 34, ringT: R[1] - 34,
+      lensL: 31 - (ring[0] + 40) * 1.5, lensT: 31 - (ring[1] + 40) * 1.5,
+      d1: d1, d2: d2, club: club, two: d2 > 10,
+      l1x: cl((R[0] + T[0]) / 2 + 8, 96, 270), l1y: cl((R[1] + T[1]) / 2 - 13, L.top, L.bottom - 22),
+      l2x: cl((R[0] + F[0]) / 2 + 8, 96, 320), l2y: cl((R[1] + F[1]) / 2 - 13, L.top, L.bottom - 22),
+      spoken: 'Kaart. Richtpunt op ' + d1 + ' meter, ' + club + (d2 > 10 ? ', daarna nog ' + d2 + ' meter' : '') + '.',
+      rows: D.rows.map(function (t) {
+        var on = !done && dist(t.at, ring) < 2 * D.scale; if (on) done = true;
+        return { name: t.name, m: t.m, range: t.carry ? '–' + t.carry : '', on: on, off: !on, size: t.big ? 25 : 17, line: t.big ? 29 : 21,
+          aria: t.name + ', ' + t.m + ' meter' + (t.carry ? ', carry ' + t.carry : '') + (on ? '. Richtpunt staat hier.' : '. Richtpunt hierheen.'),
+          pick: function () { aim(t.at); } };
+      }),
+      moved: dist(ring, D.home) > 1 || sx !== 0, reset: function () { self.setState({ ring: null, sx: 0, finger: null }); },
+      notice: note[0], warn: note[1], capsule: note[0] ? 68 : 48, nextNotice: function () { self.setState({ note: (st.note || 0) + 1 }); },
+      finger: !!st.finger, px: st.finger ? st.finger[0] : 0, py: st.finger ? st.finger[1] : 0,
+      down: function (e) { self.press = { start: pt(e), drag: false }; if (e.currentTarget.setPointerCapture) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {} } },
+      move: function (e) {
+        if (!self.press) return;
+        var q = pt(e);
+        if (!self.press.drag && dist(q, self.press.start) > 8) self.press.drag = true;
+        if (self.press.drag) self.setState({ finger: q, ring: [cl(q[0], L.left, L.right) - sx, cl(q[1] - 84, L.top, L.bottom)] });
+      },
+      up: function (e) {
+        if (!self.press) return;
+        var drag = self.press.drag, q = pt(e); self.press = null;
+        if (drag) self.setState({ finger: null }); else aim([q[0] - sx, q[1]]);
+      },
+      cancel: function () { self.press = null; self.setState({ finger: null }); }
+    } };
+  }
+}
+</script>
+</body>
+</html>
