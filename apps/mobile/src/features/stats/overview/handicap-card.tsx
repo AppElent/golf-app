@@ -5,7 +5,7 @@ import {
 	wouldBeFromHistory,
 } from "@fairway/core/handicap";
 import { useMemo } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { fmt, plural, useI18n } from "../../../i18n";
 import {
 	radius,
@@ -15,6 +15,7 @@ import {
 	useTokens,
 } from "../../../theme";
 import { AppText } from "../../../ui/text";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { StepRing } from "./step-ring";
 import { TrendChart, type TrendRound } from "./trend-chart";
 
@@ -27,12 +28,17 @@ export function HandicapCard({ rounds }: { rounds: readonly TrendRound[] }) {
 	const { t, locale, numbers } = useI18n();
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
+	const { fontScale } = useWindowDimensions();
+	const stacked = fontScale >= STACK_FONT_SCALE;
 	const { index, counted } = wouldBeFromHistory(rounds.slice(0, WHS_WINDOW));
 	const points = useMemo(() => differentialTrend(rounds), [rounds]);
 
 	if (index === null) {
 		return (
-			<View style={[styles.card, styles.pending]}>
+			<View
+				testID="handicap-pending"
+				style={[styles.card, styles.pending, stacked && styles.pendingStacked]}
+			>
 				<StepRing
 					steps={MIN_DIFFERENTIALS}
 					done={counted}
@@ -43,7 +49,7 @@ export function HandicapCard({ rounds }: { rounds: readonly TrendRound[] }) {
 						total: MIN_DIFFERENTIALS,
 					})}
 				/>
-				<View style={styles.pendingText}>
+				<View style={[styles.pendingText, !stacked && styles.pendingBeside]}>
 					<AppText variant="label">{t.stats.wouldBe}</AppText>
 					<AppText variant="row">
 						{plural(
@@ -95,7 +101,14 @@ const createStyles = (colors: Tokens) =>
 			gap: spacing.md,
 			padding: spacing.lg,
 		},
-		pendingText: { flex: 1, gap: spacing.xs },
+		// The smaller padding gives the longest word ("indicatieve") its room.
+		pendingStacked: {
+			flexDirection: "column",
+			alignItems: "stretch",
+			padding: spacing.md,
+		},
+		pendingText: { gap: spacing.xs },
+		pendingBeside: { flex: 1 },
 		trend: {
 			gap: spacing.md,
 			paddingTop: spacing.md,

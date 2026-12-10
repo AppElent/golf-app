@@ -209,6 +209,39 @@ describe("StatsScreen on sparse data", () => {
 	});
 });
 
+describe("StatsScreen at large text", () => {
+	beforeEach(() => {
+		mockHistory = [nine];
+		mockResults = [{ par: 5, strokes: 2 }];
+	});
+	const score = () => screen.getByLabelText("Albatross or better: 1, 100%");
+	const pending = () => screen.getByTestId("handicap-pending");
+
+	it("keeps the label beside the bar and the ring at the default size", async () => {
+		await stats();
+		expect(score()).toHaveStyle({ flexDirection: "row" });
+		expect(within(score()).getByText("Albatross or better")).toHaveStyle({
+			width: 132,
+		});
+		// Without it the bar pushes the percentage off the card.
+		expect(within(score()).getByText("100%").parent).toHaveStyle({ flex: 1 });
+		expect(pending()).toHaveStyle({ flexDirection: "row", padding: 24 });
+	});
+
+	// 1.35 is where the rows stack; 3.571 is the largest iOS text size.
+	it.each([1.35, 3.571])("stacks both at font scale %d", async (fontScale) => {
+		mockWindow.fontScale = fontScale;
+		await stats();
+		expect(score()).toHaveStyle({ flexDirection: "column" });
+		expect(within(score()).getByText("Albatross or better")).not.toHaveStyle({
+			width: 132,
+		});
+		expect(within(score()).getByText("100%")).toBeTruthy();
+		expect(pending()).toHaveStyle({ flexDirection: "column", padding: 16 });
+		expect(screen.getByLabelText("1 of 3 rounds")).toBeTruthy();
+	});
+});
+
 /** An 18-hole round of pars with 2 putts; `threePutts` holes take 3. */
 function leakRound(i: number, differential: number, threePutts = 0): LeakRound {
 	const holes: LeakHole[] = Array.from({ length: 18 }, (_, h) => ({
