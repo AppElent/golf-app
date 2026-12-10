@@ -22,6 +22,7 @@ const LARGEST = 3.57;
 type Node = {
 	props: {
 		style?: ViewStyle;
+		accessible?: boolean;
 		text?: string;
 		modifiers?: { $type: string; style?: string }[];
 	};
@@ -87,6 +88,22 @@ it("keeps a menu beside the label just above the default text size", async () =>
 	expect(direction(row())).toBe("row");
 	expect(textsOf(row()).slice(0, 2)).toEqual([LABEL, "Nederlands"]);
 });
+
+it.each([DEFAULT, LARGER])(
+	"gives VoiceOver a label as tall as the row at font scale %s",
+	async (fontScale) => {
+		const { row } = await renderRow(fontScale);
+		// VoiceOver goes by position, so a label that starts lower than the choices
+		// beside it is read after them.
+		const label = row().children?.[0] as Node;
+		expect(textsOf(label)).toEqual([LABEL]);
+		expect(label.props.accessible).toBe(true);
+		expect(StyleSheet.flatten(label.props.style)).toMatchObject({
+			alignSelf: "stretch",
+			justifyContent: "center",
+		});
+	},
+);
 
 it("puts the chosen value under the label at the largest text size", async () => {
 	const { row } = await renderRow(LARGEST);

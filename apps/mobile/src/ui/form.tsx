@@ -231,8 +231,19 @@ export function FormSegmentedRow<Value extends string>({
 			key={inline ? "beside" : "stacked"}
 			style={inline ? styles.inlineRow : styles.segmentedRow}
 		>
-			{label ? (
-				<AppText style={inline && styles.rowLabel}>{label}</AppText>
+			{inline ? (
+				// VoiceOver reads from the top down, then from the leading edge. The
+				// label is one element as tall as the row. Otherwise the choices, which
+				// are taller than its text and so start higher, are read first.
+				<View
+					accessible
+					accessibilityRole="text"
+					style={[styles.rowLabel, styles.fullHeightLabel]}
+				>
+					<AppText>{label}</AppText>
+				</View>
+			) : label ? (
+				<AppText>{label}</AppText>
 			) : null}
 			<View style={inline && styles.inlineChoices}>
 				<Segmented options={options} value={value} onChange={onChange} />
@@ -423,6 +434,7 @@ const createStyles = (colors: Tokens) =>
 			gap: spacing.sm,
 		},
 		rowLabel: { flex: 1, minWidth: 0 },
+		fullHeightLabel: { alignSelf: "stretch", justifyContent: "center" },
 		inlineChoices: { flex: 1.2 },
 		inlineLabel: { fontWeight: "400" },
 		inlineInput: {
