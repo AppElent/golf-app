@@ -103,6 +103,9 @@ export function HomeSummaryScreen() {
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel={`${t.home.resumeTitle}. ${active.course.name}`}
+					// A slow stop still lands, and would take new scores with it.
+					disabled={stopping}
+					accessibilityState={{ disabled: stopping }}
 					onPress={() => router.push("/play")}
 					style={({ pressed }) => [
 						styles.resume,
@@ -182,7 +185,7 @@ export function HomeSummaryScreen() {
 			) : active ? (
 				<GhostButton
 					label={t.home.startNewRound}
-					onPress={onStartNew}
+					onPress={() => void onStartNew()}
 					loading={stopping}
 				/>
 			) : null}

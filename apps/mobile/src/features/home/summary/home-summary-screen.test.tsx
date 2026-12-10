@@ -1,4 +1,5 @@
 import {
+	act,
 	fireEvent,
 	render,
 	screen,
@@ -16,6 +17,14 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 	default: () => mockWindow,
 }));
 const mockPush = jest.fn();
+const mockAbandon = jest.fn(
+	(_args: unknown): Promise<void> => Promise.resolve(),
+);
+const mockConfirm = jest.fn(
+	async (_options: { alternative: { onPress: () => void } }) => true,
+);
+const mockToastError = jest.fn();
+const mockEndSimulation = jest.fn();
 let mockActive: ActiveRound;
 
 jest.mock("../../../convex/api", () => ({
@@ -28,15 +37,17 @@ jest.mock("../../../convex/query-cache", () => ({
 	useQuery: (query: string) =>
 		({ history: [], settings: { handicapIndex: 11.5 } })[query],
 }));
-jest.mock("convex/react", () => ({ useMutation: () => jest.fn() }));
+jest.mock("convex/react", () => ({ useMutation: () => mockAbandon }));
 jest.mock("expo-router", () => ({
 	useRouter: () => ({ navigate: jest.fn(), push: mockPush }),
 	useNavigation: () => ({ isFocused: () => true }),
 }));
 jest.mock("../../../ui/confirm-dialog", () => ({
-	useConfirm: () => jest.fn(),
+	useConfirm: () => mockConfirm,
 }));
-jest.mock("../../../ui/toast", () => ({ useToast: () => ({}) }));
+jest.mock("../../../ui/toast", () => ({
+	useToast: () => ({ error: mockToastError }),
+}));
 jest.mock("../../../updates/use-app-update", () => ({
 	useAppUpdate: () => ({ ready: false, restart: jest.fn() }),
 }));
@@ -48,7 +59,7 @@ jest.mock("../../rounds/use-active-round", () => ({
 	useActiveRound: () => mockActive,
 }));
 jest.mock("../../simulation/mode/use-end-simulation", () => ({
-	useEndSimulation: () => jest.fn(),
+	useEndSimulation: () => mockEndSimulation,
 }));
 
 const round = (simulated = false) =>
@@ -76,6 +87,7 @@ const textColumn = () => within(card()).getByText("De Oosterhoutse").parent;
 beforeEach(() => {
 	jest.clearAllMocks();
 	mockActive = round();
+	mockConfirm.mockResolvedValue(true);
 });
 
 describe("the round in progress on Home (APP-1474)", () => {
@@ -116,5 +128,71 @@ describe("the round in progress on Home (APP-1474)", () => {
 		await home(3.571);
 		expect(card()).toHaveStyle({ flexDirection: "column" });
 		expect(within(card()).getByText("Simulation — not saved")).toBeTruthy();
+	});
+});
+
+describe("stopping the round from Home (APP-1457)", () => {
+	const startNew = () =>
+		fireEvent.press(screen.getByRole("button", { name: "Start a new round" }));
+
+	it.each([
+		["real", false],
+		["simulated", true],
+	])(
+		"does not resume a %s round that is being stopped",
+		async (_, simulated) => {
+			mockActive = round(simulated);
+			let finish = () => {};
+			mockAbandon.mockReturnValueOnce(
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+			);
+			await home(1);
+			await startNew();
+			expect(mockAbandon).toHaveBeenCalledWith({ roundId: "round" });
+			expect(card()).toBeDisabled();
+			await fireEvent.press(card());
+			expect(mockPush).not.toHaveBeenCalled();
+
+			await act(async () => finish());
+			expect(mockPush.mock.calls).toEqual([["/courses"]]);
+			expect(mockEndSimulation).toHaveBeenCalledTimes(simulated ? 1 : 0);
+		},
+	);
+
+	it.each([
+		["real", false],
+		["simulated", true],
+	])("resumes a %s round again after a failed stop", async (_, simulated) => {
+		mockActive = round(simulated);
+		mockAbandon.mockRejectedValueOnce(new Error("offline"));
+		await home(1);
+		await startNew();
+		expect(mockToastError).toHaveBeenCalledTimes(1);
+		expect(mockPush).not.toHaveBeenCalled();
+		expect(card()).toBeEnabled();
+		await fireEvent.press(card());
+		expect(mockPush.mock.calls).toEqual([["/play"]]);
+	});
+
+	it("resumes from the card when no stop is running", async () => {
+		await home(1);
+		expect(card()).toBeEnabled();
+		await fireEvent.press(card());
+		expect(mockPush.mock.calls).toEqual([["/play"]]);
+		expect(mockAbandon).not.toHaveBeenCalled();
+	});
+
+	it("resumes from the confirmation, without stopping", async () => {
+		mockConfirm.mockImplementationOnce(async ({ alternative }) => {
+			alternative.onPress();
+			return false;
+		});
+		await home(1);
+		await startNew();
+		expect(mockPush.mock.calls).toEqual([["/play"]]);
+		expect(mockAbandon).not.toHaveBeenCalled();
+		expect(card()).toBeEnabled();
 	});
 });
