@@ -59,6 +59,8 @@ const HoleActivity = (
 				modifiers={[
 					font({ size: 11, weight: "semibold" }),
 					foregroundStyle(muted),
+					lineLimit(1),
+					fixedSize(),
 				]}
 			>
 				{label}
@@ -195,6 +197,8 @@ const HoleActivity = (
 							modifiers={[
 								font({ size: 11, weight: "semibold" }),
 								foregroundStyle(accent),
+								lineLimit(1),
+								fixedSize(),
 							]}
 						>
 							{props.centerLabel}
