@@ -10,6 +10,7 @@ import {
 	TextInput,
 	type TextInputInstance,
 	type TextInputProps,
+	useWindowDimensions,
 	View,
 	type ViewInstance,
 	type ViewStyle,
@@ -28,6 +29,7 @@ import { PrimaryButton } from "./button";
 import { Segmented } from "./segmented";
 import type { SegmentedOption } from "./segmented.shared";
 import { AppText } from "./text";
+import { STACK_FONT_SCALE } from "./text-scale";
 
 type PrimaryAction = {
 	label: string;
@@ -203,7 +205,10 @@ export function FormTextField({
 	);
 }
 
-/** A mutually exclusive choice set presented as one grouped form row. */
+/**
+ * A mutually exclusive choice set presented as one grouped form row. On iOS the
+ * label sits beside the choices, and above them from `STACK_FONT_SCALE`.
+ */
 export function FormSegmentedRow<Value extends string>({
 	label,
 	options,
@@ -216,14 +221,31 @@ export function FormSegmentedRow<Value extends string>({
 	onChange: (next: Value) => void;
 }) {
 	const styles = useThemedStyles(createStyles);
+	const { fontScale } = useWindowDimensions();
+	const inline =
+		!!label && Platform.OS === "ios" && fontScale < STACK_FONT_SCALE;
 	return (
 		<View
-			style={
-				label && Platform.OS === "ios" ? styles.inlineRow : styles.segmentedRow
-			}
+			// A new text size can swap the layout while the screen is open. Without a
+			// remount the native row keeps part of its old widths.
+			key={inline ? "beside" : "stacked"}
+			style={inline ? styles.inlineRow : styles.segmentedRow}
 		>
-			{label ? <AppText style={styles.rowLabel}>{label}</AppText> : null}
-			<View style={label && Platform.OS === "ios" ? { flex: 1.2 } : undefined}>
+			{inline ? (
+				// VoiceOver reads from the top down, then from the leading edge. The
+				// label is one element as tall as the row. Otherwise the choices, which
+				// are taller than its text and so start higher, are read first.
+				<View
+					accessible
+					accessibilityRole="text"
+					style={[styles.rowLabel, styles.fullHeightLabel]}
+				>
+					<AppText>{label}</AppText>
+				</View>
+			) : label ? (
+				<AppText>{label}</AppText>
+			) : null}
+			<View style={inline && styles.inlineChoices}>
 				<Segmented options={options} value={value} onChange={onChange} />
 			</View>
 		</View>
@@ -412,6 +434,8 @@ const createStyles = (colors: Tokens) =>
 			gap: spacing.sm,
 		},
 		rowLabel: { flex: 1, minWidth: 0 },
+		fullHeightLabel: { alignSelf: "stretch", justifyContent: "center" },
+		inlineChoices: { flex: 1.2 },
 		inlineLabel: { fontWeight: "400" },
 		inlineInput: {
 			flex: 1,
