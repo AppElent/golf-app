@@ -98,6 +98,9 @@ Designers and coding agents start from it; product decisions below still bind th
   rows, text `AppText` variants (never a literal `fontSize`), empty states
   `EmptyState`, loading `SkeletonList`/`SkeletonCard`, confirmation `useConfirm`,
   errors `useToast().error`.
+- **Large text:** from `STACK_FONT_SCALE` (`src/ui/text-scale.ts`) an iOS `InsetRow`
+  puts its value under its text and wraps instead of cutting off (APP-1463). Use
+  the same threshold for any row that puts a label beside a value.
 - **Copy:** every string is in `src/i18n/messages/*` in English and Dutch.
 - **The Score hole pill** uses `radius.pill`, like every other pill.
 

@@ -21,7 +21,7 @@ import {
 	useTokens,
 } from "../../../theme";
 import { AppText } from "../../../ui/text";
-import { STACK_FONT_SCALE } from "../leak/leak-card";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import {
 	PLOT_HEIGHT,
 	roundsKey,

@@ -12,6 +12,9 @@
  * margin puts it back, so the card sits on the screen gutter like an
  * `InsetSection` beside it on every width (SwiftUI's own margin varies by
  * device).
+ *
+ * From `STACK_FONT_SCALE` a row puts its value under the text and drops the
+ * line limits, so large text wraps instead of ending in "…".
  */
 import {
 	Button,
@@ -68,6 +71,7 @@ import {
 	rowSpokenLabel,
 	swipeActions,
 } from "./inset-list.shared";
+import { STACK_FONT_SCALE } from "./text-scale";
 
 /** Until the list reports its geometry: rows at the native default, plus chrome. */
 function estimateHeight(rows: number, header?: string, footer?: string) {
@@ -182,12 +186,26 @@ export function InsetRow({
 	actions,
 }: InsetRowProps) {
 	const tokens = useTokens();
-	const { width } = useWindowDimensions();
+	const { width, fontScale } = useWindowDimensions();
+	const stacked = fontScale >= STACK_FONT_SCALE;
+	const limit = stacked ? [] : [lineLimit(2)];
 	const spoken = rowSpokenLabel({ title, secondary, value });
 	const swipe = swipeActions(actions ?? []);
 	const hint = accessibilityHint
 		? [accessibilityHintModifier(accessibilityHint)]
 		: [];
+
+	const valueText = value ? (
+		<Text
+			modifiers={[
+				font({ textStyle: "subheadline" }),
+				foregroundStyle(tokens.textMuted),
+				monospacedDigit(),
+			]}
+		>
+			{value}
+		</Text>
+	) : null;
 
 	const row = (
 		<HStack
@@ -206,8 +224,12 @@ export function InsetRow({
 			<VStack
 				alignment="leading"
 				spacing={1}
-				modifiers={
-					trailing
+				modifiers={[
+					// All the width there is, in place of the spacer.
+					...(stacked
+						? [frame({ maxWidth: Infinity, alignment: "leading" })]
+						: []),
+					...(trailing
 						? [
 								frame({ minHeight: metrics.rowMinHeight }),
 								contentShape(shapes.rectangle()),
@@ -221,8 +243,8 @@ export function InsetRow({
 										]
 									: []),
 							]
-						: []
-				}
+						: []),
+				]}
 			>
 				<Text
 					modifiers={[
@@ -234,7 +256,7 @@ export function InsetRow({
 									? tokens.accent
 									: tokens.text,
 						),
-						lineLimit(2),
+						...limit,
 					]}
 				>
 					{title}
@@ -244,27 +266,20 @@ export function InsetRow({
 						modifiers={[
 							font({ textStyle: "footnote" }),
 							foregroundStyle(tokens.textMuted),
-							lineLimit(2),
+							...limit,
 						]}
 					>
 						{secondary}
 					</Text>
 				) : null}
+				{stacked && !trailing ? valueText : null}
 			</VStack>
-			<Spacer />
+			{stacked ? null : <Spacer />}
 			{trailing ? (
 				<RNHostView matchContents>{trailing}</RNHostView>
-			) : value ? (
-				<Text
-					modifiers={[
-						font({ textStyle: "subheadline" }),
-						foregroundStyle(tokens.textMuted),
-						monospacedDigit(),
-					]}
-				>
-					{value}
-				</Text>
-			) : null}
+			) : stacked ? null : (
+				valueText
+			)}
 			{chevron || external ? (
 				<Image
 					systemName={external ? "arrow.up.forward" : "chevron.right"}
