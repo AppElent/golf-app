@@ -140,6 +140,9 @@ export function HomeSummaryScreen() {
 					<AppText
 						variant={index === null ? "title" : "quantity"}
 						style={styles.heroValue}
+						// The largest text would break the number, or a word of "Not set".
+						numberOfLines={index === null ? 2 : 1}
+						adjustsFontSizeToFit
 					>
 						{index === null ? t.home.handicapUnset : numbers.handicap(index)}
 					</AppText>

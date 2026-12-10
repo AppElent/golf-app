@@ -25,6 +25,7 @@ import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { InsetSection } from "../../../ui/inset-section";
 import { SkeletonCard, SkeletonChartCard } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { useUnits } from "../../profile/use-units";
 import { LeakCard } from "../leak/leak-card";
 import { useLeak } from "../leak/use-leak";
@@ -38,6 +39,7 @@ export function StatsScreen() {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
 	const { fontScale } = useWindowDimensions();
+	const stacked = fontScale >= STACK_FONT_SCALE;
 	// The handicap line looks back further; everything else is the last 20.
 	const trendRounds = useQuery(api.rounds.history, { limit: TREND_ROUNDS });
 	const history = trendRounds?.slice(0, WHS_WINDOW);
@@ -176,33 +178,39 @@ export function StatsScreen() {
 						{distribution.map((bucket) => (
 							<View
 								key={bucket.key}
-								style={styles.barRow}
+								style={[styles.barRow, stacked && styles.barRowStacked]}
 								accessible
 								accessibilityLabel={`${t.stats[bucket.key]}: ${bucket.count}, ${pct(bucket.share)}`}
 							>
-								<AppText style={styles.barLabel}>{t.stats[bucket.key]}</AppText>
-								<View style={styles.barTrack}>
-									<View
-										style={[
-											styles.bar,
-											{
-												width: `${Math.max(bucket.share * 100, bucket.count > 0 ? 2 : 0)}%`,
-												// The scoring token of the bucket.
-												backgroundColor: colors[bucket.key],
-											},
-										]}
-									/>
-								</View>
-								<AppText
-									variant="footnote"
-									style={[
-										styles.barValue,
-										// Grows with its text, or "37%" breaks before the sign.
-										{ width: 40 * Math.max(1, fontScale) },
-									]}
-								>
-									{pct(bucket.share)}
+								<AppText style={!stacked && styles.barLabel}>
+									{t.stats[bucket.key]}
 								</AppText>
+								<View
+									style={[styles.barLine, !stacked && styles.barLineBeside]}
+								>
+									<View style={styles.barTrack}>
+										<View
+											style={[
+												styles.bar,
+												{
+													width: `${Math.max(bucket.share * 100, bucket.count > 0 ? 2 : 0)}%`,
+													// The scoring token of the bucket.
+													backgroundColor: colors[bucket.key],
+												},
+											]}
+										/>
+									</View>
+									<AppText
+										variant="footnote"
+										style={[
+											styles.barValue,
+											// Grows with its text, or "37%" breaks before the sign.
+											{ width: 40 * Math.max(1, fontScale) },
+										]}
+									>
+										{pct(bucket.share)}
+									</AppText>
+								</View>
 							</View>
 						))}
 					</View>
@@ -258,7 +266,14 @@ const createStyles = (colors: Tokens) =>
 		},
 		bars: { gap: spacing.sm },
 		barRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+		barRowStacked: {
+			flexDirection: "column",
+			alignItems: "stretch",
+			gap: spacing.xs,
+		},
 		barLabel: { width: 132 },
+		barLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+		barLineBeside: { flex: 1 },
 		barTrack: {
 			flex: 1,
 			height: 10,
