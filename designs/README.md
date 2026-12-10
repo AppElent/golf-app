@@ -9,5 +9,6 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Stats | [Handicap trend and per-par strip](stats/trend_final.md) | APP-1287 | 10 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-tr) |
 | Rounds | [Match play and skins](rounds/match-play_final.md) | APP-148 | 17 Nov 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj) |
 | Rounds | [Round setup and score entry](rounds/round-setup-scoring_final.md) | APP-807 (APP-808..813) | 24 Nov 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj) |
+| Rounds | [Round detail](rounds/round-detail_final.md) | APP-1292 | 10 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-rd) |
 | Play | [Target ring and hole list](play/aiming_final.md) | APP-1317, APP-1318 | 9 Dec 2026 | [Fairway — Play](https://claude.ai/artifact/VYPjtoBowitiupzHkKh2Ly) |
 | Watch | [Fairway Watch: play a round](watch/play_final.md) | APP-1106 | 4 Dec 2026 | Local HTML: [`play_final.html`](watch/play_final.html) |
