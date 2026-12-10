@@ -100,8 +100,9 @@ Designers and coding agents start from it; product decisions below still bind th
   errors `useToast().error`.
 - **Large text:** from `STACK_FONT_SCALE` (`src/ui/text-scale.ts`) an iOS `InsetRow`
   puts its value under its text and wraps instead of cutting off (APP-1463), and a
-  `FormSegmentedRow` puts its choices under its label (APP-1467). Use the same
-  threshold for any row that puts a label beside a value.
+  `FormSegmentedRow` puts its choices under its label (APP-1467). On both
+  platforms a `ChoiceGrid` shows one tile per line instead of two (APP-1476). Use
+  the same threshold for any row that puts a label beside a value.
 - **Copy:** every string is in `src/i18n/messages/*` in English and Dutch.
 - **The Score hole pill** uses `radius.pill`, like every other pill.
 

@@ -1,7 +1,8 @@
 import { Children, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { metrics, radius, spacing, useTokens } from "../theme";
 import { AppText } from "./text";
+import { STACK_FONT_SCALE } from "./text-scale";
 
 type ChoiceProps = {
 	label: string;
@@ -50,7 +51,11 @@ function useChoiceAccessibility({
 	};
 }
 
-/** A two-column grid of `ChoiceTile`s; an odd last tile keeps its column. */
+/**
+ * A two-column grid of `ChoiceTile`s; an odd last tile keeps its column. From
+ * `STACK_FONT_SCALE` half a row is too narrow for a word, so each tile gets a
+ * row of its own.
+ */
 export function ChoiceGrid({
 	label,
 	children,
@@ -58,9 +63,12 @@ export function ChoiceGrid({
 	label: string;
 	children: ReactNode;
 }) {
+	const { fontScale } = useWindowDimensions();
+	const columns = fontScale >= STACK_FONT_SCALE ? 1 : 2;
 	const tiles = Children.toArray(children);
-	const rows = Array.from({ length: Math.ceil(tiles.length / 2) }, (_, row) =>
-		tiles.slice(row * 2, row * 2 + 2),
+	const rows = Array.from(
+		{ length: Math.ceil(tiles.length / columns) },
+		(_, row) => tiles.slice(row * columns, (row + 1) * columns),
 	);
 	return (
 		<View
@@ -72,7 +80,7 @@ export function ChoiceGrid({
 				// biome-ignore lint/suspicious/noArrayIndexKey: rows are positional; tiles keep their own keys
 				<View key={index} style={styles.row}>
 					{row}
-					{row.length === 1 ? <View style={styles.filler} /> : null}
+					{row.length < columns ? <View style={styles.filler} /> : null}
 				</View>
 			))}
 		</View>
