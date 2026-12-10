@@ -240,7 +240,9 @@ export const setupNl: typeof setupEn = {
 	matchLevel: "Niemand krijgt slagen.",
 	matchCounts: "Slagen tellen ook gewoon mee voor je score en handicap.",
 	noStrokes: "Zonder handicapslagen.",
-	carryOver: "Doorschuiven bij gelijkspel",
+	// The soft hyphen lets iOS hyphenate the word, which is wider than the row at
+	// the largest text size.
+	carryOver: "Door\u00ADschuiven bij gelijkspel",
 	carryOverFooter:
 		"Bij gelijkspel gaat de skin naar de volgende hole. Uit: niemand krijgt hem.",
 	sixesFooter:
