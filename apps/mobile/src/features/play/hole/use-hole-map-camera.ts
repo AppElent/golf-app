@@ -6,15 +6,23 @@ import {
 	type Projector,
 } from "@fairway/core/hole-projection";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import type MapView from "react-native-maps";
 import type { Camera } from "react-native-maps";
-import { cameraAt, holeCamera, movedCamera, toCoord } from "./hole-camera";
+import {
+	appleClosestMetersPerPoint,
+	cameraAt,
+	holeCamera,
+	movedCamera,
+	toCoord,
+} from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
 
 /** Far enough apart to measure the map by, whatever its zoom. */
 const MEASURE_OFFSET = 0.001;
-/** How far you can pinch past the green view, and out of the hole view. */
+/** How far you can pinch past the green view, and out of the hole view. Apple
+ *  Maps may stop earlier than the first. */
 const ZOOM_MARGIN = 1.5;
 const FRAME_MS = 450;
 
@@ -130,15 +138,22 @@ export function useHoleMapCamera({
 		Object.assign(gesture.current, change);
 		apply(gesture.current);
 	};
+	/** A bit past the green view, as far as the map can show it. */
+	const closestMetersPerPoint = (heading: number) => {
+		const wanted = frameOf(true).metersPerPoint / ZOOM_MARGIN;
+		if (Platform.OS !== "ios") return wanted;
+		return Math.max(
+			wanted,
+			appleClosestMetersPerPoint({ at: green, heading, width, height, insets }),
+		);
+	};
 	const apply = (current: MapGesture) => {
 		const { base, from, shift } = current;
 		if (!base) return;
-		const limited = limitScale(
-			current.scale,
-			base.projector.scale,
-			frameOf(false).metersPerPoint,
-			frameOf(true).metersPerPoint,
-		);
+		const limited = limitScale(current.scale, base.projector.scale, {
+			widest: frameOf(false).metersPerPoint * ZOOM_MARGIN,
+			closest: closestMetersPerPoint(base.camera.heading),
+		});
 		const moved = movedProjector(base.projector, {
 			scale: limited,
 			from,
@@ -231,16 +246,15 @@ interface MapGesture {
 }
 
 /**
- * Keeps the zoom between a bit wider than the hole and closer than the green.
- * A map caught outside that, on its way from another hole, may only come back.
+ * Keeps the zoom between two limits, in metres per point. A map caught outside
+ * them, on its way from another hole, may only come back.
  */
 function limitScale(
 	scale: number,
 	pointsPerMeter: number,
-	holeMetersPerPoint: number,
-	greenMetersPerPoint: number,
+	limits: { widest: number; closest: number },
 ): number {
-	const widest = 1 / (pointsPerMeter * holeMetersPerPoint * ZOOM_MARGIN);
-	const closest = ZOOM_MARGIN / (pointsPerMeter * greenMetersPerPoint);
+	const widest = 1 / (pointsPerMeter * limits.widest);
+	const closest = 1 / (pointsPerMeter * limits.closest);
 	return Math.max(Math.min(widest, 1), Math.min(Math.max(closest, 1), scale));
 }

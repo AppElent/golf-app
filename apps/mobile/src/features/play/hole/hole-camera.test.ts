@@ -1,5 +1,11 @@
 import { haversineMeters } from "@fairway/core/geo";
-import { holeCamera, movedCamera, ringCamera, toCoord } from "./hole-camera";
+import {
+	appleClosestMetersPerPoint,
+	holeCamera,
+	movedCamera,
+	ringCamera,
+	toCoord,
+} from "./hole-camera";
 
 const tee = { lat: 52, lng: 5.9 };
 const green = { lat: 52.003, lng: 5.9 }; // ~334 m due north
@@ -38,6 +44,33 @@ describe("holeCamera", () => {
 		expect(view.zoom).toBeGreaterThan(hole.zoom);
 		expect(view.altitude).toBeLessThan(hole.altitude);
 	});
+});
+
+describe("appleClosestMetersPerPoint", () => {
+	// Where Apple Maps turned north up on a 402 × 874 pt map (iOS 27.0).
+	it.each([
+		{ lat: 51.9085, covered: 96, heading: 0.5, apple: 0.0461 },
+		{ lat: 51.9085, covered: 96, heading: 90, apple: 0.0507 },
+		{ lat: 51.9085, covered: 446, heading: 10, apple: 0.0533 },
+		{ lat: 51.9085, covered: 446, heading: 40, apple: 0.0676 },
+		{ lat: 51.9085, covered: 446, heading: 90, apple: 0.0921 },
+		{ lat: 51.9085, covered: 446, heading: 225, apple: 0.0697 },
+		{ lat: 51.9085, covered: 446, heading: 345, apple: 0.0564 },
+		{ lat: 40.4531, covered: 446, heading: 40, apple: 0.0836 },
+	])(
+		"stays just short of it at $lat°, $heading°, $covered pt covered",
+		({ lat, covered, heading, apple }) => {
+			const closest = appleClosestMetersPerPoint({
+				at: { lat, lng: 5.9 },
+				heading,
+				width: 402,
+				height: 874,
+				insets: { top: covered - 50, bottom: 50 },
+			});
+			expect(closest / apple).toBeGreaterThan(1.01);
+			expect(closest / apple).toBeLessThan(1.05);
+		},
+	);
 });
 
 describe("ringCamera", () => {

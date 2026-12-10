@@ -5,9 +5,15 @@ import {
 	type Projector,
 } from "@fairway/core/hole-projection";
 import { act, renderHook } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import type MapView from "react-native-maps";
 import type { Camera } from "react-native-maps";
-import { cameraAt, holeCamera, type toCoord } from "./hole-camera";
+import {
+	appleClosestMetersPerPoint,
+	cameraAt,
+	holeCamera,
+	type toCoord,
+} from "./hole-camera";
 import { useHoleMapCamera } from "./use-hole-map-camera";
 
 const tee = { lat: 52, lng: 5.9 };
@@ -43,16 +49,31 @@ function projectorOf({ center, heading, metersPerPoint }: Drawn): Projector {
 	return projector;
 }
 
+/** What Apple Maps really stops at on this green (measured, iOS 27): a little
+ *  closer than the app goes. */
+const appleStopsAt =
+	appleClosestMetersPerPoint({
+		at: green,
+		heading: framing(true).heading,
+		...size,
+		insets,
+	}) / 1.02;
+
 /** A native map: it animates on its own, and like Apple Maps it says so to
- *  nobody and already calls the end of the animation its camera. */
+ *  nobody and already calls the end of the animation its camera. Asked to come
+ *  closer than it can, Apple Maps turns north up. */
 function nativeMap() {
 	const altitudePerMeterPerPoint =
 		framing(false).altitude / framing(false).metersPerPoint;
-	const drawnBy = ({ center, heading, altitude = 0 }: Camera): Drawn => ({
-		center: { lat: center.latitude, lng: center.longitude },
-		heading,
-		metersPerPoint: altitude / altitudePerMeterPerPoint,
-	});
+	const drawnBy = ({ center, heading, altitude = 0 }: Camera): Drawn => {
+		const asked = altitude / altitudePerMeterPerPoint;
+		const tooClose = Platform.OS === "ios" && asked < appleStopsAt;
+		return {
+			center: { lat: center.latitude, lng: center.longitude },
+			heading: tooClose ? 0 : heading,
+			metersPerPoint: tooClose ? appleStopsAt : asked,
+		};
+	};
 	let drawn: Drawn = framing(false);
 	let animating = false;
 	const native = {
@@ -247,6 +268,7 @@ describe("useHoleMapCamera", () => {
 	});
 
 	it("keeps the zoom between past the hole and past the green", async () => {
+		const platform = jest.replaceProperty(Platform, "OS", "android");
 		const round = await play();
 		const scale = () => round.map.draws().scale;
 		await round.pinchStart();
@@ -254,6 +276,37 @@ describe("useHoleMapCamera", () => {
 		expect(scale() * framing(false).metersPerPoint).toBeCloseTo(1 / 1.5, 2);
 		await round.pinch(1000);
 		expect(scale() * framing(true).metersPerPoint).toBeCloseTo(1.5, 2);
+		await round.pinchEnd();
+		platform.restore();
+	});
+
+	it("stops on iOS at what Apple Maps can show, and keeps the hole up", async () => {
+		const round = await play();
+		const { map } = round;
+		const drawn = () =>
+			cameraAt({ projector: map.draws(), middle, height: size.height });
+		const { heading, metersPerPoint } = framing(true);
+
+		await round.pinchStart();
+		await round.pinch(0.01);
+		expect(map.draws().scale * framing(false).metersPerPoint).toBeCloseTo(
+			1 / 1.5,
+			2,
+		);
+		await round.pinch(1000);
+		await round.pinchEnd();
+		const closest = map.draws().scale;
+		expect(drawn().heading).toBeCloseTo(heading, 1);
+		// Past the green view, and just short of Apple's own limit.
+		expect(closest).toBeGreaterThan(1 / metersPerPoint);
+		expect(closest * appleStopsAt).toBeCloseTo(1 / 1.02, 3);
+		// The ring is drawn where the map has it.
+		expectSpot(round.view().projector, map.draws().project(spot));
+
+		await round.pinchStart();
+		await round.pinch(0.9);
+		expect(map.draws().scale / closest).toBeCloseTo(0.9, 3);
+		expect(drawn().heading).toBeCloseTo(heading, 1);
 		await round.pinchEnd();
 	});
 

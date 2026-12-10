@@ -28,10 +28,10 @@ const METERS_PER_POINT_Z0 = 156_543.03392;
 /** Apple: camera altitude per metre of full map height (measured, iOS 27). */
 const APPLE_ALTITUDE_PER_METER = 1.867;
 
-const googleZoom = (metersPerPoint: number, { lat }: LatLng) =>
-	Math.log2(
-		(METERS_PER_POINT_Z0 * Math.cos((lat * Math.PI) / 180)) / metersPerPoint,
-	);
+const googleMetersPerPoint = (zoom: number, { lat }: LatLng) =>
+	(METERS_PER_POINT_Z0 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
+const googleZoom = (metersPerPoint: number, at: LatLng) =>
+	Math.log2(googleMetersPerPoint(0, at) / metersPerPoint);
 const appleAltitude = (metersPerPoint: number, height: number) =>
 	metersPerPoint * Math.max(height, 1) * APPLE_ALTITUDE_PER_METER;
 
@@ -98,6 +98,43 @@ export function cameraAt({
 		zoom: googleZoom(metersPerPoint, center),
 		altitude: appleAltitude(metersPerPoint, height),
 	};
+}
+
+/** Apple Maps' closest zoom, as a web map zoom level (measured, iOS 27). */
+const APPLE_HIGHEST_ZOOM = 21;
+/** Stay this much off it: at the limit itself Apple may already turn. */
+const APPLE_ZOOM_SLACK = 1.02;
+
+/**
+ * The closest Apple Maps shows `at`. Asked to come closer it turns north up.
+ * It holds the east-west extent of the uncovered part of the map to its
+ * closest zoom, but scales the whole map by it. So the more of that extent
+ * the HUD covers, as on a hole running east, the earlier it stops.
+ */
+export function appleClosestMetersPerPoint({
+	at,
+	heading,
+	width,
+	height,
+	insets,
+}: {
+	at: LatLng;
+	heading: number;
+	/** Full map size in points. */
+	width: number;
+	height: number;
+	/** Points covered by the HUD above and below the hole. */
+	insets: { top: number; bottom: number };
+}): number {
+	const turn = (heading * Math.PI) / 180;
+	const eastWest = (tall: number) =>
+		width * Math.abs(Math.cos(turn)) + tall * Math.abs(Math.sin(turn));
+	const uncovered = Math.max(height - insets.top - insets.bottom, 1);
+	return (
+		googleMetersPerPoint(APPLE_HIGHEST_ZOOM, at) *
+		(eastWest(height) / eastWest(uncovered)) *
+		APPLE_ZOOM_SLACK
+	);
 }
 
 /** Below ~10 m Apple Maps stops zooming and turns north up (measured, iOS 27). */
