@@ -43,6 +43,8 @@ export function RoundInProgress({ active }: { active: ActiveRound }) {
 				action={{
 					label: t.home.resumeRound,
 					onPress: () => {
+						// A slow stop still lands, and would take new scores with it.
+						if (submit.pending) return;
 						setSimulating(false);
 						router.dismissAll();
 						router.push("/play");

@@ -81,6 +81,19 @@ describe("RoundInProgress (APP-1448)", () => {
 		await act(async () => finish());
 	});
 
+	it("does not resume a round that is being stopped", async () => {
+		let finish = () => {};
+		mockAbandon.mockReturnValueOnce(
+			new Promise((resolve) => {
+				finish = resolve;
+			}),
+		);
+		await fireEvent.press(stopButton());
+		await fireEvent.press(screen.getByRole("button", { name: "Resume round" }));
+		expect(mockRouter.push).not.toHaveBeenCalled();
+		await act(async () => finish());
+	});
+
 	it("shows the error when stopping fails, and can be retried", async () => {
 		mockAbandon.mockImplementationOnce(async () => {
 			throw new Error(
@@ -91,7 +104,9 @@ describe("RoundInProgress (APP-1448)", () => {
 		expect(screen.getByRole("alert")).toHaveTextContent(
 			"Could not stop the round.",
 		);
-		expect(stopButton()).toBeEnabled();
+		await fireEvent.press(stopButton());
+		expect(mockAbandon).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole("alert")).toBeNull();
 	});
 
 	it("still resumes the round", async () => {
