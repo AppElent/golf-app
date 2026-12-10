@@ -4,7 +4,13 @@ import { playedHoles } from "@fairway/core/round";
 import { useMutation } from "convex/react";
 import { useNavigation, useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { api } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
 import { useQuery } from "../../../convex/query-cache";
@@ -21,6 +27,7 @@ import { useConfirm } from "../../../ui/confirm-dialog";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonCard } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { useToast } from "../../../ui/toast";
 import { useAppUpdate } from "../../../updates/use-app-update";
 import { RoundRow } from "../../rounds/components/round-row";
@@ -36,6 +43,8 @@ export function HomeSummaryScreen() {
 	const navigation = useNavigation();
 	const styles = useThemedStyles(createStyles);
 	const { t, locale, numbers } = useI18n();
+	const { fontScale } = useWindowDimensions();
+	const stacked = fontScale >= STACK_FONT_SCALE;
 	const active = useActiveRound();
 	const settings = useQuery(api.settings.get);
 	const history = useQuery(api.rounds.history, { teamRounds: true });
@@ -95,9 +104,13 @@ export function HomeSummaryScreen() {
 					accessibilityRole="button"
 					accessibilityLabel={`${t.home.resumeTitle}. ${active.course.name}`}
 					onPress={() => router.push("/play")}
-					style={({ pressed }) => [styles.resume, pressed && styles.pressed]}
+					style={({ pressed }) => [
+						styles.resume,
+						stacked && styles.resumeStacked,
+						pressed && styles.pressed,
+					]}
 				>
-					<View style={styles.resumeText}>
+					<View style={[styles.resumeText, !stacked && styles.resumeBeside]}>
 						<AppText variant="label" style={styles.resumeEyebrow}>
 							{active.round.simulated
 								? t.home.resumeSimulation
@@ -226,8 +239,10 @@ const createStyles = (colors: Tokens) =>
 			borderRadius: radius.contentCard,
 			backgroundColor: colors.accentFill,
 		},
+		resumeStacked: { flexDirection: "column", alignItems: "stretch" },
 		pressed: { opacity: 0.85 },
-		resumeText: { flex: 1, gap: 2 },
+		resumeText: { gap: 2 },
+		resumeBeside: { flex: 1 },
 		resumeEyebrow: { color: colors.onAccent, opacity: 0.8 },
 		onAccent: { color: colors.onAccent },
 		hero: {
