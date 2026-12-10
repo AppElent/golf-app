@@ -8,6 +8,8 @@ import {
 	type Ref,
 	useCallback,
 	useContext,
+	useEffect,
+	useMemo,
 	useRef,
 } from "react";
 import {
@@ -21,7 +23,9 @@ import {
 	type TextInputInstance,
 	type TextInputProps,
 	View,
+	type ViewInstance,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
 	radius,
@@ -45,13 +49,19 @@ const LOGO = {
 const LOGO_RATIO = 1200 / 320;
 const LOGO_HEIGHT = 56;
 
-/** Clear space kept between a focused field and the keyboard's top edge. */
+/** Clear space kept above the keyboard, and between the field and the top. */
 const KEYBOARD_MARGIN = spacing.md;
+/** Moving focus while the keyboard is up can still resize it; let it settle. */
+const KEYBOARD_SETTLE_MS = 250;
 
-/** Lets a field ask the screen to scroll it clear of the keyboard. */
-const RevealContext = createContext<
-	((input: TextInputInstance | null) => void) | null
->(null);
+/** How the fields and the main button tell the screen what to keep in view. */
+type Reveal = {
+	focus: (input: TextInputInstance | null) => void;
+	blur: (input: TextInputInstance | null) => void;
+	submit: Ref<ViewInstance>;
+	submitMoved: () => void;
+};
+const RevealContext = createContext<Reveal | null>(null);
 
 export function AuthScreen({
 	title,
@@ -69,27 +79,57 @@ export function AuthScreen({
 	const { scheme } = useAppearance();
 	const scroll = useRef<ScrollViewInstance>(null);
 	const offset = useRef(0);
+	const focused = useRef<TextInputInstance | null>(null);
+	const submit = useRef<ViewInstance | null>(null);
+	const settling = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const top = useSafeAreaInsets().top + KEYBOARD_MARGIN;
 	// `automaticallyAdjustKeyboardInsets` scrolls a focused field only until its
-	// bottom edge meets the keyboard, which on a small phone leaves it flush
-	// against (and behind the rounded top of) the keyboard. Once the keyboard
-	// has settled, scroll the rest of the way to leave a margin.
-	const reveal = useCallback((input: TextInputInstance | null) => {
-		const place = (keyboardTop: number) =>
-			input?.measureInWindow((_x, y, _width, height) => {
-				const hidden = y + height + KEYBOARD_MARGIN - keyboardTop;
-				if (hidden > 0)
-					scroll.current?.scrollTo({ y: offset.current + hidden });
+	// bottom edge meets the keyboard, which on a small phone leaves the main
+	// button behind it. Scroll the rest of the way until the button is clear
+	// too, but never so far that the field leaves the top of the screen.
+	const place = useCallback(() => {
+		const keyboardTop = Keyboard.metrics()?.screenY;
+		const input = focused.current;
+		if (keyboardTop === undefined || !input) return;
+		const hidden = (bottom: number) => bottom + KEYBOARD_MARGIN - keyboardTop;
+		input.measureInWindow((_x, y, _width, height) => {
+			const scrollBy = (distance: number) => {
+				if (distance > 0)
+					scroll.current?.scrollTo({ y: offset.current + distance });
+			};
+			const field = hidden(y + height);
+			if (!submit.current) return scrollBy(field);
+			submit.current.measureInWindow((_bx, buttonY, _bw, buttonHeight) => {
+				const button = hidden(buttonY + buttonHeight);
+				scrollBy(Math.max(field, Math.min(button, y - top)));
 			});
-		const shown = Keyboard.metrics();
-		if (shown) {
-			setTimeout(() => place(shown.screenY), 250);
-			return;
-		}
-		const subscription = Keyboard.addListener("keyboardDidShow", (event) => {
-			subscription.remove();
-			place(event.endCoordinates.screenY);
 		});
-	}, []);
+	}, [top]);
+	useEffect(() => {
+		const subscription = Keyboard.addListener("keyboardDidShow", place);
+		return () => {
+			subscription.remove();
+			clearTimeout(settling.current);
+		};
+	}, [place]);
+	const reveal = useMemo<Reveal>(
+		() => ({
+			focus: (input) => {
+				focused.current = input;
+				clearTimeout(settling.current);
+				// With the keyboard still closed, `keyboardDidShow` follows.
+				if (Keyboard.isVisible())
+					settling.current = setTimeout(place, KEYBOARD_SETTLE_MS);
+			},
+			blur: (input) => {
+				if (focused.current === input) focused.current = null;
+			},
+			submit,
+			// A message above the button pushes it down.
+			submitMoved: place,
+		}),
+		[place],
+	);
 	return (
 		<Screen>
 			{/* Scrolls so the links under the form stay reachable above the
@@ -153,7 +193,11 @@ export function AuthInput({
 			{...rest}
 			onFocus={(event) => {
 				rest.onFocus?.(event);
-				reveal?.(own.current);
+				reveal?.focus(own.current);
+			}}
+			onBlur={(event) => {
+				rest.onBlur?.(event);
+				reveal?.blur(own.current);
 			}}
 		/>
 	);
@@ -193,15 +237,22 @@ export function AuthSubmit({
 	testID?: string;
 }) {
 	const styles = useThemedStyles(createStyles);
+	const reveal = useContext(RevealContext);
 	return (
-		<PrimaryButton
-			label={label}
-			loading={busy}
-			disabled={disabled}
-			style={disabled && !busy && styles.disabled}
-			onPress={onPress}
-			testID={testID}
-		/>
+		<View
+			ref={reveal?.submit}
+			onLayout={reveal?.submitMoved}
+			collapsable={false}
+		>
+			<PrimaryButton
+				label={label}
+				loading={busy}
+				disabled={disabled}
+				style={disabled && !busy && styles.disabled}
+				onPress={onPress}
+				testID={testID}
+			/>
+		</View>
 	);
 }
 
