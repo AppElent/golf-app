@@ -98,12 +98,13 @@ Designers and coding agents start from it; product decisions below still bind th
   rows, text `AppText` variants (never a literal `fontSize`), empty states
   `EmptyState`, loading `SkeletonList`/`SkeletonCard`, confirmation `useConfirm`,
   errors `useToast().error`.
-- **Large text:** from `STACK_FONT_SCALE` (`src/ui/text-scale.ts`) an iOS `InsetRow`
-  puts its value under its text and wraps instead of cutting off (APP-1463), and a
-  `FormSegmentedRow` puts its choices under its label (APP-1467), and so do
-  `FormInlineTextRow` and `FormSwitchRow` with their field and switch (APP-1475).
-  On both platforms a `ChoiceGrid` shows one tile per line instead of two
-  (APP-1476). Use the same threshold for any row that puts a label beside a value.
+- **Large text:** above the default text size an iOS `InsetRow` wraps instead of
+  cutting off (APP-1478). From `STACK_FONT_SCALE` (`src/ui/text-scale.ts`) it also
+  puts its value under its text (APP-1463), and a `FormSegmentedRow` puts its
+  choices under its label (APP-1467), and so do `FormInlineTextRow` and
+  `FormSwitchRow` with their field and switch (APP-1475). On both platforms a
+  `ChoiceGrid` shows one tile per line instead of two (APP-1476). Use the same
+  threshold for any row that puts a label beside a value.
   A Dutch word wider than the row needs a soft hyphen, or iOS breaks it without one.
 - **Copy:** every string is in `src/i18n/messages/*` in English and Dutch.
 - **The Score hole pill** uses `radius.pill`, like every other pill.

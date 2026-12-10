@@ -13,8 +13,9 @@
  * `InsetSection` beside it on every width (SwiftUI's own margin varies by
  * device).
  *
- * From `STACK_FONT_SCALE` a row puts its value under the text and drops the
- * line limits, so large text wraps instead of ending in "…".
+ * Above the default text size a row drops its line limits, so large text wraps
+ * instead of ending in "…". From `STACK_FONT_SCALE` its value also goes under
+ * the text.
  */
 import {
 	Button,
@@ -188,7 +189,7 @@ export function InsetRow({
 	const tokens = useTokens();
 	const { width, fontScale } = useWindowDimensions();
 	const stacked = fontScale >= STACK_FONT_SCALE;
-	const limit = stacked ? [] : [lineLimit(2)];
+	const limit = fontScale > 1 ? [] : [lineLimit(2)];
 	const spoken = rowSpokenLabel({ title, secondary, value });
 	const swipe = swipeActions(actions ?? []);
 	const hint = accessibilityHint
