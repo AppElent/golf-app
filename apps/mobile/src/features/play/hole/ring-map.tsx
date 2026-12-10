@@ -26,7 +26,8 @@ export function RingMap({
 		camera,
 		at: target,
 		magnification,
-		heightRatio: MAP_SIZE / mapHeight,
+		mapHeight,
+		size: MAP_SIZE,
 	})[Platform.OS === "ios" ? "apple" : "google"];
 	// biome-ignore lint/correctness/useExhaustiveDependencies: what the camera is made of
 	useEffect(() => {

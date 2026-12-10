@@ -82,7 +82,13 @@ describe("ringCamera", () => {
 		altitude: 800,
 	};
 	const ring = (magnification: number) =>
-		ringCamera({ camera, at: green, magnification, heightRatio: 0.1 });
+		ringCamera({
+			camera,
+			at: green,
+			magnification,
+			mapHeight: 1360,
+			size: 136,
+		});
 
 	it("keeps the map's scale and heading at 1×, around the ring", () => {
 		const { apple, google } = ring(1);
@@ -97,9 +103,35 @@ describe("ringCamera", () => {
 	});
 	it("draws the map larger where it cannot zoom any further", () => {
 		const { apple, google } = ring(32);
-		expect(apple).toMatchObject({ camera: { altitude: 12 }, scale: 4.8 });
+		expect(apple.camera.altitude).toBeCloseTo(11.9, 1);
+		// Together they still make the asked 32×.
+		expect((apple.camera.altitude ?? 0) / apple.scale).toBeCloseTo(80 / 32);
 		expect(google).toMatchObject({ camera: { zoom: 21 }, scale: 2 });
 	});
+	// Where Apple Maps turned the 136 pt map north up (iOS 27.0).
+	it.each([
+		{ lat: 40.4531, heading: 5, apple: 14.32 },
+		{ lat: 40.4531, heading: 45, apple: 13.75 },
+		{ lat: 40.4531, heading: 90, apple: 13.09 },
+		{ lat: 27.76, heading: 5, apple: 16.58 },
+		{ lat: 51.6168, heading: 5, apple: 11.68 },
+	])(
+		"stays off the height where Apple turns it at $lat°, $heading°",
+		({ lat, heading, apple }) => {
+			const closest = ringCamera({
+				camera: { ...camera, heading },
+				at: { lat, lng: 5.9 },
+				magnification: 100,
+				mapHeight: 874,
+				size: 136,
+			}).apple;
+			expect(closest.camera.heading).toBe(heading);
+			expect(closest.camera.altitude).toBeGreaterThan(apple * 1.01);
+			expect((closest.camera.altitude ?? 0) / closest.scale).toBeCloseTo(
+				(800 / 100) * (136 / 874),
+			);
+		},
+	);
 	it("leaves out what the platform does not use", () => {
 		const { altitude: _, ...google } = camera;
 		expect(movedCamera(google, green, 2).altitude).toBeUndefined();
