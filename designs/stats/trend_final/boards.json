@@ -1,0 +1,32 @@
+{
+ "TR-Stats": {
+  "w": 892,
+  "h": 940,
+  "title": "APP-1287 Verloop in de handicapkaart"
+ },
+ "TR-Par": {
+  "w": 892,
+  "h": 940,
+  "title": "APP-1287 Per par · balken rond par, verder gescrold"
+ },
+ "TR-States": {
+  "w": 2206,
+  "h": 1844,
+  "title": "APP-1287 Staten · 0, 2, 3, 8 en 25 rondes"
+ },
+ "TR-Sizes": {
+  "w": 1886,
+  "h": 1060,
+  "title": "APP-1287 Kleine en grote telefoon"
+ },
+ "TR-ParStates": {
+  "w": 1658,
+  "h": 640,
+  "title": "APP-1287 Per par · onder par, precies par, leeg, hoge scores"
+ },
+ "TR-Large": {
+  "w": 1768,
+  "h": 940,
+  "title": "APP-1287 Grote tekst en laden"
+ }
+}
