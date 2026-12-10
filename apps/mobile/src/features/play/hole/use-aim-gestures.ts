@@ -45,7 +45,8 @@ export function useAimGestures({
 		.onEnd(({ x, y }, success) => {
 			if (!projector || !success) return;
 			haptics.selectionChanged();
-			onTap(projector.unproject(clampToArea({ x, y }, area)));
+			// Beside the column the map makes room (`shiftIntoReach`).
+			onTap(projector.unproject({ x, y: clampToArea({ x, y }, area).y }));
 		});
 	return { finger, drag, tap };
 }

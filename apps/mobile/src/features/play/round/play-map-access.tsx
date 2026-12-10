@@ -3,7 +3,6 @@ import type { AccessibilityActionEvent } from "react-native";
 import { StyleSheet, View } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
 import type { AimLegs } from "../hole/hole-canvas-props";
-import { hudLayout } from "../hud/hud-layout";
 
 const STEP_M = 10;
 
@@ -14,12 +13,15 @@ const STEP_M = 10;
 export function PlayMapAccess({
 	top,
 	bottom,
+	left,
 	legs,
 	units,
 	onStep,
 }: {
 	top: number;
 	bottom: number;
+	/** Beside the rail. */
+	left: number;
 	legs: AimLegs;
 	units: Units;
 	/** Toward the green, or back from it when negative. */
@@ -57,11 +59,11 @@ export function PlayMapAccess({
 			]}
 			onAccessibilityAction={onAction}
 			pointerEvents="none"
-			style={[styles.map, { top, bottom }]}
+			style={[styles.map, { top, bottom, left }]}
 		/>
 	);
 }
 
 const styles = StyleSheet.create({
-	map: { position: "absolute", left: hudLayout.besideRail, right: 0 },
+	map: { position: "absolute", right: 0 },
 });

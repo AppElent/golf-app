@@ -1,8 +1,11 @@
 import { haversineMeters } from "@fairway/core/geo";
 import {
 	appleClosestMetersPerPoint,
+	framingProjector,
 	holeCamera,
+	mapMiddle,
 	movedCamera,
+	projectorAt,
 	ringCamera,
 	toCoord,
 } from "./hole-camera";
@@ -12,8 +15,9 @@ const green = { lat: 52.003, lng: 5.9 }; // ~334 m due north
 const base = {
 	from: tee,
 	green,
+	width: 400,
 	height: 800,
-	insets: { top: 100, bottom: 100 },
+	insets: { top: 100, bottom: 100, left: 0, right: 0 },
 	greenView: false,
 };
 
@@ -46,6 +50,49 @@ describe("holeCamera", () => {
 	});
 });
 
+describe("holeCamera with what has to fit", () => {
+	const beside = { ...base, insets: { ...base.insets, left: 96, right: 8 } };
+	const content = { greenRing: null, holeLine: undefined, home: green };
+	const at = (p: typeof tee, options: Parameters<typeof holeCamera>[0]) =>
+		framingProjector(
+			holeCamera(options),
+			mapMiddle(options, options.insets),
+		)?.project(p);
+
+	it("puts a straight hole up the middle of the room beside the column", () => {
+		const options = { ...beside, content };
+		expect(at(tee, options)?.x).toBeCloseTo(244, 0);
+		expect(at(green, options)?.x).toBeCloseTo(244, 0);
+		// The whole ring, under the title.
+		expect(at(green, options)?.y).toBeGreaterThanOrEqual(138);
+	});
+
+	it("shows more ground for a line of play far to the side", () => {
+		const bend = { lat: 52.0015, lng: 5.8965 }; // ~240 m to the left
+		const options = {
+			...beside,
+			content: { ...content, holeLine: [tee, bend, green], home: bend },
+		};
+		expect(at(bend, options)?.x).toBeGreaterThanOrEqual(96 + 38 - 0.5);
+		expect(at(green, options)?.x).toBeLessThanOrEqual(392);
+		expect(holeCamera(options).metersPerPoint).toBeGreaterThan(
+			holeCamera(beside).metersPerPoint,
+		);
+	});
+
+	it("finds a camera's framing back, sideways too", () => {
+		const middle = mapMiddle(beside, beside.insets);
+		const { center, heading, altitude, ...camera } = holeCamera(beside);
+		const projector = projectorAt({
+			camera: { center: toCoord(center), heading, altitude, pitch: 0 },
+			middle,
+			height: beside.height,
+		});
+		expect(projector?.project(center).x).toBeCloseTo(244);
+		expect(1 / (projector?.scale ?? 0)).toBeCloseTo(camera.metersPerPoint, 3);
+	});
+});
+
 describe("appleClosestMetersPerPoint", () => {
 	// Where Apple Maps turned north up on a 402 × 874 pt map (iOS 27.0).
 	it.each([
@@ -65,7 +112,7 @@ describe("appleClosestMetersPerPoint", () => {
 				heading,
 				width: 402,
 				height: 874,
-				insets: { top: covered - 50, bottom: 50 },
+				insets: { top: covered - 50, bottom: 50, left: 0, right: 0 },
 			});
 			expect(closest / apple).toBeGreaterThan(1.01);
 			expect(closest / apple).toBeLessThan(1.05);

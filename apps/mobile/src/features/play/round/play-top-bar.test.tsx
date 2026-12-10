@@ -8,6 +8,7 @@ import {
 import { AppearanceProvider } from "../../../theme";
 import type { LockedGps } from "../../location/background/use-locked-gps";
 import type { HudMenuAction } from "../hud/hud-menu-button";
+import type { PlayNotice } from "./play-notice";
 import { PlayTopBar } from "./play-top-bar";
 
 let mockMenu: readonly HudMenuAction[] = [];
@@ -22,9 +23,13 @@ jest.mock("expo-symbols", () => ({ SymbolView: () => null }));
 
 const item = () => mockMenu.find((action) => action.id === "locked-gps");
 
-async function renderBar(lockedGps?: LockedGps, offline = false) {
+async function renderBar(
+	lockedGps?: LockedGps,
+	offline = false,
+	notice: PlayNotice | null = null,
+) {
 	writePreference(PREFERENCE_KEYS.locale, "nl");
-	await render(
+	return render(
 		<AppearanceProvider>
 			<LocaleProvider>
 				<PlayTopBar
@@ -39,6 +44,7 @@ async function renderBar(lockedGps?: LockedGps, offline = false) {
 					ringZoom={1.5}
 					onRingZoom={jest.fn()}
 					lockedGps={lockedGps}
+					notice={notice}
 					offline={offline}
 				/>
 			</LocaleProvider>
@@ -80,5 +86,28 @@ describe("PlayTopBar's round menu", () => {
 		Platform.OS = "android";
 		await renderBar({ on: false, setOn: jest.fn() });
 		expect(item()).toBeUndefined();
+	});
+});
+
+describe("PlayTopBar's notice", () => {
+	it("shows the short text and speaks the long one, after the title", async () => {
+		const { getByRole, getByText, toJSON } = await renderBar(undefined, false, {
+			kind: "noGps",
+			text: "Geen GPS",
+			spoken: "Geen GPS. Afstanden vanaf de tee.",
+		});
+		expect(getByText("Geen GPS")).toBeTruthy();
+		expect(
+			getByRole("status", { name: "Geen GPS. Afstanden vanaf de tee." }),
+		).toBeTruthy();
+		const drawn = JSON.stringify(toJSON());
+		expect(drawn.indexOf("notice-noGps")).toBeGreaterThan(
+			drawn.indexOf("Volgende hole"),
+		);
+	});
+
+	it("has none without a notice", async () => {
+		const { queryByRole } = await renderBar();
+		expect(queryByRole("status")).toBeNull();
 	});
 });

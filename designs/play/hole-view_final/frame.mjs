@@ -159,7 +159,7 @@ export function merged(rows) {
 }
 /** The first form in which every row fits: bigger before smaller. */
 export function column(hole, l, from = hole.anchors.tee) {
-	const all = view.railTargets(from, hole.anchors, hole.geometry, 99);
+	const all = view.railTargets(from, hole.anchors, hole.geometry);
 	const room = l.rail.bottom - l.rail.top;
 	const tall = (rows, form, text) =>
 		8 + 2 * (rows.length - 1) + rows.reduce((sum, r) => sum + text * (r.kind === "center" ? form.middle : r.carry === undefined ? form.row : form.hazard), 0);

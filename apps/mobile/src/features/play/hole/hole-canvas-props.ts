@@ -1,5 +1,6 @@
 import type { LatLng } from "@fairway/core/geo";
 import type { HoleGeometry } from "@fairway/core/hole-view";
+import type { EdgeInsets } from "../hud/hud-layout";
 
 /** What stands at the start of the line: you, or the tee without a fix. */
 export type StartMarker =
@@ -20,6 +21,10 @@ export interface HoleCanvasProps {
 	geometry: HoleGeometry;
 	tee: LatLng;
 	green: LatLng;
+	/** The green's outline, when it is mapped. */
+	greenRing: readonly LatLng[] | null;
+	/** Where the ring starts from the tee: the hole view keeps room for it. */
+	home: LatLng;
 	/** Where distances are measured from: GPS, or the tee without a fix. */
 	player: LatLng;
 	start: StartMarker;
@@ -39,8 +44,8 @@ export interface HoleCanvasProps {
 	onCameraMoved: (moved: boolean) => void;
 	/** Shots marked on this hole, in order (the trail drawn to the ball). */
 	shots: readonly LatLng[];
-	/** Space the HUD covers, so the hole fits between the bars. */
-	insets: { top: number; bottom: number; left: number; right: number };
-	/** Space above and below that the ring stays out of. */
-	ringInsets: { top: number; bottom: number };
+	/** Around the frame the hole (or the green) goes in. */
+	insets: EdgeInsets;
+	/** What the HUD covers: the ring and its labels stay out of it. */
+	cover: { top: number; bottom: number; left: number };
 }

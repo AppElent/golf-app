@@ -16,7 +16,12 @@ export function HudGlass(props: HudGlassProps) {
 	);
 }
 
-function LiquidGlass({ children, style, capsule = true }: HudGlassProps) {
+function LiquidGlass({
+	children,
+	style,
+	capsule = true,
+	cornerRadius = radius.cardLg,
+}: HudGlassProps) {
 	return (
 		<View style={style}>
 			<View
@@ -37,7 +42,7 @@ function LiquidGlass({ children, style, capsule = true }: HudGlassProps) {
 							glassEffect({
 								glass: { variant: "regular", tint: TINT },
 								shape: capsule ? "capsule" : "roundedRectangle",
-								cornerRadius: radius.cardLg,
+								cornerRadius,
 							}),
 						]}
 					>

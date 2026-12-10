@@ -101,41 +101,23 @@ describe("hazardsInPlay", () => {
 		});
 		expect(hazards.map((h) => h.side)).toEqual(["right"]);
 	});
-	it("keeps the nearest bunker on a list full of water, over a bank", () => {
-		const hazards = hazardsInPlay(
-			p(0),
-			p(0.003),
-			{
-				holeLine: [p(0), p(0.003)],
-				bunkers: [square(0.0025, 0.0003)],
-				water: [square(0.0005, 0.0003), square(0.001, 0), square(0.0015, 0)],
-			},
-			{ limit: 3 },
-		);
-		expect(hazards.map((h) => [h.kind, h.side])).toEqual([
-			["water", "center"],
-			["water", "center"],
-			["bunker", "right"],
-		]);
-	});
-	it("keeps a crossing on a capped list, even past a nearer bank", () => {
-		const hazards = hazardsInPlay(
-			p(0),
-			p(0.003),
-			{
-				holeLine: [p(0), p(0.003)],
-				bunkers: [square(0.0005, 0.0003)],
-				water: [
-					square(0.001, 0.0003),
-					square(0.0015, -0.0003),
-					square(0.0025, 0),
-				],
-			},
-			{ limit: 3 },
-		);
+	it("lists every hazard in play, however many", () => {
+		const hazards = hazardsInPlay(p(0), p(0.003), {
+			holeLine: [p(0), p(0.003)],
+			bunkers: [square(0.0005, 0.0003), square(0.0025, 0.0003)],
+			water: [
+				square(0.001, 0.0003),
+				square(0.0015, -0.0003),
+				square(0.002, 0),
+				square(0.0027, 0),
+			],
+		});
 		expect(hazards.map((h) => [h.kind, h.side])).toEqual([
 			["bunker", "right"],
 			["water", "right"],
+			["water", "left"],
+			["water", "center"],
+			["bunker", "right"],
 			["water", "center"],
 		]);
 	});
@@ -292,7 +274,7 @@ describe("aiming along a dogleg", () => {
 	});
 
 	it("lists every target far to near, hazards with their side", () => {
-		const rows = railTargets(tee, anchors, geo, 4);
+		const rows = railTargets(tee, anchors, geo);
 		expect(rows.map((r) => r.kind)).toEqual([
 			"back",
 			"center",
@@ -307,28 +289,26 @@ describe("aiming along a dogleg", () => {
 	});
 
 	it("aims the green's rows as far away as they say", () => {
-		for (const row of railTargets(tee, anchors, geo, 0).slice(0, 3)) {
+		for (const row of railTargets(tee, anchors, geo).slice(0, 3)) {
 			expect(haversineMeters(tee, row.at)).toBeCloseTo(row.meters, 0);
 		}
 	});
 
-	it("leaves out what lies behind you and the cap", () => {
+	it("leaves out what lies behind you", () => {
 		const beyond = { lat: corner.lat, lng: 5 + east(40) };
-		expect(railTargets(beyond, anchors, geo, 4).map((r) => r.kind)).toEqual([
+		expect(railTargets(beyond, anchors, geo).map((r) => r.kind)).toEqual([
 			"back",
 			"center",
 			"front",
 		]);
-		const capped = railTargets(tee, anchors, geo, 0);
-		expect(capped.some((r) => r.kind === "bunker")).toBe(false);
 	});
 
 	it("lists only the middle of a green without an outline", () => {
 		const bare = { ...geo, greens: [] };
 		const point = holeAnchors(bare);
 		if (!point) throw new Error("no anchors");
-		const kinds = railTargets(tee, point, bare, 0).map((r) => r.kind);
-		expect(kinds).toEqual(["center", "dogleg"]);
+		const kinds = railTargets(tee, point, bare).map((r) => r.kind);
+		expect(kinds).toEqual(["center", "dogleg", "bunker"]);
 	});
 
 	it("steps along the line of play and around the corner", () => {

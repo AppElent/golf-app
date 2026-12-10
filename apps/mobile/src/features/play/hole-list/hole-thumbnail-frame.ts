@@ -36,8 +36,8 @@ export function thumbnailFrame(
 	const { center, heading, metersPerPoint } = holeCamera({
 		from: tee,
 		green,
-		height: THUMBNAIL.height,
-		insets: { top: 0, bottom: 0 },
+		...THUMBNAIL,
+		insets: { top: 0, bottom: 0, left: 0, right: 0 },
 		greenView: false,
 	});
 	const middle = { x: THUMBNAIL.width / 2, y: THUMBNAIL.height / 2 };

@@ -1,22 +1,37 @@
-import { distanceValue, type Units } from "@fairway/core/format";
+import type { Units } from "@fairway/core/format";
 import type { LatLng } from "@fairway/core/geo";
 import type { HoleAnchors, HoleGeometry } from "@fairway/core/hole-view";
-import { type RailTarget, railTargets } from "@fairway/core/hole-view";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { railTargets } from "@fairway/core/hole-view";
+import {
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { haptics } from "../../../feedback/haptics";
-import { useI18n } from "../../../i18n";
+import { fmt, useI18n } from "../../../i18n";
 import { course, radius } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { HudGlass } from "../hud/hud-glass";
-import { hudLayout, isLargeHudText } from "../hud/hud-layout";
-import { hudStyles, hudTextCap } from "../hud/hud-styles";
+import { hudLayout } from "../hud/hud-layout";
+import { hudStyles } from "../hud/hud-styles";
 import { isAimedAt } from "./play-model";
-import { railHazardLimit, railRowText } from "./rail-text";
+import {
+	RAIL_GAP,
+	RAIL_PADDING,
+	type RailLayout,
+	type RailRow,
+	railLayout,
+	railRowHeight,
+} from "./rail-layout";
+import { railRowText } from "./rail-text";
 
 /** Every named target far to near; a tap puts the ring there. */
 export function PlayRail({
 	top,
 	bottom,
+	width,
 	anchors,
 	geometry,
 	player,
@@ -27,6 +42,7 @@ export function PlayRail({
 	top: number;
 	/** Where the rail has to end, from the screen's bottom edge. */
 	bottom: number;
+	width: number;
 	anchors: HoleAnchors;
 	geometry: HoleGeometry;
 	player: LatLng;
@@ -35,58 +51,68 @@ export function PlayRail({
 	onAim: (target: LatLng) => void;
 }) {
 	const { height, fontScale } = useWindowDimensions();
-	const rows = railTargets(
-		player,
-		anchors,
-		geometry,
-		railHazardLimit(height - top - bottom, fontScale),
+	const room = height - top - bottom;
+	const layout = railLayout(
+		railTargets(player, anchors, geometry),
+		room,
+		fontScale,
 	);
 	// Two targets can share a place (the green without its outline).
-	const selected = rows.find((row) => isAimedAt(target, row.at));
+	const selected = layout.rows.find((row) => isAimedAt(target, row.at));
+	const rows = layout.rows.map((row) => (
+		<Row
+			key={`${row.kind}${row.side ?? ""}${row.at.lat},${row.at.lng}`}
+			row={row}
+			layout={layout}
+			units={units}
+			selected={row === selected}
+			onPress={() => {
+				haptics.selectionChanged();
+				onAim(row.at);
+			}}
+		/>
+	));
 	return (
-		<HudGlass
-			capsule={false}
-			style={[
-				styles.rail,
-				{
-					top,
-					width:
-						hudLayout[
-							isLargeHudText(fontScale) ? "railWidthLarge" : "railWidth"
-						],
-				},
-			]}
-		>
-			{rows.map((row) => (
-				<RailRow
-					key={`${row.kind}${row.side ?? ""}${row.at.lat},${row.at.lng}`}
-					row={row}
-					units={units}
-					selected={row === selected}
-					onPress={() => {
-						haptics.selectionChanged();
-						onAim(row.at);
-					}}
-				/>
-			))}
+		<HudGlass capsule={false} style={[styles.rail, { top, width }]}>
+			{layout.scrolls ? (
+				<ScrollView
+					testID="rail-scroll"
+					style={{ maxHeight: room }}
+					contentContainerStyle={styles.rows}
+					indicatorStyle="white"
+				>
+					{rows}
+				</ScrollView>
+			) : (
+				<View style={styles.rows}>{rows}</View>
+			)}
 		</HudGlass>
 	);
 }
 
-function RailRow({
+function Row({
 	row,
+	layout: { form, scale },
 	units,
 	selected,
 	onPress,
 }: {
-	row: RailTarget;
+	row: RailRow;
+	layout: RailLayout;
 	units: Units;
 	selected: boolean;
 	onPress: () => void;
 }) {
 	const { t } = useI18n();
-	const { label, carry, spoken } = railRowText(row, units, selected, t.play);
-	const big = row.kind === "center";
+	const { label, number, carry, spoken } = railRowText(
+		row,
+		units,
+		selected,
+		t.play,
+	);
+	const size = row.kind === "center" ? form.big : form.number;
+	const muted = selected ? styles.onSelected : hudStyles.onHudMuted;
+	const carryStyle = [styles.carry, muted];
 	return (
 		<Pressable
 			testID={`rail-${row.kind}`}
@@ -96,6 +122,9 @@ function RailRow({
 			onPress={onPress}
 			style={({ pressed }) => [
 				styles.row,
+				// Not a minimum: the text measures a point more than its lines, and
+				// the column was chosen to fit on these heights.
+				{ height: railRowHeight(row, form, scale) },
 				selected && styles.rowSelected,
 				pressed && hudStyles.pressed,
 			]}
@@ -103,37 +132,45 @@ function RailRow({
 			<View style={styles.label}>
 				{selected ? <View style={styles.ring} /> : null}
 				<AppText
-					variant="railLabel"
+					variant={form.label.variant}
 					numberOfLines={1}
-					maxFontSizeMultiplier={hudTextCap.railLabel}
-					style={selected ? styles.onSelected : hudStyles.onHudMuted}
+					maxFontSizeMultiplier={scale}
+					style={[{ lineHeight: form.label.lineHeight }, muted]}
 				>
 					{label}
 				</AppText>
 			</View>
 			<AppText
-				variant={big ? "metric" : "titleSm"}
+				variant={size.variant}
 				numberOfLines={1}
 				adjustsFontSizeToFit
-				maxFontSizeMultiplier={
-					big ? hudTextCap.railNumberBig : hudTextCap.railNumber
-				}
-				style={[styles.number, selected && styles.onSelected]}
+				maxFontSizeMultiplier={scale}
+				style={[
+					styles.number,
+					{ lineHeight: size.lineHeight },
+					selected && styles.onSelected,
+				]}
 			>
-				{distanceValue(row.meters, units)}
+				{number}
+				{carry && !form.carry.ownLine ? (
+					<AppText
+						variant={form.carry.variant}
+						maxFontSizeMultiplier={scale}
+						style={carryStyle}
+					>
+						{`–${carry}`}
+					</AppText>
+				) : null}
 			</AppText>
-			{carry ? (
+			{carry && form.carry.ownLine ? (
 				<AppText
-					variant="caption"
+					variant={form.carry.variant}
 					numberOfLines={1}
 					adjustsFontSizeToFit
-					maxFontSizeMultiplier={hudTextCap.carry}
-					style={[
-						styles.carry,
-						selected ? styles.onSelected : hudStyles.onHudMuted,
-					]}
+					maxFontSizeMultiplier={scale}
+					style={[{ lineHeight: form.carry.lineHeight }, carryStyle]}
 				>
-					{carry}
+					{fmt(t.play.railCarry, { n: carry })}
 				</AppText>
 			) : null}
 		</Pressable>
@@ -141,18 +178,16 @@ function RailRow({
 }
 
 const styles = StyleSheet.create({
-	rail: {
-		position: "absolute",
-		left: hudLayout.railLeft,
-		paddingVertical: 4,
-		gap: 2,
-	},
+	rail: { position: "absolute", left: hudLayout.railLeft, overflow: "hidden" },
+	rows: { paddingVertical: RAIL_PADDING, gap: RAIL_GAP },
 	row: {
 		marginHorizontal: 4,
-		paddingVertical: 6,
-		paddingHorizontal: 6,
+		// Right-aligned; "412–421" needs what the left side can spare.
+		paddingLeft: 2,
+		paddingRight: 6,
 		borderRadius: radius.lg,
 		alignItems: "flex-end",
+		justifyContent: "center",
 	},
 	rowSelected: { backgroundColor: course.targetSelected },
 	label: { flexDirection: "row", alignItems: "center", gap: 4 },
@@ -164,6 +199,6 @@ const styles = StyleSheet.create({
 		borderColor: course.target,
 	},
 	number: { color: course.hudText, fontVariant: ["tabular-nums"] },
-	carry: { fontWeight: "600", fontVariant: ["tabular-nums"] },
+	carry: { fontWeight: "600", letterSpacing: 0, fontVariant: ["tabular-nums"] },
 	onSelected: { color: course.target },
 });
