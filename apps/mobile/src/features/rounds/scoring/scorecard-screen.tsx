@@ -1,5 +1,6 @@
 import { useMutation } from "convex/react";
-import { useRouter } from "expo-router";
+import { usePreventRemove, useRouter } from "expo-router";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { api } from "../../../convex/api";
 import { useSubmit } from "../../../convex/use-submit";
@@ -40,11 +41,21 @@ export function ScorecardScreen() {
 	const game = useGame();
 	const abandon = useMutation(api.rounds.abandon);
 	const submit = useSubmit();
+	// Abandoning deletes the round with its scores, so until it settles nothing
+	// here leads back to entering them. `submit` stays pending after a success;
+	// `abandoned` lifts the hold then, so the screen can close.
+	const [abandoned, setAbandoned] = useState(false);
+	const abandoning = submit.pending && !abandoned;
+	usePreventRemove(abandoning, () => {});
 
 	const header = (
 		<NavHeader
 			title={t.scorecard.title}
-			left={{ label: t.common.done, onPress: () => router.back() }}
+			left={{
+				label: t.common.done,
+				onPress: () => router.back(),
+				disabled: abandoning,
+			}}
 			right={
 				active
 					? {
@@ -95,6 +106,7 @@ export function ScorecardScreen() {
 		await submit.run(() => abandon({ roundId }), {
 			errorFallback: t.scorecard.abandonError,
 			onSuccess: () => {
+				setAbandoned(true);
 				if (round.simulated) endSimulation();
 				router.dismissAll();
 			},
@@ -151,11 +163,14 @@ export function ScorecardScreen() {
 						received={standing ? received : undefined}
 						gameRows={text.cardRows()}
 						currentHole={round.currentHoleIndex}
-						onHolePress={(hole) =>
-							router.push({
-								pathname: "/score",
-								params: { hole: String(hole) },
-							})
+						onHolePress={
+							abandoning
+								? undefined
+								: (hole) =>
+										router.push({
+											pathname: "/score",
+											params: { hole: String(hole) },
+										})
 						}
 					/>
 				</InsetSection>
@@ -171,7 +186,7 @@ export function ScorecardScreen() {
 				) : null}
 				<GhostButton
 					label={t.scorecard.abandon}
-					onPress={onAbandon}
+					onPress={() => void onAbandon()}
 					loading={submit.pending}
 					disabled={pending}
 					tone="danger"
