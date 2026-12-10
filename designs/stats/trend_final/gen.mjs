@@ -1,4 +1,4 @@
-// Writes the APP-1287 artboards (.dc.html) from one data set. Run: node designs/stats/trend_round1/gen.mjs
+// Writes the APP-1287 artboards (.dc.html) from one data set. Run: node designs/stats/trend_final/gen.mjs
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +46,6 @@ const CSS = `body{margin:0;background:#e4e7e1;font-family:-apple-system,BlinkMac
 .fn{font-size:13px;color:var(--muted);line-height:1.35}
 .big{font-size:52px;font-weight:600;letter-spacing:-1.5px;line-height:1.05}
 .hero{display:flex;flex-direction:column;gap:14px;padding-bottom:4px}
-.herotop{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;font-weight:500;color:var(--muted)}
 .lg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .pick{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 0;border:0;border-top:1px solid var(--sep);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
@@ -93,7 +92,7 @@ function series(all) {
 	const counts = new Set(order.slice(0, count).map(([, i]) => i));
 	return { ds, line, count, counts, idx: index(all), best: Math.min(...ds) };
 }
-function chart(all, { w, h = 132, sel, fs = 12, invert = false }) {
+function chart(all, { w, h = 132, sel, fs = 12 }) {
 	const s = series(all);
 	const n = s.ds.length;
 	const gutter = fs > 14 ? 34 : 26;
@@ -103,7 +102,7 @@ function chart(all, { w, h = 132, sel, fs = 12, invert = false }) {
 	let hi = Math.ceil(Math.max(...vals) / 5) * 5;
 	if (hi - lo < 10) hi = lo + 10;
 	const pad = 8;
-	const y = (v) => { const t = (v - lo) / (hi - lo); return pad + (h - pad * 2) * (invert ? 1 - t : t); };
+	const y = (v) => { const t = (v - lo) / (hi - lo); return pad + (h - pad * 2) * t; };
 	const cw = pw / n;
 	const x = (i) => cw * (i + 0.5);
 	const ticks = [];
@@ -122,7 +121,7 @@ function chart(all, { w, h = 132, sel, fs = 12, invert = false }) {
 	});
 	const label = `Indicatieve handicap ${nl(s.idx)}. Laatste ${n} rondes, ${s.count} ${s.count === 1 ? "telt" : "tellen"} mee, beste ${nl(s.best)}.`;
 	return `<div role="img" aria-label="${label}">
-<div style="display:flex;justify-content:space-between;font-size:${fs}px;font-weight:500;color:var(--muted);padding-bottom:4px"><span>Differential per ronde</span><span>${invert ? "↓" : "↑"} beter</span></div>
+<div style="display:flex;justify-content:space-between;font-size:${fs}px;font-weight:500;color:var(--muted);padding-bottom:4px"><span>Differential per ronde</span><span>↑ beter</span></div>
 <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="display:block">${g}</svg>
 <div style="display:flex;justify-content:space-between;font-size:${fs}px;font-weight:500;color:var(--muted);padding:4px ${gutter}px 0 0"><span>${n} rondes geleden</span><span>Laatste ronde</span></div>
 </div>`;
@@ -147,25 +146,16 @@ function pickRow(all, sel, big = false) {
 </button>`;
 }
 const ADJ = { 3: "Met 3 rondes telt je beste ronde, met 2 slagen aftrek.", 4: "Met 4 rondes telt je beste ronde, met 1 slag aftrek.", 6: "Met 6 rondes tellen je 2 beste, met 1 slag aftrek." };
-function heroA(all, { w, sel, h, invert }) {
+function heroA(all, { w, sel, h }) {
 	const s = series(all);
 	const n = s.ds.length;
 	return `<div class="card hero">
 <div><div class="lbl">Indicatieve handicap</div><div class="big">${nl(s.idx)}</div><div class="fn">Uit je laatste ${n} rondes. Geen officiële handicap.${ADJ[n] ? ` ${ADJ[n]}` : ""}</div></div>
-${chart(all, { w: w - 32, sel, h, invert })}
+${chart(all, { w: w - 32, sel, h })}
 ${legend(all)}
 ${pickRow(all, sel)}
 </div>`;
 }
-function spark(all) {
-	const t = all.map((_, i) => index(all.slice(0, i + 1))).filter((v) => v !== null);
-	const lo = Math.min(...t), sp = Math.max(...t) - lo || 1;
-	const p = t.map((v, i) => [4 + (i * 112) / (t.length - 1), 4 + (36 * (v - lo)) / sp]);
-	const l = p.at(-1);
-	return `<svg width="120" height="44" viewBox="0 0 120 44" aria-hidden="true" style="flex:none"><path d="${p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="${l[0]}" cy="${l[1].toFixed(1)}" r="3.5" fill="var(--accent)"></circle></svg>`;
-}
-const heroB = (all) => `<div class="card"><div class="herotop"><div><div class="lbl">Indicatieve handicap</div><div class="big">${nl(index(all))}</div><div class="fn">Uit je laatste 20 rondes. Geen officiële handicap.</div></div>${spark(all)}</div></div>`;
-const sectionB = (all, { w, sel }) => `<div><h2 class="hdr">Handicapverloop</h2><div class="card hero">${chart(all, { w: w - 32, sel })}${legend(all)}${pickRow(all, sel)}</div></div>`;
 const leak = (n) => `<button class="card leak" type="button" aria-label="Je grootste lek: drie-putts, in je laatste ${n} rondes 2,4 per ronde, in je 5 beste rondes 0,8. Kost je zo'n 1,6 slag per ronde. Open details.">
 <div class="lhead"><span class="lbl">Je grootste lek</span>${CHEV}</div>
 <div style="font-size:22px;font-weight:800;letter-spacing:-.3px">Drie-putts</div>
@@ -248,9 +238,7 @@ renderVals() { return {}; }
 };
 const row = (h) => `<div class="r">${h}</div>`;
 
-board("TR-Stats", "APP-1287 A (aanbevolen) · verloop in de handicapkaart", 892, 940, row(phone("Licht · 25 rondes, laatste 20 in beeld", "light", s25) + phone("Donker · punt van 22 nov aangetikt", "dark", heroA(D25, { w: 350, sel: 17 }) + LEAK)));
-board("TR-AltB", "APP-1287 B · apart blok onder het lek", 892, 1260, row(both("handicapkaart blijft zoals nu", heroB(D25) + LEAK + sectionB(D25, { w: 350, sel: 19 }) + averages(AV20.slice(0, 3)), { h: 1160 })));
-board("TR-Axis", "APP-1287 As omgekeerd · laag onderin (alternatief)", 892, 520, row(["light", "dark"].map((t) => `<div class="col"><div class="cap">${t === "light" ? "Licht" : "Donker"} · lage differential onderin</div><div class="th-${t}" style="background:var(--bg);color:var(--text);padding:20px;border-radius:24px;width:350px">${heroA(D25, { w: 350, sel: 19, invert: true })}</div></div>`).join("")));
+board("TR-Stats", "APP-1287 Verloop in de handicapkaart", 892, 940, row(phone("Licht · 25 rondes, laatste 20 in beeld", "light", s25) + phone("Donker · punt van 22 nov aangetikt", "dark", heroA(D25, { w: 350, sel: 17 }) + LEAK)));
 board("TR-Par", "APP-1287 Per par · balken rond par, verder gescrold", 892, 940, row(both("verder gescrold, tussen Gemiddelden en Scores", averages(AV20.slice(3)) + strip(P20) + scores, { title: false })));
 board("TR-States", "APP-1287 Staten · 0, 2, 3, 8 en 25 rondes", 2206, 1844, ["light", "dark"].map((t) => row([["0 rondes", s0], ["2 rondes: nog geen grafiek", s2], ["3 rondes: 1 telt mee", s3], ["8 rondes: 2 tellen mee", s8], ["25 rondes: 8 van de laatste 20", s25]].map(([c, b]) => phone(`${t === "light" ? "Licht" : "Donker"} · ${c}`, t, b)).join(""))).join(""));
 const SE = { w: 375, h: 667, radius: 12, pad: 44 };

@@ -1,4 +1,4 @@
-// Screenshots every artboard. Run from the repo root: node designs/stats/trend_round1/shoot.mjs
+// Screenshots every artboard. Run from the repo root: node designs/stats/trend_final/shoot.mjs
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
