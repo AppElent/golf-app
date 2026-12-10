@@ -176,6 +176,17 @@ describe("stopping the round from Home (APP-1457)", () => {
 		expect(mockPush.mock.calls).toEqual([["/play"]]);
 	});
 
+	it("says in its own words that stopping failed (APP-1456)", async () => {
+		mockAbandon.mockRejectedValueOnce(
+			new Error(
+				"[CONVEX M(rounds:abandon)] [Request ID: 1] Server Error\nUncaught Error: Round not found.",
+			),
+		);
+		await home(1);
+		await startNew();
+		expect(mockToastError.mock.calls).toEqual([["Could not stop the round."]]);
+	});
+
 	it("resumes from the card when no stop is running", async () => {
 		await home(1);
 		expect(card()).toBeEnabled();

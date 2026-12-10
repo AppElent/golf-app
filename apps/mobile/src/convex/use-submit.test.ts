@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { runSubmit } from "./use-submit";
 
 function screen() {
@@ -88,29 +89,31 @@ describe("runSubmit", () => {
 		expect(onSuccess).toHaveBeenCalledTimes(1);
 	});
 
-	it("shows the server's message, without its stack, and lets the user retry", async () => {
+	it("shows the screen's own text when the server fails, and lets the user retry", async () => {
 		const { state, hooks } = screen();
 		const onSuccess = jest.fn();
 		await runSubmit(
 			async () => {
 				throw new Error(
-					"[Request ID: 42] Round not found.\n    at handler (rounds.ts:1)",
+					"[CONVEX M(rounds:abandon)] [Request ID: 42] Server Error\nUncaught Error: Round not found.\n    at handler (rounds.ts:1)",
 				);
 			},
 			hooks,
 			{ errorFallback: "Failed", onSuccess },
 		);
-		expect(state.error).toBe("Round not found.");
+		expect(state.error).toBe("Failed");
 		expect(state.pending).toBe(false);
 		expect(onSuccess).not.toHaveBeenCalled();
 	});
 
-	it("falls back when the failure has no message to show", async () => {
+	it("shows the message the server sent on purpose", async () => {
 		const { state, hooks } = screen();
-		await runSubmit(() => Promise.reject("nope"), hooks, {
-			errorFallback: "Failed",
-		});
-		expect(state.error).toBe("Failed");
+		await runSubmit(
+			() => Promise.reject(new ConvexError("Round not found.")),
+			hooks,
+			{ errorFallback: "Failed" },
+		);
+		expect(state.error).toBe("Round not found.");
 	});
 
 	it("hands the message to onError instead, when there is one", async () => {
@@ -120,7 +123,7 @@ describe("runSubmit", () => {
 			errorFallback: "Failed",
 			onError,
 		});
-		expect(onError).toHaveBeenCalledWith("Nope.");
+		expect(onError).toHaveBeenCalledWith("Failed");
 		expect(state.error).toBeNull();
 		expect(state.pending).toBe(false);
 	});

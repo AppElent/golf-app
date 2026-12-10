@@ -75,7 +75,8 @@ export function convexCallFailure(
 /** The client's own rejection of an action whose connection dropped. */
 const CONNECTION_LOST = "Connection lost while action was in flight";
 
-function isConvexError(error: unknown): boolean {
+/** A refusal the server sent on purpose; `data` is what it threw. */
+export function isConvexError(error: unknown): error is { data?: unknown } {
 	return (
 		typeof error === "object" &&
 		error !== null &&
