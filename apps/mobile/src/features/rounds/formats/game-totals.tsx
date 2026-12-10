@@ -19,7 +19,7 @@ export function GameTotals(totals: Totals) {
 export function GameResultCard({ kicker, title, sub, list }: GameResult) {
 	const styles = useThemedStyles(createStyles);
 	return (
-		<View style={styles.card}>
+		<View style={[styles.card, styles.resultCard]}>
 			<View accessible style={styles.result}>
 				<AppText variant="footnote">{kicker}</AppText>
 				<AppText variant="title">{title}</AppText>
@@ -58,6 +58,8 @@ const createStyles = (colors: Tokens) =>
 			backgroundColor: colors.surface,
 			borderRadius: radius.lg,
 		},
+		// As the score card and the scorecard under it on the round detail.
+		resultCard: { borderRadius: radius.contentCard, borderCurve: "continuous" },
 		result: { gap: spacing.xs },
 		row: {
 			flexDirection: "row",

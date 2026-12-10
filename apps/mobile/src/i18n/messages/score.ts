@@ -72,6 +72,13 @@ export const scorecardEn = {
 	abandonError: "Could not abandon the round. Check your connection.",
 	editHole: "Edit hole {n}",
 	missing: "{name}: no score",
+	/** The line above a nine at the large text sizes: "Out · par 36". */
+	nineLine: "{nine} · par {par}",
+	/** VoiceOver, one side's nine: "Eric, Out 44: hole 1 5, hole 2 6". */
+	rowSpoken: "{name}, {nine}: {holes}",
+	holeSpoken: "hole {n} {score}",
+	pickedUp: "picked up",
+	notPlayed: "not played",
 };
 
 export const handicapTableEn = {
@@ -161,6 +168,11 @@ export const scorecardNl: typeof scorecardEn = {
 	abandonError: "Ronde stoppen mislukt. Controleer je verbinding.",
 	editHole: "Hole {n} bewerken",
 	missing: "{name}: geen score",
+	nineLine: "{nine} · par {par}",
+	rowSpoken: "{name}, {nine}: {holes}",
+	holeSpoken: "hole {n} {score}",
+	pickedUp: "opgeraapt",
+	notPlayed: "niet gespeeld",
 };
 
 export const handicapTableNl: typeof handicapTableEn = {

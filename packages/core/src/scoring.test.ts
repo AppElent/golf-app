@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+	fillStep,
 	formatVsPar,
 	markForToPar,
 	nineTotals,
 	RESULT_BUCKETS,
 	resultBucket,
-	scoreMark,
 	stablefordPoints,
 	stablefordTotal,
 	strokesPerHole,
@@ -124,17 +124,19 @@ describe("totals", () => {
 	});
 });
 
-describe("scoreMark", () => {
-	it("classifies against par", () => {
-		expect(scoreMark(4, 2)).toBe("eagle");
-		expect(scoreMark(4, 3)).toBe("birdie");
-		expect(scoreMark(4, 4)).toBe("par");
-		expect(scoreMark(4, 5)).toBe("bogey");
-		expect(scoreMark(4, 6)).toBe("double");
-		expect(scoreMark(4, 9)).toBe("double");
-	});
-	it("returns null when strokes are missing", () => {
-		expect(scoreMark(4, null)).toBeNull();
+describe("fillStep", () => {
+	it.each([
+		[-4, "eagle"],
+		[-3, "eagle"],
+		[-2, "eagle"],
+		[-1, "birdie"],
+		[0, "par"],
+		[1, "bogey"],
+		[2, "double"],
+		[3, "triple"],
+		[7, "triple"],
+	] as const)("fills %i to par as %s", (toPar, step) => {
+		expect(fillStep(toPar)).toBe(step);
 	});
 });
 
@@ -159,7 +161,7 @@ describe("resultBucket", () => {
 		expect(resultBucket(3)).toBe("double");
 	});
 
-	it("leaves the scorecard notation unchanged", () => {
+	it("counts a triple as a double", () => {
 		expect(markForToPar(-3)).toBe("eagle");
 		expect(RESULT_BUCKETS).toEqual([
 			"albatross",

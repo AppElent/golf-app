@@ -38,17 +38,32 @@ export const darkColors = {
 	scrim: "rgba(0, 0, 0, 0.6)",
 	/**
 	 * Scoring marks, one per result bucket (`ResultBucket` in
-	 * `@fairway/core/scoring`): the Stats distribution, the round recap and the
-	 * scorecard grid. Marks, not text, so each reaches 3:1 against bg, surface
-	 * and surface2 (`tokens.test.ts`). Under par is warm, par is green, over par
-	 * is cool.
+	 * `@fairway/core/scoring`), for bars without a number in Stats. Marks, not
+	 * text, so each reaches 3:1 against bg, surface and surface2
+	 * (`tokens.test.ts`). Under par is green, par is grey, over par is red.
 	 */
-	albatross: "#f27bd6",
-	eagle: "#ff9f0a",
-	birdie: "#ff6f5e",
-	par: "#3fbf7a",
-	bogey: "#5aaeff",
-	double: "#8e8cff",
+	albatross: "#b5f0cd",
+	eagle: "#6fdc9f",
+	birdie: "#34a56a",
+	par: "#7f8d84",
+	bogey: "#cf6a5b",
+	double: "#ff7a6b",
+	/**
+	 * Scoring fills, one per `FillStep` but par, which has none: a scorecard
+	 * cell or a swatch, with the number that goes on it (4.5:1,
+	 * `tokens.test.ts`). The pale ones are below 3:1 on a card, so never draw a
+	 * chart mark in a fill.
+	 */
+	eagleFill: "#3fbf7a",
+	onEagleFill: "#03130a",
+	birdieFill: "#1d5236",
+	onBirdieFill: "#d6f4e2",
+	bogeyFill: "#5c2b26",
+	onBogeyFill: "#ffd7cf",
+	doubleFill: "#9c3a2d",
+	onDoubleFill: "#ffffff",
+	tripleFill: "#e45a4b",
+	onTripleFill: "#1a0402",
 	/** Chart bars that are not the point (the leak detail's other rounds): a
 	 *  mark, at least 3:1 against surface. */
 	chartOther: "#6d7b72",
@@ -83,12 +98,22 @@ export const lightColors: Tokens = {
 	accentFill: "#1a7348",
 	onDanger: "#ffffff",
 	scrim: "rgba(0, 0, 0, 0.4)",
-	albatross: "#b0308f",
-	eagle: "#c07000",
-	birdie: "#c8372b",
-	par: "#1a7348",
-	bogey: "#2b6cc4",
-	double: "#4b48b8",
+	albatross: "#0b3a22",
+	eagle: "#14593a",
+	birdie: "#1f8a55",
+	par: "#6f7a71",
+	bogey: "#d4503f",
+	double: "#9c1f1a",
+	eagleFill: "#17683f",
+	onEagleFill: "#ffffff",
+	birdieFill: "#b9e3c7",
+	onBirdieFill: "#0c3a21",
+	bogeyFill: "#f9d6cf",
+	onBogeyFill: "#6e1b12",
+	doubleFill: "#ee8c7c",
+	onDoubleFill: "#3f0a04",
+	tripleFill: "#b8302a",
+	onTripleFill: "#ffffff",
 	chartOther: "#8b958c",
 	sand: "#c9a35a",
 	onSand: "#1d1608",

@@ -2,6 +2,7 @@ import type { Messages } from "../../../i18n/messages/en";
 import {
 	markCounts,
 	roundTiles,
+	scoreFigures,
 	shareCardStats,
 	shareFileName,
 	shareMessage,
@@ -11,6 +12,7 @@ import {
 const copy = {
 	score: "Score",
 	toPar: "To par",
+	teamScore: "Team score",
 	net: "Net",
 	points: "Points",
 	differential: "Differential",
@@ -123,6 +125,85 @@ describe("shareCardStats", () => {
 	it("has room for the first three stats", () => {
 		expect(shareCardStats(tiles())).toEqual([net, differential, putts]);
 	});
+
+	it("keeps the points of a stableford round", () => {
+		expect(shareCardStats(tiles({ format: "stableford" }))).toEqual([
+			net,
+			{ label: "Points", value: "30" },
+			differential,
+		]);
+	});
+});
+
+describe("scoreFigures", () => {
+	const figures = (
+		over: Partial<Parameters<typeof scoreFigures>[0]> = {},
+		input: Partial<TilesInput> = {},
+	) =>
+		scoreFigures({
+			tiles: tiles(input),
+			format: input.format ?? "stroke",
+			scored: 18,
+			holes: 18,
+			pickedUp: 0,
+			copy,
+			...over,
+		});
+
+	it("leads with score and to-par", () => {
+		expect(figures()).toEqual({
+			figures: [
+				{ label: "Score", value: "90" },
+				{ label: "To par", value: "+18" },
+			],
+			partial: null,
+			stats: [net, differential, putts, fairways, greens],
+		});
+	});
+
+	it("leads a stableford round with score and points, and shows each once", () => {
+		expect(figures({}, { format: "stableford" })).toEqual({
+			figures: [
+				{ label: "Score", value: "90", sub: "+18" },
+				{ label: "Points", value: "30" },
+			],
+			partial: null,
+			stats: [net, differential, putts, fairways, greens],
+		});
+	});
+
+	it("names a scramble's score after the team", () => {
+		expect(
+			figures({}, { format: "scramble" }).figures.map(({ label }) => label),
+		).toEqual(["Team score", "To par"]);
+	});
+
+	it("says over how many holes the score is", () => {
+		expect(figures({ scored: 17, pickedUp: 1 }).partial).toEqual({
+			scored: 17,
+			holes: 18,
+			pickedUp: 1,
+		});
+	});
+
+	it("has dashes and nothing else before the first score", () => {
+		expect(
+			figures(
+				{ scored: 0, pickedUp: 1 },
+				{
+					format: "stableford",
+					owner: { scored: 0, total: 0, toPar: null, points: 0 },
+				},
+			),
+		).toEqual({
+			figures: [
+				{ label: "Score", value: "–" },
+				{ label: "Points", value: "–" },
+			],
+			partial: null,
+			stats: [],
+		});
+	});
 });
 
 describe("markCounts", () => {
@@ -162,6 +243,25 @@ describe("shareMessage", () => {
 			"Out 45 · In 45",
 			"Birdie 1 · Par 10 · Bogey 5 · Double 2",
 			"Putts 34 · Fairways 8/14 · Greens 6/18",
+			"",
+			"Shared from Fairway",
+		]);
+	});
+
+	it("keeps the points of a stableford round on the headline", () => {
+		expect(
+			shareMessage({
+				...base,
+				tiles: tiles({ format: "stableford" }),
+			}).split("\n"),
+		).toEqual([
+			"⛳ Welderen",
+			"Saturday · Yellow",
+			"",
+			"Score 90 · To par +18 · Net 72 (E) · Points 30",
+			"Out 45 · In 45",
+			"Birdie 1 · Par 10 · Bogey 5 · Double 2",
+			"Differential 15.3 · Putts 34 · Fairways 8/14 · Greens 6/18",
 			"",
 			"Shared from Fairway",
 		]);

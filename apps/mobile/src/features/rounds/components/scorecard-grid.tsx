@@ -1,10 +1,15 @@
 import { holeLabel } from "@fairway/core/format";
+import { nineRanges } from "@fairway/core/scoring";
+import type { ReactNode } from "react";
 import {
-	nineRanges,
-	type ResultBucket,
-	type ScoreMark,
-} from "@fairway/core/scoring";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+	Pressable,
+	type StyleProp,
+	StyleSheet,
+	useWindowDimensions,
+	View,
+	type ViewProps,
+	type ViewStyle,
+} from "react-native";
 import { fmt, plural, useI18n } from "../../../i18n";
 import {
 	radius,
@@ -14,16 +19,35 @@ import {
 	useTokens,
 } from "../../../theme";
 import { AppText } from "../../../ui/text";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import type { GameCell, GameRow } from "../formats/game-text";
+import { SCORE_FILLS } from "./score-fill";
 import type { CardHole, CardPlayerRow } from "./scorecard-model";
 
-const CELL = 28;
+const ROW = 34;
+const GAME_ROW = 32;
 const DOT = 4;
-/** Clear space between the stroke dots and a score box, so a boxed bogey never touches them. */
-const DOTS_GAP = 3;
-/** Room above a score box for the stroke dots and the gap. */
-const DOTS_ROOM = DOT + DOTS_GAP;
+/** Room above a score cell for the stroke dots and the 2 pt that keep them off the fill. */
+const DOTS_ROOM = DOT + 2;
+/** Nine cells share the card's width, so their numbers can only grow this much. */
+const GRID_FONT_SCALE = 1.2;
+/** Name and total columns; a single nine's total column fits "Totaal". */
+const COLUMNS = { name: 42, total: 30 };
+const SOLO_COLUMNS = { name: 38, total: 44 };
+/** Names this short nearly fit their column; "Team 1" and "Team 2" must stay apart. */
+const FIT_NAME = 6;
 
+const HIDDEN: ViewProps = {
+	accessibilityElementsHidden: true,
+	importantForAccessibility: "no-hide-descendants",
+};
+
+/**
+ * The hole-by-hole scorecard, as wide as the card it is in. With `onHolePress`
+ * every cell is a button; without it a screen reader gets one element per side
+ * per nine. From `STACK_FONT_SCALE` the names and totals move to a line of
+ * their own, so nine cells get the whole width.
+ */
 export function ScorecardGrid({
 	holes,
 	players,
@@ -45,11 +69,14 @@ export function ScorecardGrid({
 }) {
 	const { t, locale } = useI18n();
 	const styles = useThemedStyles(createStyles);
+	const large = useWindowDimensions().fontScale >= STACK_FONT_SCALE;
 	const ranges = nineRanges(holes.length);
+	const solo = ranges.length === 1;
+	const columns = large ? null : solo ? SOLO_COLUMNS : COLUMNS;
+	const readOnly = !onHolePress;
 	const label = (i: number) => holeLabel(holes[i].ref);
-	// A read-only card (a finished round) has nothing to edit.
-	const editLabel = (i: number) =>
-		onHolePress ? fmt(t.scorecard.editHole, { n: label(i) }) : undefined;
+	const nineName = (nine: number) =>
+		solo ? t.scorecard.total : nine === 0 ? t.scorecard.out : t.scorecard.in;
 
 	const strokesHint = (p: number, i: number) => {
 		const count = received?.[p]?.[i] ?? 0;
@@ -57,146 +84,257 @@ export function ScorecardGrid({
 		// A plus handicap gives strokes back on the easiest holes.
 		const copy = count > 0 ? t.formats.getsStroke : t.formats.givesStroke;
 		return fmt(plural(locale, Math.abs(count), copy), {
-			name: players[p]?.name ?? "",
+			name: players[p].name,
 		});
 	};
-
-	const cellText = ({
-		nr,
-		missing,
-		strokes,
-	}: CardPlayerRow["cells"][number]) =>
-		nr ? "–" : missing ? "?" : (strokes?.toString() ?? "");
-	// Also on a read-only card: "?" alone says little.
-	const cellLabel = (row: CardPlayerRow, p: number, i: number) =>
-		row.cells[i].missing
-			? [
-					editLabel(i) ?? fmt(t.score.title, { n: label(i) }),
-					fmt(t.scorecard.missing, { name: players[p]?.name ?? "" }),
-				].join(", ")
-			: editLabel(i);
+	const spokenScore = (p: number, i: number) => {
+		const { nr, missing, strokes } = rows[p].cells[i];
+		if (nr) return t.scorecard.pickedUp;
+		if (missing) return fmt(t.scorecard.missing, { name: players[p].name });
+		return strokes?.toString() ?? t.scorecard.notPlayed;
+	};
+	const spokenRow = (p: number, nine: number, indices: readonly number[]) =>
+		fmt(t.scorecard.rowSpoken, {
+			name: players[p].name,
+			nine: [nineName(nine), rows[p].nines[nine] || null]
+				.filter(Boolean)
+				.join(" "),
+			holes: indices
+				.map((i) =>
+					fmt(t.scorecard.holeSpoken, {
+						n: label(i),
+						score: spokenScore(p, i),
+					}),
+				)
+				.join(", "),
+		});
+	const editLabel = (p: number, i: number) =>
+		[
+			fmt(t.scorecard.editHole, { n: label(i) }),
+			// A missing score already names its player.
+			rows[p].cells[i].missing ? null : players[p].name,
+			spokenScore(p, i),
+		]
+			.filter(Boolean)
+			.join(", ");
 
 	return (
-		<View style={styles.blocks}>
+		<View style={styles.nines}>
 			{ranges.map(({ from, to }, nine) => {
 				const indices = Array.from({ length: to - from }, (_, i) => from + i);
-				const parSum = indices.reduce((sum, i) => sum + holes[i].par, 0);
-				const totalLabel =
-					ranges.length === 1
-						? t.scorecard.total
-						: nine === 0
-							? t.scorecard.out
-							: t.scorecard.in;
+				const par = indices.reduce((sum, i) => sum + holes[i].par, 0);
+				const total = (p: number) => rows[p].nines[nine] || "";
 				return (
-					<ScrollView
-						key={from}
-						horizontal
-						showsHorizontalScrollIndicator={false}
-						contentContainerStyle={styles.card}
-					>
-						<View>
-							<View style={[styles.row, styles.headRow]}>
-								<NameCell text={t.scorecard.hole} strong />
-								{indices.map((i) => (
-									<Pressable
-										key={i}
-										disabled={!onHolePress}
-										onPress={() => onHolePress?.(i)}
-										accessibilityRole={onHolePress ? "button" : undefined}
-										accessibilityLabel={editLabel(i)}
-										style={[styles.cell, i === currentHole && styles.current]}
-									>
-										<AppText variant="label" style={styles.headText}>
-											{label(i)}
-										</AppText>
-									</Pressable>
-								))}
-								<View style={[styles.cell, styles.sumCell]}>
-									<AppText
-										variant="label"
-										numberOfLines={1}
-										style={styles.headText}
-									>
-										{totalLabel}
+					<View key={from}>
+						{large ? (
+							<View
+								{...(readOnly ? HIDDEN : undefined)}
+								style={styles.aboveRow}
+							>
+								<AppText variant="secondary">
+									{fmt(t.scorecard.nineLine, { nine: nineName(nine), par })}
+								</AppText>
+								{rows.length === 1 ? (
+									<AppText style={[styles.total, styles.aboveTotal]}>
+										{total(0)}
 									</AppText>
-								</View>
+								) : null}
 							</View>
-							<View style={styles.row}>
-								<NameCell text={t.scorecard.par} />
-								{indices.map((i) => (
-									<View key={i} style={styles.cell}>
-										<AppText variant="footnote" style={styles.num}>
-											{holes[i].par}
-										</AppText>
-									</View>
-								))}
-								<View style={[styles.cell, styles.sumCell]}>
-									<AppText variant="footnote" style={styles.num}>
-										{parSum}
-									</AppText>
-								</View>
-							</View>
-							{rows.map((row, p) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: players are fixed at round start
-								<View key={p} style={styles.row}>
-									<NameCell text={players[p]?.name ?? ""} strong />
-									{indices.map((i) => (
-										<Pressable
-											key={i}
-											disabled={!onHolePress}
-											onPress={() => onHolePress?.(i)}
-											accessibilityLabel={cellLabel(row, p, i)}
-											accessibilityHint={strokesHint(p, i)}
-											style={[styles.cell, styles.scoreCell]}
-										>
-											<StrokeDots count={received?.[p]?.[i] ?? 0} />
-											<Marked
-												mark={row.cells[i].mark}
-												result={row.cells[i].result}
-												text={cellText(row.cells[i])}
-												missing={row.cells[i].missing}
-											/>
-										</Pressable>
-									))}
-									<View style={[styles.cell, styles.sumCell]}>
-										<AppText style={[styles.num, styles.sum]}>
-											{row.nines[nine] || ""}
-										</AppText>
-									</View>
+						) : null}
+						<Line
+							{...(readOnly ? HIDDEN : undefined)}
+							columns={columns}
+							style={styles.headRow}
+							name={<GridText strong>{t.scorecard.hole}</GridText>}
+							total={
+								<GridText strong fit>
+									{nineName(nine)}
+								</GridText>
+							}
+						>
+							{indices.map((i) => (
+								<Cell
+									key={i}
+									onPress={onHolePress && (() => onHolePress(i))}
+									label={fmt(t.scorecard.editHole, { n: label(i) })}
+									style={i === currentHole && styles.current}
+								>
+									<GridText strong>{label(i)}</GridText>
+								</Cell>
+							))}
+						</Line>
+						<Line
+							{...(readOnly ? HIDDEN : undefined)}
+							columns={columns}
+							name={<GridText>{t.scorecard.par}</GridText>}
+							total={<GridText>{par}</GridText>}
+						>
+							{indices.map((i) => (
+								<View key={i} style={styles.cell}>
+									<GridText>{holes[i].par}</GridText>
 								</View>
 							))}
-							{gameRows.map(({ label: name, cells }, g) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: one row per side, fixed order
-								<View key={g} style={[styles.row, styles.gameRow]}>
-									<NameCell text={name} />
+						</Line>
+						{rows.map((row, p) => (
+							<View
+								// biome-ignore lint/suspicious/noArrayIndexKey: players are fixed at round start
+								key={p}
+								accessible={readOnly}
+								accessibilityLabel={
+									readOnly ? spokenRow(p, nine, indices) : undefined
+								}
+							>
+								{large && rows.length > 1 ? (
+									<View style={styles.aboveRow}>
+										<AppText style={styles.sideName}>{players[p].name}</AppText>
+										<AppText style={[styles.total, styles.aboveTotal]}>
+											{total(p)}
+										</AppText>
+									</View>
+								) : null}
+								<Line
+									columns={columns}
+									name={
+										<GridText strong fit={players[p].name.length <= FIT_NAME}>
+											{players[p].name}
+										</GridText>
+									}
+									total={
+										<AppText
+											numberOfLines={1}
+											maxFontSizeMultiplier={GRID_FONT_SCALE}
+											style={styles.total}
+										>
+											{total(p)}
+										</AppText>
+									}
+								>
 									{indices.map((i) => (
-										<View key={i} style={styles.cell}>
+										<Cell
+											key={i}
+											onPress={onHolePress && (() => onHolePress(i))}
+											label={editLabel(p, i)}
+											hint={strokesHint(p, i)}
+											style={received && styles.underDots}
+										>
+											<StrokeDots count={received?.[p]?.[i] ?? 0} />
+											<ScoreCell cell={row.cells[i]} />
+										</Cell>
+									))}
+								</Line>
+							</View>
+						))}
+						{gameRows.map(({ label: name, cells }, g) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: one row per side, fixed order
+							<View key={g} style={styles.gameRow}>
+								{large ? (
+									<AppText variant="secondary" style={styles.gameName}>
+										{name}
+									</AppText>
+								) : null}
+								<Line
+									columns={columns}
+									style={styles.gameLine}
+									name={
+										<GridText fit={name.length <= FIT_NAME}>{name}</GridText>
+									}
+								>
+									{indices.map((i) => (
+										<View key={i} style={[styles.cell, styles.gameCell]}>
 											<GameChip cell={cells[i]} />
 										</View>
 									))}
-									<View style={[styles.cell, styles.sumCell]} />
-								</View>
-							))}
-						</View>
-					</ScrollView>
+								</Line>
+							</View>
+						))}
+					</View>
 				);
 			})}
 		</View>
 	);
 }
 
-function NameCell({ text, strong }: { text: string; strong?: boolean }) {
+/** One row: name, nine equal cells, total. Without `columns` only the cells. */
+function Line({
+	columns,
+	name,
+	total,
+	style,
+	children,
+	...rest
+}: ViewProps & {
+	columns: { name: number; total: number } | null;
+	name: ReactNode;
+	total?: ReactNode;
+}) {
 	const styles = useThemedStyles(createStyles);
 	return (
-		<View style={styles.nameCell}>
-			<AppText
-				variant={strong ? "label" : "footnote"}
-				numberOfLines={1}
-				style={strong ? styles.headText : undefined}
-			>
-				{text}
-			</AppText>
+		<View {...rest} style={[styles.line, style]}>
+			{columns ? (
+				<View style={[styles.name, { width: columns.name }]}>{name}</View>
+			) : null}
+			{children}
+			{columns ? (
+				<View style={[styles.totalCell, { width: columns.total }]}>
+					{total}
+				</View>
+			) : null}
 		</View>
+	);
+}
+
+/** One of a row's nine cells: a button when there is something to edit. */
+function Cell({
+	onPress,
+	label,
+	hint,
+	style,
+	children,
+}: {
+	onPress?: () => void;
+	/** What the button says; a read-only row speaks for its cells. */
+	label: string;
+	hint?: string;
+	style?: StyleProp<ViewStyle>;
+	children: ReactNode;
+}) {
+	const styles = useThemedStyles(createStyles);
+	return onPress ? (
+		<Pressable
+			onPress={onPress}
+			accessibilityRole="button"
+			accessibilityLabel={label}
+			accessibilityHint={hint}
+			style={[styles.cell, style]}
+		>
+			{children}
+		</Pressable>
+	) : (
+		<View style={[styles.cell, style]}>{children}</View>
+	);
+}
+
+function GridText({
+	strong,
+	fit,
+	children,
+}: {
+	strong?: boolean;
+	/** Shrinks instead of truncating, without a lower limit on iOS: short text only. */
+	fit?: boolean;
+	children: ReactNode;
+}) {
+	const styles = useThemedStyles(createStyles);
+	return (
+		<AppText
+			variant="footnote"
+			numberOfLines={1}
+			adjustsFontSizeToFit={fit}
+			maxFontSizeMultiplier={GRID_FONT_SCALE}
+			style={[styles.tabular, strong && styles.strong]}
+		>
+			{children}
+		</AppText>
 	);
 }
 
@@ -232,6 +370,8 @@ function GameChip({ cell }: { cell: GameCell | null }) {
 		>
 			<AppText
 				variant="caption"
+				numberOfLines={1}
+				adjustsFontSizeToFit
 				maxFontSizeMultiplier={1.1}
 				style={[
 					styles.chipText,
@@ -255,50 +395,38 @@ const CHIP_STYLES = {
 } as const;
 
 /**
- * Classic notation: a circle under par (two for an eagle or better), a box
- * over par (two for a double or worse). The shape takes the result's scoring
- * colour; the number stays in text colour so it keeps 4.5:1.
+ * A result in its colour step: a filled circle under par, a filled square over
+ * par, the bare number on par. "–" is a picked-up hole, "?" a missing score.
  */
-function Marked({
-	mark,
-	result,
-	text,
-	missing,
+function ScoreCell({
+	cell: { strokes, step, nr, missing },
 }: {
-	mark: ScoreMark | null;
-	result: ResultBucket | null;
-	text: string;
-	missing: boolean;
+	cell: CardPlayerRow["cells"][number];
 }) {
 	const styles = useThemedStyles(createStyles);
 	const colors = useTokens();
-	const shape =
-		mark === "birdie"
-			? styles.circle
-			: mark === "eagle"
-				? [styles.circle, styles.double]
-				: mark === "bogey"
-					? styles.box
-					: mark === "double"
-						? [styles.box, styles.double]
-						: null;
+	const fill = step && SCORE_FILLS[step];
 	return (
 		<View
-			testID={shape && result ? `mark-${result}` : undefined}
+			testID={fill ? `fill-${step}` : undefined}
 			style={[
-				styles.mark,
-				shape,
-				shape && result ? { borderColor: colors[result] } : null,
+				styles.score,
+				fill && {
+					backgroundColor: colors[fill.fill],
+					borderRadius: fill.round ? radius.pill : radius.sm,
+				},
 			]}
 		>
 			<AppText
+				numberOfLines={1}
+				maxFontSizeMultiplier={GRID_FONT_SCALE}
 				style={[
-					styles.num,
-					(mark === "birdie" || mark === "eagle") && styles.under,
+					styles.tabular,
+					fill && [styles.onFill, { color: colors[fill.ink] }],
 					missing && styles.missing,
 				]}
 			>
-				{text}
+				{nr ? "–" : missing ? "?" : strokes}
 			</AppText>
 		</View>
 	);
@@ -306,18 +434,8 @@ function Marked({
 
 const createStyles = (colors: Tokens) =>
 	StyleSheet.create({
-		blocks: { gap: spacing.md },
-		card: {
-			backgroundColor: colors.surface,
-			borderRadius: radius.lg,
-			paddingVertical: spacing.xs,
-			paddingHorizontal: spacing.sm,
-		},
-		row: {
-			flexDirection: "row",
-			alignItems: "center",
-			minHeight: CELL + 8,
-		},
+		nines: { gap: 14 },
+		line: { flexDirection: "row", alignItems: "center", minHeight: ROW },
 		headRow: {
 			borderBottomWidth: StyleSheet.hairlineWidth,
 			borderBottomColor: colors.separator,
@@ -326,7 +444,45 @@ const createStyles = (colors: Tokens) =>
 			borderTopWidth: StyleSheet.hairlineWidth,
 			borderTopColor: colors.separator,
 		},
-		// Above the score box, never on it: the box starts at DOTS_ROOM.
+		gameLine: { minHeight: GAME_ROW },
+		gameCell: { minHeight: GAME_ROW },
+		gameName: { paddingTop: spacing.xs },
+		/** The large text sizes: what the name and total columns held. */
+		aboveRow: {
+			flexDirection: "row",
+			flexWrap: "wrap",
+			alignItems: "baseline",
+			columnGap: spacing.md,
+			paddingVertical: spacing.xs,
+		},
+		aboveTotal: { marginLeft: "auto" },
+		sideName: { flexShrink: 1, fontWeight: "700" },
+		name: { paddingRight: 2 },
+		totalCell: { alignItems: "flex-end" },
+		total: { fontWeight: "800", fontVariant: ["tabular-nums"] },
+		cell: {
+			flex: 1,
+			alignSelf: "stretch",
+			minHeight: ROW,
+			paddingHorizontal: 1,
+			alignItems: "center",
+			justifyContent: "center",
+		},
+		// Every cell of a row with dots, so its numbers stay on one line.
+		underDots: {
+			justifyContent: "flex-start",
+			paddingTop: DOTS_ROOM,
+			paddingBottom: 2,
+		},
+		current: { backgroundColor: colors.accentDim, borderRadius: radius.sm },
+		score: {
+			width: "100%",
+			// Keeps a row a row on a wide screen.
+			maxWidth: 36,
+			aspectRatio: 1,
+			alignItems: "center",
+			justifyContent: "center",
+		},
 		dots: {
 			position: "absolute",
 			top: 0,
@@ -348,8 +504,8 @@ const createStyles = (colors: Tokens) =>
 			borderColor: colors.accent,
 		},
 		chip: {
-			minWidth: CELL - 2,
-			minHeight: 22,
+			alignSelf: "stretch",
+			height: 20,
 			alignItems: "center",
 			justifyContent: "center",
 			borderRadius: radius.sm,
@@ -371,29 +527,8 @@ const createStyles = (colors: Tokens) =>
 		onAccent: { color: colors.onAccent },
 		onInk: { color: colors.bg },
 		plainText: { color: colors.textMuted },
-		nameCell: { width: 52, paddingRight: spacing.xs },
-		cell: {
-			width: CELL,
-			height: CELL + 8,
-			alignItems: "center",
-			justifyContent: "center",
-		},
-		scoreCell: { justifyContent: "flex-start", paddingTop: DOTS_ROOM },
-		// Fits "Totaal" (nl) on one line at the default text size.
-		sumCell: { width: CELL + 24 },
-		current: { backgroundColor: colors.accentDim, borderRadius: radius.sm },
-		headText: { color: colors.text, fontWeight: "700" },
-		num: { fontVariant: ["tabular-nums"], textAlign: "center" },
-		sum: { fontWeight: "800" },
+		strong: { color: colors.text, fontWeight: "700" },
+		tabular: { fontVariant: ["tabular-nums"] },
+		onFill: { fontWeight: "700" },
 		missing: { color: colors.danger, fontWeight: "700" },
-		under: { fontWeight: "700" },
-		mark: {
-			width: 26,
-			height: 26,
-			alignItems: "center",
-			justifyContent: "center",
-		},
-		circle: { borderRadius: 13, borderWidth: 1.5 },
-		box: { borderWidth: 1.5 },
-		double: { borderWidth: 3 },
 	});

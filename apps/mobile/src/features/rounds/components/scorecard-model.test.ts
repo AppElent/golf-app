@@ -19,7 +19,7 @@ describe("cardRows", () => {
 		expect(row.nines).toEqual([3, 6]);
 		expect(row.total).toBe(9);
 		expect(row.toPar).toBe("+1");
-		expect(row.cells[0].mark).toBe("birdie");
+		expect(row.cells[0].step).toBe("birdie");
 		expect(row.scored).toBe(2);
 		expect(row.points).toBe(3 + 0);
 	});
@@ -30,7 +30,7 @@ describe("cardRows", () => {
 			[{ holeIndex: 0, playerIndex: 0, strokes: 9, nr: true }],
 			[holes.map(() => 0)],
 		);
-		expect(row.cells[0]).toMatchObject({ strokes: null, mark: null, nr: true });
+		expect(row.cells[0]).toMatchObject({ strokes: null, step: null, nr: true });
 		expect(row.nines).toEqual([0]);
 		expect(row.toPar).toBeNull();
 	});
