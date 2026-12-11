@@ -103,6 +103,23 @@ export const ENTRIES = [
 		},
 	},
 	{
+		key: "convexDeployment",
+		infisicalKey: "convex-deployment",
+		description: "Selected Convex deployment for local tooling.",
+		secret: false,
+		lands: {
+			"local-tooling": {
+				name: "CONVEX_DEPLOYMENT",
+				environments: ["local"],
+				// Never written from Infisical: a cloud deployment in .env.local makes
+				// the local Convex guard deny every anonymous Convex command.
+				suppliedIn: {
+					local: "workspace prepare or `convex dev`",
+				},
+			},
+		},
+	},
+	{
 		key: "convexDeployKey",
 		infisicalKey: "convex-deploy-key",
 		description:
