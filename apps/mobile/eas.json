@@ -18,28 +18,14 @@
 				"SENTRY_DISABLE_AUTO_UPLOAD": "true"
 			}
 		},
-		"preview": {
+		"preview-internal": {
+			"distribution": "internal",
 			"autoIncrement": true,
 			"channel": "preview",
 			"environment": "preview",
+			"android": { "buildType": "apk" },
 			"env": {
 				"APP_VARIANT": "preview",
-				"SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
-				"pnpm_config_verify_deps_before_run": "false"
-			}
-		},
-		"preview-internal": {
-			"extends": "preview",
-			"distribution": "internal",
-			"android": { "buildType": "apk" }
-		},
-		"test": {
-			"extends": "preview-internal",
-			"channel": "test",
-			"environment": "development",
-			"env": {
-				"APP_VARIANT": "test",
-				"SENTRY_DISABLE_AUTO_UPLOAD": "true",
 				"SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
 				"pnpm_config_verify_deps_before_run": "false"
 			}
