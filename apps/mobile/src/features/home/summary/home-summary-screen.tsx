@@ -119,7 +119,13 @@ export function HomeSummaryScreen() {
 						pressed && styles.pressed,
 					]}
 				>
-					<View style={[styles.resumeText, !stacked && styles.resumeBeside]}>
+					{/* A new view when the layout switches. React Native keeps the size
+					    Yoga cached along the old direction, and `flex: 1` reuses it: the
+					    height in the column became the width in the row (APP-1549). */}
+					<View
+						key={stacked ? "above" : "beside"}
+						style={[styles.resumeText, !stacked && styles.resumeBeside]}
+					>
 						<AppText variant="label" style={styles.resumeEyebrow}>
 							{resumeLines.eyebrow}
 						</AppText>
