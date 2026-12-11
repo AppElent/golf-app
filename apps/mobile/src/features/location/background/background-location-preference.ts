@@ -1,16 +1,16 @@
 import * as Location from "expo-location";
 import { useSyncExternalStore } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import {
 	PREFERENCE_KEYS,
 	readPreference,
 	writePreference,
 } from "../../../prefs/local-preference";
 
-/** Half-second reads while the iOS prompt may be up (15 s). */
-const PROMPT_POLLS = 30;
-/** Reads to give a prompt to appear before concluding there is none (2 s). */
-const NO_PROMPT_POLLS = 4;
+/** Time between two reads of the permission while the iOS prompt may be up. */
+const READ_EVERY_MS = 500;
+/** Reads before giving up on a prompt that shows no sign of an answer (60 s). */
+const ANSWER_READS = 120;
 
 const listeners = new Set<() => void>();
 /** Counts the choices made, so a slow prompt never undoes a later one. */
@@ -42,6 +42,27 @@ export function useBackgroundLocationPreferred(): boolean {
 }
 
 /**
+ * iOS offers "Change to Always" once, until location is "not determined" again
+ * (after "Allow Once", or "Ask Next Time" in Settings). Runs at launch, before
+ * anything asks for location, and before each request here.
+ */
+export async function forgetAlwaysAskedIfReset(): Promise<void> {
+	if (!alwaysAsked()) return;
+	try {
+		const { status } = await Location.getForegroundPermissionsAsync();
+		if (status === Location.PermissionStatus.UNDETERMINED) {
+			writePreference(PREFERENCE_KEYS.alwaysLocationAsked, "no");
+		}
+	} catch {
+		// Keeps what was known.
+	}
+}
+
+function alwaysAsked(): boolean {
+	return readPreference(PREFERENCE_KEYS.alwaysLocationAsked) === "yes";
+}
+
+/**
  * Turn the preference on (asking for Always first) or off. Resolves to the
  * stored state, plus whether Always was refused: iOS asks for it only once, so
  * the user has to go to Settings.
@@ -54,36 +75,49 @@ export async function setBackgroundLocationPreferred(
 		store(false);
 		return { on: false, needsSettings: false };
 	}
-	// The system prompt takes the app out of "active" for as long as it is up.
-	let prompted = false;
-	let promptOpen = false;
+	// iOS 27 sends nothing while a prompt is open, then "inactive" and "active"
+	// right after each other, about half a second after the last one closes. Older
+	// versions are "inactive" for as long as a prompt is up.
+	let away = false;
+	let closed = false;
 	const appState = AppState.addEventListener("change", (state) => {
-		promptOpen = state !== "active";
-		prompted ||= promptOpen;
+		away = state !== "active";
+		closed = !away;
 	});
 	try {
+		await forgetAlwaysAskedIfReset();
 		const fg = await Location.requestForegroundPermissionsAsync();
 		if (!fg.granted) return { on: false, needsSettings: !fg.canAskAgain };
 		const before = await Location.getBackgroundPermissionsAsync();
-		prompted = false;
+		closed = false;
 		let bg = await Location.requestBackgroundPermissionsAsync();
-		// iOS resolves at once with "when in use" while its "Change to Always"
-		// prompt is still up, and sends no event when it closes: re-read for a
-		// while.
+		// On iOS that resolves with "when in use" while the prompt is still up, and
+		// an open prompt looks just like no prompt. So wait for it to close, unless
+		// iOS has asked before and will not ask now.
+		const mayBeOpen =
+			Platform.OS === "ios" &&
+			!before.granted &&
+			before.canAskAgain &&
+			!alwaysAsked();
+		let answered = !before.canAskAgain;
 		for (
 			let i = 0;
-			!bg.granted && before.canAskAgain && i < PROMPT_POLLS;
+			!bg.granted && !answered && choice === choices && i < ANSWER_READS;
 			i++
 		) {
-			const answered = prompted && !promptOpen;
-			await new Promise((r) => setTimeout(r, 500));
+			// Another prompt may follow the one that closed, so see it stay closed.
+			const settled = !mayBeOpen || closed;
+			await new Promise((r) => setTimeout(r, READ_EVERY_MS));
 			bg = await Location.getBackgroundPermissionsAsync();
-			if (answered || (!prompted && i + 1 >= NO_PROMPT_POLLS)) break;
+			answered = settled && !away;
+		}
+		if (mayBeOpen) {
+			writePreference(PREFERENCE_KEYS.alwaysLocationAsked, "yes");
 		}
 		if (choice !== choices) {
 			return { on: backgroundLocationPreferred(), needsSettings: false };
 		}
-		if (!bg.granted) return { on: false, needsSettings: !promptOpen };
+		if (!bg.granted) return { on: false, needsSettings: answered };
 	} catch {
 		return { on: false, needsSettings: false };
 	} finally {

@@ -425,7 +425,11 @@ after reading the contact sheets; never `--replace` an existing set without Eric
   with a fix on the hole being played, never in a simulated round. A start iOS
   refuses reaches Sentry once per launch as "Live hole card refused", with the
   error class only; Live Activities switched off in Settings is not reported. On iOS the "Change to
-  Always" prompt answers late; `background-location-preference.ts` re-reads for 15 s.
+  Always" request resolves while its prompt is still open. iOS 27 does not report an
+  open prompt, only `inactive` then `active` after it closes, so
+  `background-location-preference.ts` waits for that (60 s at most) and remembers
+  on the phone that iOS has asked (`fairway:always-location-asked`): the next time
+  no prompt comes and it explains Settings at once.
 - Monitoring: Sentry project `appelent/fairway` (`src/monitoring/`). Errors
   only — no tracing, replay, sessions or screenshots — with user, request and
   console breadcrumbs dropped (`options.ts`). Reports from preview/production
