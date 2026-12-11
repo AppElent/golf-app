@@ -17,7 +17,8 @@ it("prepares a new worktree before the thread starts, and never stops it", () =>
 });
 
 it("plans no Convex deployment for the worktree", () => {
-	const command = action.command.replace(/ \|\| true$/, " --dry-run");
+	// Always a dry run, also when the command loses its `|| true`.
+	const command = `${action.command.replace(/ \|\| true$/, "")} --dry-run`;
 	const { status, stdout } = spawnSync("bash", ["-c", command], { cwd: root, encoding: "utf8" });
 	expect(status).toBe(0);
 	expect(stdout).toContain("write local environment files");
