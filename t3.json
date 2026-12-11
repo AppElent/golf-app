@@ -4,7 +4,7 @@
 	"scripts": [
 		{
 			"name": "Prepare worktree",
-			"command": "node scripts/workspace.mjs prepare --editor t3",
+			"command": "node scripts/workspace.mjs prepare --editor t3 --backend none --seed false || true",
 			"icon": "configure",
 			"runOnWorktreeCreate": true,
 			"async": false
