@@ -1,5 +1,6 @@
 import { hasFairway } from "@fairway/core/round";
 import { SymbolView } from "expo-symbols";
+import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { haptics } from "../../../feedback/haptics";
 import { fmt, useI18n } from "../../../i18n";
@@ -20,6 +21,7 @@ import { PlayerAvatar } from "./player-avatar";
 import { CIRCLE_FONT_SCALE, RoundButton } from "./round-button";
 import {
 	fewerPutts,
+	longestResult,
 	ownerQuickStrokes,
 	resultBadge,
 	type ScoreDraft,
@@ -45,17 +47,23 @@ export function OwnerScoreCard({
 	received: number;
 	stableford: boolean;
 	/**
-	 * The result goes under the name and both wrap instead of being cut. The
-	 * avatar gives its width to the name.
+	 * The result always goes under the name, and the avatar gives its width to
+	 * the name. The card's height then follows the result.
 	 */
 	stacked: boolean;
-	game?: { points: number | null };
+	/** `hasPoints`: its holes earn points, once every player has a score. */
+	game?: { points: number | null; hasPoints: boolean };
 	onChange: (patch: ScoreDraftPatch) => void;
 }) {
 	const { t } = useI18n();
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
 	const strokes = draft.strokes ?? par;
+	// The result's own line comes out of the space around the big number, so the
+	// other players keep their room on an iPhone SE. Compact until measured: a
+	// card that starts too tall makes the sheet think no player fits under it.
+	const [resultUnder, setResultUnder] = useState(true);
+	const compact = resultUnder && !stacked;
 
 	const setStrokes = (next: number) => {
 		haptics.selectionChanged();
@@ -80,52 +88,44 @@ export function OwnerScoreCard({
 		]);
 	};
 
-	const lines = stacked ? undefined : 1;
-	const title = (
-		<AppText
-			variant="row"
-			numberOfLines={lines}
-			style={!stacked && styles.name}
-		>
-			{name}
-		</AppText>
-	);
-	const result = (
-		<>
-			<View style={[styles.badge, stacked && styles.badgeStacked]}>
-				<AppText variant="label" numberOfLines={lines} style={styles.badgeText}>
-					{resultBadge({
-						draft,
-						par,
-						received,
-						stableford,
-						game,
-						copy: t.score,
-					})}
-				</AppText>
-			</View>
-			<RoundButton
-				label={t.score.more}
-				glyph="⋯"
-				size={34}
-				background={colors.surface}
-				onPress={openMenu}
-			/>
-		</>
+	const context = { par, received, stableford, copy: t.score };
+	const result = resultBadge({ ...context, draft, game });
+	const more = (
+		<RoundButton
+			label={t.score.more}
+			glyph="⋯"
+			size={34}
+			background={colors.surface}
+			onPress={openMenu}
+		/>
 	);
 
 	return (
-		<View style={styles.card}>
+		<View style={[styles.card, compact && styles.cardCompact]}>
 			{stacked ? (
 				<View style={styles.headStacked}>
-					{title}
-					<View style={[styles.head, styles.resultLine]}>{result}</View>
+					<AppText variant="row">{name}</AppText>
+					<View style={[styles.head, styles.resultLine]}>
+						<ResultBadge text={result} rounded />
+						{more}
+					</View>
 				</View>
 			) : (
 				<View style={styles.head}>
 					<PlayerAvatar name={name} size={34} />
-					{title}
-					{result}
+					<NameAndResult
+						name={name}
+						result={result}
+						longest={longestResult({
+							...context,
+							game: game && {
+								points: game.hasPoints ? (game.points ?? 0) : null,
+							},
+						})}
+						under={resultUnder}
+						onUnderChange={setResultUnder}
+					/>
+					{more}
 				</View>
 			)}
 
@@ -150,7 +150,7 @@ export function OwnerScoreCard({
 					<AppText
 						variant="hero"
 						maxFontSizeMultiplier={1.1}
-						style={styles.heroNumber}
+						style={[styles.heroNumber, compact && styles.heroNumberCompact]}
 					>
 						{draft.nr ? "–" : strokes}
 					</AppText>
@@ -261,6 +261,69 @@ export function OwnerScoreCard({
 	);
 }
 
+/**
+ * The result beside the name, or under it when the longest result of the hole
+ * does not fit there. The room is that of the longest result, so the buttons
+ * below stay in place while the score changes.
+ */
+function NameAndResult({
+	name,
+	result,
+	longest,
+	under,
+	onUnderChange,
+}: {
+	name: string;
+	result: string;
+	longest: string;
+	/** Where the row wrapped the result to, as `onUnderChange` reported it. */
+	under: boolean;
+	onUnderChange: (under: boolean) => void;
+}) {
+	const styles = useThemedStyles(createStyles);
+	return (
+		<View style={styles.nameAndResult}>
+			<AppText variant="row" style={styles.name}>
+				{name}
+			</AppText>
+			<View
+				testID="result-room"
+				style={styles.resultRoom}
+				onLayout={(event) => onUnderChange(event.nativeEvent.layout.x === 0)}
+			>
+				<View
+					style={styles.hidden}
+					accessibilityElementsHidden
+					importantForAccessibility="no-hide-descendants"
+				>
+					<ResultBadge text={longest} rounded={under} />
+				</View>
+				<View style={[styles.result, under && styles.resultUnder]}>
+					<ResultBadge text={result} rounded={under} />
+				</View>
+			</View>
+		</View>
+	);
+}
+
+function ResultBadge({
+	text,
+	rounded,
+}: {
+	text: string;
+	/** A pill's round ends would cut the corners of a wrapped result. */
+	rounded: boolean;
+}) {
+	const styles = useThemedStyles(createStyles);
+	return (
+		<View style={[styles.badge, rounded && styles.badgeRounded]}>
+			<AppText variant="label" style={styles.badgeText}>
+				{text}
+			</AppText>
+		</View>
+	);
+}
+
 function CountTile({
 	label,
 	value,
@@ -339,10 +402,23 @@ const createStyles = (colors: Tokens) =>
 			padding: 14,
 			gap: 12,
 		},
+		cardCompact: { gap: spacing.sm },
 		head: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
 		headStacked: { gap: spacing.xs },
 		resultLine: { justifyContent: "space-between" },
-		name: { flex: 1, minWidth: 0 },
+		nameAndResult: {
+			flex: 1,
+			flexDirection: "row",
+			flexWrap: "wrap",
+			alignItems: "center",
+			columnGap: spacing.sm,
+			rowGap: spacing.xs,
+		},
+		name: { flexGrow: 1, flexShrink: 1 },
+		resultRoom: { flexShrink: 1 },
+		hidden: { opacity: 0 },
+		result: { ...StyleSheet.absoluteFill, alignItems: "flex-end" },
+		resultUnder: { alignItems: "flex-start" },
 		badge: {
 			flexShrink: 1,
 			backgroundColor: colors.accentDim,
@@ -350,8 +426,7 @@ const createStyles = (colors: Tokens) =>
 			paddingHorizontal: 10,
 			paddingVertical: spacing.xs,
 		},
-		// A pill's round ends would cut the corners of a wrapped result.
-		badgeStacked: { borderRadius: radius.lg },
+		badgeRounded: { borderRadius: radius.lg },
 		badgeText: { color: colors.accentInk, fontWeight: "700" },
 		hero: {
 			flexDirection: "row",
@@ -365,6 +440,8 @@ const createStyles = (colors: Tokens) =>
 			alignItems: "center",
 		},
 		heroNumber: { fontVariant: ["tabular-nums"], lineHeight: 74 },
+		// Only the empty part under the digits: a lower line height cuts them.
+		heroNumberCompact: { marginBottom: -spacing.md },
 		quickRow: {
 			flexDirection: "row",
 			justifyContent: "center",

@@ -138,6 +138,9 @@ Designers and coding agents start from it; product decisions below still bind th
   action of a `FormScreen` scrolls as the last item of the form instead of staying
   fixed at the bottom (APP-1477). On iOS the owner card of the score sheet scrolls
   with the flight from that size too, with its result under the name (APP-1490).
+  Below that size the result goes under the name when the longest result of the
+  hole does not fit beside it, and the card scrolls only when no other player fits
+  under it (APP-1519).
 - **Copy:** every string is in `src/i18n/messages/*` in English and Dutch.
 - **The Score hole pill** uses `radius.pill`, like every other pill.
 

@@ -40,7 +40,7 @@ import { HoleResultBox, StandingBox } from "../formats/game-boxes";
 import { newlyDecided, withHole } from "../formats/game-text";
 import { useGame } from "../formats/use-game";
 import { type ActiveRound, useActiveRound } from "../use-active-round";
-import { FlightRow } from "./flight-row";
+import { FLIGHT_ROW_HEIGHT, FlightRow } from "./flight-row";
 import { OwnerScoreCard } from "./owner-score-card";
 import {
 	flightDetail,
@@ -91,6 +91,8 @@ function ScoreSheet({
 	const styles = useThemedStyles(createStyles);
 	const colors = useTokens();
 	const { fontScale } = useWindowDimensions();
+	// The text size at which the fixed owner card left the flight no room.
+	const [crampedAt, setCrampedAt] = useState<number | null>(null);
 	const navBarHeight = useHeaderHeight();
 	const saveHole = useMutation(api.rounds.saveHole);
 	const { round, holes, scores } = active;
@@ -240,9 +242,11 @@ function ScoreSheet({
 		});
 	const saveLabel = saving ? t.score.saving : t.score.save;
 	const ios = Platform.OS === "ios";
-	// At the accessibility text sizes the owner card can fill an iPhone SE, so
-	// it scrolls with the flight instead of staying fixed above it.
-	const ownerScrolls = ios && fontScale >= ACCESSIBILITY_FONT_SCALE;
+	const accessibilityText = ios && fontScale >= ACCESSIBILITY_FONT_SCALE;
+	// The owner card scrolls with the flight instead of staying fixed above it
+	// when it can fill an iPhone SE: at the accessibility text sizes, or when a
+	// wrapped name or standing leaves no room for one player under it.
+	const ownerScrolls = accessibilityText || crampedAt === fontScale;
 
 	const top = (
 		<>
@@ -259,9 +263,14 @@ function ScoreSheet({
 					draft={drafts[OWNER_INDEX]}
 					received={received[OWNER_INDEX]}
 					stableford={stableford}
-					stacked={ownerScrolls}
+					stacked={accessibilityText}
 					game={
-						saved.standing ? { points: gamePoints(OWNER_INDEX) } : undefined
+						saved.standing
+							? {
+									points: gamePoints(OWNER_INDEX),
+									hasPoints: saved.standing.kind === "sixes",
+								}
+							: undefined
 					}
 					onChange={(patch) => update(OWNER_INDEX, patch)}
 				/>
@@ -356,6 +365,15 @@ function ScoreSheet({
 						)}
 					</View>
 					<ScrollView
+						onLayout={({ nativeEvent }) => {
+							const { height } = nativeEvent.layout;
+							if (
+								rows.length > 0 &&
+								!ownerScrolls &&
+								height < FLIGHT_ROW_HEIGHT
+							)
+								setCrampedAt(fontScale);
+						}}
 						style={styles.sheet}
 						contentContainerStyle={[
 							styles.column,

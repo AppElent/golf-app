@@ -25,6 +25,8 @@ import {
 /** Below this the name needs the avatar's and gaps' room (iPhone SE). */
 const NARROW_WIDTH = 390;
 const BUTTON = 40;
+/** The least height of a player's row. */
+export const FLIGHT_ROW_HEIGHT = 64;
 
 /** Another player's hole in one row: one tap for a score, ⋯ for the rest. */
 export function FlightRow({
@@ -264,7 +266,7 @@ const HIT_SLOP = { top: 10, bottom: 10, left: 2, right: 2 };
 const createStyles = (colors: Tokens) =>
 	StyleSheet.create({
 		row: {
-			minHeight: 64,
+			minHeight: FLIGHT_ROW_HEIGHT,
 			flexDirection: "row",
 			alignItems: "center",
 			gap: 10,
