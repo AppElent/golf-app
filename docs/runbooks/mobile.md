@@ -421,7 +421,10 @@ after reading the contact sheets; never `--replace` an existing set without Eric
 - "GPS while locked" (Profile, and on iPhone Play's round menu) is opt-in, needs
   Always location, and runs background updates only while the Play screen is
   mounted. Switching it during a round starts or ends them and the live hole
-  card (Lock Screen and Apple Watch Smart Stack) at once. The card starts only
+  card (Lock Screen and Apple Watch Smart Stack) at once. When Always is withdrawn
+  in Settings, the switch shows off and both stop on return to the app; the choice
+  stays stored, so all three come back with Always. The permission is read at
+  launch and each time the app becomes active. The card starts only
   with a fix on the hole being played, never in a simulated round. A start iOS
   refuses reaches Sentry once per launch as "Live hole card refused", with the
   error class only; Live Activities switched off in Settings is not reported. On iOS the "Change to

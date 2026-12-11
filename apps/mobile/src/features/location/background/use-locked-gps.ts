@@ -3,7 +3,7 @@ import { useI18n } from "../../../i18n";
 import { showAlert } from "../../../monitoring/native-presentation";
 import {
 	setBackgroundLocationPreferred,
-	useBackgroundLocationPreferred,
+	useBackgroundLocationActive,
 } from "./background-location-preference";
 
 export type LockedGps = { on: boolean; setOn: (on: boolean) => void };
@@ -15,7 +15,7 @@ export type LockedGps = { on: boolean; setOn: (on: boolean) => void };
  */
 export function useLockedGps(): LockedGps {
 	const { t } = useI18n();
-	const stored = useBackgroundLocationPreferred();
+	const active = useBackgroundLocationActive();
 	const [choosing, setChoosing] = useState<boolean | null>(null);
 
 	async function choose(on: boolean) {
@@ -27,5 +27,5 @@ export function useLockedGps(): LockedGps {
 		}
 	}
 
-	return { on: choosing ?? stored, setOn: (on) => void choose(on) };
+	return { on: choosing ?? active, setOn: (on) => void choose(on) };
 }

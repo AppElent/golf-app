@@ -5,7 +5,7 @@
 import type { LatLng } from "@fairway/core/geo";
 import { act, renderHook } from "@testing-library/react-native";
 import * as Location from "expo-location";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { withoutLiveHole } from "../../live/hole/live-hole";
 import { setBackgroundLocationPreferred } from "../../location/background/background-location-preference";
@@ -32,12 +32,13 @@ jest.mock("expo-task-manager", () => ({
 	defineTask: jest.fn(),
 }));
 let mockTracking = false;
+let mockAlways = true;
 jest.mock("expo-location", () => ({
 	Accuracy: { High: 4 },
 	ActivityType: { Fitness: 3 },
 	requestForegroundPermissionsAsync: async () => ({ granted: true }),
 	requestBackgroundPermissionsAsync: async () => ({ granted: true }),
-	getBackgroundPermissionsAsync: async () => ({ granted: true }),
+	getBackgroundPermissionsAsync: async () => ({ granted: mockAlways }),
 	hasStartedLocationUpdatesAsync: async () => mockTracking,
 	startLocationUpdatesAsync: jest.fn(async () => {
 		mockTracking = true;
@@ -76,12 +77,24 @@ const turn = (on: boolean) =>
 		await setBackgroundLocationPreferred(on);
 	});
 
+/** Registered once, when the module loads. */
+const appStateListeners = jest
+	.mocked(AppState.addEventListener)
+	.mock.calls.map(([, listener]) => listener);
+/** Always changed in iOS Settings, then back to Fairway. */
+const always = (granted: boolean) =>
+	act(async () => {
+		mockAlways = granted;
+		for (const listener of appStateListeners) listener("active");
+	});
+
 const os = Platform.OS;
 beforeEach(async () => {
 	Platform.OS = "ios";
 	await setBackgroundLocationPreferred(false);
 	jest.clearAllMocks();
 	mockTracking = false;
+	await always(true);
 });
 afterAll(() => {
 	Platform.OS = os;
@@ -182,5 +195,33 @@ it("brings the card back on the next fix after a failed abandon", async () => {
 		expect.objectContaining({ hole: "Hole 1", score: "+1" }),
 		"fairway://play",
 	);
+	await unmount();
+});
+
+it("ends both when Always is withdrawn, and starts them once it is back", async () => {
+	await setBackgroundLocationPreferred(true);
+	const { rerender, unmount } = await play();
+	expect(mockStart).toHaveBeenCalledTimes(1);
+	expect(mockTracking).toBe(true);
+
+	await always(false);
+	expect(mockCard.end).toHaveBeenCalledWith("immediate");
+	expect(mockTracking).toBe(false);
+	// Neither a score nor a new fix brings the card back.
+	await rerender({ ...props, score: "+1", position: { lat: 52.0011, lng: 5 } });
+	expect(mockStart).toHaveBeenCalledTimes(1);
+
+	await always(true);
+	expect(mockStart).toHaveBeenCalledTimes(2);
+	expect(mockTracking).toBe(true);
+	await unmount();
+});
+
+it("starts neither when Play opens without Always", async () => {
+	await setBackgroundLocationPreferred(true);
+	await always(false);
+	const { unmount } = await play();
+	expect(mockStart).not.toHaveBeenCalled();
+	expect(Location.startLocationUpdatesAsync).not.toHaveBeenCalled();
 	await unmount();
 });

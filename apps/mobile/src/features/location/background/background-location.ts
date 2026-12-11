@@ -53,16 +53,16 @@ function track(options: Location.LocationTaskOptions | null) {
 }
 
 /**
- * Runs background updates while the calling screen (Play) is mounted and the
- * preference is on; switching it during a round starts or stops them at once.
+ * Runs background updates while the calling screen (Play) is mounted and "GPS
+ * while locked" is active; a change during a round starts or stops them at once.
  */
 export function useBackgroundLocationWhilePlaying(
 	notification: { title: string; body: string },
-	{ enabled, preferred }: { enabled: boolean; preferred: boolean },
+	{ enabled, active }: { enabled: boolean; active: boolean },
 ) {
 	const { title, body } = notification;
 	useEffect(() => {
-		if (!enabled || !preferred) return;
+		if (!enabled || !active) return;
 		playing = true;
 		track({
 			accuracy: Location.Accuracy.High,
@@ -79,7 +79,7 @@ export function useBackgroundLocationWhilePlaying(
 			playing = false;
 			track(null);
 		};
-	}, [title, body, enabled, preferred]);
+	}, [title, body, enabled, active]);
 }
 
 async function start(options: Location.LocationTaskOptions) {
