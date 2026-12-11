@@ -8,7 +8,7 @@ import {
 import { useMutation } from "convex/react";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
 	Platform,
 	ScrollView,
@@ -106,6 +106,9 @@ function ScoreSheet({
 		teams ? undefined : hole.par,
 	);
 	const [edits, setEdits] = useState<SheetEdits>({});
+	// The flight rows with their ⋯ part open, kept here like the edits: a new
+	// text size redraws the rows.
+	const [openRows, setOpenRows] = useState<Record<number, boolean>>({});
 	const drafts = sheetDrafts(live, edits);
 	const entered = withHole(scores, holeIndex, drafts);
 	const preview = game(round, holes, entered);
@@ -205,14 +208,17 @@ function ScoreSheet({
 	const sheetOptions = useMemo(
 		() => ({
 			gestureEnabled: !saving,
-			headerTitle: () => <HoleTitle title={title} subtitle={subtitle} />,
+			// Redrawn for a new text size, like the content (see below).
+			headerTitle: () => (
+				<HoleTitle key={fontScale} title={title} subtitle={subtitle} />
+			),
 			// Opaque, so the sheet's content starts below it and never slides
 			// under the title (iPhone SE).
 			headerTransparent: false,
 			headerShadowVisible: false,
 			headerStyle: { backgroundColor: colors.bg },
 		}),
-		[saving, title, subtitle, colors.bg],
+		[saving, title, subtitle, fontScale, colors.bg],
 	);
 	const stableford = round.format === "stableford";
 	const received = saved.received.map((strokes) => strokes[holeIndex]);
@@ -289,6 +295,10 @@ function ScoreSheet({
 										copy: t.score,
 										strokesLabel: strokesLabel(received[index]),
 									})}
+									expanded={openRows[index] ?? false}
+									onExpandedChange={(expanded) =>
+										setOpenRows((all) => ({ ...all, [index]: expanded }))
+									}
 									onChange={(patch) => update(index, patch)}
 								/>
 							</View>
@@ -326,15 +336,23 @@ function ScoreSheet({
 				// The owner card stays put; only the flight scrolls (iPhone SE).
 				// A native form sheet sizes its ScrollView itself: it takes
 				// exactly two children, a header that must not be flattened
-				// (`collapsable={false}`) and then the ScrollView. The header stays,
-				// empty, when the owner card scrolls: a new text size then keeps the
-				// ScrollView and the flight's open rows. The sheet leaves the
-				// navigation bar out of that size, so the ScrollView runs off the
-				// bottom by its height; the padding brings the last row into reach.
+				// (`collapsable={false}`) and then the ScrollView. Both stay when the
+				// text size changes, the header empty when the owner card scrolls;
+				// only what is in them is redrawn. The sheet leaves the navigation
+				// bar out of that size, so the ScrollView runs off the bottom by its
+				// height; the padding brings the last row into reach.
+				//
+				// Redrawn (the `key`s): react-native-screens marks its screen dirty
+				// without its ancestors, so React Native's own update for a new text
+				// size stops there and the text keeps its old size (APP-1520). New
+				// text is always measured. State that must survive this lives in
+				// ScoreSheet, not in the rows or the owner card.
 				<>
 					<View collapsable={false} style={styles.header}>
 						{ownerScrolls ? null : (
-							<View style={[styles.column, styles.fixed]}>{top}</View>
+							<View key={fontScale} style={[styles.column, styles.fixed]}>
+								{top}
+							</View>
 						)}
 					</View>
 					<ScrollView
@@ -346,8 +364,10 @@ function ScoreSheet({
 						]}
 						showsVerticalScrollIndicator={false}
 					>
-						{ownerScrolls ? top : null}
-						{rest}
+						<Fragment key={fontScale}>
+							{ownerScrolls ? top : null}
+							{rest}
+						</Fragment>
 					</ScrollView>
 				</>
 			) : (

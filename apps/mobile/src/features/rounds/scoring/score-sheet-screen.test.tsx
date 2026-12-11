@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
@@ -28,7 +29,7 @@ jest.mock("../../../ui/nav-header", () => ({ NavHeader: () => null }));
 jest.mock("expo-router", () => {
 	const { Pressable, Text } =
 		jest.requireActual<typeof import("react-native")>("react-native");
-	const Toolbar = ({ children }: { children: React.ReactNode }) => children;
+	const Toolbar = ({ children }: { children: ReactNode }) => children;
 	Toolbar.Button = ({
 		children,
 		onPress,
@@ -41,7 +42,12 @@ jest.mock("expo-router", () => {
 		</Pressable>
 	);
 	return {
-		Stack: { Screen: () => null, Toolbar },
+		Stack: {
+			// The native header draws its title from the options.
+			Screen: ({ options }: { options: { headerTitle: () => ReactNode } }) =>
+				options.headerTitle(),
+			Toolbar,
+		},
 		useIsFocused: () => true,
 		useLocalSearchParams: () => ({ hole: mockHole }),
 		useRouter: () => mockRouter,
@@ -282,19 +288,63 @@ describe("the owner card at large text (APP-1490)", () => {
 		expect(content.paddingBottom).toBeGreaterThan(70);
 	});
 
-	it("keeps unsaved scores when the text size changes", async () => {
-		match();
-		const { rerender } = await render(sheet());
-		await fireEvent.press(screen.getByRole("radio", { name: "6" }));
-		await fireEvent.press(screen.getByRole("radio", { name: "Guest: 5" }));
-		mockWindow.fontScale = FIRST_ACCESSIBILITY;
-		await rerender(sheet());
-		expect(scrolls("Strokes: 6")).toBe(true);
-		expect(await savedScores()).toMatchObject({
-			scores: [
-				{ playerIndex: 0, strokes: 6 },
-				{ playerIndex: 1, strokes: 5 },
-			],
+	describe("a text size change with the sheet open (APP-1520)", () => {
+		const EXTRA_LARGE = 1.118;
+
+		// On iOS the text of an open sheet only takes the new size when it is
+		// drawn again.
+		it.each([
+			["xxxLarge", XXX_LARGE],
+			["the first accessibility size", FIRST_ACCESSIBILITY],
+		])("redraws the text at %s", async (_, fontScale) => {
+			match();
+			const { rerender } = await render(sheet());
+			const texts = () =>
+				["Hole 1", "Alexander", "Par", "FLIGHT", "Guest"].map((text) =>
+					screen.getByText(text),
+				);
+			const before = texts();
+			await rerender(sheet());
+			for (const [i, text] of texts().entries()) expect(text).toBe(before[i]);
+
+			mockWindow.fontScale = fontScale;
+			await rerender(sheet());
+			for (const [i, text] of texts().entries())
+				expect(text).not.toBe(before[i]);
+		});
+
+		it("keeps unsaved scores, putts and an open player row", async () => {
+			match();
+			const { rerender } = await render(sheet());
+			await fireEvent.press(screen.getByRole("radio", { name: "6" }));
+			await fireEvent.press(
+				screen.getByRole("button", { name: "Increase Putts" }),
+			);
+			await fireEvent.press(screen.getByRole("radio", { name: "Guest: 5" }));
+			await fireEvent.press(
+				screen.getByRole("button", {
+					name: "Other score or picked up for Guest",
+				}),
+			);
+			for (const [fontScale, ownerScrolls] of [
+				[XXX_LARGE, false],
+				[FIRST_ACCESSIBILITY, true],
+				[EXTRA_LARGE, false],
+				[1, false],
+			] as const) {
+				mockWindow.fontScale = fontScale;
+				await rerender(sheet());
+				expect(scrolls("Strokes: 6")).toBe(ownerScrolls);
+				expect(
+					screen.getByRole("switch", { name: "Guest: Picked up" }),
+				).toBeTruthy();
+			}
+			expect(await savedScores()).toMatchObject({
+				scores: [
+					{ playerIndex: 0, strokes: 6, putts: 2 },
+					{ playerIndex: 1, strokes: 5 },
+				],
+			});
 		});
 	});
 });

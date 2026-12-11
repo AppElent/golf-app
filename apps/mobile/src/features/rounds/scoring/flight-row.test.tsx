@@ -21,12 +21,15 @@ const empty: ScoreDraft = {
 
 function Row() {
 	const [draft, setDraft] = useState(empty);
+	const [expanded, setExpanded] = useState(false);
 	return (
 		<FlightRow
 			name="Piet"
 			par={4}
 			draft={draft}
 			detail=""
+			expanded={expanded}
+			onExpandedChange={setExpanded}
 			onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
 		/>
 	);
@@ -78,6 +81,8 @@ describe("a long guest name (APP-893, APP-1021)", () => {
 						par={4}
 						draft={empty}
 						detail=""
+						expanded={false}
+						onExpandedChange={() => {}}
 						onChange={() => {}}
 					/>
 				</LocaleProvider>
