@@ -192,3 +192,97 @@ it("forgets the last fix when the activity ends", () => {
 	live.setLiveHole(hole("1"));
 	expect(mockFactory.start).not.toHaveBeenCalled();
 });
+
+describe("while a round is being abandoned (APP-1511)", () => {
+	/** An abandon that has not settled yet. */
+	const startAbandon = () => {
+		let settle = { succeed: () => {}, fail: () => {} };
+		const done = live
+			.withoutLiveHole(
+				() =>
+					new Promise<void>((resolve, reject) => {
+						settle = {
+							succeed: resolve,
+							fail: () => reject(new Error("offline")),
+						};
+					}),
+			)
+			.catch((error: Error) => error.message);
+		return { ...settle, done };
+	};
+	const showCard = () => {
+		live.setLiveHole(hole("1"));
+		live.liveHolePosition(anchors.tee, "foreground");
+		expect(mockFactory.start).toHaveBeenCalledTimes(1);
+		jest.clearAllMocks();
+	};
+
+	it("ends the card and keeps it away, whatever Play sends", () => {
+		showCard();
+		// Throttled: its timer must not bring the card back either.
+		live.liveHolePosition({ lat: 52.0025, lng: 5 }, "foreground");
+		startAbandon();
+		expect(mockInstance.end).toHaveBeenCalledWith("immediate");
+		live.liveHolePosition(anchors.tee, "foreground");
+		live.liveHolePosition(anchors.tee, "background");
+		live.setLiveHole(hole("1", "+1"));
+		jest.advanceTimersByTime(5000);
+		expect(mockFactory.start).not.toHaveBeenCalled();
+		expect(mockInstance.update).not.toHaveBeenCalled();
+	});
+
+	it("ends a card left by an earlier launch, without Play", () => {
+		mockFactory.getInstances.mockReturnValue([mockInstance]);
+		startAbandon();
+		expect(mockInstance.end).toHaveBeenCalledWith("immediate");
+	});
+
+	it("brings the card back on the next fix after a failure", async () => {
+		showCard();
+		const { fail, done } = startAbandon();
+		live.setLiveHole(hole("1", "+1"));
+		fail();
+		expect(await done).toBe("offline");
+		expect(mockFactory.start).not.toHaveBeenCalled();
+		live.liveHolePosition(anchors.tee, "foreground");
+		expect(mockFactory.start).toHaveBeenCalledWith(
+			expect.objectContaining({ hole: "Hole 1", score: "+1" }),
+			"fairway://play",
+		);
+	});
+
+	it("leaves no card after a success, and the next round gets one", async () => {
+		showCard();
+		const { succeed, done } = startAbandon();
+		succeed();
+		await done;
+		// Play is still closing and passes on one more fix.
+		live.liveHolePosition(anchors.tee, "foreground");
+		expect(mockFactory.start).not.toHaveBeenCalled();
+		live.setLiveHole(null);
+		live.setLiveHole(hole("2"));
+		live.liveHolePosition(anchors.tee, "foreground");
+		expect(mockFactory.start).toHaveBeenCalledTimes(1);
+	});
+
+	it("waits for the last of two abandons", async () => {
+		showCard();
+		const first = startAbandon();
+		const second = startAbandon();
+		first.fail();
+		await first.done;
+		live.liveHolePosition(anchors.tee, "foreground");
+		expect(mockFactory.start).not.toHaveBeenCalled();
+		second.fail();
+		await second.done;
+		live.liveHolePosition(anchors.tee, "foreground");
+		expect(mockFactory.start).toHaveBeenCalledTimes(1);
+	});
+
+	it("abandons on Android too, where there is no card", async () => {
+		Platform.OS = "android";
+		const abandon = jest.fn(async () => "done");
+		await expect(live.withoutLiveHole(abandon)).resolves.toBe("done");
+		expect(mockFactory.getInstances).not.toHaveBeenCalled();
+	});
+});

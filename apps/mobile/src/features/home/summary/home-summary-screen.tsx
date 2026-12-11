@@ -1,7 +1,6 @@
 import { holeLabel } from "@fairway/core/format";
 import { wouldBeFromHistory } from "@fairway/core/handicap";
 import { playedHoles } from "@fairway/core/round";
-import { useMutation } from "convex/react";
 import { useNavigation, useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -33,6 +32,7 @@ import { useAppUpdate } from "../../../updates/use-app-update";
 import { RoundRow } from "../../rounds/components/round-row";
 import { teamRoundName } from "../../rounds/components/round-row-model";
 import { stopRoundQuestion } from "../../rounds/stop-round-question";
+import { useAbandonRound } from "../../rounds/use-abandon-round";
 import { useActiveRound } from "../../rounds/use-active-round";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 
@@ -51,7 +51,7 @@ export function HomeSummaryScreen() {
 	const update = useAppUpdate();
 	const confirm = useConfirm();
 	const toast = useToast();
-	const abandon = useMutation(api.rounds.abandon);
+	const abandon = useAbandonRound();
 	const endSimulation = useEndSimulation();
 	const [stopping, setStopping] = useState(false);
 
