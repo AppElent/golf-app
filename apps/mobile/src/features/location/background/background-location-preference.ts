@@ -48,10 +48,20 @@ let alwaysAllowed = false;
 /** Numbers the reads, so a slow one never undoes what came after it. */
 let readings = 0;
 let latestKnown = 0;
+let whenMissing = () => {};
+
+/**
+ * Runs `run` on every read that finds Always missing, the launch read included
+ * when set as the app loads. Not while it is unknown or could not be read.
+ */
+export function onAlwaysMissing(run: () => void) {
+	whenMissing = run;
+}
 
 function learn(reading: number, allowed: boolean) {
 	if (reading < latestKnown) return;
 	latestKnown = reading;
+	if (!allowed) whenMissing();
 	if (allowed === alwaysAllowed) return;
 	alwaysAllowed = allowed;
 	notify();
