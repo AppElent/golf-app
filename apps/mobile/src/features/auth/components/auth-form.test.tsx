@@ -7,7 +7,7 @@ import {
 	writePreference,
 } from "../../../prefs/local-preference";
 import { AppearanceProvider } from "../../../theme";
-import { AuthInput, AuthScreen, AuthSubmit } from "./auth-form";
+import { AuthInput, AuthLink, AuthScreen, AuthSubmit } from "./auth-form";
 
 /** An iPhone SE: 375 × 667 with a 20 pt status bar. */
 const SE = {
@@ -15,11 +15,17 @@ const SE = {
 	insets: { top: 20, right: 0, bottom: 0, left: 0 },
 };
 
-const authScreen = (title?: string, form: ReactNode = <Text>form</Text>) =>
+const authScreen = (
+	title?: string,
+	form: ReactNode = <Text>form</Text>,
+	footer?: ReactNode,
+) =>
 	render(
 		<SafeAreaProvider initialMetrics={SE}>
 			<AppearanceProvider>
-				<AuthScreen title={title}>{form}</AuthScreen>
+				<AuthScreen title={title} footer={footer}>
+					{form}
+				</AuthScreen>
 			</AppearanceProvider>
 		</SafeAreaProvider>,
 	);
@@ -69,6 +75,8 @@ describe("AuthScreen keeps the main button above the keyboard (APP-1454)", () =>
 	/** Window positions of the code field and the button, as on an iPhone SE. */
 	let field = { y: 338, height: 48 };
 	let button = { y: 394, height: 46 };
+	/** The links under the button; only the tests that pass `links` draw them. */
+	let footer = { y: 464, height: 44 };
 	let keyboardUp = false;
 	let showKeyboard = () => {};
 	// The preset shares one `measureInWindow` mock between all components.
@@ -78,13 +86,18 @@ describe("AuthScreen keeps the main button above the keyboard (APP-1454)", () =>
 	beforeEach(() => {
 		field = { y: 338, height: 48 };
 		button = { y: 394, height: 46 };
+		footer = { y: 464, height: 44 };
 		keyboardUp = false;
 		scrollTo.mockClear();
 		measure.mockImplementation(function (
-			this: { props: { placeholder?: string } },
+			this: { props: { placeholder?: string; testID?: string } },
 			done: (x: number, y: number, width: number, height: number) => void,
 		) {
-			const { y, height } = this.props.placeholder ? field : button;
+			const { y, height } = this.props.placeholder
+				? field
+				: this.props.testID === "auth-links"
+					? footer
+					: button;
 			done(24, y, 327, height);
 		});
 		const keyboard = {
@@ -113,7 +126,7 @@ describe("AuthScreen keeps the main button above the keyboard (APP-1454)", () =>
 		jest.restoreAllMocks();
 	});
 
-	const codeForm = () =>
+	const codeForm = (links?: ReactNode) =>
 		authScreen(
 			"Check your email",
 			<>
@@ -126,7 +139,9 @@ describe("AuthScreen keeps the main button above the keyboard (APP-1454)", () =>
 					testID="submit"
 				/>
 			</>,
+			links,
 		);
+	const links = <AuthLink label="Use a different email" onPress={jest.fn()} />;
 	const focusField = () =>
 		fireEvent(screen.getByPlaceholderText("Code"), "focus");
 	const moveButton = () => {
@@ -180,5 +195,48 @@ describe("AuthScreen keeps the main button above the keyboard (APP-1454)", () =>
 		await focusField();
 		await act(async () => showKeyboard());
 		expect(scrollTo).not.toHaveBeenCalled();
+	});
+
+	describe("and the links under it, when they fit (APP-1512)", () => {
+		it("scrolls until the links are clear as well", async () => {
+			field = { y: 240, height: 48 };
+			button = { y: 300, height: 46 };
+			footer = { y: 370, height: 44 };
+			await codeForm(links);
+			await focusField();
+			await act(async () => showKeyboard());
+			expect(scrollTo).toHaveBeenLastCalledWith({
+				y: 370 + 44 + MARGIN - KEYBOARD_TOP,
+			});
+		});
+
+		it("follows the links when a message pushes them down", async () => {
+			field = { y: 200, height: 48 };
+			button = { y: 250, height: 46 };
+			footer = { y: 310, height: 44 };
+			await codeForm(links);
+			await focusField();
+			await act(async () => showKeyboard());
+			expect(scrollTo).not.toHaveBeenCalled();
+			footer = { y: 340, height: 44 };
+			await fireEvent(screen.getByTestId("auth-links"), "layout", {
+				nativeEvent: {},
+			});
+			expect(scrollTo).toHaveBeenLastCalledWith({
+				y: 340 + 44 + MARGIN - KEYBOARD_TOP,
+			});
+		});
+
+		it("settles for the button when the links would push the field off the top", async () => {
+			field = { y: 140, height: 48 };
+			button = { y: 394, height: 46 };
+			footer = { y: 464, height: 44 };
+			await codeForm(links);
+			await focusField();
+			await act(async () => showKeyboard());
+			expect(scrollTo).toHaveBeenLastCalledWith({
+				y: button.y + button.height + MARGIN - KEYBOARD_TOP,
+			});
+		});
 	});
 });

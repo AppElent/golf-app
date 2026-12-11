@@ -81,28 +81,40 @@ export function AuthScreen({
 	const offset = useRef(0);
 	const focused = useRef<TextInputInstance | null>(null);
 	const submit = useRef<ViewInstance | null>(null);
+	const links = useRef<ViewInstance | null>(null);
 	const settling = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const top = useSafeAreaInsets().top + KEYBOARD_MARGIN;
 	// `automaticallyAdjustKeyboardInsets` scrolls a focused field only until its
-	// bottom edge meets the keyboard, which on a small phone leaves the main
-	// button behind it. Scroll the rest of the way until the button is clear
-	// too, but never so far that the field leaves the top of the screen.
+	// bottom edge meets the keyboard, which can leave the main button and the
+	// links under it behind the keyboard or its "Go" bar. Scroll the rest of the
+	// way until the button is clear too, but never so far that the field leaves
+	// the top of the screen. The links count only when they fit as well.
 	const place = useCallback(() => {
 		const keyboardTop = Keyboard.metrics()?.screenY;
 		const input = focused.current;
 		if (keyboardTop === undefined || !input) return;
-		const hidden = (bottom: number) => bottom + KEYBOARD_MARGIN - keyboardTop;
+		/** How far a view sits behind the keyboard; a view that is absent does not. */
+		const measureHidden = (
+			view: ViewInstance | null,
+			done: (distance: number) => void,
+		) => {
+			if (!view) return done(0);
+			view.measureInWindow((_x, y, _width, height) =>
+				done(y + height + KEYBOARD_MARGIN - keyboardTop),
+			);
+		};
 		input.measureInWindow((_x, y, _width, height) => {
-			const scrollBy = (distance: number) => {
-				if (distance > 0)
-					scroll.current?.scrollTo({ y: offset.current + distance });
-			};
-			const field = hidden(y + height);
-			if (!submit.current) return scrollBy(field);
-			submit.current.measureInWindow((_bx, buttonY, _bw, buttonHeight) => {
-				const button = hidden(buttonY + buttonHeight);
-				scrollBy(Math.max(field, Math.min(button, y - top)));
-			});
+			const field = y + height + KEYBOARD_MARGIN - keyboardTop;
+			const room = y - top;
+			measureHidden(submit.current, (button) =>
+				measureHidden(links.current, (footer) => {
+					const all = Math.max(button, footer);
+					const rest = all <= room ? all : Math.min(button, room);
+					const distance = Math.max(field, rest);
+					if (distance > 0)
+						scroll.current?.scrollTo({ y: offset.current + distance });
+				}),
+			);
 		});
 	}, [top]);
 	useEffect(() => {
@@ -164,7 +176,18 @@ export function AuthScreen({
 					{subtitle ? <AppText variant="caption">{subtitle}</AppText> : null}
 				</View>
 				<RevealContext value={reveal}>{children}</RevealContext>
-				{footer ? <View style={styles.footer}>{footer}</View> : null}
+				{footer ? (
+					<View
+						ref={links}
+						testID="auth-links"
+						// A message or a taller button pushes the links down.
+						onLayout={place}
+						collapsable={false}
+						style={styles.footer}
+					>
+						{footer}
+					</View>
+				) : null}
 			</ScrollView>
 		</Screen>
 	);
