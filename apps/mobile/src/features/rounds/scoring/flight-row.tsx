@@ -34,6 +34,8 @@ export function FlightRow({
 	par,
 	draft,
 	detail,
+	expanded,
+	onExpandedChange,
 	onChange,
 }: {
 	name: string;
@@ -44,14 +46,17 @@ export function FlightRow({
 	draft: ScoreDraft;
 	/** "+1 stroke · net 4". */
 	detail: string;
+	/** The ⋯ part is open. Held by the sheet, which redraws its rows. */
+	expanded: boolean;
+	onExpandedChange: (expanded: boolean) => void;
 	onChange: (patch: ScoreDraftPatch) => void;
 }) {
 	const { t } = useI18n();
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
 	const narrow = useWindowDimensions().width < NARROW_WIDTH;
-	const [expanded, setExpanded] = useState(false);
 	// Once a name needs its own line it keeps it, so the row never flips back.
+	// A new text size redraws the row, which measures the name again.
 	const [stacked, setStacked] = useState(false);
 	const other = isOtherResult(draft, par);
 
@@ -136,7 +141,7 @@ export function FlightRow({
 								key={n}
 								onPress={() => {
 									set(pickStrokes(draft, n));
-									setExpanded(false);
+									onExpandedChange(false);
 								}}
 								accessibilityRole="radio"
 								accessibilityLabel={`${name}: ${n}`}
@@ -157,7 +162,7 @@ export function FlightRow({
 						);
 					})}
 					<Pressable
-						onPress={() => setExpanded(!expanded)}
+						onPress={() => onExpandedChange(!expanded)}
 						accessibilityRole="button"
 						accessibilityLabel={fmt(t.score.otherFor, { name })}
 						accessibilityValue={
