@@ -41,15 +41,17 @@ export function backgroundLocationPreferred(): boolean {
 }
 
 /**
- * Whether the OS allows Always, as last read. True until the first read, so
- * the switch does not jump from off to on at launch.
+ * Whether the OS allows Always, as last read. False until a read answers, so
+ * nothing shows on or starts before it is known.
  */
-let alwaysAllowed = true;
-/** Counts what was learned, so a slow read never undoes a later one. */
+let alwaysAllowed = false;
+/** Numbers the reads, so a slow one never undoes what came after it. */
 let readings = 0;
+let latestKnown = 0;
 
-function setAlwaysAllowed(allowed: boolean) {
-	readings++;
+function learn(reading: number, allowed: boolean) {
+	if (reading < latestKnown) return;
+	latestKnown = reading;
 	if (allowed === alwaysAllowed) return;
 	alwaysAllowed = allowed;
 	notify();
@@ -59,15 +61,18 @@ async function readAlwaysAllowed(): Promise<void> {
 	const reading = ++readings;
 	try {
 		const { granted } = await Location.getBackgroundPermissionsAsync();
-		if (reading === readings) setAlwaysAllowed(granted);
+		learn(reading, granted);
 	} catch {
 		// Keeps what was known.
 	}
 }
 
-// Always can be withdrawn or given back in Settings at any time. At module
-// scope (the app entry loads this file), so it is known before a screen opens.
-void readAlwaysAllowed();
+/**
+ * Settles once the launch read has answered or failed. The splash waits for it,
+ * so the switch does not jump from off to on on the first screen.
+ */
+export const alwaysReadAtLaunch = readAlwaysAllowed();
+// Always can be withdrawn or given back in Settings at any time.
 AppState.addEventListener("change", (state) => {
 	if (state === "active") void readAlwaysAllowed();
 });
@@ -167,6 +172,6 @@ export async function setBackgroundLocationPreferred(
 	} finally {
 		appState.remove();
 	}
-	setAlwaysAllowed(true);
+	learn(++readings, true);
 	return { on: store(true), needsSettings: false };
 }

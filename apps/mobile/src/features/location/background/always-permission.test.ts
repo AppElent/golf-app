@@ -13,14 +13,11 @@ import {
 } from "../../../prefs/local-preference";
 import { useLockedGps } from "./use-locked-gps";
 
-// The app launches (this file's imports) with Always withdrawn.
+// The app launches (this file's imports) with its first read unanswered.
 jest.mock("expo-location", () => ({
 	requestForegroundPermissionsAsync: async () => ({ granted: true }),
 	requestBackgroundPermissionsAsync: jest.fn(),
-	getBackgroundPermissionsAsync: jest.fn(async () => ({
-		granted: false,
-		canAskAgain: false,
-	})),
+	getBackgroundPermissionsAsync: jest.fn(() => new Promise(() => {})),
 }));
 jest.mock("../../../monitoring/native-presentation", () => ({
 	showAlert: jest.fn(),
@@ -62,9 +59,11 @@ beforeEach(() => {
 	jest.mocked(showAlert).mockClear();
 });
 
-// First: it relies on what the launch read, before any return to the app.
-it("is off after a launch without Always", async () => {
+// First: it relies on the launch read, which has not answered yet.
+it("is off from a launch without Always, before and after that is read", async () => {
 	const { result, drawn } = await openSwitch();
+	expect(result.current.on).toBe(false);
+	await setInSettings(false);
 	expect(result.current.on).toBe(false);
 	expect(drawn).not.toContain(true);
 	expect(showAlert).not.toHaveBeenCalled();
