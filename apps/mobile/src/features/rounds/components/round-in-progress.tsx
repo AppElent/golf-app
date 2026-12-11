@@ -1,7 +1,5 @@
-import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
-import { api } from "../../../convex/api";
 import { useSubmit } from "../../../convex/use-submit";
 import { fmt, useI18n } from "../../../i18n";
 import { spacing, useTokens } from "../../../theme";
@@ -11,6 +9,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { AppText } from "../../../ui/text";
 import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
 import { stopRoundQuestion } from "../stop-round-question";
+import { useAbandonRound } from "../use-abandon-round";
 import type { ActiveRound } from "../use-active-round";
 
 /**
@@ -24,7 +23,7 @@ export function RoundInProgress({ active }: { active: ActiveRound }) {
 	const colors = useTokens();
 	const router = useRouter();
 	const confirm = useConfirm();
-	const abandon = useMutation(api.rounds.abandon);
+	const abandon = useAbandonRound();
 	const submit = useSubmit();
 	const { setSimulating } = useSimulationMode();
 

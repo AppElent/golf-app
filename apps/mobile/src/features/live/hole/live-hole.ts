@@ -31,6 +31,8 @@ let lastHole = "";
 let lastAt = 0;
 let lastPosition: LatLng | null = null;
 let trailing: ReturnType<typeof setTimeout> | null = null;
+/** Abandons running now; no activity while there is one. */
+let abandons = 0;
 
 /** Fewer than this between updates only when the hole changes. */
 const MIN_INTERVAL_MS = 2000;
@@ -56,8 +58,30 @@ export function setLiveHole(next: LiveHole | null) {
 	if (lastPosition && next.accepts(lastPosition)) show(lastPosition, "hole");
 }
 
+/**
+ * Runs `abandon` with the activity ended: a tap on it would open Play on a
+ * round whose new scores are lost. When it fails, the hole Play set comes back
+ * on the next fix; when it succeeds, that hole is gone with its round.
+ */
+export async function withoutLiveHole<T>(
+	abandon: () => Promise<T>,
+): Promise<T> {
+	abandons++;
+	if (supported()) {
+		lastPosition = null;
+		void endActivity();
+	}
+	try {
+		const result = await abandon();
+		hole = null;
+		return result;
+	} finally {
+		abandons--;
+	}
+}
+
 export function liveHolePosition(position: LatLng, source: FixSource) {
-	if (!supported()) return;
+	if (!supported() || abandons > 0) return;
 	if (hole && !hole.accepts(position)) return;
 	lastPosition = position;
 	if (hole) show(position, source);

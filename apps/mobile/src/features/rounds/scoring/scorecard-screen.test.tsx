@@ -14,6 +14,15 @@ const mockConfirm = jest.fn(async (_options: unknown) => true);
 const mockEndSimulation = jest.fn();
 let mockActive: ActiveRound | null;
 
+// The Lock Screen's hole card, left by an earlier launch.
+const mockEndCard = jest.fn(async () => {});
+jest.mock("../../live/hole/hole-activity", () => ({
+	__esModule: true,
+	default: { getInstances: () => [{ end: mockEndCard }] },
+}));
+jest.mock("../../../monitoring/report", () => ({
+	reportLiveCardRefused: jest.fn(),
+}));
 jest.mock("convex/react", () => ({ useMutation: () => mockAbandon }));
 jest.mock("../use-active-round", () => ({ useActiveRound: () => mockActive }));
 jest.mock("./use-finish-round", () => ({
@@ -111,6 +120,7 @@ describe("ScorecardScreen while the round is being abandoned (APP-1489)", () => 
 	it("leads nowhere until the abandon settles", async () => {
 		await openScorecard();
 		const { succeed } = await startAbandon();
+		expect(mockEndCard).toHaveBeenCalledWith("immediate");
 
 		expect(button("Done")).toBeDisabled();
 		await fireEvent.press(button("Done"));
@@ -171,6 +181,7 @@ describe("ScorecardScreen while the round is being abandoned (APP-1489)", () => 
 		mockConfirm.mockResolvedValue(false);
 		await fireEvent.press(abandonButton());
 		expect(mockAbandon).not.toHaveBeenCalled();
+		expect(mockEndCard).not.toHaveBeenCalled();
 		await fireEvent.press(score());
 		expect(screen).toHavePathname("/score");
 		await act(async () => router.back());

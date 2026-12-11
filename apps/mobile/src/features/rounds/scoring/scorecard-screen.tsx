@@ -1,8 +1,6 @@
-import { useMutation } from "convex/react";
 import { usePreventRemove, useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { api } from "../../../convex/api";
 import { useSubmit } from "../../../convex/use-submit";
 import { fmt, useI18n } from "../../../i18n";
 import {
@@ -26,6 +24,7 @@ import { cardRows } from "../components/scorecard-model";
 import { StandingBox } from "../formats/game-boxes";
 import { GameTotals } from "../formats/game-totals";
 import { useGame } from "../formats/use-game";
+import { useAbandonRound } from "../use-abandon-round";
 import { useActiveRound } from "../use-active-round";
 import { useFinishRound } from "./use-finish-round";
 
@@ -39,7 +38,7 @@ export function ScorecardScreen() {
 	const endSimulation = useEndSimulation();
 	const finish = useFinishRound();
 	const game = useGame();
-	const abandon = useMutation(api.rounds.abandon);
+	const abandon = useAbandonRound();
 	const submit = useSubmit();
 	// Abandoning deletes the round with its scores, so until it settles nothing
 	// here leads back to entering them. `submit` stays pending after a success;

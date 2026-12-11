@@ -7,6 +7,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import { Platform } from "react-native";
 import { LocaleProvider } from "../../../i18n";
+import { withoutLiveHole } from "../../live/hole/live-hole";
 import { setBackgroundLocationPreferred } from "../../location/background/background-location-preference";
 import { useLockScreenHole } from "./use-lock-screen-hole";
 
@@ -152,4 +153,34 @@ it("starts nothing away from the hole or in a simulated round", async () => {
 	expect(mockStart).not.toHaveBeenCalled();
 	expect(Location.startLocationUpdatesAsync).not.toHaveBeenCalled();
 	await simulated.unmount();
+});
+
+it("brings the card back on the next fix after a failed abandon", async () => {
+	await setBackgroundLocationPreferred(true);
+	const { rerender, unmount } = await play();
+	expect(mockStart).toHaveBeenCalledTimes(1);
+	let fail = () => {};
+	const abandon = withoutLiveHole(
+		() =>
+			new Promise<void>((_, reject) => {
+				fail = () => reject(new Error("offline"));
+			}),
+	).catch(() => {});
+	expect(mockCard.end).toHaveBeenCalledWith("immediate");
+	// Play stays mounted under the scorecard, and so does its tracking.
+	await rerender({ ...props, score: "+1", position: { lat: 52.0011, lng: 5 } });
+	expect(mockStart).toHaveBeenCalledTimes(1);
+	expect(mockTracking).toBe(true);
+	await act(async () => {
+		fail();
+		await abandon;
+	});
+	expect(mockStart).toHaveBeenCalledTimes(1);
+	await rerender({ ...props, score: "+1", position: { lat: 52.0012, lng: 5 } });
+	expect(mockStart).toHaveBeenCalledTimes(2);
+	expect(mockStart).toHaveBeenLastCalledWith(
+		expect.objectContaining({ hole: "Hole 1", score: "+1" }),
+		"fairway://play",
+	);
+	await unmount();
 });

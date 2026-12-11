@@ -41,6 +41,15 @@ jest.mock("../../../convex/query-cache", () => ({
 	useQuery: (query: string) =>
 		({ history: [], settings: { handicapIndex: 11.5 } })[query],
 }));
+// The Lock Screen's hole card, left by an earlier launch.
+const mockEndCard = jest.fn(async () => {});
+jest.mock("../../live/hole/hole-activity", () => ({
+	__esModule: true,
+	default: { getInstances: () => [{ end: mockEndCard }] },
+}));
+jest.mock("../../../monitoring/report", () => ({
+	reportLiveCardRefused: jest.fn(),
+}));
 jest.mock("convex/react", () => ({ useMutation: () => mockAbandon }));
 jest.mock("expo-router", () => ({
 	useRouter: () => ({ navigate: jest.fn(), push: mockPush }),
@@ -184,6 +193,7 @@ describe("stopping the round from Home (APP-1457)", () => {
 			await home(1);
 			await startNew();
 			expect(mockAbandon).toHaveBeenCalledWith({ roundId: "round" });
+			expect(mockEndCard).toHaveBeenCalledWith("immediate");
 			expect(card()).toBeDisabled();
 			await fireEvent.press(card());
 			expect(mockPush).not.toHaveBeenCalled();
@@ -237,6 +247,7 @@ describe("stopping the round from Home (APP-1457)", () => {
 		await startNew();
 		expect(mockPush.mock.calls).toEqual([["/play"]]);
 		expect(mockAbandon).not.toHaveBeenCalled();
+		expect(mockEndCard).not.toHaveBeenCalled();
 		expect(card()).toBeEnabled();
 	});
 });

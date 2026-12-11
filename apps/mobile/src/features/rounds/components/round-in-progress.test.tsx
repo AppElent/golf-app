@@ -11,6 +11,15 @@ const mockConfirm = jest.fn(async (_options: unknown) => true);
 const mockRouter = { dismissAll: jest.fn(), push: jest.fn() };
 const mockSetSimulating = jest.fn();
 
+// The Lock Screen's hole card, left by an earlier launch.
+const mockEndCard = jest.fn(async () => {});
+jest.mock("../../live/hole/hole-activity", () => ({
+	__esModule: true,
+	default: { getInstances: () => [{ end: mockEndCard }] },
+}));
+jest.mock("../../../monitoring/report", () => ({
+	reportLiveCardRefused: jest.fn(),
+}));
 jest.mock("convex/react", () => ({ useMutation: () => mockAbandon }));
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 jest.mock("../../../ui/confirm-dialog", () => ({
@@ -63,6 +72,7 @@ describe("RoundInProgress (APP-1448)", () => {
 		mockConfirm.mockResolvedValue(false);
 		await fireEvent.press(stopButton());
 		expect(mockAbandon).not.toHaveBeenCalled();
+		expect(mockEndCard).not.toHaveBeenCalled();
 		expect(stopButton()).toBeEnabled();
 	});
 
@@ -89,6 +99,7 @@ describe("RoundInProgress (APP-1448)", () => {
 			}),
 		);
 		await fireEvent.press(stopButton());
+		expect(mockEndCard).toHaveBeenCalledWith("immediate");
 		await fireEvent.press(screen.getByRole("button", { name: "Resume round" }));
 		expect(mockRouter.push).not.toHaveBeenCalled();
 		await act(async () => finish());
