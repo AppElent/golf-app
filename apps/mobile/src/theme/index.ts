@@ -3,6 +3,7 @@ export type { AppearancePreference } from "./appearance";
 export {
 	AppearanceProvider,
 	useAppearance,
+	useFontScale,
 	useThemedStyles,
 	useTokens,
 } from "./appearance";
