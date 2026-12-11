@@ -1,4 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import { LocaleProvider } from "../../../i18n";
@@ -272,9 +277,8 @@ describe("the owner card at large text (APP-1490)", () => {
 		expect(scrolls("Putts: –")).toBe(expected);
 		expect(scrolls("Guest: 4")).toBe(true);
 		// The name and the result wrap instead of being cut.
-		const lines = expected ? undefined : 1;
-		expect(screen.getByText("Alexander").props.numberOfLines).toBe(lines);
-		expect(screen.getByText("Par").props.numberOfLines).toBe(lines);
+		expect(screen.getByText("Alexander").props.numberOfLines).toBeUndefined();
+		expect(screen.getByText("Par").props.numberOfLines).toBeUndefined();
 	});
 
 	// The native sheet makes the ScrollView too tall by the navigation bar.
@@ -345,6 +349,82 @@ describe("the owner card at large text (APP-1490)", () => {
 					{ playerIndex: 1, strokes: 5 },
 				],
 			});
+		});
+	});
+
+	// Jest does not lay out text, so the native layout event is played back.
+	const layout = (over: object) => ({
+		nativeEvent: { layout: { x: 0, y: 0, width: 211, height: 24, ...over } },
+	});
+
+	describe.each([
+		["the default size", 1],
+		["xxxLarge", XXX_LARGE],
+	])("a long result at %s (APP-1519)", (_, fontScale) => {
+		beforeEach(async () => {
+			mockWindow.fontScale = fontScale;
+			match();
+			await render(sheet());
+		});
+
+		const room = () =>
+			within(screen.getByTestId("result-room"))
+				.getAllByText(/./, { includeHiddenElements: true })
+				.map((text) => text.props.children);
+
+		it("takes a line of its own instead of cutting the name", async () => {
+			await fireEvent.press(screen.getByRole("radio", { name: "6" }));
+			const name = screen.getByText("Alexander");
+			const result = screen.getByText("Double bogey");
+			expect(name.props.numberOfLines).toBeUndefined();
+			expect(result.props.numberOfLines).toBeUndefined();
+			expect(StyleSheet.flatten(name.parent?.props.style).flexWrap).toBe(
+				"wrap",
+			);
+		});
+
+		it("keeps the room of the longest result for every score", async () => {
+			expect(room()).toEqual(["Double bogey", "Par"]);
+			for (const n of ["3", "5", "6", "7"]) {
+				await fireEvent.press(screen.getByRole("radio", { name: n }));
+				expect(room()[0]).toBe("Double bogey");
+			}
+			await fireEvent(screen.getByLabelText("Strokes: 7"), "longPress");
+			expect(room()).toEqual(["Double bogey", "Picked up"]);
+		});
+
+		it("is compact until the result turns out to fit beside the name", async () => {
+			// Too tall at first, and the sheet would think no player fits under it.
+			const heroMargin = () =>
+				StyleSheet.flatten(
+					within(screen.getByLabelText("Strokes: 4")).getByText("4").props
+						.style,
+				).marginBottom;
+			expect(heroMargin()).toBeLessThan(0);
+			await fireEvent(
+				screen.getByTestId("result-room"),
+				"layout",
+				layout({ x: 90 }),
+			);
+			expect(heroMargin()).toBeUndefined();
+			await fireEvent(
+				screen.getByTestId("result-room"),
+				"layout",
+				layout({ x: 0 }),
+			);
+			expect(heroMargin()).toBeLessThan(0);
+		});
+
+		it("scrolls the owner card once no other player fits under it", async () => {
+			const flight = () =>
+				screen.container.queryAll((node) => node.type === "RCTScrollView")[0];
+			await fireEvent(flight(), "layout", layout({ height: 64 }));
+			expect(scrolls("Putts: –")).toBe(false);
+			await fireEvent(flight(), "layout", layout({ height: 63 }));
+			expect(scrolls("Putts: –")).toBe(true);
+			// It then has the whole sheet, and stays that way.
+			await fireEvent(flight(), "layout", layout({ height: 577 }));
+			expect(scrolls("Putts: –")).toBe(true);
 		});
 	});
 });

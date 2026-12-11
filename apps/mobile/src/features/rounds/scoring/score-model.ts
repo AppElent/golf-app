@@ -232,6 +232,15 @@ export function sheetUpdates(
 	});
 }
 
+interface ResultContext {
+	par: number;
+	received: number;
+	stableford: boolean;
+	/** Set in a game, with the hole's points once it has any. */
+	game?: { points: number | null };
+	copy: ScoreCopy;
+}
+
 /**
  * "Bogey · +1"; Stableford adds points instead: "Double bogey · 1 pt", a game
  * what counts in it: "Bogey · net 4 · 2 pt".
@@ -243,15 +252,7 @@ export function resultBadge({
 	stableford,
 	game,
 	copy,
-}: {
-	draft: ScoreDraft;
-	par: number;
-	received: number;
-	stableford: boolean;
-	/** Set in a game, with the hole's points once it has any. */
-	game?: { points: number | null };
-	copy: ScoreCopy;
-}): string {
+}: ResultContext & { draft: Pick<ScoreDraft, "strokes" | "nr"> }): string {
 	const strokes = draft.nr ? null : draft.strokes;
 	const pointsText = (n: number) => fmt(copy.points, { n });
 	const gamePoints =
@@ -274,6 +275,19 @@ export function resultBadge({
 	return [name ?? diff, points ?? (name && toPar !== 0 ? diff : null)]
 		.filter(Boolean)
 		.join(" · ");
+}
+
+/**
+ * The longest result this hole can get, so the card can keep room for it. Past
+ * triple bogey a result has no name and is shorter.
+ */
+export function longestResult(context: ResultContext): string {
+	const strokes = Array.from({ length: context.par + 3 }, (_, i) => i + 1);
+	return [...strokes, null]
+		.map((n) =>
+			resultBadge({ ...context, draft: { strokes: n, nr: n === null } }),
+		)
+		.reduce((a, b) => (b.length > a.length ? b : a));
 }
 
 function resultName(toPar: number, copy: ScoreCopy): string | null {

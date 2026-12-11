@@ -1,4 +1,4 @@
-import { scoreEn } from "../../../i18n/messages/score";
+import { scoreEn, scoreNl } from "../../../i18n/messages/score";
 import {
 	draftUpdate,
 	fewerPutts,
@@ -6,6 +6,7 @@ import {
 	flightQuickStrokes,
 	initialDrafts,
 	isOtherResult,
+	longestResult,
 	ownerQuickStrokes,
 	pickStrokes,
 	pickTeeShot,
@@ -347,6 +348,44 @@ describe("resultBadge", () => {
 		expect(badge({ strokes: 6 }, true)).toBe("Double bogey · 1 pt");
 		expect(badge({ strokes: 4 }, true)).toBe("Par · 3 pt");
 		expect(badge({ nr: true }, true)).toBe("Picked up · 0 pt");
+	});
+});
+
+describe("longestResult", () => {
+	const games = [
+		{},
+		{ stableford: true },
+		{ game: { points: null } },
+		{ game: { points: 0 } },
+	];
+
+	it.each([
+		["English", scoreEn],
+		["Dutch", scoreNl],
+	])("is as long as any result of the hole in %s", (_, copy) => {
+		for (const over of games)
+			for (const par of [3, 4, 5])
+				for (const received of [0, 1, 2]) {
+					const context = { par, received, stableford: false, copy, ...over };
+					const longest = longestResult(context).length;
+					for (let strokes = 1; strokes <= 15; strokes++)
+						for (const nr of [false, true])
+							expect(
+								resultBadge({ ...context, draft: { strokes, nr } }).length,
+							).toBeLessThanOrEqual(longest);
+				}
+	});
+
+	it("is the double bogey with everything a game adds", () => {
+		expect(
+			longestResult({
+				par: 5,
+				received: 1,
+				stableford: false,
+				game: { points: 0 },
+				copy: scoreNl,
+			}),
+		).toBe("Dubbel bogey · netto 6 · 0 pt");
 	});
 });
 
