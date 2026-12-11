@@ -7,8 +7,15 @@ import {
 } from "@fairway/core/round";
 import { useMutation } from "convex/react";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useMemo, useState } from "react";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import {
+	Platform,
+	ScrollView,
+	StyleSheet,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { api } from "../../../convex/api";
 import { useSubmit } from "../../../convex/use-submit";
 import { haptics } from "../../../feedback/haptics";
@@ -26,6 +33,7 @@ import { FormScreen } from "../../../ui/form";
 import { NavHeader } from "../../../ui/nav-header";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
+import { ACCESSIBILITY_FONT_SCALE } from "../../../ui/text-scale";
 import { useUnits } from "../../profile/use-units";
 import { NoActiveRound } from "../components/no-active-round";
 import { HoleResultBox, StandingBox } from "../formats/game-boxes";
@@ -82,6 +90,8 @@ function ScoreSheet({
 	const router = useRouter();
 	const styles = useThemedStyles(createStyles);
 	const colors = useTokens();
+	const { fontScale } = useWindowDimensions();
+	const navBarHeight = useHeaderHeight();
 	const saveHole = useMutation(api.rounds.saveHole);
 	const { round, holes, scores } = active;
 	const hole = holes[holeIndex];
@@ -224,6 +234,9 @@ function ScoreSheet({
 		});
 	const saveLabel = saving ? t.score.saving : t.score.save;
 	const ios = Platform.OS === "ios";
+	// At the accessibility text sizes the owner card can fill an iPhone SE, so
+	// it scrolls with the flight instead of staying fixed above it.
+	const ownerScrolls = ios && fontScale >= ACCESSIBILITY_FONT_SCALE;
 
 	const top = (
 		<>
@@ -240,6 +253,7 @@ function ScoreSheet({
 					draft={drafts[OWNER_INDEX]}
 					received={received[OWNER_INDEX]}
 					stableford={stableford}
+					stacked={ownerScrolls}
 					game={
 						saved.standing ? { points: gamePoints(OWNER_INDEX) } : undefined
 					}
@@ -312,16 +326,27 @@ function ScoreSheet({
 				// The owner card stays put; only the flight scrolls (iPhone SE).
 				// A native form sheet sizes its ScrollView itself: it takes
 				// exactly two children, a header that must not be flattened
-				// (`collapsable={false}`) and then the ScrollView.
+				// (`collapsable={false}`) and then the ScrollView. The header stays,
+				// empty, when the owner card scrolls: a new text size then keeps the
+				// ScrollView and the flight's open rows. The sheet leaves the
+				// navigation bar out of that size, so the ScrollView runs off the
+				// bottom by its height; the padding brings the last row into reach.
 				<>
 					<View collapsable={false} style={styles.header}>
-						<View style={[styles.column, styles.fixed]}>{top}</View>
+						{ownerScrolls ? null : (
+							<View style={[styles.column, styles.fixed]}>{top}</View>
+						)}
 					</View>
 					<ScrollView
 						style={styles.sheet}
-						contentContainerStyle={[styles.column, styles.scroll]}
+						contentContainerStyle={[
+							styles.column,
+							{ paddingBottom: spacing.xl + navBarHeight },
+							ownerScrolls && styles.scrollWithOwner,
+						]}
 						showsVerticalScrollIndicator={false}
 					>
+						{ownerScrolls ? top : null}
 						{rest}
 					</ScrollView>
 				</>
@@ -365,7 +390,7 @@ const createStyles = (colors: Tokens) =>
 			gap: 10,
 		},
 		fixed: { paddingTop: spacing.sm, paddingBottom: 10 },
-		scroll: { paddingBottom: spacing.xl },
+		scrollWithOwner: { paddingTop: spacing.sm },
 		flightLabel: {
 			paddingHorizontal: spacing.xs,
 			fontWeight: "700",

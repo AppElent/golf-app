@@ -34,6 +34,7 @@ export function OwnerScoreCard({
 	draft,
 	received,
 	stableford,
+	stacked,
 	game,
 	onChange,
 }: {
@@ -43,6 +44,11 @@ export function OwnerScoreCard({
 	/** Handicap strokes on this hole. */
 	received: number;
 	stableford: boolean;
+	/**
+	 * The result goes under the name and both wrap instead of being cut. The
+	 * avatar gives its width to the name.
+	 */
+	stacked: boolean;
 	game?: { points: number | null };
 	onChange: (patch: ScoreDraftPatch) => void;
 }) {
@@ -74,33 +80,54 @@ export function OwnerScoreCard({
 		]);
 	};
 
+	const lines = stacked ? undefined : 1;
+	const title = (
+		<AppText
+			variant="row"
+			numberOfLines={lines}
+			style={!stacked && styles.name}
+		>
+			{name}
+		</AppText>
+	);
+	const result = (
+		<>
+			<View style={[styles.badge, stacked && styles.badgeStacked]}>
+				<AppText variant="label" numberOfLines={lines} style={styles.badgeText}>
+					{resultBadge({
+						draft,
+						par,
+						received,
+						stableford,
+						game,
+						copy: t.score,
+					})}
+				</AppText>
+			</View>
+			<RoundButton
+				label={t.score.more}
+				glyph="⋯"
+				size={34}
+				background={colors.surface}
+				onPress={openMenu}
+			/>
+		</>
+	);
+
 	return (
 		<View style={styles.card}>
-			<View style={styles.head}>
-				<PlayerAvatar name={name} size={34} />
-				<AppText variant="row" numberOfLines={1} style={styles.name}>
-					{name}
-				</AppText>
-				<View style={styles.badge}>
-					<AppText variant="label" numberOfLines={1} style={styles.badgeText}>
-						{resultBadge({
-							draft,
-							par,
-							received,
-							stableford,
-							game,
-							copy: t.score,
-						})}
-					</AppText>
+			{stacked ? (
+				<View style={styles.headStacked}>
+					{title}
+					<View style={[styles.head, styles.resultLine]}>{result}</View>
 				</View>
-				<RoundButton
-					label={t.score.more}
-					glyph="⋯"
-					size={34}
-					background={colors.surface}
-					onPress={openMenu}
-				/>
-			</View>
+			) : (
+				<View style={styles.head}>
+					<PlayerAvatar name={name} size={34} />
+					{title}
+					{result}
+				</View>
+			)}
 
 			<View style={styles.hero}>
 				<RoundButton
@@ -313,6 +340,8 @@ const createStyles = (colors: Tokens) =>
 			gap: 12,
 		},
 		head: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+		headStacked: { gap: spacing.xs },
+		resultLine: { justifyContent: "space-between" },
 		name: { flex: 1, minWidth: 0 },
 		badge: {
 			flexShrink: 1,
@@ -321,6 +350,8 @@ const createStyles = (colors: Tokens) =>
 			paddingHorizontal: 10,
 			paddingVertical: spacing.xs,
 		},
+		// A pill's round ends would cut the corners of a wrapped result.
+		badgeStacked: { borderRadius: radius.lg },
 		badgeText: { color: colors.accentInk, fontWeight: "700" },
 		hero: {
 			flexDirection: "row",

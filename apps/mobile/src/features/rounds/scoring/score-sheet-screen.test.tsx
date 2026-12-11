@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
 import { useActiveRound } from "../use-active-round";
@@ -7,6 +8,12 @@ import { ScoreSheetScreen } from "./score-sheet-screen";
 const mockSaveHole = jest.fn((_args: unknown) => Promise.resolve());
 const mockRouter = { back: jest.fn(), replace: jest.fn() };
 let mockHole = "0";
+
+const mockWindow = { width: 375, height: 667, scale: 2, fontScale: 1 };
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+	__esModule: true,
+	default: () => mockWindow,
+}));
 
 jest.mock("convex/react", () => ({ useMutation: () => mockSaveHole }));
 jest.mock("react-native-safe-area-context", () => ({
@@ -40,6 +47,9 @@ jest.mock("expo-router", () => {
 		useRouter: () => mockRouter,
 	};
 });
+jest.mock("expo-router/react-navigation", () => ({
+	useHeaderHeight: () => 70,
+}));
 
 type Stored = {
 	strokes?: number;
@@ -89,6 +99,7 @@ beforeEach(() => {
 	mockRouter.back.mockClear();
 	mockRouter.replace.mockClear();
 	mockHole = "0";
+	mockWindow.fontScale = 1;
 });
 
 describe("another device scoring the owner while the sheet is open (APP-916)", () => {
@@ -211,5 +222,79 @@ describe("a round started on hole 10 (APP-914)", () => {
 		await render(sheet());
 		expect(await savedScores()).not.toHaveProperty("advanceTo");
 		expect(mockRouter.replace).toHaveBeenCalledWith("/scorecard");
+	});
+});
+
+describe("the owner card at large text (APP-1490)", () => {
+	// The iOS text sizes as `fontScale`.
+	const XXX_LARGE = 1.353;
+	const FIRST_ACCESSIBILITY = 1.786;
+
+	/** A match against one guest, so the sheet has a flight to scroll. */
+	function match() {
+		jest.mocked(useActiveRound).mockReturnValue({
+			round: {
+				_id: "round",
+				format: "match",
+				currentHoleIndex: 0,
+				players: [{ name: "Alexander" }, { name: "Guest" }],
+			},
+			holes: [1, 2, 3].map((n) => ({
+				ref: String(n),
+				par: 4,
+				strokeIndex: n,
+			})),
+			scores: [],
+		} as unknown as ReturnType<typeof useActiveRound>);
+	}
+
+	function scrolls(label: string) {
+		let node = screen.getByLabelText(label).parent;
+		while (node && node.type !== "RCTScrollView") node = node.parent;
+		return node !== null;
+	}
+
+	it.each([
+		["the default size", 1, false],
+		["xxxLarge", XXX_LARGE, false],
+		["the first accessibility size", FIRST_ACCESSIBILITY, true],
+	])("at %s", async (_, fontScale, expected) => {
+		mockWindow.fontScale = fontScale;
+		match();
+		await render(sheet());
+		expect(scrolls("Strokes: 4")).toBe(expected);
+		expect(scrolls("Putts: –")).toBe(expected);
+		expect(scrolls("Guest: 4")).toBe(true);
+		// The name and the result wrap instead of being cut.
+		const lines = expected ? undefined : 1;
+		expect(screen.getByText("Alexander").props.numberOfLines).toBe(lines);
+		expect(screen.getByText("Par").props.numberOfLines).toBe(lines);
+	});
+
+	// The native sheet makes the ScrollView too tall by the navigation bar.
+	it("keeps the last row above the bottom of the sheet", async () => {
+		match();
+		const { container } = await render(sheet());
+		const [scroll] = container.queryAll(
+			(node) => node.type === "RCTScrollView",
+		);
+		const content = StyleSheet.flatten(scroll.props.contentContainerStyle);
+		expect(content.paddingBottom).toBeGreaterThan(70);
+	});
+
+	it("keeps unsaved scores when the text size changes", async () => {
+		match();
+		const { rerender } = await render(sheet());
+		await fireEvent.press(screen.getByRole("radio", { name: "6" }));
+		await fireEvent.press(screen.getByRole("radio", { name: "Guest: 5" }));
+		mockWindow.fontScale = FIRST_ACCESSIBILITY;
+		await rerender(sheet());
+		expect(scrolls("Strokes: 6")).toBe(true);
+		expect(await savedScores()).toMatchObject({
+			scores: [
+				{ playerIndex: 0, strokes: 6 },
+				{ playerIndex: 1, strokes: 5 },
+			],
+		});
 	});
 });
