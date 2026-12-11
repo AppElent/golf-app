@@ -4,6 +4,7 @@ import { renderRouter } from "expo-router/testing-library";
 import { Text } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
+import { lightColors } from "../../../theme/tokens";
 import type { ActiveRound } from "../use-active-round";
 import { ScorecardScreen } from "./scorecard-screen";
 
@@ -187,5 +188,20 @@ describe("ScorecardScreen while the round is being abandoned (APP-1489)", () => 
 		await act(async () => router.back());
 		await fireEvent.press(button("Done"));
 		expect(screen).toHavePathname("/play");
+	});
+});
+
+it("keeps its own header colour when content sits under it (APP-1530)", async () => {
+	await openScorecard();
+	// What iOS gets: it draws the light band only in a header without a colour.
+	const [header] = screen.container.queryAll(
+		(node) =>
+			node.type === "RNSScreenStackHeaderConfig" &&
+			node.props.title === "scorecard",
+	);
+	expect(header.props).toMatchObject({
+		backgroundColor: lightColors.bg,
+		translucent: false,
+		hideShadow: true,
 	});
 });

@@ -1,5 +1,5 @@
-import { usePreventRemove, useRouter } from "expo-router";
-import { useState } from "react";
+import { Stack, usePreventRemove, useRouter } from "expo-router";
+import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSubmit } from "../../../convex/use-submit";
 import { fmt, useI18n } from "../../../i18n";
@@ -47,25 +47,38 @@ export function ScorecardScreen() {
 	const abandoning = submit.pending && !abandoned;
 	usePreventRemove(abandoning, () => {});
 
+	// Memoized: a new options object per render re-renders the header.
+	const headerOptions = useMemo(
+		() => ({
+			// Opaque: iOS lights up its own header once the content sits under it,
+			// which half a point does after a larger text size and back.
+			headerStyle: { backgroundColor: colors.bg },
+			headerShadowVisible: false,
+		}),
+		[colors.bg],
+	);
 	const header = (
-		<NavHeader
-			title={t.scorecard.title}
-			left={{
-				label: t.common.done,
-				onPress: () => router.back(),
-				disabled: abandoning,
-			}}
-			right={
-				active
-					? {
-							label: t.handicapTable.title,
-							// A label this long pushes the title off-centre on small phones.
-							icon: "tablecells",
-							onPress: () => router.push("/handicap-table"),
-						}
-					: undefined
-			}
-		/>
+		<>
+			<NavHeader
+				title={t.scorecard.title}
+				left={{
+					label: t.common.done,
+					onPress: () => router.back(),
+					disabled: abandoning,
+				}}
+				right={
+					active
+						? {
+								label: t.handicapTable.title,
+								// A label this long pushes the title off-centre on small phones.
+								icon: "tablecells",
+								onPress: () => router.push("/handicap-table"),
+							}
+						: undefined
+				}
+			/>
+			<Stack.Screen options={headerOptions} />
+		</>
 	);
 	if (active === undefined) {
 		return (
