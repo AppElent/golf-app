@@ -46,6 +46,8 @@ export function Segmented<Value extends string>({
 			colorScheme={scheme}
 			seedColor={colors.accent}
 			matchContents={{ vertical: true }}
+			// The segments are lower than the hit target; the default is the top edge.
+			alignment="leading"
 			style={{ minHeight: metrics.hitTarget, width: "100%" }}
 		>
 			{menu ? (
