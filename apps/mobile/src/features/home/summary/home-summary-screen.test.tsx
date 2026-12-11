@@ -86,15 +86,16 @@ const round = (simulated = false) =>
 		scores: [{ holeIndex: 0, playerIndex: 0, strokes: 5 }],
 	}) as unknown as ActiveRound;
 
+const inApp = () => (
+	<AppearanceProvider>
+		<LocaleProvider>
+			<HomeSummaryScreen />
+		</LocaleProvider>
+	</AppearanceProvider>
+);
 const home = (fontScale: number) => {
 	mockWindow.fontScale = fontScale;
-	return render(
-		<AppearanceProvider>
-			<LocaleProvider>
-				<HomeSummaryScreen />
-			</LocaleProvider>
-		</AppearanceProvider>,
-	);
+	return render(inApp());
 };
 const card = () => screen.getByRole("button", { name: /De Oosterhoutse/ });
 const textColumn = () => within(card()).getByText("De Oosterhoutse").parent;
@@ -143,6 +144,48 @@ describe("the round in progress on Home (APP-1474)", () => {
 		await home(3.571);
 		expect(card()).toHaveStyle({ flexDirection: "column" });
 		expect(within(card()).getByText("Simulation — not saved")).toBeTruthy();
+	});
+});
+
+// On iOS a text column that stays through the switch keeps its old size, and
+// pushes Resume off the card. Jest does not lay out views, so this checks that
+// the column is a new view each time the layout switches.
+describe("a text size change with Home open (APP-1549)", () => {
+	// 3.571 is the largest iOS text size, 1.786 the first accessibility size.
+	it.each([3.571, 1.786])(
+		"lays the card out again at font scale %d and back, twice",
+		async (large) => {
+			const { rerender } = await home(1);
+			const openCard = card();
+			const openHome = screen.getByTestId("home-summary");
+			let before = textColumn();
+
+			for (const fontScale of [large, 1, large, 1]) {
+				mockWindow.fontScale = fontScale;
+				await rerender(inApp());
+				expect(textColumn()).not.toBe(before);
+				before = textColumn();
+				// The same card and list: focus and scroll position stay.
+				expect(card()).toBe(openCard);
+				expect(screen.getByTestId("home-summary")).toBe(openHome);
+			}
+
+			expect(card()).toHaveStyle({ flexDirection: "row" });
+			expect(textColumn()).toHaveStyle({ flex: 1 });
+			expect(within(card()).getByText("Resume")).toBeTruthy();
+			await fireEvent.press(card());
+			expect(mockPush.mock.calls).toEqual([["/play"]]);
+		},
+	);
+
+	it("keeps the text column at extra large, where the card stays a row", async () => {
+		const { rerender } = await home(1);
+		const before = textColumn();
+		for (const fontScale of [1.118, 1]) {
+			mockWindow.fontScale = fontScale;
+			await rerender(inApp());
+			expect(textColumn()).toBe(before);
+		}
 	});
 });
 
