@@ -2,7 +2,6 @@ import { holeLabel } from "@fairway/core/format";
 import { wouldBeFromHistory } from "@fairway/core/handicap";
 import { playedHoles } from "@fairway/core/round";
 import { useNavigation, useRouter } from "expo-router";
-import { useState } from "react";
 import {
 	Pressable,
 	ScrollView,
@@ -32,7 +31,7 @@ import { useAppUpdate } from "../../../updates/use-app-update";
 import { RoundRow } from "../../rounds/components/round-row";
 import { teamRoundName } from "../../rounds/components/round-row-model";
 import { stopRoundQuestion } from "../../rounds/stop-round-question";
-import { useAbandonRound } from "../../rounds/use-abandon-round";
+import { useAbandoning, useAbandonRound } from "../../rounds/use-abandon-round";
 import { useActiveRound } from "../../rounds/use-active-round";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 
@@ -53,7 +52,8 @@ export function HomeSummaryScreen() {
 	const toast = useToast();
 	const abandon = useAbandonRound();
 	const endSimulation = useEndSimulation();
-	const [stopping, setStopping] = useState(false);
+	// Also while "Round in progress" on the picker or round setup stops it.
+	const stopping = useAbandoning(active?.round._id);
 
 	const wouldBe = wouldBeFromHistory(history ?? []);
 	const recent = history?.slice(0, RECENT) ?? [];
@@ -87,9 +87,8 @@ export function HomeSummaryScreen() {
 			},
 		});
 		if (!stop) return;
-		// Not `useSubmit`: Home stays mounted under the picker, so pending
-		// must clear after a success too.
-		setStopping(true);
+		// Not `useSubmit`: that stays pending after a success, and Home stays
+		// mounted under the picker.
 		try {
 			await abandon({ roundId: round._id });
 			if (round.simulated) endSimulation();
@@ -97,8 +96,6 @@ export function HomeSummaryScreen() {
 			if (navigation.isFocused()) router.push("/courses");
 		} catch (e) {
 			toast.error(convexErrorMessage(e, t.home.stopError));
-		} finally {
-			setStopping(false);
 		}
 	}
 
