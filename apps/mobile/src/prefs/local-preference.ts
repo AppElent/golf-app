@@ -21,6 +21,8 @@ export const PREFERENCE_KEYS = {
 	appearance: "fairway:appearance",
 	/** Opt-in: keep tracking position while the phone is locked during a round. */
 	backgroundLocation: "fairway:background-location",
+	/** iOS showed its only "Change to Always" prompt, so it will not ask again. */
+	alwaysLocationAsked: "fairway:always-location-asked",
 	/** How much the target ring on Play magnifies the map. */
 	ringZoom: "fairway:ring-zoom",
 } as const;

@@ -1,11 +1,19 @@
 import * as Location from "expo-location";
 import { AppState, type AppStateStatus } from "react-native";
 import {
+	PREFERENCE_KEYS,
+	readPreference,
+	writePreference,
+} from "../../../prefs/local-preference";
+import {
 	backgroundLocationPreferred,
+	forgetAlwaysAskedIfReset,
 	setBackgroundLocationPreferred,
 } from "./background-location-preference";
 
 jest.mock("expo-location", () => ({
+	PermissionStatus: { UNDETERMINED: "undetermined" },
+	getForegroundPermissionsAsync: jest.fn(),
 	requestForegroundPermissionsAsync: jest.fn(),
 	getBackgroundPermissionsAsync: jest.fn(),
 	requestBackgroundPermissionsAsync: jest.fn(),
@@ -15,7 +23,14 @@ const loc = Location as jest.Mocked<typeof Location>;
 const perm = (granted: boolean, canAskAgain = true) =>
 	({ granted, canAskAgain }) as Location.LocationPermissionResponse;
 
-/** The system prompt covers the app ("inactive") until it is answered. */
+const foreground = (status: "granted" | "undetermined") =>
+	loc.getForegroundPermissionsAsync.mockResolvedValue({
+		status,
+	} as Location.LocationPermissionResponse);
+const askedBefore = () =>
+	readPreference(PREFERENCE_KEYS.alwaysLocationAsked) === "yes";
+
+/** Before iOS 27 a prompt keeps the app "inactive" until it is answered. */
 let appState: (state: AppStateStatus) => void = () => {};
 const removeListener = jest.fn();
 
@@ -29,6 +44,8 @@ beforeEach(async () => {
 		>;
 	});
 	loc.requestForegroundPermissionsAsync.mockResolvedValue(perm(true));
+	foreground("granted");
+	writePreference(PREFERENCE_KEYS.alwaysLocationAsked, "no");
 	await setBackgroundLocationPreferred(false);
 });
 afterEach(() => jest.useRealTimers());
@@ -66,15 +83,129 @@ it("says so soon after the prompt closes without Always", async () => {
 	expect(removeListener).toHaveBeenCalled();
 });
 
-it("does not wait out a prompt iOS never shows", async () => {
-	// Refused in an earlier launch: expo-location says it can still ask.
+/**
+ * The order logged on iOS 27.0 (APP-1487): the request resolves after 1.7 s
+ * with "when in use", no AppState change while the prompt is open, and
+ * "inactive" then "active" 27 ms apart about 0.4 s after it is answered.
+ */
+describe("on iOS 27, which does not report an open prompt", () => {
+	let always = false;
+	beforeEach(() => {
+		always = false;
+		let asked = false;
+		loc.getBackgroundPermissionsAsync.mockImplementation(async () =>
+			perm(always, always || !asked),
+		);
+		loc.requestBackgroundPermissionsAsync.mockImplementation(async () => {
+			asked = true;
+			await new Promise((r) => setTimeout(r, 1700));
+			return perm(always, always);
+		});
+	});
+
+	async function promptCloses() {
+		await jest.advanceTimersByTimeAsync(400);
+		appState("inactive");
+		await jest.advanceTimersByTimeAsync(27);
+		appState("active");
+	}
+
+	it.each([300, 5000, 20_000])(
+		"turns on when Always is chosen after %i ms",
+		async (ms) => {
+			const done = jest.fn();
+			void setBackgroundLocationPreferred(true).then(done);
+			await jest.advanceTimersByTimeAsync(ms);
+			expect(done).not.toHaveBeenCalled();
+			always = true;
+			await promptCloses();
+			await jest.advanceTimersByTimeAsync(2000);
+
+			expect(done).toHaveBeenCalledWith({ on: true, needsSettings: false });
+			expect(backgroundLocationPreferred()).toBe(true);
+		},
+	);
+
+	it.each([300, 5000, 20_000])(
+		"sends the user to Settings only once the prompt closed, after %i ms",
+		async (ms) => {
+			const done = jest.fn();
+			void setBackgroundLocationPreferred(true).then(done);
+			await jest.advanceTimersByTimeAsync(ms);
+			expect(done).not.toHaveBeenCalled();
+			await promptCloses();
+			await jest.advanceTimersByTimeAsync(2000);
+
+			expect(done).toHaveBeenCalledWith({ on: false, needsSettings: true });
+			expect(askedBefore()).toBe(true);
+		},
+	);
+
+	it("stops waiting without an alert when no answer shows", async () => {
+		const done = jest.fn();
+		void setBackgroundLocationPreferred(true).then(done);
+		await jest.advanceTimersByTimeAsync(55_000);
+		expect(done).not.toHaveBeenCalled();
+		await jest.advanceTimersByTimeAsync(10_000);
+
+		expect(done).toHaveBeenCalledWith({ on: false, needsSettings: false });
+		expect(removeListener).toHaveBeenCalled();
+	});
+
+	it("lets an off win while the prompt is being answered", async () => {
+		const done = jest.fn();
+		void setBackgroundLocationPreferred(true).then(done);
+		await jest.advanceTimersByTimeAsync(5000);
+		await setBackgroundLocationPreferred(false);
+		always = true;
+		await promptCloses();
+		await jest.advanceTimersByTimeAsync(2000);
+
+		expect(done).toHaveBeenCalledWith({ on: false, needsSettings: false });
+		expect(backgroundLocationPreferred()).toBe(false);
+	});
+
+	it("does not wait for a prompt iOS already showed in an earlier launch", async () => {
+		writePreference(PREFERENCE_KEYS.alwaysLocationAsked, "yes");
+		const done = jest.fn();
+		void setBackgroundLocationPreferred(true).then(done);
+		await jest.advanceTimersByTimeAsync(2500);
+
+		expect(done).toHaveBeenCalledWith({ on: false, needsSettings: true });
+	});
+
+	it("expects the prompt again once location is not determined", async () => {
+		writePreference(PREFERENCE_KEYS.alwaysLocationAsked, "yes");
+		await forgetAlwaysAskedIfReset();
+		expect(askedBefore()).toBe(true);
+		foreground("undetermined");
+		const done = jest.fn();
+		void setBackgroundLocationPreferred(true).then(done);
+		await jest.advanceTimersByTimeAsync(5000);
+		expect(done).not.toHaveBeenCalled();
+		always = true;
+		await jest.advanceTimersByTimeAsync(1000);
+
+		expect(done).toHaveBeenCalledWith({ on: true, needsSettings: false });
+	});
+});
+
+it("waits for a second prompt that follows the first one's close", async () => {
 	loc.getBackgroundPermissionsAsync.mockResolvedValue(perm(false, true));
 	loc.requestBackgroundPermissionsAsync.mockResolvedValue(perm(false, false));
+	const done = jest.fn();
+	void setBackgroundLocationPreferred(true).then(done);
+	await jest.advanceTimersByTimeAsync(0);
+	appState("active"); // the first prompt
+	await jest.advanceTimersByTimeAsync(300);
+	appState("inactive"); // the second one opens
+	await jest.advanceTimersByTimeAsync(5000);
+	expect(done).not.toHaveBeenCalled();
+	loc.getBackgroundPermissionsAsync.mockResolvedValue(perm(true));
+	appState("active");
+	await jest.advanceTimersByTimeAsync(1000);
 
-	const result = setBackgroundLocationPreferred(true);
-	await jest.advanceTimersByTimeAsync(2000);
-
-	await expect(result).resolves.toEqual({ on: false, needsSettings: true });
+	expect(done).toHaveBeenCalledWith({ on: true, needsSettings: false });
 });
 
 it("keeps a later off when the prompt is answered with Always", async () => {

@@ -9,8 +9,11 @@ import * as TaskManager from "expo-task-manager";
 import { useEffect } from "react";
 import { liveHolePosition } from "../../live/hole/live-hole";
 import { fixReading } from "../location-fix";
+import { forgetAlwaysAskedIfReset } from "./background-location-preference";
 
 const TASK = "fairway-background-location";
+
+void forgetAlwaysAskedIfReset();
 
 /** Whether a Play screen is tracking in this JS runtime. */
 let playing = false;
