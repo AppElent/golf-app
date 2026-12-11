@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing sign-in, the web app shell, or who may read or write a user's data in Convex.
-version: 1.6.0
+version: 1.6.1
 status: current
 ---
 
@@ -112,3 +112,6 @@ signing in with Clerk.
 
 - `convex/functions.test.ts` covers the ownership and internal-only rules. Extend
   it whenever you add a public function.
+- The [2 Dec 2026 standards check](../records/2026-12-11-standards-2-dec-sync.md)
+  records the evidence for the recent sign-in check before account deletion and
+  the Clerk free-plan sign-in rules.

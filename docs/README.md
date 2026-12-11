@@ -10,6 +10,7 @@
 - `runbooks/course-catalog.md` — the course dataset: adding courses, handling suggestions.
 - `runbooks/mcp.md` — the Fairway MCP server: endpoints, OAuth, tools, skills, Clerk setup.
 - `runbooks/sentry.md` — error reporting for web, Worker SSR, Convex and mobile: project, policy, uploads, the Convex forwarder.
+- `records/2026-12-11-standards-2-dec-sync.md` — evidence that Fairway follows the standards the 2 Dec 2026 toolkit sync bumped (APP-1141).
 - `brand/` — the Fairway logo and icon set.
 - `plans/golf-companion-app-overview.md` — the original product overview.
 - `reviews/2026-11-ios-competitive-review.md` — end-to-end iOS review against five competitor apps, with a recommended one-PR build scope (APP-139).
