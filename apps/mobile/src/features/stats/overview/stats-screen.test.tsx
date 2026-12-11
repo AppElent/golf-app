@@ -113,14 +113,14 @@ const nine: HistoryRow = {
 	}),
 };
 
-const stats = () =>
-	render(
-		<AppearanceProvider>
-			<LocaleProvider>
-				<StatsScreen />
-			</LocaleProvider>
-		</AppearanceProvider>,
-	);
+const inApp = () => (
+	<AppearanceProvider>
+		<LocaleProvider>
+			<StatsScreen />
+		</LocaleProvider>
+	</AppearanceProvider>
+);
+const stats = () => render(inApp());
 
 beforeEach(() => {
 	mockHistory = [];
@@ -240,6 +240,31 @@ describe("StatsScreen at large text", () => {
 		expect(pending()).toHaveStyle({ flexDirection: "column", padding: 16 });
 		expect(screen.getByLabelText("1 of 3 rounds")).toBeTruthy();
 	});
+
+	// On iOS a text column that stays through the switch keeps its old size and
+	// runs off the card. Jest does not lay out views, so this checks that the
+	// column is a new view.
+	it.each([3.571, 1.786])(
+		"lays the handicap card out again at font scale %d and back, twice (APP-1554)",
+		async (large) => {
+			const text = () =>
+				within(pending()).getByText("2 more rounds to your would-be handicap")
+					.parent;
+			const { rerender } = await stats();
+			const card = pending();
+			let before = text();
+
+			for (const fontScale of [large, 1, large, 1]) {
+				mockWindow.fontScale = fontScale;
+				await rerender(inApp());
+				expect(text()).not.toBe(before);
+				before = text();
+				expect(pending()).toBe(card);
+			}
+			expect(card).toHaveStyle({ flexDirection: "row" });
+			expect(before).toHaveStyle({ flex: 1 });
+		},
+	);
 });
 
 /** An 18-hole round of pars with 2 putts; `threePutts` holes take 3. */
@@ -390,6 +415,32 @@ describe("StatsScreen handicap trend", () => {
 		expect(mockPush).toHaveBeenCalledWith("/rounds/r2");
 	});
 
+	// On iOS a text column that stays through the switch keeps its old size. Jest
+	// does not lay out views, so this checks that the column is a new view.
+	it("lays the round line out again for a new text size, and keeps the selection (APP-1554)", async () => {
+		mockHistory = rounds(20, 18, 19, 25);
+		const { rerender } = await stats();
+		await tap(100);
+		const text = () => row().getByText("Course 2").parent;
+		const line = screen.getByTestId("trend-round");
+		const spoken = line.props.accessibilityLabel;
+		let before = text();
+
+		for (const fontScale of [3.571, 1, 3.571, 1]) {
+			mockWindow.fontScale = fontScale;
+			await rerender(inApp());
+			expect(text()).not.toBe(before);
+			before = text();
+			expect(screen.getByTestId("trend-round")).toBe(line);
+			expect(line.props.accessibilityLabel).toBe(spoken);
+		}
+		expect(line).toHaveStyle({ flexDirection: "row" });
+		expect(before).toHaveStyle({ flex: 1 });
+
+		await fireEvent.press(line);
+		expect(mockPush.mock.calls).toEqual([["/rounds/r2"]]);
+	});
+
 	it("steps through the rounds with VoiceOver and stops at the ends", async () => {
 		mockHistory = rounds(20, 18, 19);
 		await stats();
@@ -412,13 +463,7 @@ describe("StatsScreen handicap trend", () => {
 		await tap(0);
 		expect(row().getByText("Course 1")).toBeTruthy();
 		mockHistory = rounds(20, 18, 19, 22);
-		await view.rerender(
-			<AppearanceProvider>
-				<LocaleProvider>
-					<StatsScreen />
-				</LocaleProvider>
-			</AppearanceProvider>,
-		);
+		await view.rerender(inApp());
 		expect(row().getByText("Course 4")).toBeTruthy();
 	});
 });

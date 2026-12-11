@@ -263,7 +263,13 @@ export function TrendChart({
 						pressed && styles.pressed,
 					]}
 				>
-					<View style={!stackedRound && styles.roundText}>
+					{/* A new view when the layout switches: React Native keeps the size
+					    Yoga cached along the old direction, and `flex: 1` would reuse
+					    the height in the column as the width in the row (APP-1554). */}
+					<View
+						key={stackedRound ? "above" : "beside"}
+						style={!stackedRound && styles.roundText}
+					>
 						<AppText style={styles.course}>{round.courseName}</AppText>
 						<AppText variant="footnote">
 							{fmt(t.stats.trendRound, { date, counts: countsText })}

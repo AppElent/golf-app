@@ -19,21 +19,22 @@ const pars = [4, 4, 3, 4, 5, 4, 4, 4, 4];
 const holes = pars.map((par, i) => ({ par, strokeIndex: i + 1 }));
 const refs = pars.map((_, i) => ({ ref: String(i + 1) }));
 
+const inApp = (strokes: (number | null)[]) => (
+	<AppearanceProvider>
+		<LocaleProvider>
+			<RoundRecapCard
+				recap={roundRecap(holes, strokes, undefined)}
+				holes={refs}
+				vsPar={(n) => (n > 0 ? `+${n}` : String(n))}
+				grid={<Text>grid</Text>}
+				footer={<Text>leak</Text>}
+			/>
+		</LocaleProvider>
+	</AppearanceProvider>
+);
 const card = (strokes: (number | null)[], locale: Locale = "en") => {
 	writePreference(PREFERENCE_KEYS.locale, locale);
-	return render(
-		<AppearanceProvider>
-			<LocaleProvider>
-				<RoundRecapCard
-					recap={roundRecap(holes, strokes, undefined)}
-					holes={refs}
-					vsPar={(n) => (n > 0 ? `+${n}` : String(n))}
-					grid={<Text>grid</Text>}
-					footer={<Text>leak</Text>}
-				/>
-			</LocaleProvider>
-		</AppearanceProvider>,
-	);
+	return render(inApp(strokes));
 };
 
 const swatch = (bucket: string) =>
@@ -112,4 +113,37 @@ describe("RoundRecapCard", () => {
 		await card(pars);
 		expect(direction()).toBe("row");
 	});
+
+	// On iOS a column that stays through the switch keeps its old size and
+	// pushes the last results off the card. Jest does not lay out views, so this
+	// checks that each result is a new view when the layout switches.
+	it.each([3.571, 1.786])(
+		"lays every result out again at font scale %d and back, twice (APP-1554)",
+		async (large) => {
+			const result = (bucket: string) =>
+				screen.getByTestId(`recap-mark-${bucket}`).parent;
+			const buckets = ["eagle", "birdie", "par", "bogey", "double"];
+			const strokes = [3, 4, 3, 5, 6, 5, 6, 7, 4];
+			const { rerender } = await card(strokes);
+			let before = buckets.map(result);
+
+			for (const fontScale of [large, 1, large, 1]) {
+				mockWindow.fontScale = fontScale;
+				await rerender(inApp(strokes));
+				const after = buckets.map(result);
+				after.forEach((view, i) => {
+					expect(view).not.toBe(before[i]);
+				});
+				before = after;
+			}
+
+			for (const view of before) expect(view).toHaveStyle({ flex: 1 });
+			expect(screen.getByText("Double+")).toBeTruthy();
+			expect(
+				screen.getByLabelText(
+					"1 birdie, 3 pars, 3 bogeys, 2 double bogeys or worse",
+				),
+			).toBeTruthy();
+		},
+	);
 });

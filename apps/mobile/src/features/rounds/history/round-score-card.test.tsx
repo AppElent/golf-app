@@ -28,15 +28,16 @@ const base: ScoreFigures = {
 	],
 };
 
+const inApp = (over: Partial<ScoreFigures> = {}) => (
+	<AppearanceProvider>
+		<LocaleProvider>
+			<RoundScoreCard {...base} {...over} />
+		</LocaleProvider>
+	</AppearanceProvider>
+);
 const card = (over: Partial<ScoreFigures> = {}) => {
 	writePreference(PREFERENCE_KEYS.locale, "nl");
-	return render(
-		<AppearanceProvider>
-			<LocaleProvider>
-				<RoundScoreCard {...base} {...over} />
-			</LocaleProvider>
-		</AppearanceProvider>,
-	);
+	return render(inApp(over));
 };
 
 describe("RoundScoreCard", () => {
@@ -64,4 +65,29 @@ describe("RoundScoreCard", () => {
 		await card({ partial: { scored: 7, holes: 18, pickedUp: 0 } });
 		expect(screen.getByText("Over 7 van 18 holes")).toBeTruthy();
 	});
+
+	// On iOS a figure that stays through the switch keeps its old size. Jest does
+	// not lay out views, so this checks that it is a new view.
+	it.each([3.571, 1.786])(
+		"lays the figures out again at font scale %d and back, twice (APP-1554)",
+		async (large) => {
+			const figures = () =>
+				["Score, 88, +16", "Punten, 39"].map((label) =>
+					screen.getByLabelText(label),
+				);
+			const { rerender } = await card();
+			let before = figures();
+
+			for (const fontScale of [large, 1, large, 1]) {
+				mockWindow.fontScale = fontScale;
+				await rerender(inApp());
+				const after = figures();
+				after.forEach((view, i) => {
+					expect(view).not.toBe(before[i]);
+				});
+				before = after;
+			}
+			for (const view of before) expect(view).toHaveStyle({ flex: 1 });
+		},
+	);
 });

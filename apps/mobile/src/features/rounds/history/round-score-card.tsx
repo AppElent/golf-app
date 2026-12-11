@@ -28,7 +28,10 @@ export function RoundScoreCard({ figures, partial, stats }: ScoreFigures) {
 				<View style={stacked ? styles.figuresStacked : styles.figures}>
 					{figures.map((figure) => (
 						<View
-							key={figure.label}
+							// A new view when the layout switches: React Native keeps the
+							// size Yoga cached along the old direction, and `flex: 1`
+							// would reuse it as the column's width (APP-1554).
+							key={`${figure.label}-${stacked ? "row" : "column"}`}
 							accessible
 							accessibilityLabel={spoken(figure)}
 							style={stacked ? styles.cell : [styles.cell, styles.column]}

@@ -49,7 +49,13 @@ export function HandicapCard({ rounds }: { rounds: readonly TrendRound[] }) {
 						total: MIN_DIFFERENTIALS,
 					})}
 				/>
-				<View style={[styles.pendingText, !stacked && styles.pendingBeside]}>
+				{/* A new view when the layout switches: React Native keeps the size
+				    Yoga cached along the old direction, and `flex: 1` would reuse the
+				    height in the column as the width in the row (APP-1554). */}
+				<View
+					key={stacked ? "under" : "beside"}
+					style={[styles.pendingText, !stacked && styles.pendingBeside]}
+				>
 					<AppText variant="label">{t.stats.wouldBe}</AppText>
 					<AppText variant="row">
 						{plural(
