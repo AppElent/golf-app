@@ -1,7 +1,9 @@
 import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Marker, Polygon, Polyline } from "react-native-maps";
-import { course, type as typeRamp } from "../../../theme";
+import { course } from "../../../theme";
+import { AppText } from "../../../ui/text";
+import { hudTextCap } from "../hud/hud-styles";
 import { toCoord } from "./hole-camera";
 import type { HoleCanvasProps } from "./hole-canvas-props";
 import { holeMask } from "./hole-mask";
@@ -97,11 +99,19 @@ export function HoleSatelliteOverlays({
 					key={`shot-${i}`}
 					coordinate={toCoord(shot)}
 					anchor={{ x: 0.5, y: 0.5 }}
+					// Above the tee dots: the first shot is marked on one.
+					zIndex={1}
 					tracksViewChanges={false}
 					tappable={false}
 				>
 					<View style={styles.shot}>
-						<Text style={styles.shotText}>{i + 1}</Text>
+						<AppText
+							variant="micro"
+							style={styles.shotText}
+							maxFontSizeMultiplier={hudTextCap.shot}
+						>
+							{i + 1}
+						</AppText>
 					</View>
 				</Marker>
 			))}
@@ -128,7 +138,6 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 	},
 	shotText: {
-		...typeRamp.micro,
 		color: course.distanceText,
 		fontWeight: "800",
 	},

@@ -23,4 +23,6 @@ export const hudTextCap = {
 	leg: 21 / 17,
 	pill: 20 / 17,
 	chip: 16 / 13,
+	/** The widest shot number, "10", still fits its circle on the map. */
+	shot: 11 / 10,
 } as const;
