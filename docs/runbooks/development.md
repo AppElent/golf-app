@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running Fairway locally, running its checks, or adding an environment variable.
-version: 1.4.0
+version: 1.4.1
 ---
 
 # Local development
@@ -145,8 +145,12 @@ deployment has the variable, later runs need only the last command.
 
 - `env.manifest.ts` routes Infisical values (`/` shared, `/fairway`) through the
   `env:*` scripts ([environments](../standards/environments.md)).
-- A new worktree gets its files from `node scripts/workspace.mjs prepare` (the
-  `t3.json` hook), never by copying another checkout's.
+- A new worktree gets its files from `node scripts/workspace.mjs prepare`, never by
+  copying another checkout's. T3 runs the "Prepare worktree" action saved on its
+  project; `t3.json` is only what "Import from t3.json" copies into that project.
+  The command there passes `--backend none`, so the worktree uses the shared dev
+  deployment. Without it, the `cloud` mode in `appelent.json` creates a Convex
+  deployment per worktree.
 - `convex dev` writes `CONVEX_DEPLOYMENT` in `.env.local`.
 - Which Clerk instance and Convex deployment each environment uses:
   [deploy runbook](deploy.md#auth).
