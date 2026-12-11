@@ -111,7 +111,10 @@ function ResultCounts({ marks }: { marks: RoundRecap["marks"] }) {
 		>
 			{buckets.map((bucket) => (
 				<ResultCount
-					key={bucket}
+					// A new view when the layout switches: React Native keeps the size
+					// Yoga cached along the old direction, and `flex: 1` would reuse
+					// it as the column's width (APP-1554).
+					key={`${bucket}-${stacked ? "row" : "column"}`}
 					bucket={bucket}
 					count={marks[bucket]}
 					stacked={stacked}
