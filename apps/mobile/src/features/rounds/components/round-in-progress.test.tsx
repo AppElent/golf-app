@@ -38,19 +38,26 @@ const active = {
 
 const stopButton = () => screen.getByRole("button", { name: "Stop round" });
 
-beforeEach(async () => {
+/** The picker with, when open, round setup on top: each draws its own copy. */
+const app = ({ picker = true, setup = false } = {}) => (
+	<AppearanceProvider>
+		<LocaleProvider>
+			{picker ? <RoundInProgress key="picker" active={active} /> : null}
+			{setup ? <RoundInProgress key="setup" active={active} /> : null}
+		</LocaleProvider>
+	</AppearanceProvider>
+);
+
+beforeEach(() => {
 	jest.clearAllMocks();
 	mockConfirm.mockResolvedValue(true);
-	await render(
-		<AppearanceProvider>
-			<LocaleProvider>
-				<RoundInProgress active={active} />
-			</LocaleProvider>
-		</AppearanceProvider>,
-	);
 });
 
 describe("RoundInProgress (APP-1448)", () => {
+	beforeEach(async () => {
+		await render(app());
+	});
+
 	it("stops the round after a destructive confirmation, and stays put", async () => {
 		await fireEvent.press(stopButton());
 		expect(mockConfirm).toHaveBeenCalledWith(
@@ -125,5 +132,52 @@ describe("RoundInProgress (APP-1448)", () => {
 		expect(mockSetSimulating).toHaveBeenCalledWith(false);
 		expect(mockRouter.push).toHaveBeenCalledWith("/play");
 		expect(mockAbandon).not.toHaveBeenCalled();
+	});
+});
+
+describe("a stop started on round setup, then back to the picker (APP-1523)", () => {
+	const resume = () =>
+		fireEvent.press(screen.getByRole("button", { name: "Resume round" }));
+
+	/** Stops the round on round setup, and goes back before it settles. */
+	async function stopOnSetup() {
+		let succeed = () => {};
+		let fail = (_error: Error) => {};
+		mockAbandon.mockReturnValueOnce(
+			new Promise((resolve, reject) => {
+				succeed = resolve;
+				fail = reject;
+			}),
+		);
+		const view = await render(app({ setup: true }));
+		const [, onSetup] = screen.getAllByRole("button", { name: "Stop round" });
+		await fireEvent.press(onSetup);
+		await view.rerender(app());
+		return { view, succeed, fail };
+	}
+
+	it("neither resumes nor stops again until the stop fails", async () => {
+		const { fail } = await stopOnSetup();
+		expect(stopButton()).toBeBusy();
+		await fireEvent.press(stopButton());
+		expect(mockConfirm).toHaveBeenCalledTimes(1);
+		await resume();
+		expect(mockRouter.push).not.toHaveBeenCalled();
+
+		await act(async () => fail(new Error("offline")));
+		expect(stopButton()).not.toBeBusy();
+		await resume();
+		expect(mockRouter.push).toHaveBeenCalledWith("/play");
+		await fireEvent.press(stopButton());
+		expect(mockAbandon).toHaveBeenCalledTimes(2);
+	});
+
+	it("is free again for a next round once the stop succeeds", async () => {
+		const { view, succeed } = await stopOnSetup();
+		await act(async () => succeed());
+		await view.rerender(app({ picker: false }));
+		await view.rerender(app());
+		expect(stopButton()).toBeEnabled();
+		expect(mockRouter.push).not.toHaveBeenCalled();
 	});
 });

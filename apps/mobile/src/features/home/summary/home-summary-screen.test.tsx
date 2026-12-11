@@ -2,15 +2,18 @@ import {
 	act,
 	fireEvent,
 	render,
+	renderHook,
 	screen,
 	within,
 } from "@testing-library/react-native";
+import type { Id } from "../../../convex/api";
 import { LocaleProvider } from "../../../i18n";
 import {
 	PREFERENCE_KEYS,
 	writePreference,
 } from "../../../prefs/local-preference";
 import { AppearanceProvider } from "../../../theme";
+import { useAbandonRound } from "../../rounds/use-abandon-round";
 import type { ActiveRound } from "../../rounds/use-active-round";
 import { HomeSummaryScreen } from "./home-summary-screen";
 
@@ -29,7 +32,7 @@ const mockConfirm = jest.fn(
 );
 const mockToastError = jest.fn();
 const mockEndSimulation = jest.fn();
-let mockActive: ActiveRound;
+let mockActive: ActiveRound | null;
 
 jest.mock("../../../convex/api", () => ({
 	api: {
@@ -249,5 +252,82 @@ describe("stopping the round from Home (APP-1457)", () => {
 		expect(mockAbandon).not.toHaveBeenCalled();
 		expect(mockEndCard).not.toHaveBeenCalled();
 		expect(card()).toBeEnabled();
+	});
+});
+
+describe('a stop started on "Round in progress" (APP-1523)', () => {
+	const startNew = () =>
+		screen.getByRole("button", { name: "Start a new round" });
+
+	/** Opens Home with a stop running that a screen now gone has started. */
+	async function homeWhileStopping(roundId: string) {
+		let succeed = () => {};
+		let fail = (_error: Error) => {};
+		mockAbandon.mockReturnValueOnce(
+			new Promise((resolve, reject) => {
+				succeed = resolve;
+				fail = reject;
+			}),
+		);
+		const elsewhere = await renderHook(() => useAbandonRound());
+		const abandon = elsewhere.result.current;
+		await elsewhere.unmount();
+		await home(1);
+		expect(card()).toBeEnabled();
+		let stop: Promise<unknown> = Promise.resolve();
+		await act(async () => {
+			stop = abandon({ roundId: roundId as Id<"rounds"> }).catch(() => {});
+		});
+		return {
+			succeed: () =>
+				act(async () => {
+					succeed();
+					await stop;
+				}),
+			fail: () =>
+				act(async () => {
+					fail(new Error("offline"));
+					await stop;
+				}),
+		};
+	}
+
+	it("holds the card and the button until the stop fails", async () => {
+		const stop = await homeWhileStopping("round");
+		expect(card()).toBeDisabled();
+		await fireEvent.press(card());
+		expect(startNew()).toBeBusy();
+		await fireEvent.press(startNew());
+		expect(mockConfirm).not.toHaveBeenCalled();
+		expect(mockPush).not.toHaveBeenCalled();
+		expect(mockAbandon).toHaveBeenCalledTimes(1);
+
+		await stop.fail();
+		expect(startNew()).not.toBeBusy();
+		expect(card()).toBeEnabled();
+		await fireEvent.press(card());
+		expect(mockPush.mock.calls).toEqual([["/play"]]);
+	});
+
+	it("stays on Home and offers a round once the stop succeeds", async () => {
+		const stop = await homeWhileStopping("round");
+		mockActive = null;
+		await stop.succeed();
+		expect(
+			screen.queryByRole("button", { name: /De Oosterhoutse/ }),
+		).toBeNull();
+		expect(screen.getByRole("button", { name: "Start round" })).toBeEnabled();
+		expect(mockPush).not.toHaveBeenCalled();
+		expect(mockToastError).not.toHaveBeenCalled();
+	});
+
+	it("still opens a simulation while the real round is being stopped", async () => {
+		mockActive = round(true);
+		const stop = await homeWhileStopping("real-round");
+		expect(startNew()).not.toBeBusy();
+		expect(card()).toBeEnabled();
+		await fireEvent.press(card());
+		expect(mockPush.mock.calls).toEqual([["/play"]]);
+		await stop.succeed();
 	});
 });

@@ -9,7 +9,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { AppText } from "../../../ui/text";
 import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
 import { stopRoundQuestion } from "../stop-round-question";
-import { useAbandonRound } from "../use-abandon-round";
+import { useAbandoning, useAbandonRound } from "../use-abandon-round";
 import type { ActiveRound } from "../use-active-round";
 
 /**
@@ -25,6 +25,10 @@ export function RoundInProgress({ active }: { active: ActiveRound }) {
 	const confirm = useConfirm();
 	const abandon = useAbandonRound();
 	const submit = useSubmit();
+	// The other copy of this screen, on the picker or on round setup, may have
+	// started the stop.
+	const abandoning = useAbandoning(active.round._id);
+	const stopping = submit.pending || abandoning;
 	const { setSimulating } = useSimulationMode();
 
 	async function onStop() {
@@ -43,7 +47,7 @@ export function RoundInProgress({ active }: { active: ActiveRound }) {
 					label: t.home.resumeRound,
 					onPress: () => {
 						// A slow stop still lands, and would take new scores with it.
-						if (submit.pending) return;
+						if (stopping) return;
 						setSimulating(false);
 						router.dismissAll();
 						router.push("/play");
@@ -53,7 +57,7 @@ export function RoundInProgress({ active }: { active: ActiveRound }) {
 			<GhostButton
 				label={t.home.stopRound}
 				onPress={() => void onStop()}
-				loading={submit.pending}
+				loading={stopping}
 				tone="danger"
 				style={styles.stop}
 			/>
