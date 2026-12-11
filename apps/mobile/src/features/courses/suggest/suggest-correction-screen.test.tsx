@@ -45,7 +45,7 @@ it("keeps its own header colour when content sits under it (APP-1542)", async ()
 	);
 	expect(header.props).toMatchObject({
 		backgroundColor: lightColors.bg,
-		// Below an opaque header the keyboard covers the send button.
+		// Over the content, where the form's scroll view leaves room for it.
 		translucent: true,
 		hideShadow: true,
 	});

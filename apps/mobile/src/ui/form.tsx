@@ -1,7 +1,6 @@
 import { SymbolView } from "expo-symbols";
-import { Children, type ReactNode, type Ref, useRef, useState } from "react";
+import { Children, type ReactNode, type Ref } from "react";
 import {
-	KeyboardAvoidingView,
 	Platform,
 	Pressable,
 	ScrollView,
@@ -12,7 +11,6 @@ import {
 	type TextInputProps,
 	useWindowDimensions,
 	View,
-	type ViewInstance,
 	type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,6 +24,7 @@ import {
 	useTokens,
 } from "../theme";
 import { PrimaryButton } from "./button";
+import { KeyboardSpace } from "./keyboard-space";
 import { Segmented } from "./segmented";
 import type { SegmentedOption } from "./segmented.shared";
 import { AppText } from "./text";
@@ -59,7 +58,7 @@ export function FormScreen({
 	/** Keep the scroll view at the native sheet root so UIKit owns its gestures. */
 	nativeSheet?: boolean;
 	/**
-	 * Wrap the content in a `KeyboardAvoidingView`. A screen with no inputs can
+	 * Keep the content above the keyboard. A screen with no inputs can
 	 * turn this off: there is nothing for the keyboard to cover.
 	 */
 	avoidKeyboard?: boolean;
@@ -69,13 +68,6 @@ export function FormScreen({
 	const { fontScale } = useWindowDimensions();
 	const actionScrolls =
 		Platform.OS === "ios" && fontScale >= ACCESSIBILITY_FONT_SCALE;
-	// How far below the top of the window this form starts. A navigator header
-	// that pushes the content down counts; a transparent one the content slides
-	// under does not, so it is measured instead of read from the header height.
-	const frame = useRef<ViewInstance>(null);
-	const [windowTop, setWindowTop] = useState(0);
-	const measureTop = () =>
-		frame.current?.measureInWindow((_x, y) => setWindowTop(y));
 
 	const action = primaryAction ? (
 		<PrimaryButton
@@ -85,6 +77,8 @@ export function FormScreen({
 			disabled={primaryAction.disabled}
 		/>
 	) : null;
+	const footer = actionScrolls ? null : action;
+	const footerInset = Math.max(insets.bottom, spacing.sm);
 	const content = (
 		<>
 			{header}
@@ -101,29 +95,24 @@ export function FormScreen({
 				{children}
 				{actionScrolls ? action : null}
 			</ScrollView>
-			{action && !actionScrolls ? (
-				<View
-					style={[
-						styles.footer,
-						{ paddingBottom: Math.max(insets.bottom, spacing.sm) },
-					]}
-				>
-					{action}
+			{footer ? (
+				<View style={[styles.footer, { paddingBottom: footerInset }]}>
+					{footer}
 				</View>
 			) : null}
 		</>
 	);
 	if (nativeSheet) return content;
-	if (!avoidKeyboard) return <View style={styles.screen}>{content}</View>;
 	return (
-		<View ref={frame} onLayout={measureTop} style={styles.screen}>
-			<KeyboardAvoidingView
-				behavior={Platform.OS === "ios" ? "padding" : "height"}
-				keyboardVerticalOffset={windowTop}
-				style={styles.screen}
-			>
-				{content}
-			</KeyboardAvoidingView>
+		<View style={styles.screen}>
+			{avoidKeyboard ? (
+				// Above the keyboard the button needs only its small gap.
+				<KeyboardSpace coverable={footer ? footerInset - spacing.sm : 0}>
+					{content}
+				</KeyboardSpace>
+			) : (
+				content
+			)}
 		</View>
 	);
 }
