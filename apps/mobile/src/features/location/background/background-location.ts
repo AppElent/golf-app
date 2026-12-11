@@ -7,13 +7,20 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { useEffect } from "react";
-import { liveHolePosition } from "../../live/hole/live-hole";
+import { liveHolePosition, setLiveHole } from "../../live/hole/live-hole";
 import { fixReading } from "../location-fix";
-import { forgetAlwaysAskedIfReset } from "./background-location-preference";
+import {
+	forgetAlwaysAskedIfReset,
+	onAlwaysMissing,
+} from "./background-location-preference";
 
 const TASK = "fairway-background-location";
 
 void forgetAlwaysAskedIfReset();
+
+// Here, not only in Play: a card from before a restart is still there when the
+// app opens on another screen, and nothing updates it.
+onAlwaysMissing(() => setLiveHole(null));
 
 /** Whether a Play screen is tracking in this JS runtime. */
 let playing = false;
@@ -53,16 +60,16 @@ function track(options: Location.LocationTaskOptions | null) {
 }
 
 /**
- * Runs background updates while the calling screen (Play) is mounted and the
- * preference is on; switching it during a round starts or stops them at once.
+ * Runs background updates while the calling screen (Play) is mounted and "GPS
+ * while locked" is active; a change during a round starts or stops them at once.
  */
 export function useBackgroundLocationWhilePlaying(
 	notification: { title: string; body: string },
-	{ enabled, preferred }: { enabled: boolean; preferred: boolean },
+	{ enabled, active }: { enabled: boolean; active: boolean },
 ) {
 	const { title, body } = notification;
 	useEffect(() => {
-		if (!enabled || !preferred) return;
+		if (!enabled || !active) return;
 		playing = true;
 		track({
 			accuracy: Location.Accuracy.High,
@@ -79,7 +86,7 @@ export function useBackgroundLocationWhilePlaying(
 			playing = false;
 			track(null);
 		};
-	}, [title, body, enabled, preferred]);
+	}, [title, body, enabled, active]);
 }
 
 async function start(options: Location.LocationTaskOptions) {

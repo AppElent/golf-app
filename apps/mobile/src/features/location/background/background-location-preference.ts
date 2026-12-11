@@ -21,8 +21,12 @@ function store(on: boolean): boolean {
 		PREFERENCE_KEYS.backgroundLocation,
 		on ? "on" : "off",
 	);
-	for (const listener of listeners) listener();
+	notify();
 	return saved;
+}
+
+function notify() {
+	for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void) {
@@ -36,9 +40,64 @@ export function backgroundLocationPreferred(): boolean {
 	return readPreference(PREFERENCE_KEYS.backgroundLocation) === "on";
 }
 
-/** The preference, live: Play and Profile both change it. */
-export function useBackgroundLocationPreferred(): boolean {
-	return useSyncExternalStore(subscribe, backgroundLocationPreferred);
+/**
+ * Whether the OS allows Always, as last read. False until a read answers, so
+ * nothing shows on or starts before it is known.
+ */
+let alwaysAllowed = false;
+/** Numbers the reads, so a slow one never undoes what came after it. */
+let readings = 0;
+let latestKnown = 0;
+let whenMissing = () => {};
+
+/**
+ * Runs `run` on every read that finds Always missing, the launch read included
+ * when set as the app loads. Not while it is unknown or could not be read.
+ */
+export function onAlwaysMissing(run: () => void) {
+	whenMissing = run;
+}
+
+function learn(reading: number, allowed: boolean) {
+	if (reading < latestKnown) return;
+	latestKnown = reading;
+	if (!allowed) whenMissing();
+	if (allowed === alwaysAllowed) return;
+	alwaysAllowed = allowed;
+	notify();
+}
+
+async function readAlwaysAllowed(): Promise<void> {
+	const reading = ++readings;
+	try {
+		const { granted } = await Location.getBackgroundPermissionsAsync();
+		learn(reading, granted);
+	} catch {
+		// Keeps what was known.
+	}
+}
+
+/**
+ * Settles once the launch read has answered or failed. The splash waits for it,
+ * so the switch does not jump from off to on on the first screen.
+ */
+export const alwaysReadAtLaunch = readAlwaysAllowed();
+// Always can be withdrawn or given back in Settings at any time.
+AppState.addEventListener("change", (state) => {
+	if (state === "active") void readAlwaysAllowed();
+});
+
+function backgroundLocationActive(): boolean {
+	return backgroundLocationPreferred() && alwaysAllowed;
+}
+
+/**
+ * Whether "GPS while locked" works: chosen, and Always allowed. Live, for Play
+ * and Profile. The choice stays stored while Always is withdrawn, so it works
+ * again once Always is back.
+ */
+export function useBackgroundLocationActive(): boolean {
+	return useSyncExternalStore(subscribe, backgroundLocationActive);
 }
 
 /**
@@ -63,9 +122,9 @@ function alwaysAsked(): boolean {
 }
 
 /**
- * Turn the preference on (asking for Always first) or off. Resolves to the
- * stored state, plus whether Always was refused: iOS asks for it only once, so
- * the user has to go to Settings.
+ * Turn the preference on (asking for Always first) or off. Resolves to whether
+ * it is on, plus whether Always was refused: iOS asks for it only once, so the
+ * user has to go to Settings.
  */
 export async function setBackgroundLocationPreferred(
 	on: boolean,
@@ -115,7 +174,7 @@ export async function setBackgroundLocationPreferred(
 			writePreference(PREFERENCE_KEYS.alwaysLocationAsked, "yes");
 		}
 		if (choice !== choices) {
-			return { on: backgroundLocationPreferred(), needsSettings: false };
+			return { on: backgroundLocationActive(), needsSettings: false };
 		}
 		if (!bg.granted) return { on: false, needsSettings: answered };
 	} catch {
@@ -123,5 +182,6 @@ export async function setBackgroundLocationPreferred(
 	} finally {
 		appState.remove();
 	}
+	learn(++readings, true);
 	return { on: store(true), needsSettings: false };
 }

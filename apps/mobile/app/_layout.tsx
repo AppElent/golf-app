@@ -2,8 +2,9 @@
  * Root of the app.
  *
  * The native splash stays up until Clerk has read the cached session out of
- * SecureStore and the window colour is set, so the router never mounts a
- * route before it knows which group (auth or app) is right.
+ * SecureStore, the window colour is set and the Always permission is read, so the
+ * router never mounts a route before it knows which group (auth or app) is
+ * right, and "GPS while locked" never jumps on the first screen.
  *
  * Provider order: language (a property of the phone, needed on signed-out
  * screens) → Clerk → Convex (one websocket whose auth follows the session,
@@ -28,6 +29,7 @@ import { publishableKey } from "../src/auth/config";
 import { AppConvexProvider } from "../src/convex/provider";
 // Defines the background location task at module scope (see the module).
 import "../src/features/location/background/background-location";
+import { alwaysReadAtLaunch } from "../src/features/location/background/background-location-preference";
 import { LocaleProvider, useI18n } from "../src/i18n";
 import { sentryEnabled, setFeedbackLocale } from "../src/monitoring/init";
 import { useNavigationBreadcrumbs } from "../src/monitoring/navigation";
@@ -56,6 +58,7 @@ function ThemedRoot() {
 			.catch(() => {
 				// React's root still paints the background if the OS rejects it.
 			})
+			.then(() => alwaysReadAtLaunch)
 			.finally(() => {
 				if (active) setWindowReady(true);
 			});
