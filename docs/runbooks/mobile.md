@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 1.4.2
+version: 1.5.0
 ---
 
 # Mobile app (Fairway)
@@ -17,7 +17,6 @@ On an iOS simulator, run and drive the dev client with `node scripts/run-mobile.
 | Variant (`APP_VARIANT`) | Name | Bundle ID / package | Scheme |
 | --- | --- | --- | --- |
 | unset or `development` | Fairway Dev | `com.appelent.fairway.dev` | `fairway-dev` |
-| `test` | Fairway Test | `com.appelent.fairway.test` | `fairway-test` |
 | `preview` | Fairway Preview | `com.appelent.fairway.preview` | `fairway-preview` |
 | `production` | Fairway | `com.appelent.fairway` | `fairway` |
 
@@ -192,34 +191,31 @@ maps are uploaded under.
 
 ### On your own iPhone
 
-Three internal builds install side by side (the phone's UDID is registered with
+Two internal builds install side by side (the phone's UDID is registered with
 the Apple team on EAS; add another with `eas device:create`):
 
 | Profile | App | JS from | Backend |
 | --- | --- | --- | --- |
 | `preview-internal` | Fairway Preview | bundled; updates on channel `preview` after each deploy | production Convex + Clerk production |
-| `test` | Fairway Test | bundled; updates on channel `test` | Convex dev + Clerk test instance |
 | `development` | Fairway Dev | Metro on your Mac (same Wi‑Fi) | `EXPO_PUBLIC_*` of EAS *development* |
 
 ```bash
 cd apps/mobile
 SENTRY_DISABLE_AUTO_UPLOAD=true pnpm exec eas build -p ios --profile preview-internal --local --output <dir>/preview.ipa
-pnpm exec eas build -p ios --profile test          # first run: Apple login creates the ad hoc profiles
-pnpm exec eas build -p ios --profile development
-pnpm exec eas update --channel test --environment development -m "…"   # JS-only change to the test build
+pnpm exec eas build -p ios --profile development   # first run: Apple login creates the ad hoc profiles
 ```
 
 - Fairway Preview is the daily driver: your real account and rounds.
-- Fairway Test exists to try unmerged backend changes on the phone, because
-  production Convex only has `main`'s functions. Its data is the dev
-  deployment's, which gets reseeded.
+- There is no separate Test build (mobile-distribution 3.0): try unmerged
+  backend changes with Fairway Dev against the dev deployment, and TestFlight
+  testers get the production build.
 - The first build per bundle ID needs an interactive Apple ID login, which
   creates the ad hoc profiles for the app and its widget extension and assigns
   the `group.<bundle ID>` app group to both; afterwards `--non-interactive`
   works. An App Store Connect API key (`EXPO_ASC_*`) can register the bundle
   IDs and capabilities but cannot assign app groups, so its profiles fail
   signing with "doesn't support the group… App Group".
-- `test` and `development` set `SENTRY_DISABLE_AUTO_UPLOAD`: the *development*
+- `development` sets `SENTRY_DISABLE_AUTO_UPLOAD`: the *development*
   EAS environment has no Sentry token, and a Release build fails on the upload.
   A local `preview-internal` build sets it on the command line, as CI does.
 - Clerk accounts on the test instance are separate from production. An account
@@ -228,8 +224,8 @@ pnpm exec eas update --channel test --environment development -m "…"   # JS-on
 - Native sign-in (Apple) needs the bundle ID registered as an iOS app on the
   Clerk instance (team `D8AMB5N29A`), and Microsoft needs
   `<scheme>://sso-callback` allowlisted. Test instance (shared with other
-  apps): `.dev`, `.test`, `.preview`. Production instance: `.preview`; add
-  `com.appelent.fairway` before the first store build. Callbacks: all four
+  apps): `.dev`, `.preview`. Production instance: `.preview`; add
+  `com.appelent.fairway` before the first store build. Callbacks: all three
   schemes on the instance their builds use.
 
 ### Runtime fingerprint check
@@ -308,8 +304,7 @@ It runs locally only, by decision (APP-72). A CI job would need:
 - **A test-instance Preview build.** No workflow produces one. Mobile Build
   makes `development` and `preview-internal` device builds (`preview-internal`
   uses production Clerk), not a simulator `.app` for
-  `com.appelent.fairway.preview` on the test instance. The `test` EAS profile
-  (Fairway Test) is a different bundle ID.
+  `com.appelent.fairway.preview` on the test instance.
 - **New secrets.** The pre-filled sign-in needs `EXPO_PUBLIC_TEST_USER_EMAIL`
   and `EXPO_PUBLIC_TEST_USER_PASSWORD` in the CI build, and they would be
   embedded in the build artifact.

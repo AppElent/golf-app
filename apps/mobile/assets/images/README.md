@@ -6,9 +6,9 @@
   to the user's tint).
 - `android-icon-*.png`: Android adaptive icon layers. The foreground keeps the
   subject inside the central 66% circle.
-- `icon-dev.png`, `icon-test.png`, `icon-preview.png`, and the matching
-  `android-icon-foreground-*.png`: the same art with an orange DEV, lilac TEST
-  or blue PREVIEW label (the Foundry convention), picked per
+- `icon-dev.png`, `icon-preview.png`, and the matching
+  `android-icon-foreground-*.png`: the same art with an orange DEV or blue
+  PREVIEW label (the Foundry convention), picked per
   [install variant](../../app.config.ts). The iOS label is a band along the
   bottom; the Android label is a pill inside the safe circle.
 

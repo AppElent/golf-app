@@ -7,7 +7,7 @@ export const svg = (width, height, content) => Buffer.from(
 
 // Install-variant badges: a band along the bottom of the iOS icon, a pill
 // inside the safe circle of the Android foreground.
-export const badges = { dev: ["DEV", "#ff8a3d"], test: ["TEST", "#c9a7ff"], preview: ["PREVIEW", "#6aa9ff"] };
+export const badges = { dev: ["DEV", "#ff8a3d"], preview: ["PREVIEW", "#6aa9ff"] };
 export const pillWidth = (text) => 70 + text.length * 30;
 const label = (x, y, size, text) =>
   `<text x="${x}" y="${y}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="${size}" fill="white">${text}</text>`;
