@@ -7,7 +7,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { Appearance, useColorScheme } from "react-native";
+import { Appearance, useColorScheme, useWindowDimensions } from "react-native";
 import {
 	PREFERENCE_KEYS,
 	readPreference,
@@ -32,6 +32,9 @@ type AppearanceValue = {
 
 const AppearanceContext = createContext<AppearanceValue | null>(null);
 
+/** Apart from the palette, so a new text size reaches only the text. */
+const FontScaleContext = createContext<number>(1);
+
 function overrideNativeScheme(preference: AppearancePreference) {
 	Appearance.setColorScheme(
 		preference === "system" ? "unspecified" : preference,
@@ -41,6 +44,7 @@ function overrideNativeScheme(preference: AppearancePreference) {
 export function AppearanceProvider({ children }: { children: ReactNode }) {
 	const [preference, setStoredPreference] = useState(readAppearance);
 	const nativeScheme = useColorScheme();
+	const { fontScale } = useWindowDimensions();
 	const scheme =
 		preference === "system"
 			? nativeScheme === "dark"
@@ -71,7 +75,11 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 		[preference, scheme, setPreference],
 	);
 
-	return <AppearanceContext value={value}>{children}</AppearanceContext>;
+	return (
+		<AppearanceContext value={value}>
+			<FontScaleContext value={fontScale}>{children}</FontScaleContext>
+		</AppearanceContext>
+	);
 }
 
 export function useAppearance(): AppearanceValue {
@@ -83,6 +91,14 @@ export function useAppearance(): AppearanceValue {
 
 export function useTokens(): Tokens {
 	return useAppearance().colors;
+}
+
+/**
+ * The system text size, for `AppText`: one listener for all text. Layouts that
+ * depend on the text size read `useWindowDimensions` themselves.
+ */
+export function useFontScale(): number {
+	return use(FontScaleContext);
 }
 
 /** Cache each stylesheet until the semantic palette changes. */
