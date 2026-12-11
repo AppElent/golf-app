@@ -44,6 +44,7 @@ type Node = {
 		style?: ViewStyle;
 		accessible?: boolean;
 		text?: string;
+		alignment?: string;
 		modifiers?: { $type: string; style?: string }[];
 	};
 	children: (Node | string)[] | null;
@@ -101,6 +102,16 @@ it("keeps segments beside the label at the default text size", async () => {
 	expect(direction(row())).toBe("row");
 	expect(pickerStyles(row())).toEqual(["segmented"]);
 	expect(textsOf(row())).toEqual([LABEL, "English", "Nederlands"]);
+});
+
+it("centres the segments in a container taller than they are", async () => {
+	const { row } = await renderRow(DEFAULT);
+	const host = nodesOf(row()).find((n) => n.props.alignment);
+	// SwiftUI's `leading` is the vertical middle of the leading edge. Expo UI's
+	// own default, `topLeading`, leaves all spare height below the segments.
+	expect(host?.props.alignment).toBe("leading");
+	expect(host && pickerStyles(host)).toEqual(["segmented"]);
+	expect(StyleSheet.flatten(host?.props.style)?.minHeight).toBe(44);
 });
 
 it("keeps a menu beside the label just above the default text size", async () => {
