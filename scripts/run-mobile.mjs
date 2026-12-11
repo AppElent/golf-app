@@ -512,7 +512,7 @@ async function cmdUp(ctx, args) {
 	simctl("bootstatus", udid, "-b");
 	if (!simctl("get_app_container", udid, ctx.bundleId).ok) {
 		const app = findDevClient(ctx.repo, ctx.bundleId);
-		if (!app) die(`no dev client build for ${ctx.bundleId}; build one (pnpm devbuild:ios or expo run:ios) or set RUN_MOBILE_APP`);
+		if (!app) die(`no dev client build for ${ctx.bundleId}; build one with the mobile package's devbuild:ios script or set RUN_MOBILE_APP`);
 		log(`installing ${app}`);
 		const r = simctl("install", udid, app);
 		if (!r.ok) die(`install failed: ${r.out.trim()}`);

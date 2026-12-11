@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 1.5.0
+version: 1.6.0
 ---
 
 # Mobile app (Fairway)
@@ -33,23 +33,36 @@ On an iOS simulator, run and drive the dev client with `node scripts/run-mobile.
 
 ```bash
 pnpm env:apply local --only file                      # writes apps/mobile/.env.local from Infisical
-pnpm --filter @fairway/mobile devbuild:ios           # first time / after native changes
-pnpm --filter @fairway/mobile exec expo start --dev-client
+pnpm --filter @fairway/mobile devbuild:ios           # first time / after native changes; Metro on 8091
+pnpm --filter @fairway/mobile exec expo start --dev-client --port 8091   # later sessions
 pnpm test:mobile                                      # Jest (mobile only)
 pnpm check && pnpm typecheck && pnpm test             # repo-wide
 ```
 
-- `devbuild:ios` (`apps/mobile/scripts/devbuild-ios.mjs`; `pnpm ios` runs it too)
-  runs `expo prebuild` (creates `ios/`, syncs config and pods), builds with `xcodebuild` and installs with
-  `expo run:ios --binary`. Plain `expo run:ios` builds, then tries to install
-  `watchwidget.app`: its app lookup takes the shortest build dir, which is
-  `Debug-watchsimulator` since the Fairway Watch targets (APP-1297). It takes
-  `--device <name|udid>`, `--port` and `--no-bundler`; `scripts/run-mobile.mjs up`
-  finds its build in Xcode DerivedData.
-- Local iOS builds (`devbuild:ios`, `expo prebuild`, `eas build --local`) run
-  `pod install`, which crashes with a Ruby `Encoding::CompatibilityError` unless
-  the terminal's locale is UTF-8. Run
-  `export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` first (or put it in your shell
+- `devbuild:ios` (`apps/mobile/scripts/devbuild-ios.mjs`; `pnpm ios` runs it too) is
+  a copy of the toolkit's
+  [`devbuild-ios.mjs` template](../standards/mobile-baseline/templates/devbuild-ios.mjs);
+  its header explains the flags, and a fix goes into the template, not this copy.
+  It runs `expo prebuild` (creates `ios/`, syncs config and pods), builds with
+  `xcodebuild` and installs with `expo run:ios --binary`. Never use plain
+  `expo run:ios`: since the Fairway Watch targets (APP-1297) it tries to install
+  the watch app or its widget ([why](../standards/mobile-baseline.md#local-ios-builds)).
+  `scripts/run-mobile.mjs up` finds its build in Xcode DerivedData.
+  - Without `--device` it takes the first booted iPhone simulator, whatever its
+    name, else the first available one. That can be another thread's, so agents
+    pass their own: `--device "$(node scripts/run-mobile.mjs udid)"` from the repo
+    root ([mobile run](../standards/mobile-run.md#dev-client)).
+  - A bare `--device` takes the one paired iPhone; `--device <name|udid>` takes a
+    simulator or an iPhone by name or UDID.
+  - The Metro port defaults to `runMobile.port` in `apps/mobile/package.json`
+    (8091), the port `run-mobile.mjs` uses too. `--port` overrides it;
+    `--no-bundler` builds and installs without starting Metro, for when
+    `run-mobile.mjs` already runs one.
+  - `APP_VARIANT` defaults to `development` (Fairway Dev).
+- Local iOS builds run `pod install`, which crashes with a Ruby
+  `Encoding::CompatibilityError` unless the terminal's locale is UTF-8.
+  `devbuild:ios` sets one itself; before `expo prebuild` or `eas build --local`,
+  run `export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` (or put it in your shell
   profile).
 - Native folders (`ios/`, `android/`) are generated and gitignored. Rebuild the dev
   client after adding a native module or changing `app.json` plugins.

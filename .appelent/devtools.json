@@ -3,8 +3,8 @@
   "repository": "AppElent/developer-home",
   "scope": "project",
   "ref": "main",
-  "commit": "b5d229dae958c7ae22e0aeb4e73b5ccd43a8c6ed",
-  "manifestHash": "a808023648a9726749d26ce501f011d3b875a07aa70b6ad2f56cf1c31f8231e3",
+  "commit": "ed406f0955df28c486a5405e556770056e873add",
+  "manifestHash": "31f6663a6b8ffc1baff446380b4eaf7e9fb43fa22657226676adb70cdc136bd0",
   "files": {
     "docs/adr/.template.md": {
       "sha256": "f28b286102fb1a00512455a06896e5da3c47d67a14b0ee6c08fa84258af24adf",
@@ -225,8 +225,8 @@
       "version": "4.3.0"
     },
     "docs/standards/mobile-baseline.md": {
-      "sha256": "644d0c75d4df509f55df20fbbd7a928f063ded911077a345a917bbc312c21807",
-      "version": "4.0.0"
+      "sha256": "71279b0640533bd6578731032fc4da56a83a5df164e7c0474253ceceb95b645e",
+      "version": "4.1.0"
     },
     "docs/standards/mobile-baseline/examples/ota-guard.ts": {
       "sha256": "bbf4132ebc2c69d4830380aafe203eac9eab3afa182c9ef0f772f50a59636093"
@@ -341,7 +341,7 @@
       "sha256": "9347b3602296c5d9d31b7fab503e2ef696886f2f3de4c9899d44b459e8add087"
     },
     "scripts/lib/baseline.mjs": {
-      "sha256": "b76e174f1e993e7f249a6b52ed3189a85b33abbacf570a692f151fd610ab08a3"
+      "sha256": "6f771c7ca3e9b0843b90ae7deff8ed9b9c55f43262db9ec2fb047d76b605519f"
     },
     "scripts/lib/env/cli.mjs": {
       "sha256": "dd5ec4d93594a7c01eb27a3bac810eefd1f3b5407913001173377d34cd70692a"
@@ -504,11 +504,11 @@
       "sha256": "3676673615c25e7ceb75fa7534b68dcdbe99856c715fb79a11c4bafab99e4ea6"
     },
     "docs/standards/mobile-run.md": {
-      "sha256": "0978bd31951ed3eb1abb542ec12ed910b93cccd35a231c8819be746f6a51ca68",
-      "version": "2.4.0"
+      "sha256": "8bdf0b4812a6497ca7202ed983ea131abb619fb14d2e093941fe4db055e2b054",
+      "version": "2.5.0"
     },
     "scripts/run-mobile.mjs": {
-      "sha256": "7e6e0d61f09306af1544d326ce9f62c6246b47b2e57a1625ad58aef61403ef7e"
+      "sha256": "874d668b92f55c17582573be821215710948741e0195e09298eb1303830c0bbe"
     },
     "docs/standards/app-links.md": {
       "sha256": "6e1d3681c54cb36bd244adb1a180cc1b05e8305f395949a3a958fe04b878ccd3",
@@ -560,6 +560,12 @@
     },
     "docs/standards/mcp/clerk-scopes.json": {
       "sha256": "0ae5e74ed5a07abc46ac9597a94b07c6a530edc268b9d0feabc97297d7afe0f5"
+    },
+    "docs/standards/mobile-baseline/templates/devbuild-ios.example-test.mjs": {
+      "sha256": "1eba8a553f8facfdfc28a49d83a9371df8faf991792dc252fa71cec256742f63"
+    },
+    "docs/standards/mobile-baseline/templates/devbuild-ios.mjs": {
+      "sha256": "0fd9af5421319fec67f2145e8845b515d341a464a8473855e60ab1fb1154c29c"
     }
   },
   "blocks": {
