@@ -91,6 +91,53 @@ it("explains Settings when switched on without Always, and stays off", async () 
 	expect(result.current.on).toBe(true);
 });
 
+/** Switches on with iOS's answer held back, and gives what shows meanwhile. */
+async function switchOnHeld(
+	result: Awaited<ReturnType<typeof openSwitch>>["result"],
+) {
+	let answer = (_: Location.LocationPermissionResponse) => {};
+	loc.requestBackgroundPermissionsAsync.mockReturnValueOnce(
+		new Promise((resolve) => {
+			answer = resolve;
+		}),
+	);
+	await act(async () => result.current.setOn(true));
+	expect(showAlert).not.toHaveBeenCalled();
+	return {
+		shown: result.current.on,
+		answer: (granted: boolean) => act(async () => answer(perm(granted))),
+	};
+}
+
+it("never shows on while switching on again without Always", async () => {
+	await setInSettings(false);
+	const { result, drawn } = await openSwitch();
+	const { answer } = await switchOnHeld(result);
+	await answer(false);
+	expect(showAlert).toHaveBeenCalledTimes(1);
+	expect(drawn).not.toContain(true);
+});
+
+it("shows on once switching on again gets Always", async () => {
+	await setInSettings(false);
+	const { result } = await openSwitch();
+	const { shown, answer } = await switchOnHeld(result);
+	expect(shown).toBe(false);
+	await answer(true);
+	expect(result.current.on).toBe(true);
+	expect(showAlert).not.toHaveBeenCalled();
+});
+
+it("shows a first choice while iOS asks for Always", async () => {
+	writePreference(PREFERENCE_KEYS.backgroundLocation, "off");
+	await setInSettings(false);
+	const { result } = await openSwitch();
+	const { shown, answer } = await switchOnHeld(result);
+	expect(shown).toBe(true);
+	await answer(false);
+	expect(result.current.on).toBe(false);
+});
+
 it("stays off once switched off, whatever happens to Always", async () => {
 	await setInSettings(true);
 	const { result } = await openSwitch();
