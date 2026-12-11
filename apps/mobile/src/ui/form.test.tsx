@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import {
+	DeviceEventEmitter,
+	Dimensions,
 	Platform,
 	StyleSheet,
 	type TextStyle,
@@ -20,11 +22,13 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 	__esModule: true,
 	default: () => mockWindow,
 }));
+const mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
 jest.mock("react-native-safe-area-context", () => ({
-	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+	useSafeAreaInsets: () => mockInsets,
 }));
 afterEach(() => {
 	mockWindow.fontScale = 1;
+	mockInsets.bottom = 0;
 });
 
 const DEFAULT = 1;
@@ -43,6 +47,7 @@ type Node = {
 	props: {
 		style?: ViewStyle;
 		accessible?: boolean;
+		accessibilityRole?: string;
 		text?: string;
 		alignment?: string;
 		modifiers?: { $type: string; style?: string }[];
@@ -359,5 +364,130 @@ describe("a form screen with a primary action", () => {
 		await render(form());
 		expect(scrollTexts()).toEqual(["Handicap"]);
 		expect(allTexts()).toEqual(["Handicap", "Start"]);
+	});
+
+	describe("in a sheet, with the keyboard", () => {
+		const KEYBOARD = 260;
+		/** The height of the sheet, which starts 20 points below the screen's top. */
+		const SHEET = mockWindow.height - 20;
+		const HOME_INDICATOR = 34;
+
+		/** The views around the button, outermost first. */
+		const aroundButton = (node: Node): Node[] | null => {
+			if (node.props.accessibilityRole === "button") return [];
+			for (const child of node.children ?? []) {
+				const inner = typeof child === "string" ? null : aroundButton(child);
+				if (inner) return [node, ...inner];
+			}
+			return null;
+		};
+		/** How far the bottom of the button is above the bottom of the screen. */
+		const roomUnderButton = () =>
+			(aroundButton(screen.toJSON() as unknown as Node) ?? [])
+				.map((n) =>
+					Number(StyleSheet.flatten(n.props.style)?.paddingBottom ?? 0),
+				)
+				.reduce((total, padding) => total + padding, 0);
+		/** iOS gives a view in a sheet its place in the sheet, not on the screen. */
+		const layOut = async (height: number) => {
+			for (const view of screen.container.queryAll(
+				(n) => typeof n.props.onLayout === "function",
+			)) {
+				await fireEvent(view, "layout", {
+					persist: () => {},
+					nativeEvent: { layout: { x: 0, y: 0, width: 375, height } },
+				});
+			}
+		};
+		const keyboard = (event: "Show" | "Hide", height = KEYBOARD) =>
+			act(async () => {
+				DeviceEventEmitter.emit(`keyboardWill${event}`, {
+					duration: 250,
+					easing: "keyboard",
+					endCoordinates: {
+						screenX: 0,
+						screenY: mockWindow.height - (event === "Show" ? height : 0),
+						width: 375,
+						height,
+					},
+				});
+			});
+
+		beforeEach(() => {
+			jest.spyOn(Dimensions, "get").mockReturnValue(mockWindow);
+		});
+
+		it.each([DEFAULT, LARGEST_NORMAL])(
+			"keeps the whole button and a small gap above it at font scale %s",
+			async (fontScale) => {
+				mockWindow.fontScale = fontScale;
+				await render(form());
+				await layOut(mockWindow.height);
+				const closed = roomUnderButton();
+				expect(closed).toBeGreaterThan(0);
+
+				// The sheet gets its final height only after the keyboard event.
+				await keyboard("Show");
+				await layOut(SHEET);
+				expect(roomUnderButton()).toBe(KEYBOARD + closed);
+
+				await keyboard("Hide");
+				expect(roomUnderButton()).toBe(closed);
+			},
+		);
+
+		it("keeps the button above it when the text size changes and changes back", async () => {
+			const view = await render(form());
+			await layOut(mockWindow.height);
+			const closed = roomUnderButton();
+			await keyboard("Show");
+			await layOut(SHEET);
+
+			for (const [fontScale, height] of [
+				[LARGEST_NORMAL, KEYBOARD + 10],
+				[DEFAULT, KEYBOARD],
+			]) {
+				mockWindow.fontScale = fontScale;
+				await view.rerender(form());
+				await keyboard("Show", height);
+				expect(roomUnderButton()).toBe(height + closed);
+			}
+		});
+
+		it("leaves no room for the home indicator above it", async () => {
+			await render(form());
+			const gap = roomUnderButton();
+			await screen.unmount();
+
+			mockInsets.bottom = HOME_INDICATOR;
+			await render(form());
+			await layOut(mockWindow.height);
+			expect(roomUnderButton()).toBe(HOME_INDICATOR);
+			await keyboard("Show");
+			await layOut(SHEET);
+			expect(roomUnderButton()).toBe(KEYBOARD + gap);
+			await keyboard("Hide");
+			expect(roomUnderButton()).toBe(HOME_INDICATOR);
+		});
+
+		it("takes only the part that is on the screen", async () => {
+			// With a hardware keyboard only the bar above the keys shows.
+			await render(form());
+			await layOut(SHEET);
+			const closed = roomUnderButton();
+			await act(async () => {
+				DeviceEventEmitter.emit("keyboardWillShow", {
+					duration: 0,
+					easing: "keyboard",
+					endCoordinates: {
+						screenX: 0,
+						screenY: mockWindow.height - 55,
+						width: 375,
+						height: KEYBOARD,
+					},
+				});
+			});
+			expect(roomUnderButton()).toBe(55 + closed);
+		});
 	});
 });

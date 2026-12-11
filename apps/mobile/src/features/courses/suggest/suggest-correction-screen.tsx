@@ -48,8 +48,8 @@ export function SuggestCorrectionScreen({
 			// A colour of its own: iOS lights up a header without one once the content
 			// sits under it, which half a point does after a larger text size and back.
 			headerStyle: { backgroundColor: colors.bg },
-			// Still over the content on iOS: below an opaque header the form would
-			// start lower, and the keyboard would cover the send button.
+			// Still over the content on iOS, where the form's scroll view leaves room
+			// for it.
 			headerTransparent: Platform.OS === "ios",
 			headerShadowVisible: false,
 		}),
