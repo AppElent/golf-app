@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 1.6.0
+version: 1.7.0
 ---
 
 # Mobile app (Fairway)
@@ -161,8 +161,36 @@ published, skipped (with the reason), or **store build due**.
 - Roll back a bad update and fix forward:
   `pnpm exec eas update:rollback` (pick channel `production`), or republish
   the previous group with `eas update:republish --group <id> --destination-branch production`.
-- Run it by hand from the Actions tab (on `main`) to publish sooner than the
-  schedule; the same gates apply.
+- Run it by hand from the Actions tab (on `main`, leaving `ref` empty) to
+  publish sooner than the schedule; the same gates apply.
+
+#### Hotfix branch
+
+Only when production needs a JavaScript hotfix while `main` has moved on
+natively (so an update from `main` no longer matches the store build's
+fingerprint):
+
+1. Cut `release/<MAJOR>.<MINOR>.<PATCH>` from the store build's `v<version>`
+   tag, commit the fix, and push the branch to `origin`.
+2. Wait for Eric's yes — this runs outside the daily job.
+3. Start **Mobile Update (production)** manually from `main` with `ref` set to
+   `release/<version>` (Actions tab on `main`, or
+   `gh workflow run mobile-update-production.yml --ref main -f ref=release/<version>`).
+   Starting from `main` keeps the `main`-only workflow guard and runs `main`'s
+   gate scripts (`scripts/mobile-update-production.mjs`, `scripts/ci-skip-builds.mjs`,
+   `apps/mobile/scripts/fingerprint.mjs`).
+4. The run refuses any `ref` that is not `release/<MAJOR>.<MINOR>.<PATCH>` or
+   does not exist on `origin`. For a valid branch, it skips the 24-hour soak,
+   on-`main`, and tag-diff checks, still verifies that the latest successful
+   production Deploy on `main` includes the branch's merge-base with `main`
+   (relying on backward-compatible production backend deploys) and that the
+   fingerprint matches `production`, publishes with the branch's `expo.version`,
+   and moves `ota-production-<platform>` to the hotfix commit. Moving the tag
+   keeps the hotfix commit reachable after the branch is deleted, lets the next
+   daily run diff against what production actually runs, and prevents pre-hotfix
+   soaked commits from overwriting the hotfix.
+5. Check Sentry for `fairway@<version>+<sha>`, delete `release/<version>`, and
+   land the same fix on `main` so the next store build keeps it.
 
 ### Store builds
 
@@ -199,7 +227,7 @@ maps are uploaded under.
 | Tag | Moved by | Points at |
 | --- | --- | --- |
 | `ota-preview` | Mobile Update | Last `preview` publish |
-| `ota-production-ios`, `ota-production-android` | Mobile Update (production) | Last `production` publish per platform (the standard's `ota-production`, split because each platform publishes on its own) |
+| `ota-production-ios`, `ota-production-android` | Mobile Update (production) | Last `production` publish per platform (the standard's `ota-production`, split because each platform publishes on its own; moves to the hotfix commit after a `release/<version>` publish so the next daily run diffs against what production actually runs) |
 | `v<version>` | The manager, per store build | The store build's commit |
 
 ### On your own iPhone

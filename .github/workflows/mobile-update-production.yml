@@ -24,11 +24,26 @@ name: Mobile Update (production)
 # mismatch has no input here on purpose: it can crash installed store builds
 # and waits for the owner. Roll back a bad update with
 # `eas update:rollback` (docs/runbooks/mobile.md#production-updates).
+#
+# Hotfix branch (developer-home standards/releases.md 2.0.0, "Hotfix branch"):
+# when production needs a JavaScript hotfix while `main` has moved on natively,
+# start a manual run from `main` with `ref` set to `release/<MAJOR>.<MINOR>.<PATCH>`
+# (after Eric's approval). It skips the soak, on-main, and tag-diff checks,
+# verifies that the latest successful production Deploy on `main` includes the
+# hotfix branch's base commit on `main`, checks out the branch head while
+# keeping `main`'s gate scripts, matches the `production` fingerprint, and moves
+# `ota-production-<platform>` to the hotfix commit so the next daily run diffs
+# against what production actually runs.
 on:
   schedule:
     # 06:23 CET / 07:23 CEST, before the owner's day starts.
     - cron: "23 5 * * *"
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Hotfix branch (release/<MAJOR>.<MINOR>.<PATCH>) to publish instead of the newest soaked commit on main (owner-approved only)
+        type: string
+        default: ""
 
 concurrency:
   group: mobile-update-production
@@ -36,7 +51,8 @@ concurrency:
 
 jobs:
   publish:
-    # Scheduled runs only on the main repository's default branch.
+    # Runs only on the main repository's default branch, so the workflow and
+    # gate scripts always come from main even when `ref` names a hotfix branch.
     if: github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
@@ -78,6 +94,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Validate and fetch `release/<MAJOR>.<MINOR>.<PATCH>` before installing
+      # dependencies so an invalid ref or missing remote branch fails at once.
+      - name: Resolve hotfix ref
+        id: hotfix
+        if: inputs.ref != ''
+        working-directory: .
+        env:
+          HOTFIX_REF: ${{ inputs.ref }}
+        run: node scripts/mobile-update-production.mjs resolve-ref
+
       - uses: ./.github/actions/setup
 
       # This platform's newest preview update older than the soak window,
@@ -85,6 +111,7 @@ jobs:
       # `update:view` a group's time and commit.
       - name: Pick soaked commit
         id: soaked
+        if: inputs.ref == ''
         run: |
           # A failed EAS call must fail the run, not read as "nothing soaked".
           set -o pipefail
@@ -112,6 +139,7 @@ jobs:
                   exit 1
                 fi
                 echo "commit=$commit" >> "$GITHUB_OUTPUT"
+                echo "created=$created" >> "$GITHUB_OUTPUT"
                 echo "- $PLATFORM: soaked on \`$SOURCE_CHANNEL\` since $created: \`${commit:0:7}\` (group \`$group\`)" >> "$GITHUB_STEP_SUMMARY"
                 exit 0
               fi
@@ -123,55 +151,32 @@ jobs:
 
       - name: Changed and deployed
         id: gate
-        if: steps.soaked.outputs.commit != ''
+        if: steps.hotfix.outputs.commit != '' || steps.soaked.outputs.commit != ''
         working-directory: .
         env:
-          COMMIT: ${{ steps.soaked.outputs.commit }}
-        run: |
-          set -o pipefail
-          # A preview publish from a since-deleted branch: not main's code.
-          git cat-file -e "$COMMIT^{commit}" 2>/dev/null || {
-            echo "- $PLATFORM: skipped, soaked commit \`${COMMIT:0:7}\` is not in main's history" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          }
-          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            if git diff --quiet "$TAG" "$COMMIT" -- apps/mobile packages/core pnpm-lock.yaml; then
-              echo "- $PLATFORM: skipped, nothing the app bundles changed between \`$TAG\` and \`${COMMIT:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            if ! git merge-base --is-ancestor "$TAG" "$COMMIT"; then
-              echo "- $PLATFORM: skipped, \`$TAG\` is not behind \`${COMMIT:0:7}\` (production already has newer code)" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-          fi
-          # The newest Deploy run on main whose production job succeeded (a
-          # failed mobile job later in the run does not count against it).
-          deployed=""
-          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=20" \
-            --jq '.workflow_runs[] | "\(.id):\(.head_sha)"'); do
-            ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${run%%:*}/jobs" \
-              --jq '[.jobs[] | select(.name | startswith("production")) | .conclusion] | (length > 0 and all(. == "success"))')
-            if [ "$ok" = true ]; then deployed=${run#*:}; break; fi
-          done
-          if [ -z "$deployed" ] || ! git merge-base --is-ancestor "$COMMIT" "$deployed"; then
-            echo "- $PLATFORM: skipped, no successful production deploy on main includes \`${COMMIT:0:7}\` yet" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "ok=true" >> "$GITHUB_OUTPUT"
+          HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
+          COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
+          SOAKED_AT: ${{ steps.soaked.outputs.created }}
+        run: node scripts/mobile-update-production.mjs gate
 
-      # Fingerprint and bundle come from the soaked commit, not main.
-      - name: Check out soaked commit
+      # Fingerprint and bundle come from the candidate commit, not main;
+      # gate scripts stay pinned to main.
+      - name: Check out candidate commit
         if: steps.gate.outputs.ok == 'true'
         working-directory: .
         env:
-          COMMIT: ${{ steps.soaked.outputs.commit }}
+          COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
+          MAIN_SHA: ${{ github.sha }}
         run: |
           # APP-1088: the setup action edited pnpm-workspace.yaml, which would
-          # block the checkout. Drop the edit, then apply it to the soaked
-          # commit's ledger with HEAD's script (older commits lack it).
+          # block the checkout. Drop the edit, then apply it to the candidate
+          # commit's ledger with main's script (older commits lack it).
           cp scripts/ci-skip-builds.mjs "$RUNNER_TEMP/"
           git checkout --quiet -- pnpm-workspace.yaml
-          git checkout --quiet "$COMMIT"
+          git checkout --quiet --detach "$COMMIT"
+          # Keep main's gate script so older commits (for example a hotfix
+          # branch cut from v<version>) are gated by main's current check.
+          git checkout --quiet "$MAIN_SHA" -- apps/mobile/scripts/fingerprint.mjs
           node "$RUNNER_TEMP/ci-skip-builds.mjs" --if-listed node-datachannel
           pnpm install --frozen-lockfile --prefer-offline
 
@@ -182,6 +187,8 @@ jobs:
       - name: Match fingerprint
         id: match
         if: steps.gate.outputs.ok == 'true'
+        env:
+          HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
         run: |
           set -o pipefail
           runtime=$(pnpm exec expo-updates runtimeversion:resolve --platform "$PLATFORM" | jq -r .runtimeVersion)
@@ -205,6 +212,10 @@ jobs:
             echo "- $PLATFORM \`${runtime:0:12}\`: publishing" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "- $PLATFORM \`${runtime:0:12}\`: **store build due** (no update or build on \`$CHANNEL\` has this fingerprint)" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$HOTFIX_REF" ]; then
+              echo "::error::Hotfix branch \"$HOTFIX_REF\" fingerprint ${runtime:0:12} does not match any update or finished build on $CHANNEL."
+              exit 1
+            fi
           fi
 
       - name: eas update
@@ -213,8 +224,9 @@ jobs:
           # Source maps for updates are not uploaded yet (as on preview).
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
           # Inlined by Metro: fairway@<version>+<short sha> in Sentry.
-          EXPO_PUBLIC_COMMIT_SHA: ${{ steps.soaked.outputs.commit }}
-          COMMIT: ${{ steps.soaked.outputs.commit }}
+          EXPO_PUBLIC_COMMIT_SHA: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
+          COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
+          HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
         run: |
           # The OTA label (developer-home standards/releases.md, "OTA label"); the
           # app shows the same one, from EXPO_PUBLIC_COMMIT_SHA above.
@@ -224,4 +236,8 @@ jobs:
           git tag -f "$TAG" "$COMMIT"
           git push -f origin "refs/tags/$TAG"
           version=$(jq -r .expo.version app.json)
-          echo "- $PLATFORM: published \`fairway@$version+${COMMIT:0:7}\` to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$HOTFIX_REF" ]; then
+            echo "- $PLATFORM: published hotfix \`$HOTFIX_REF\` (\`fairway@$version+${COMMIT:0:7}\`) to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- $PLATFORM: published \`fairway@$version+${COMMIT:0:7}\` to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
+          fi
