@@ -44,6 +44,10 @@ on:
         description: Hotfix branch (release/<MAJOR>.<MINOR>.<PATCH>) to publish instead of the newest soaked commit on main (owner-approved only)
         type: string
         default: ""
+      approved_sha:
+        description: Full reviewed branch head SHA (required for hotfixes only)
+        type: string
+        default: ""
 
 concurrency:
   group: mobile-update-production
@@ -102,6 +106,7 @@ jobs:
         working-directory: .
         env:
           HOTFIX_REF: ${{ inputs.ref }}
+          APPROVED_SHA: ${{ inputs.approved_sha }}
         run: node scripts/mobile-update-production.mjs resolve-ref
 
       - uses: ./.github/actions/setup
@@ -139,7 +144,6 @@ jobs:
                   exit 1
                 fi
                 echo "commit=$commit" >> "$GITHUB_OUTPUT"
-                echo "created=$created" >> "$GITHUB_OUTPUT"
                 echo "- $PLATFORM: soaked on \`$SOURCE_CHANNEL\` since $created: \`${commit:0:7}\` (group \`$group\`)" >> "$GITHUB_STEP_SUMMARY"
                 exit 0
               fi
@@ -156,7 +160,6 @@ jobs:
         env:
           HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
           COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
-          SOAKED_AT: ${{ steps.soaked.outputs.created }}
         run: node scripts/mobile-update-production.mjs gate
 
       # Fingerprint and bundle come from the candidate commit, not main;

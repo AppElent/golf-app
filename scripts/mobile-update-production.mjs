@@ -120,15 +120,6 @@ export function findLatestProductionDeploy(repo, { ghJson = defaultGhJson } = {}
 	return null;
 }
 
-function parseEpoch(value) {
-	if (typeof value === "number" && Number.isFinite(value)) return Math.floor(value);
-	if (typeof value === "string" && value.trim()) {
-		const ms = Date.parse(value);
-		if (!Number.isNaN(ms)) return Math.floor(ms / 1000);
-	}
-	return null;
-}
-
 /**
  * Evaluates the commit gate for either the daily soaked-commit path or a manual
  * `release/<version>` hotfix publish.
@@ -143,7 +134,6 @@ export function evaluateCandidate({
 	commit,
 	platform,
 	tag,
-	soakedAt = "",
 	mainRef = "HEAD",
 	deployed,
 	getDeployed,
@@ -156,11 +146,6 @@ export function evaluateCandidate({
 	}
 
 	const isAncestor = (ancestor, descendant) => git(["merge-base", "--is-ancestor", ancestor, descendant]).ok;
-	const commitEpoch = (rev) => {
-		const res = git(["show", "-s", "--format=%ct", rev]);
-		const n = Number(res.stdout.trim());
-		return res.ok && Number.isFinite(n) ? n : null;
-	};
 	const resolveDeployed = () => {
 		const sha = deployed !== undefined ? deployed : getDeployed ? getDeployed() : null;
 		if (!sha) return null;
@@ -230,7 +215,7 @@ export function evaluateCandidate({
 	}
 
 	if (tag && git(["rev-parse", "-q", "--verify", `refs/tags/${tag}`]).ok) {
-		const diff = git(["diff", "--quiet", tag, commit, "--", ...BUNDLE_PATHS]);
+		const diff = git(["diff", "--quiet", `refs/tags/${tag}`, commit, "--", ...BUNDLE_PATHS]);
 		if (diff.status === 0) {
 			return {
 				ok: false,
@@ -243,8 +228,11 @@ export function evaluateCandidate({
 			throw new Error(`git diff failed comparing ${tag} and ${shortSha(commit)}: ${diff.stderr.trim()}`);
 		}
 
-		if (isAncestor(tag, mainRef)) {
-			if (!isAncestor(tag, commit)) {
+		// A preview timestamp cannot prove the fix landed. For a squash or
+		// cherry-pick, a clean merge must leave the candidate tree unchanged.
+		const published = `refs/tags/${tag}`;
+		if (!isAncestor(published, commit)) {
+			if (isAncestor(published, mainRef)) {
 				return {
 					ok: false,
 					fail: false,
@@ -252,29 +240,14 @@ export function evaluateCandidate({
 					summaryLine: `- ${platform}: skipped, \`${tag}\` is not behind \`${shortSha(commit)}\` (production already has newer code)`,
 				};
 			}
-		} else {
-			// `tag` points to a hotfix commit off `main` (from a `release/<version>`
-			// publish). Do not block future `main` updates permanently, but never
-			// overwrite the hotfix with its own fork base or a pre-hotfix preview.
-			const forkRes = git(["merge-base", tag, mainRef]);
-			const forkBase = forkRes.ok ? forkRes.stdout.trim() : "";
-			if (!forkBase || !isAncestor(forkBase, commit) || commit === forkBase) {
-				const baseNote = forkBase ? ` off \`${shortSha(forkBase)}\`` : "";
+			const merge = git(["merge-tree", "--write-tree", commit, published]);
+			const tree = git(["rev-parse", "--verify", `${commit}^{tree}`]);
+			if (!merge.ok || !tree.ok || merge.stdout.trim() !== tree.stdout.trim()) {
 				return {
 					ok: false,
 					fail: false,
 					mode,
-					summaryLine: `- ${platform}: skipped, \`${tag}\` (hotfix${baseNote}) is not behind \`${shortSha(commit)}\` (production already has newer code)`,
-				};
-			}
-			const tagEpoch = commitEpoch(tag);
-			const candidateEpoch = parseEpoch(soakedAt) ?? commitEpoch(commit);
-			if (tagEpoch !== null && candidateEpoch !== null && candidateEpoch <= tagEpoch) {
-				return {
-					ok: false,
-					fail: false,
-					mode,
-					summaryLine: `- ${platform}: skipped, \`${tag}\` is a hotfix newer than soaked commit \`${shortSha(commit)}\` (production already has newer code)`,
+					summaryLine: `- ${platform}: skipped, cannot confirm ${shortSha(commit)} includes hotfix ${tag}`,
 				};
 			}
 		}
@@ -321,6 +294,14 @@ function runCli() {
 	try {
 		if (command === "resolve-ref") {
 			const { ref, commit } = resolveHotfixBranch(process.env.HOTFIX_REF ?? "");
+			// Reruns retain the original actor. Require fresh owner approval
+			// for every dispatch and pin checkout to the exact reviewed SHA.
+			if (process.env.GITHUB_ACTOR_ID !== "26725094" || process.env.GITHUB_RUN_ATTEMPT !== "1") {
+				throw new Error("Hotfix requires a fresh dispatch by the AppElent owner account.");
+			}
+			if (process.env.APPROVED_SHA !== commit) {
+				throw new Error(`approved_sha must match the reviewed head of ${ref} (${commit}).`);
+			}
 			appendOutput(outputFile, { ref, commit });
 			appendSummary(
 				summaryFile,
@@ -335,7 +316,6 @@ function runCli() {
 				commit: process.env.COMMIT ?? "",
 				platform,
 				tag: process.env.TAG ?? "",
-				soakedAt: process.env.SOAKED_AT ?? "",
 				getDeployed: () => {
 					if (!repo) throw new Error("GITHUB_REPOSITORY is not set.");
 					return findLatestProductionDeploy(repo);

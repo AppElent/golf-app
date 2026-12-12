@@ -172,10 +172,13 @@ fingerprint):
 
 1. Cut `release/<MAJOR>.<MINOR>.<PATCH>` from the store build's `v<version>`
    tag, commit the fix, and push the branch to `origin`.
-2. Wait for Eric's yes — this runs outside the daily job.
+2. Have Eric review the full commit SHA and its diff against the store tag,
+   including any install or config code that will run with publishing credentials.
+   Wait for his yes. Only the AppElent owner account (GitHub ID 26725094)
+   can dispatch a hotfix. Reruns and changed branch heads require fresh approval.
 3. Start **Mobile Update (production)** manually from `main` with `ref` set to
-   `release/<version>` (Actions tab on `main`, or
-   `gh workflow run mobile-update-production.yml --ref main -f ref=release/<version>`).
+   `release/<version>` and `approved_sha` set to the reviewed 40-character SHA (or
+   `gh workflow run mobile-update-production.yml --ref main -f ref=release/<version> -f approved_sha=<sha>`).
    Starting from `main` keeps the `main`-only workflow guard and runs `main`'s
    gate scripts (`scripts/mobile-update-production.mjs`, `scripts/ci-skip-builds.mjs`,
    `apps/mobile/scripts/fingerprint.mjs`).
@@ -190,7 +193,11 @@ fingerprint):
    daily run diff against what production actually runs, and prevents pre-hotfix
    soaked commits from overwriting the hotfix.
 5. Check Sentry for `fairway@<version>+<sha>`, delete `release/<version>`, and
-   land the same fix on `main` so the next store build keeps it.
+   land the same fix on `main` so the next store build keeps it. Daily updates
+   resume when the candidate contains the tagged commit or merging the tag
+   cleanly leaves its tree unchanged. If a port conflicts, merge the tagged
+   commit into the integration branch and resolve the conflict, preserving
+   that ancestry when landing it on `main` (no squash in that case).
 
 ### Store builds
 

@@ -342,9 +342,9 @@ describe("evaluateCandidate", () => {
 		const { work } = createRepoFixture();
 		const v1 = commitFile(work, "apps/mobile/src/a.ts", "v1\n", "v1.0.0", 1700000000);
 		git(work, ["tag", "v1.0.0", v1]);
-		const preHotfixMain = commitFile(work, "apps/mobile/src/a.ts", "pre-hotfix\n", "pre-hotfix on main", 1700010000);
+		const preHotfixMain = commitFile(work, "docs/status.md", "preview\n", "preview before approval", 1700025000);
 
-		// Publish hotfix from release/1.0.0 at t=1700020000 and move ota-production-ios to it.
+		// Commit fix at 1700020000, publish after preview at 1700025000 and move ota-production-ios to it.
 		git(work, ["checkout", "-q", "-b", "release/1.0.0", "v1.0.0"]);
 		const hotfix = commitFile(work, "apps/mobile/src/a.ts", "hotfix\n", "hotfix", 1700020000);
 		git(work, ["tag", "-f", "ota-production-ios", hotfix]);
@@ -353,52 +353,35 @@ describe("evaluateCandidate", () => {
 
 		// Land hotfix + newer work on main after t=1700020000.
 		const postHotfixIdentical = commitFile(work, "apps/mobile/src/a.ts", "hotfix\n", "same bundle", 1700030000);
-		const postHotfixChanged = commitFile(work, "apps/mobile/src/a.ts", "v1.1 + hotfix\n", "v1.1", 1700040000);
+		const postHotfixChanged = commitFile(work, "apps/mobile/src/b.ts", "v1.1\n", "v1.1", 1700040000);
 		const runner = createGitRunner(work);
 
-		// 1. Fork base itself (v1.0.0) must NOT overwrite the hotfix.
-		expect(
-			evaluateCandidate({
-				commit: v1,
-				platform: "ios",
-				tag: "ota-production-ios",
-				soakedAt: "2023-11-14T22:13:20Z",
-				deployed: postHotfixChanged,
-				git: runner,
-			}),
-		).toMatchObject({ ok: false, fail: false, summaryLine: expect.stringContaining("is not behind") });
+		// A preview published between hotfix commit and dispatch still
+		// lacks the fix, regardless of its publication timestamp.
+		for (const commit of [v1, preHotfixMain]) {
+			expect(evaluateCandidate({
+				commit, platform: "ios", tag: "ota-production-ios",
+				deployed: postHotfixChanged, git: runner,
+			})).toMatchObject({ ok: false, fail: false, summaryLine: expect.stringContaining("includes hotfix") });
+		}
 
-		// 2. A pre-hotfix commit on main (soaked before hotfix commit time) must NOT overwrite the hotfix.
-		expect(
-			evaluateCandidate({
-				commit: preHotfixMain,
-				platform: "ios",
-				tag: "ota-production-ios",
-				soakedAt: new Date(1700015000 * 1000).toISOString(),
-				deployed: postHotfixChanged,
-				git: runner,
-			}),
-		).toMatchObject({ ok: false, fail: false, summaryLine: expect.stringContaining("hotfix newer than soaked commit") });
-
-		// 3. A post-hotfix main commit with identical bundle to the hotfix skips via diff against hotfix tag.
+		// A post-hotfix main commit with identical bundle to the hotfix skips via diff against hotfix tag.
 		expect(
 			evaluateCandidate({
 				commit: postHotfixIdentical,
 				platform: "ios",
 				tag: "ota-production-ios",
-				soakedAt: new Date(1700035000 * 1000).toISOString(),
 				deployed: postHotfixChanged,
 				git: runner,
 			}),
 		).toMatchObject({ ok: false, fail: false, summaryLine: expect.stringContaining("nothing the app bundles changed") });
 
-		// 4. A post-hotfix main commit with bundle changes passes so daily updates resume cleanly.
+		// A post-hotfix main commit with bundle changes passes so daily updates resume cleanly.
 		expect(
 			evaluateCandidate({
 				commit: postHotfixChanged,
 				platform: "ios",
 				tag: "ota-production-ios",
-				soakedAt: new Date(1700045000 * 1000).toISOString(),
 				deployed: postHotfixChanged,
 				git: runner,
 			}),
@@ -421,11 +404,21 @@ describe("CLI and workflow wiring", () => {
 		const outputFile = join(ciClone, "gh-output.txt");
 		const summaryFile = join(ciClone, "gh-summary.md");
 
+		const approval = { GITHUB_ACTOR_ID: "26725094", GITHUB_RUN_ATTEMPT: "1", APPROVED_SHA: hotfixSha };
+		for (const invalid of [{ GITHUB_ACTOR_ID: "123" }, { GITHUB_RUN_ATTEMPT: "2" }, { APPROVED_SHA: baseSha }, { APPROVED_SHA: "" }]) {
+			const denied = spawnSync("node", [scriptPath, "resolve-ref"], {
+				cwd: ciClone, encoding: "utf8",
+				env: { ...process.env, ...approval, ...invalid, HOTFIX_REF: "release/1.0.0", GITHUB_OUTPUT: outputFile },
+			});
+			expect(denied.status).toBe(1);
+			expect(denied.stdout).toMatch(/fresh dispatch|approved_sha/);
+		}
 		const okRun = spawnSync("node", [scriptPath, "resolve-ref"], {
 			cwd: ciClone,
 			encoding: "utf8",
 			env: {
 				...process.env,
+				...approval,
 				HOTFIX_REF: "release/1.0.0",
 				PLATFORM: "ios",
 				GITHUB_OUTPUT: outputFile,
