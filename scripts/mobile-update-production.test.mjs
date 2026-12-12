@@ -1,0 +1,642 @@
+// @vitest-environment node
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	createGitRunner,
+	evaluateCandidate,
+	findLatestProductionDeploy,
+	HOTFIX_REF_RE,
+	reconcileProduction,
+	resolveHotfixBranch,
+	validateHotfixRef,
+} from "./mobile-update-production.mjs";
+
+const scriptPath = fileURLToPath(new URL("./mobile-update-production.mjs", import.meta.url));
+const workflow = readFileSync(new URL("../.github/workflows/mobile-update-production.yml", import.meta.url), "utf8");
+
+const tempDirs = [];
+function makeTempDir(prefix) {
+	const dir = mkdtempSync(join(tmpdir(), prefix));
+	tempDirs.push(dir);
+	return dir;
+}
+
+afterEach(() => {
+	while (tempDirs.length > 0) {
+		rmSync(tempDirs.pop(), { recursive: true, force: true });
+	}
+});
+
+function git(cwd, args, env = {}) {
+	return execFileSync("git", args, {
+		cwd,
+		encoding: "utf8",
+		env: {
+			...process.env,
+			GIT_AUTHOR_NAME: "Test",
+			GIT_AUTHOR_EMAIL: "test@example.com",
+			GIT_COMMITTER_NAME: "Test",
+			GIT_COMMITTER_EMAIL: "test@example.com",
+			...env,
+		},
+	}).trim();
+}
+
+function commitFile(cwd, relPath, content, message, epochSec) {
+	const full = join(cwd, relPath);
+	mkdirSync(dirname(full), { recursive: true });
+	writeFileSync(full, content);
+	git(cwd, ["add", relPath]);
+	const dateEnv =
+		epochSec === undefined
+			? {}
+			: {
+					GIT_AUTHOR_DATE: `${epochSec} +0000`,
+					GIT_COMMITTER_DATE: `${epochSec} +0000`,
+				};
+	git(cwd, ["commit", "-q", "-m", message], dateEnv);
+	return git(cwd, ["rev-parse", "HEAD"]);
+}
+
+function createRepoFixture() {
+	const root = makeTempDir("fairway-prod-ota-");
+	const bare = join(root, "origin.git");
+	const work = join(root, "work");
+	git(root, ["init", "--bare", "--initial-branch=main", bare]);
+	git(root, ["clone", "-q", bare, work]);
+	git(work, ["checkout", "-q", "-b", "main"]);
+	return { root, bare, work };
+}
+
+describe("validateHotfixRef", () => {
+	it("treats empty or unset ref as daily mode", () => {
+		expect(validateHotfixRef("")).toEqual({ mode: "daily", ref: null });
+		expect(validateHotfixRef(undefined)).toEqual({ mode: "daily", ref: null });
+		expect(validateHotfixRef(null)).toEqual({ mode: "daily", ref: null });
+	});
+
+	it("accepts strict release/<MAJOR>.<MINOR>.<PATCH> branch names", () => {
+		for (const valid of ["release/1.0.0", "release/0.1.0", "release/12.34.56", "release/2.0.1"]) {
+			expect(HOTFIX_REF_RE.test(valid)).toBe(true);
+			expect(validateHotfixRef(valid)).toEqual({ mode: "hotfix", ref: valid });
+		}
+	});
+
+	it("rejects non-SemVer, whitespace, and injection payloads", () => {
+		const invalid = [
+			" ",
+			"\t",
+			"main",
+			"v1.0.0",
+			"refs/heads/release/1.0.0",
+			"release/1.0",
+			"release/1.0.0.0",
+			"release/01.0.0",
+			"release/1.01.0",
+			"release/1.0.01",
+			"release/1.0.0-rc.1",
+			"release/1.0.0/extra",
+			" release/1.0.0",
+			"release/1.0.0 ",
+			"release/1.0.0;echo pwn",
+			"release/1.0.0\n::error::spoofed",
+			"$(whoami)",
+			"--upload-pack=evil",
+			"release/1.0.0..main",
+		];
+		for (const ref of invalid) {
+			expect(() => validateHotfixRef(ref), JSON.stringify(ref)).toThrow(
+				/Invalid ref .+: expected release\/<MAJOR>\.<MINOR>\.<PATCH>/,
+			);
+		}
+	});
+});
+
+describe("resolveHotfixBranch", () => {
+	it("validates format before invoking git", () => {
+		let calls = 0;
+		expect(() =>
+			resolveHotfixBranch("release/1.0.0;rm -rf /", {
+				git: () => {
+					calls += 1;
+					return { ok: true, status: 0, stdout: "", stderr: "" };
+				},
+			}),
+		).toThrow(/Invalid ref/);
+		expect(calls).toBe(0);
+	});
+
+	it("fetches an existing release/<version> branch from origin and returns its head SHA", () => {
+		const { bare, work } = createRepoFixture();
+		const baseSha = commitFile(work, "apps/mobile/app.json", '{"expo":{"version":"1.0.0"}}\n', "v1.0.0", 1700000000);
+		git(work, ["tag", "v1.0.0", baseSha]);
+		git(work, ["push", "-q", "origin", "main", "--tags"]);
+
+		// Cut release/1.0.0, push hotfix commit, then simulate a fresh main-only checkout.
+		git(work, ["checkout", "-q", "-b", "release/1.0.0", "v1.0.0"]);
+		const hotfixSha = commitFile(work, "apps/mobile/src/fix.ts", "export const fixed = true;\n", "hotfix", 1700003600);
+		git(work, ["push", "-q", "origin", "release/1.0.0"]);
+
+		const ciClone = makeTempDir("fairway-ci-clone-");
+		git(ciClone, ["clone", "-q", "--no-local", "--single-branch", "--branch", "main", bare, "."]);
+		// Confirm the hotfix commit is not present in the main-only checkout before resolution.
+		expect(createGitRunner(ciClone)(["cat-file", "-e", `${hotfixSha}^{commit}`]).ok).toBe(false);
+
+		const resolved = resolveHotfixBranch("release/1.0.0", { git: createGitRunner(ciClone) });
+		expect(resolved).toEqual({ ref: "release/1.0.0", commit: hotfixSha });
+		expect(createGitRunner(ciClone)(["cat-file", "-e", `${hotfixSha}^{commit}`]).ok).toBe(true);
+	});
+
+	it("fails with a clear error when the branch does not exist on origin (including prefix-only matches)", () => {
+		const { bare, work } = createRepoFixture();
+		commitFile(work, "apps/mobile/app.json", '{"expo":{"version":"1.0.0"}}\n', "init", 1700000000);
+		git(work, ["push", "-q", "origin", "main"]);
+		git(work, ["checkout", "-q", "-b", "release/1.0.0-extra"]);
+		commitFile(work, "apps/mobile/src/x.ts", "export const x = 1;\n", "extra", 1700000100);
+		git(work, ["push", "-q", "origin", "release/1.0.0-extra"]);
+
+		const ciClone = makeTempDir("fairway-ci-missing-");
+		git(ciClone, ["clone", "-q", "--no-local", "--single-branch", "--branch", "main", bare, "."]);
+
+		expect(() => resolveHotfixBranch("release/1.0.0", { git: createGitRunner(ciClone) })).toThrow(
+			'Hotfix branch "release/1.0.0" does not exist on origin.',
+		);
+		expect(() => resolveHotfixBranch("release/9.9.9", { git: createGitRunner(ciClone) })).toThrow(
+			'Hotfix branch "release/9.9.9" does not exist on origin.',
+		);
+	});
+});
+
+describe("findLatestProductionDeploy", () => {
+	it("returns the newest main deploy whose production jobs all succeeded", () => {
+		const runs = {
+			workflow_runs: [
+				{ id: 103, head_sha: "c".repeat(40) },
+				{ id: 102, head_sha: "b".repeat(40) },
+				{ id: 101, head_sha: "a".repeat(40) },
+			],
+		};
+		const jobsByRun = {
+			103: { jobs: [{ name: "production / deploy", conclusion: "failure" }] },
+			102: {
+				jobs: [
+					{ name: "production / deploy", conclusion: "success" },
+					{ name: "mobile / publish", conclusion: "failure" },
+				],
+			},
+			101: { jobs: [{ name: "production / deploy", conclusion: "success" }] },
+		};
+		const sha = findLatestProductionDeploy("AppElent/golf-app", {
+			ghJson: (endpoint) => {
+				if (endpoint.includes("/workflows/deploy.yml/runs")) return runs;
+				const id = Number(endpoint.match(/\/runs\/(\d+)\/jobs/)?.[1]);
+				return jobsByRun[id];
+			},
+		});
+		expect(sha).toBe("b".repeat(40));
+	});
+
+	it("returns null when no completed run has successful production jobs", () => {
+		const sha = findLatestProductionDeploy("AppElent/golf-app", {
+			ghJson: (endpoint) =>
+				endpoint.includes("/workflows/deploy.yml/runs")
+					? { workflow_runs: [{ id: 1, head_sha: "a".repeat(40) }] }
+					: { jobs: [{ name: "staging / deploy", conclusion: "success" }] },
+		});
+		expect(sha).toBeNull();
+	});
+});
+
+describe("evaluateCandidate", () => {
+	it("approves a valid hotfix branch off main while skipping soak, on-main, and tag checks", () => {
+		const { work } = createRepoFixture();
+		const v1 = commitFile(work, "apps/mobile/src/a.ts", "export const a = 1;\n", "v1.0.0", 1700000000);
+		git(work, ["tag", "v1.0.0", v1]);
+		const mainNext = commitFile(work, "apps/mobile/src/native.ts", "export const n = 1;\n", "native change", 1700010000);
+		git(work, ["tag", "ota-production-ios", mainNext]);
+
+		git(work, ["checkout", "-q", "-b", "release/1.0.0", "v1.0.0"]);
+		const hotfix = commitFile(work, "apps/mobile/src/fix.ts", "export const fix = true;\n", "hotfix", 1700020000);
+		git(work, ["checkout", "-q", "main"]);
+
+		const res = evaluateCandidate({
+			ref: "release/1.0.0",
+			commit: hotfix,
+			platform: "ios",
+			tag: "ota-production-ios",
+			deployed: mainNext,
+			git: createGitRunner(work),
+		});
+		expect(res.ok).toBe(true);
+		expect(res.mode).toBe("hotfix");
+		expect(res.commit).toBe(hotfix);
+		expect(res.summaryLine).toContain(mainNext.slice(0, 7));
+		expect(res.summaryLine).toContain(v1.slice(0, 7));
+	});
+
+	it("fails loudly in hotfix mode when production deploy is missing, behind the hotfix base, or history is unrelated", () => {
+		const { work } = createRepoFixture();
+		const oldDeploy = commitFile(work, "apps/mobile/src/a.ts", "1\n", "old", 1700000000);
+		const undeployedBase = commitFile(work, "apps/mobile/src/b.ts", "2\n", "undeployed", 1700010000);
+		git(work, ["checkout", "-q", "-b", "release/1.1.0", undeployedBase]);
+		const hotfix = commitFile(work, "apps/mobile/src/fix.ts", "3\n", "hotfix", 1700020000);
+		git(work, ["checkout", "-q", "--orphan", "orphan-hotfix"]);
+		git(work, ["rm", "-rf", "-q", "."]);
+		const orphanCommit = commitFile(work, "apps/mobile/src/orphan.ts", "4\n", "orphan", 1700030000);
+		git(work, ["checkout", "-q", "main"]);
+
+		const noDeploy = evaluateCandidate({
+			ref: "release/1.1.0",
+			commit: hotfix,
+			platform: "ios",
+			tag: "ota-production-ios",
+			deployed: null,
+			git: createGitRunner(work),
+		});
+		expect(noDeploy).toMatchObject({ ok: false, fail: true });
+		expect(noDeploy.error).toMatch(/No successful production deploy/);
+
+		const behindDeploy = evaluateCandidate({
+			ref: "release/1.1.0",
+			commit: hotfix,
+			platform: "ios",
+			tag: "ota-production-ios",
+			deployed: oldDeploy,
+			git: createGitRunner(work),
+		});
+		expect(behindDeploy).toMatchObject({ ok: false, fail: true });
+		expect(behindDeploy.error).toMatch(/not in the latest successful production deploy/);
+
+		const unrelated = evaluateCandidate({
+			ref: "release/1.1.0",
+			commit: orphanCommit,
+			platform: "ios",
+			tag: "ota-production-ios",
+			deployed: undeployedBase,
+			git: createGitRunner(work),
+		});
+		expect(unrelated).toMatchObject({ ok: false, fail: true });
+		expect(unrelated.error).toMatch(/shares no history with main/);
+	});
+
+	it("preserves daily soaked-commit behavior on main (pass, not on main, unchanged bundle, tag ahead, undeployed)", () => {
+		const { work } = createRepoFixture();
+		const c1 = commitFile(work, "apps/mobile/src/a.ts", "1\n", "c1", 1700000000);
+		const c2 = commitFile(work, "README.md", "docs only\n", "c2", 1700010000);
+		const c3 = commitFile(work, "apps/mobile/src/a.ts", "2\n", "c3", 1700020000);
+		git(work, ["tag", "ota-production-ios", c1]);
+
+		git(work, ["checkout", "-q", "-b", "side", c1]);
+		const offMain = commitFile(work, "apps/mobile/src/side.ts", "side\n", "side", 1700030000);
+		git(work, ["checkout", "-q", "main"]);
+
+		const runner = createGitRunner(work);
+		let deployLookups = 0;
+		const getDeployed = () => {
+			deployLookups += 1;
+			return c3;
+		};
+
+		// Off-main commit skipped before calling GitHub API
+		expect(evaluateCandidate({ commit: offMain, platform: "ios", tag: "ota-production-ios", getDeployed, git: runner })).toMatchObject({
+			ok: false,
+			fail: false,
+			summaryLine: expect.stringContaining("is not in main's history"),
+		});
+		// Docs-only change skipped before calling GitHub API
+		expect(evaluateCandidate({ commit: c2, platform: "ios", tag: "ota-production-ios", getDeployed, git: runner })).toMatchObject({
+			ok: false,
+			fail: false,
+			summaryLine: expect.stringContaining("nothing the app bundles changed"),
+		});
+		expect(deployLookups).toBe(0);
+
+		// Tag ahead of candidate skipped
+		git(work, ["tag", "-f", "ota-production-ios", c3]);
+		expect(evaluateCandidate({ commit: c1, platform: "ios", tag: "ota-production-ios", deployed: c3, git: runner })).toMatchObject({
+			ok: false,
+			fail: false,
+			summaryLine: expect.stringContaining("is not behind"),
+		});
+
+		// Undeployed candidate skipped
+		git(work, ["tag", "-f", "ota-production-ios", c1]);
+		expect(evaluateCandidate({ commit: c3, platform: "ios", tag: "ota-production-ios", deployed: c2, git: runner })).toMatchObject({
+			ok: false,
+			fail: false,
+			summaryLine: expect.stringContaining("no successful production deploy on main includes"),
+		});
+
+		// Valid daily candidate passes
+		expect(evaluateCandidate({ commit: c3, platform: "ios", tag: "ota-production-ios", deployed: c3, git: runner })).toMatchObject({
+			ok: true,
+			mode: "daily",
+			commit: c3,
+		});
+	});
+
+	it("handles an off-main hotfix tag on subsequent daily runs without reverting the hotfix or wedging main", () => {
+		const { work } = createRepoFixture();
+		const v1 = commitFile(work, "apps/mobile/src/a.ts", "v1\n", "v1.0.0", 1700000000);
+		git(work, ["tag", "v1.0.0", v1]);
+		const preHotfixMain = commitFile(work, "docs/status.md", "preview\n", "preview before approval", 1700025000);
+
+		// Commit fix at 1700020000, publish after preview at 1700025000 and move ota-production-ios to it.
+		git(work, ["checkout", "-q", "-b", "release/1.0.0", "v1.0.0"]);
+		const hotfix = commitFile(work, "apps/mobile/src/a.ts", "hotfix\n", "hotfix", 1700020000);
+		git(work, ["tag", "-f", "ota-production-ios", hotfix]);
+		git(work, ["checkout", "-q", "main"]);
+		git(work, ["branch", "-D", "release/1.0.0"]);
+
+		// Land hotfix + newer work on main after t=1700020000.
+		const postHotfixIdentical = commitFile(work, "apps/mobile/src/a.ts", "hotfix\n", "same bundle", 1700030000);
+		const postHotfixChanged = commitFile(work, "apps/mobile/src/b.ts", "v1.1\n", "v1.1", 1700040000);
+		const runner = createGitRunner(work);
+
+		// A preview published between hotfix commit and dispatch still
+		// lacks the fix, regardless of its publication timestamp.
+		for (const commit of [v1, preHotfixMain]) {
+			expect(evaluateCandidate({
+				commit, platform: "ios", tag: "ota-production-ios",
+				deployed: postHotfixChanged, git: runner,
+			})).toMatchObject({ ok: false, fail: false, summaryLine: expect.stringContaining("includes hotfix") });
+		}
+
+		// A post-hotfix main commit with identical bundle to the hotfix skips via diff against hotfix tag.
+		expect(
+			evaluateCandidate({
+				commit: postHotfixIdentical,
+				platform: "ios",
+				tag: "ota-production-ios",
+				deployed: postHotfixChanged,
+				git: runner,
+			}),
+		).toMatchObject({ ok: false, fail: false, summaryLine: expect.stringContaining("nothing the app bundles changed") });
+
+		// A post-hotfix main commit with bundle changes passes so daily updates resume cleanly.
+		expect(
+			evaluateCandidate({
+				commit: postHotfixChanged,
+				platform: "ios",
+				tag: "ota-production-ios",
+				deployed: postHotfixChanged,
+				git: runner,
+			}),
+		).toMatchObject({ ok: true, mode: "daily", commit: postHotfixChanged });
+	});
+});
+
+describe("reconcileProduction", () => {
+	const tag = "ota-production-ios";
+	const branch = { id: "prod-id", name: "production" };
+	const channel = { currentPage: { name: "production", isPaused: false, updateBranches: [branch] } };
+	const group = { group: "latest", branch: "production", isRollBackToEmbedded: false };
+	const list = { ...branch, currentPage: [group] };
+
+	it("permits first publication only with no tag and no production update", () => {
+		const { work } = createRepoFixture();
+		const check = (page, history) => reconcileProduction("ios", tag, {
+			git: createGitRunner(work),
+			eas: ([cmd]) => cmd === "channel:view" ? page : history,
+		});
+		expect(() => check(null, null)).not.toThrow();
+		expect(() => check(channel, { ...branch, currentPage: [] })).not.toThrow();
+		expect(() => check(channel, list)).toThrow(/Cannot reconcile/);
+		expect(() => check(channel, {})).toThrow();
+		expect(() => check(channel, null)).toThrow();
+	});
+
+	it("blocks ambiguous, rolled-back or unreadable state even when a tag exists", () => {
+		const { work } = createRepoFixture();
+		const sha = commitFile(work, "apps/mobile/a.ts", "1", "release", 1700000000);
+		git(work, ["tag", tag, sha]);
+		const live = { ...group, platform: "IOS", gitCommitHash: sha };
+		const check = (page, history, updates) => reconcileProduction("ios", tag, {
+			git: createGitRunner(work),
+			eas: ([cmd]) => ({ "channel:view": page, "update:list": history, "update:view": updates })[cmd],
+		});
+		expect(() => check(channel, list, [live])).not.toThrow();
+		for (const page of [null, { currentPage: { ...channel.currentPage, isPaused: true } },
+			{ currentPage: { ...channel.currentPage, updateBranches: [branch, branch] } }]) {
+			expect(() => check(page, list, [live])).toThrow();
+		}
+		for (const currentPage of [[], [{ ...group, isRollBackToEmbedded: true }], [{ ...group, rolloutPercentage: 25 }]]) {
+			expect(() => check(channel, { ...branch, currentPage }, [live])).toThrow();
+		}
+		for (const updates of [[], [live, live], [{ ...live, gitCommitHash: null }], [{ ...live, platform: "android" }]]) {
+			expect(() => check(channel, list, updates)).toThrow();
+		}
+	});
+});
+
+describe("CLI and workflow wiring", () => {
+	it("writes outputs and summary on resolve-ref and sanitizes multiline invalid refs", () => {
+		const { bare, work } = createRepoFixture();
+		const baseSha = commitFile(work, "apps/mobile/app.json", '{"expo":{"version":"1.0.0"}}\n', "v1.0.0", 1700000000);
+		git(work, ["tag", "v1.0.0", baseSha]);
+		git(work, ["push", "-q", "origin", "main", "--tags"]);
+		git(work, ["checkout", "-q", "-b", "release/1.0.0", "v1.0.0"]);
+		const hotfixSha = commitFile(work, "apps/mobile/src/fix.ts", "export const ok = 1;\n", "fix", 1700005000);
+		git(work, ["push", "-q", "origin", "release/1.0.0"]);
+
+		const ciClone = makeTempDir("fairway-cli-");
+		git(ciClone, ["clone", "-q", "--no-local", "--single-branch", "--branch", "main", bare, "."]);
+		const outputFile = join(ciClone, "gh-output.txt");
+		const summaryFile = join(ciClone, "gh-summary.md");
+
+		const approval = { GITHUB_ACTOR_ID: "26725094", GITHUB_RUN_ATTEMPT: "1", APPROVED_SHA: hotfixSha };
+		for (const invalid of [{ GITHUB_ACTOR_ID: "123" }, { GITHUB_RUN_ATTEMPT: "2" }, { APPROVED_SHA: baseSha }, { APPROVED_SHA: "" }]) {
+			const denied = spawnSync("node", [scriptPath, "resolve-ref"], {
+				cwd: ciClone, encoding: "utf8",
+				env: { ...process.env, ...approval, ...invalid, HOTFIX_REF: "release/1.0.0", GITHUB_OUTPUT: outputFile },
+			});
+			expect(denied.status).toBe(1);
+			expect(denied.stdout).toMatch(/fresh dispatch|approved_sha/);
+		}
+		const okRun = spawnSync("node", [scriptPath, "resolve-ref"], {
+			cwd: ciClone,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				...approval,
+				HOTFIX_REF: "release/1.0.0",
+				PLATFORM: "ios",
+				GITHUB_OUTPUT: outputFile,
+				GITHUB_STEP_SUMMARY: summaryFile,
+			},
+		});
+		expect(okRun.status, okRun.stderr).toBe(0);
+		expect(readFileSync(outputFile, "utf8")).toBe(`ref=release/1.0.0\ncommit=${hotfixSha}\n`);
+		expect(readFileSync(summaryFile, "utf8")).toContain(`\`release/1.0.0\` at \`${hotfixSha.slice(0, 7)}\``);
+
+		const badRun = spawnSync("node", [scriptPath, "resolve-ref"], {
+			cwd: ciClone,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				HOTFIX_REF: "release/1.0.0\n::add-mask::secret",
+				PLATFORM: "ios",
+			},
+		});
+		expect(badRun.status).toBe(1);
+		const errorLines = badRun.stdout.trim().split("\n");
+		expect(errorLines).toHaveLength(1);
+		expect(errorLines[0]).toMatch(/^::error::Invalid ref /);
+	});
+
+	it("runs the gate CLI subcommand for hotfix pass, hotfix fail, and daily skip", () => {
+		const { work } = createRepoFixture();
+		const v1 = commitFile(work, "apps/mobile/src/a.ts", "v1\n", "v1.0.0", 1700000000);
+		git(work, ["tag", "v1.0.0", v1]);
+		const mainTip = commitFile(work, "apps/mobile/src/a.ts", "v2\n", "main tip", 1700010000);
+		git(work, ["checkout", "-q", "-b", "release/1.0.0", "v1.0.0"]);
+		const hotfix = commitFile(work, "apps/mobile/src/fix.ts", "fix\n", "hotfix", 1700020000);
+		git(work, ["checkout", "-q", "main"]);
+
+		const binDir = makeTempDir("fairway-mock-gh-");
+		const ghScript = join(binDir, "gh");
+		writeFileSync(
+			ghScript,
+			`#!/usr/bin/env bash
+if [[ "$2" == *"/workflows/deploy.yml/runs"* ]]; then
+  if [ "$MOCK_DEPLOY_OK" = "true" ]; then
+    printf '{"workflow_runs":[{"id":42,"head_sha":"%s"}]}\\n' "$MOCK_DEPLOY_SHA"
+  else
+    printf '{"workflow_runs":[]}\\n'
+  fi
+elif [[ "$2" == *"/runs/42/jobs"* ]]; then
+  printf '{"jobs":[{"name":"production / deploy","conclusion":"success"}]}\\n'
+else
+  exit 9
+fi
+`,
+		);
+		chmodSync(ghScript, 0o755);
+
+		const passOut = join(work, "gate-pass.out");
+		const passSummary = join(work, "gate-pass.md");
+		const passRun = spawnSync("node", [scriptPath, "gate"], {
+			cwd: work,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				PATH: `${binDir}:${process.env.PATH}`,
+				MOCK_DEPLOY_OK: "true",
+				MOCK_DEPLOY_SHA: mainTip,
+				GITHUB_REPOSITORY: "AppElent/golf-app",
+				HOTFIX_REF: "release/1.0.0",
+				COMMIT: hotfix,
+				PLATFORM: "ios",
+				TAG: "ota-production-ios",
+				GITHUB_OUTPUT: passOut,
+				GITHUB_STEP_SUMMARY: passSummary,
+			},
+		});
+		expect(passRun.status, passRun.stderr).toBe(0);
+		expect(readFileSync(passOut, "utf8")).toBe("ok=true\n");
+		expect(readFileSync(passSummary, "utf8")).toContain("production backend verified");
+
+		// EAS accepted the hotfix, but the tag push failed. A fresh runner
+		// still sees v1, and mainTip otherwise passes the daily gates.
+		git(work, ["tag", "ota-production-ios", v1]);
+		const pnpm = join(binDir, "pnpm");
+		writeFileSync(pnpm, `#!/usr/bin/env bash
+case "$*" in
+  "exec eas channel:view production --non-interactive --json")
+    echo '{"currentPage":{"name":"production","isPaused":false,"updateBranches":[{"name":"production","id":"p"}]}}' ;;
+  "exec eas update:list --branch production --platform ios --limit 1 --non-interactive --json")
+    printf '{"name":"production","id":"p","currentPage":[{"group":"g","branch":"production","isRollBackToEmbedded":%s}]}' "\${ROLLBACK:-false}" ;;
+  "exec eas update:view g --json")
+    printf '[{"group":"g","branch":"production","platform":"ios","isRollBackToEmbedded":false,"gitCommitHash":"%s"}]' "$LIVE_SHA" ;;
+  *) exit 9 ;;
+esac
+`);
+		chmodSync(pnpm, 0o755);
+		const dailyOut = join(work, "daily.out");
+		writeFileSync(dailyOut, "");
+		const daily = (live) => spawnSync("node", [scriptPath, "gate"], {
+			cwd: work, encoding: "utf8",
+			env: {
+				...process.env, PATH: `${binDir}:${process.env.PATH}`, MOCK_DEPLOY_OK: "true",
+				MOCK_DEPLOY_SHA: mainTip, GITHUB_REPOSITORY: "AppElent/golf-app", HOTFIX_REF: "",
+				COMMIT: mainTip, PLATFORM: "ios", TAG: "ota-production-ios", LIVE_SHA: live,
+				GITHUB_OUTPUT: dailyOut, GITHUB_STEP_SUMMARY: passSummary,
+			},
+		});
+		const interrupted = daily(hotfix);
+		expect(interrupted.status).toBe(1);
+		expect(interrupted.stdout).toContain("interrupted tag push");
+		expect(readFileSync(dailyOut, "utf8")).toBe("");
+		expect(daily(v1).status).toBe(0);
+		expect(readFileSync(dailyOut, "utf8")).toBe("ok=true\n");
+
+		// Copy the main script outside the checkout, as the workflow does.
+		// A rollback after the first successful gate must stop publication.
+		const pinned = join(binDir, "mobile-update-production.mjs");
+		writeFileSync(pinned, readFileSync(scriptPath));
+		const recheck = (rollback) => spawnSync("node", [pinned, "reconcile"], {
+			cwd: work, encoding: "utf8",
+			env: {
+				...process.env, PATH: `${binDir}:${process.env.PATH}`, LIVE_SHA: v1,
+				PLATFORM: "ios", TAG: "ota-production-ios", ROLLBACK: String(rollback),
+				GITHUB_STEP_SUMMARY: passSummary,
+			},
+		});
+		expect(recheck(false).status).toBe(0);
+		const rolledBack = recheck(true);
+		expect(rolledBack.status).toBe(1);
+		expect(rolledBack.stdout).toContain("Daily promotion blocked");
+
+		const failOut = join(work, "gate-fail.out");
+		const failSummary = join(work, "gate-fail.md");
+		const failRun = spawnSync("node", [scriptPath, "gate"], {
+			cwd: work,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				PATH: `${binDir}:${process.env.PATH}`,
+				MOCK_DEPLOY_OK: "false",
+				GITHUB_REPOSITORY: "AppElent/golf-app",
+				HOTFIX_REF: "release/1.0.0",
+				COMMIT: hotfix,
+				PLATFORM: "ios",
+				TAG: "ota-production-ios",
+				GITHUB_OUTPUT: failOut,
+				GITHUB_STEP_SUMMARY: failSummary,
+			},
+		});
+		expect(failRun.status).toBe(1);
+		expect(failRun.stdout).toMatch(/^::error::No successful production deploy on main found/m);
+	});
+
+	it("wires ref input safely in mobile-update-production.yml and keeps main guards and gate scripts", () => {
+		// Trigger & ref input
+		expect(workflow).toMatch(/^on:\n {2}schedule:\n[\s\S]+?^ {2}workflow_dispatch:\n {4}inputs:\n {6}ref:\n/m);
+		expect(workflow).toMatch(/^ {8}type: string\n {8}default: ""$/m);
+
+		// Main-only job guard stays in place
+		expect(workflow).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
+
+		// Never inline ${{ inputs.ref }} inside any `run:` block (script injection guard)
+		const runBlocks = [...workflow.matchAll(/run: (?:\|\n((?: {10,}.*|\n)*)|(.+))/g)].map((m) => m[1] ?? m[2] ?? "");
+		expect(runBlocks.length).toBeGreaterThan(0);
+		for (const block of runBlocks) {
+			expect(block).not.toContain("inputs.ref");
+		}
+		expect(workflow).toContain("HOTFIX_REF: ${{ inputs.ref }}");
+
+		// Gate scripts come from main even after checking out an older candidate commit
+		expect(workflow).toContain("cp scripts/ci-skip-builds.mjs \"$RUNNER_TEMP/\"");
+		expect(workflow).toContain("git checkout --quiet \"$MAIN_SHA\" -- apps/mobile/scripts/fingerprint.mjs");
+
+		expect(workflow).toContain('cp scripts/mobile-update-production.mjs "$RUNNER_TEMP/"');
+		expect(workflow).toMatch(/if \[ -z "\$HOTFIX_REF" \]; then\s+\(cd "\$GITHUB_WORKSPACE" && node "\$RUNNER_TEMP\/mobile-update-production.mjs" reconcile\)\s+fi\s+pnpm exec eas update --channel/);
+
+		// Exact publish step name stays `eas update` for developer-home/tools/changelog.mjs
+		expect(workflow).toMatch(/^\s+- name: eas update$/m);
+	});
+});
