@@ -149,6 +149,15 @@ or finished EAS build on `production` has the same runtime fingerprint. It
 builds with `APP_VARIANT=production` and the EAS `production` environment, then
 moves `ota-production-<platform>` to the commit. Before the first publish
 there is no tag; the first soaked commit publishes, still fingerprint-gated.
+Before a daily publish, the gate checks the production channel and the newest
+production update for that platform across all runtimes. Its commit must
+match the tag. Only an empty history with no tag permits a first publish.
+A rollback, ambiguous rollout, unreadable state or mismatch stops promotion.
+If EAS published but the tag push failed, compare the failed run's commit
+with the production group in EAS. Have the release owner restore the platform
+tag to that verified commit before retrying. Never advance it to the waiting
+preview commit to clear the error.
+
 Production updates have no Sentry source maps yet, so their stack traces are
 minified. The run summary says per platform:
 published, skipped (with the reason), or **store build due**.

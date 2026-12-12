@@ -10,6 +10,7 @@ import {
 	evaluateCandidate,
 	findLatestProductionDeploy,
 	HOTFIX_REF_RE,
+	reconcileProduction,
 	resolveHotfixBranch,
 	validateHotfixRef,
 } from "./mobile-update-production.mjs";
@@ -389,6 +390,49 @@ describe("evaluateCandidate", () => {
 	});
 });
 
+describe("reconcileProduction", () => {
+	const tag = "ota-production-ios";
+	const branch = { id: "prod-id", name: "production" };
+	const channel = { currentPage: { name: "production", isPaused: false, updateBranches: [branch] } };
+	const group = { group: "latest", branch: "production", isRollBackToEmbedded: false };
+	const list = { ...branch, currentPage: [group] };
+
+	it("permits first publication only with no tag and no production update", () => {
+		const { work } = createRepoFixture();
+		const check = (page, history) => reconcileProduction("ios", tag, {
+			git: createGitRunner(work),
+			eas: ([cmd]) => cmd === "channel:view" ? page : history,
+		});
+		expect(() => check(null, null)).not.toThrow();
+		expect(() => check(channel, { ...branch, currentPage: [] })).not.toThrow();
+		expect(() => check(channel, list)).toThrow(/Cannot reconcile/);
+		expect(() => check(channel, {})).toThrow();
+		expect(() => check(channel, null)).toThrow();
+	});
+
+	it("blocks ambiguous, rolled-back or unreadable state even when a tag exists", () => {
+		const { work } = createRepoFixture();
+		const sha = commitFile(work, "apps/mobile/a.ts", "1", "release", 1700000000);
+		git(work, ["tag", tag, sha]);
+		const live = { ...group, platform: "IOS", gitCommitHash: sha };
+		const check = (page, history, updates) => reconcileProduction("ios", tag, {
+			git: createGitRunner(work),
+			eas: ([cmd]) => ({ "channel:view": page, "update:list": history, "update:view": updates })[cmd],
+		});
+		expect(() => check(channel, list, [live])).not.toThrow();
+		for (const page of [null, { currentPage: { ...channel.currentPage, isPaused: true } },
+			{ currentPage: { ...channel.currentPage, updateBranches: [branch, branch] } }]) {
+			expect(() => check(page, list, [live])).toThrow();
+		}
+		for (const currentPage of [[], [{ ...group, isRollBackToEmbedded: true }], [{ ...group, rolloutPercentage: 25 }]]) {
+			expect(() => check(channel, { ...branch, currentPage }, [live])).toThrow();
+		}
+		for (const updates of [[], [live, live], [{ ...live, gitCommitHash: null }], [{ ...live, platform: "android" }]]) {
+			expect(() => check(channel, list, updates)).toThrow();
+		}
+	});
+});
+
 describe("CLI and workflow wiring", () => {
 	it("writes outputs and summary on resolve-ref and sanitizes multiline invalid refs", () => {
 		const { bare, work } = createRepoFixture();
@@ -495,6 +539,40 @@ fi
 		expect(passRun.status, passRun.stderr).toBe(0);
 		expect(readFileSync(passOut, "utf8")).toBe("ok=true\n");
 		expect(readFileSync(passSummary, "utf8")).toContain("production backend verified");
+
+		// EAS accepted the hotfix, but the tag push failed. A fresh runner
+		// still sees v1, and mainTip otherwise passes the daily gates.
+		git(work, ["tag", "ota-production-ios", v1]);
+		const pnpm = join(binDir, "pnpm");
+		writeFileSync(pnpm, `#!/usr/bin/env bash
+case "$*" in
+  "exec eas channel:view production --non-interactive --json")
+    echo '{"currentPage":{"name":"production","isPaused":false,"updateBranches":[{"name":"production","id":"p"}]}}' ;;
+  "exec eas update:list --branch production --platform ios --limit 1 --non-interactive --json")
+    echo '{"name":"production","id":"p","currentPage":[{"group":"g","branch":"production","isRollBackToEmbedded":false}]}' ;;
+  "exec eas update:view g --json")
+    printf '[{"group":"g","branch":"production","platform":"ios","isRollBackToEmbedded":false,"gitCommitHash":"%s"}]' "$LIVE_SHA" ;;
+  *) exit 9 ;;
+esac
+`);
+		chmodSync(pnpm, 0o755);
+		const dailyOut = join(work, "daily.out");
+		writeFileSync(dailyOut, "");
+		const daily = (live) => spawnSync("node", [scriptPath, "gate"], {
+			cwd: work, encoding: "utf8",
+			env: {
+				...process.env, PATH: `${binDir}:${process.env.PATH}`, MOCK_DEPLOY_OK: "true",
+				MOCK_DEPLOY_SHA: mainTip, GITHUB_REPOSITORY: "AppElent/golf-app", HOTFIX_REF: "",
+				COMMIT: mainTip, PLATFORM: "ios", TAG: "ota-production-ios", LIVE_SHA: live,
+				GITHUB_OUTPUT: dailyOut, GITHUB_STEP_SUMMARY: passSummary,
+			},
+		});
+		const interrupted = daily(hotfix);
+		expect(interrupted.status).toBe(1);
+		expect(interrupted.stdout).toContain("interrupted tag push");
+		expect(readFileSync(dailyOut, "utf8")).toBe("");
+		expect(daily(v1).status).toBe(0);
+		expect(readFileSync(dailyOut, "utf8")).toBe("ok=true\n");
 
 		const failOut = join(work, "gate-fail.out");
 		const failSummary = join(work, "gate-fail.md");

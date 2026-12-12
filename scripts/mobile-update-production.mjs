@@ -266,6 +266,63 @@ export function evaluateCandidate({
 	return { ok: true, mode, commit, ref: null };
 }
 
+function easJson(args, missingMessage) {
+	const result = spawnSync("pnpm", ["exec", "eas", ...args, "--json"], {
+		cwd: "apps/mobile",
+		encoding: "utf8",
+	});
+	if (result.error) throw result.error;
+	if (result.status !== 0) {
+		if (missingMessage && result.stderr.includes(missingMessage)) return null;
+		throw new Error(`EAS ${args[0]} failed while checking production. Daily promotion blocked.`);
+	}
+	const data = JSON.parse(result.stdout);
+	if (!data) throw new Error(`Empty EAS ${args[0]} response.`);
+	return data;
+}
+
+// EAS publication and the subsequent tag push cannot be atomic. Check all
+// runtimes here: a hotfix may target an older store runtime than today's main.
+export function reconcileProduction(platform, tag, { git = createGitRunner(), eas = easJson } = {}) {
+	const ref = `refs/tags/${tag}`;
+	const exists = git(["show-ref", "--verify", "--quiet", ref]);
+	if (!exists.ok && exists.status !== 1) throw new Error(`Cannot read ${tag}.`);
+	const tagged = exists.ok ? git(["rev-parse", "--verify", `${ref}^{commit}`]) : null;
+	if (tagged && !tagged.ok) throw new Error(`Cannot resolve ${tag}.`);
+
+	const channel = eas(["channel:view", "production", "--non-interactive"], "Could not find channel with the name production");
+	if (channel !== null) {
+		const page = channel.currentPage;
+		const branches = page?.updateBranches;
+		if (page?.name !== "production" || page.isPaused !== false || !Array.isArray(branches) ||
+			branches.length !== 1 || branches[0].name !== "production") {
+			throw new Error("Cannot confirm production channel points only to the production branch.");
+		}
+	}
+	const list = eas(["update:list", "--branch", "production", "--platform", platform,
+		"--limit", "1", "--non-interactive"], 'Could not find branch "production"');
+	if (channel && (!list || list.name !== "production" || (list.currentPage?.length && list.id !== channel.currentPage.updateBranches[0].id))) {
+		throw new Error("Cannot verify production branch identity.");
+	}
+	const groups = list === null ? [] : list.currentPage;
+	if (!Array.isArray(groups)) throw new Error("Invalid production update list.");
+	if (!tagged && groups.length === 0) return; // First publish on this platform.
+
+	const latest = groups[0];
+	if (!channel || !tagged || groups.length !== 1 || !latest?.group || latest.branch !== "production" ||
+		latest.isRollBackToEmbedded !== false || (latest.rolloutPercentage != null && latest.rolloutPercentage !== 100)) {
+		throw new Error(`Cannot reconcile ${tag} with a single active production update. Daily promotion blocked.`);
+	}
+	const updates = eas(["update:view", latest.group]);
+	const matches = updates.filter(update => update.platform?.toLowerCase() === platform);
+	const live = matches[0];
+	if (matches.length !== 1 || live.group !== latest.group || live.branch !== "production" ||
+		live.isRollBackToEmbedded !== false || !COMMIT_SHA_RE.test(live.gitCommitHash) ||
+		live.gitCommitHash !== tagged.stdout.trim()) {
+		throw new Error(`Production group ${latest.group} does not match ${tag}. Check for an interrupted tag push before retrying.`);
+	}
+}
+
 function appendOutput(file, pairs) {
 	if (!file) return;
 	for (const [key, value] of Object.entries(pairs)) {
@@ -323,6 +380,7 @@ function runCli() {
 			});
 			appendSummary(summaryFile, result.summaryLine);
 			if (result.ok) {
+				if (result.mode === "daily") reconcileProduction(platform, process.env.TAG);
 				appendOutput(outputFile, { ok: "true" });
 				return;
 			}
