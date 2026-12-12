@@ -175,6 +175,7 @@ jobs:
           # block the checkout. Drop the edit, then apply it to the candidate
           # commit's ledger with main's script (older commits lack it).
           cp scripts/ci-skip-builds.mjs "$RUNNER_TEMP/"
+          cp scripts/mobile-update-production.mjs "$RUNNER_TEMP/"
           git checkout --quiet -- pnpm-workspace.yaml
           git checkout --quiet --detach "$COMMIT"
           # Keep main's gate script so older commits (for example a hotfix
@@ -234,6 +235,11 @@ jobs:
           # The OTA label (developer-home standards/releases.md, "OTA label"); the
           # app shows the same one, from EXPO_PUBLIC_COMMIT_SHA above.
           message=$(node scripts/ota-label.mjs "$COMMIT")
+          # A rollback may have landed during install or fingerprint checks.
+          # Recheck with main's script immediately before daily publication.
+          if [ -z "$HOTFIX_REF" ]; then
+            (cd "$GITHUB_WORKSPACE" && node "$RUNNER_TEMP/mobile-update-production.mjs" reconcile)
+          fi
           pnpm exec eas update --channel "$CHANNEL" --environment production \
             --platform "$PLATFORM" --non-interactive --message "$message"
           git tag -f "$TAG" "$COMMIT"

@@ -366,6 +366,10 @@ function runCli() {
 			);
 			return;
 		}
+		if (command === "reconcile") {
+			reconcileProduction(platform, process.env.TAG);
+			return;
+		}
 		if (command === "gate") {
 			const repo = process.env.GITHUB_REPOSITORY;
 			const result = evaluateCandidate({
@@ -390,7 +394,7 @@ function runCli() {
 			}
 			return;
 		}
-		console.error("Usage: node scripts/mobile-update-production.mjs <resolve-ref | gate>");
+		console.error("Usage: node scripts/mobile-update-production.mjs <resolve-ref | gate | reconcile>");
 		process.exit(1);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);

@@ -549,7 +549,7 @@ case "$*" in
   "exec eas channel:view production --non-interactive --json")
     echo '{"currentPage":{"name":"production","isPaused":false,"updateBranches":[{"name":"production","id":"p"}]}}' ;;
   "exec eas update:list --branch production --platform ios --limit 1 --non-interactive --json")
-    echo '{"name":"production","id":"p","currentPage":[{"group":"g","branch":"production","isRollBackToEmbedded":false}]}' ;;
+    printf '{"name":"production","id":"p","currentPage":[{"group":"g","branch":"production","isRollBackToEmbedded":%s}]}' "\${ROLLBACK:-false}" ;;
   "exec eas update:view g --json")
     printf '[{"group":"g","branch":"production","platform":"ios","isRollBackToEmbedded":false,"gitCommitHash":"%s"}]' "$LIVE_SHA" ;;
   *) exit 9 ;;
@@ -573,6 +573,23 @@ esac
 		expect(readFileSync(dailyOut, "utf8")).toBe("");
 		expect(daily(v1).status).toBe(0);
 		expect(readFileSync(dailyOut, "utf8")).toBe("ok=true\n");
+
+		// Copy the main script outside the checkout, as the workflow does.
+		// A rollback after the first successful gate must stop publication.
+		const pinned = join(binDir, "mobile-update-production.mjs");
+		writeFileSync(pinned, readFileSync(scriptPath));
+		const recheck = (rollback) => spawnSync("node", [pinned, "reconcile"], {
+			cwd: work, encoding: "utf8",
+			env: {
+				...process.env, PATH: `${binDir}:${process.env.PATH}`, LIVE_SHA: v1,
+				PLATFORM: "ios", TAG: "ota-production-ios", ROLLBACK: String(rollback),
+				GITHUB_STEP_SUMMARY: passSummary,
+			},
+		});
+		expect(recheck(false).status).toBe(0);
+		const rolledBack = recheck(true);
+		expect(rolledBack.status).toBe(1);
+		expect(rolledBack.stdout).toContain("Daily promotion blocked");
 
 		const failOut = join(work, "gate-fail.out");
 		const failSummary = join(work, "gate-fail.md");
@@ -615,6 +632,9 @@ esac
 		// Gate scripts come from main even after checking out an older candidate commit
 		expect(workflow).toContain("cp scripts/ci-skip-builds.mjs \"$RUNNER_TEMP/\"");
 		expect(workflow).toContain("git checkout --quiet \"$MAIN_SHA\" -- apps/mobile/scripts/fingerprint.mjs");
+
+		expect(workflow).toContain('cp scripts/mobile-update-production.mjs "$RUNNER_TEMP/"');
+		expect(workflow).toMatch(/if \[ -z "\$HOTFIX_REF" \]; then\s+\(cd "\$GITHUB_WORKSPACE" && node "\$RUNNER_TEMP\/mobile-update-production.mjs" reconcile\)\s+fi\s+pnpm exec eas update --channel/);
 
 		// Exact publish step name stays `eas update` for developer-home/tools/changelog.mjs
 		expect(workflow).toMatch(/^\s+- name: eas update$/m);
