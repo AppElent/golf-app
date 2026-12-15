@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 1.7.0
+version: 2.0.0
 ---
 
 # Mobile app (Fairway)
@@ -240,21 +240,27 @@ build's fingerprint.
 ### Store builds
 
 A native change (new native module, config plugin, entitlement, Expo SDK
-upgrade) changes the fingerprint; the PR's runtime comment says so. It merges
-as usual and needs a new `preview-internal` build; the store app keeps getting
-updates for its own fingerprint until the next store build.
+upgrade) changes the fingerprint. The PR's runtime comment flags it. Merge
+as usual and make a new `preview-internal` build. Daily production updates
+from `main` pause for the old runtime. For an urgent JavaScript fix, follow
+the [hotfix branch steps](#hotfix-branch) (APP-1591).
 
-- Native changes are bundled into one store build, at most every two weeks
-  unless a fix cannot wait. The manager proposes it to Eric on a decision card
-  with the changelog (merged PR titles since the previous `v` tag); nothing is
-  submitted before his yes.
-- Before building, bump `expo.version` in `app.json` in its own PR: `MINOR`
-  for a store build, `PATCH` for a hotfix build, `MAJOR` only for a deliberate
-  break. Build numbers stay with EAS (`autoIncrement`). OTA updates and web
-  deploys never bump the version.
-- After the build, tag its commit `v<version>`, push the tag, and create the
-  GitHub release with the same changelog. The `production` channel's daily
-  updates then resume on the new fingerprint.
+From Fairway's first App Store release onward, ship a store build within a
+few days of a native change. Until then, send production builds to TestFlight
+only with Eric's approval.
+
+1. Open one PR titled `chore(release): Fairway <version>`. Bump `expo.version`
+   in `apps/mobile/app.json` to the next `MINOR` after the newest `v` tag
+   (`PATCH` for a hotfix store release, `MAJOR` only for a deliberate break).
+   EAS manages build numbers (`autoIncrement`). OTA updates and web deploys
+   leave the version unchanged.
+2. Confirm the production backend matches `main` and supports both builds.
+   Build the release PR's merge commit, tag that commit `v<version>` and
+   push the tag.
+3. The manager links the changelog (merged PR titles since the previous
+   `v` tag) on Eric's decision card and uses it for the GitHub release.
+   Submit only after Eric approves. Promote the production build tested on
+   TestFlight to the App Store without rebuilding it.
 
 ### Versions
 
@@ -274,7 +280,7 @@ maps are uploaded under.
 | `ota-preview` | Mobile Update | Last `preview` publish |
 | `ota-runtime-<platform>-<runtime>` | Mobile Update (production) | Last acknowledged EAS group for that platform and runtime, annotated `eas-group <group ID>` on its commit |
 | `ota-production-ios`, `ota-production-android` | Mobile Update (production) | Last `production` publish per platform (the standard's `ota-production`, split because each platform publishes on its own; moves to the hotfix commit after a `release/<version>` publish so the next daily run diffs against what production actually runs) |
-| `v<version>` | The manager, per store build | The store build's commit |
+| `v<version>` | The manager, per store build | The release PR's merge commit |
 
 ### On your own iPhone
 

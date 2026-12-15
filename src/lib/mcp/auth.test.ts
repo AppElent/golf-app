@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { describe, expect, it } from "vitest";
+import registry from "../../../docs/standards/mcp/clerk-scopes.json";
 import {
 	authChallenge,
 	clerkIssuerFromPublishableKey,
 	createClerkTokenVerifier,
+	MCP_SCOPES,
 	parseBearerToken,
 } from "./auth";
 
@@ -32,6 +34,12 @@ async function signer() {
 }
 
 describe("MCP auth", () => {
+	it("matches Fairway's scopes in the shared Clerk registry", () => {
+		expect(Object.values(MCP_SCOPES).sort()).toEqual(
+			[...registry.apps.fairway.scopes].sort(),
+		);
+	});
+
 	it("derives Clerk's issuer from a publishable key", () => {
 		expect(
 			clerkIssuerFromPublishableKey(
