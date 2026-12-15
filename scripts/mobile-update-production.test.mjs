@@ -172,6 +172,20 @@ describe("resolveHotfixBranch", () => {
 });
 
 describe("findLatestProductionDeploy", () => {
+	it("uses production job completion order even when mobile is still running", () => {
+		const sha = findLatestProductionDeploy("owner/repo", { ghJson: (endpoint) => {
+			if (endpoint.includes("deploy.yml")) {
+				expect(endpoint).not.toContain("status=completed");
+				return { workflow_runs: [{ id: 2, head_sha: "older" }, { id: 1, head_sha: "latest", status: "in_progress" }] };
+			}
+			return { jobs: [
+				{ name: "production / deploy", conclusion: "success", completed_at: endpoint.includes("/1/") ? "2026-12-10T12:00:00Z" : "2026-12-10T11:00:00Z" },
+				{ name: "mobile", conclusion: null },
+			] };
+		} });
+		expect(sha).toBe("latest");
+	});
+
 	it("returns the newest main deploy whose production jobs all succeeded", () => {
 		const runs = {
 			workflow_runs: [
@@ -212,6 +226,21 @@ describe("findLatestProductionDeploy", () => {
 });
 
 describe("evaluateCandidate", () => {
+	it("checks the original hotfix patch even when a merge recorded its SHA but dropped the fix", () => {
+		const { work } = createRepoFixture();
+		const base = commitFile(work, "apps/mobile/a.ts", "bug", "store");
+		commitFile(work, "apps/mobile/b.ts", "new", "main");
+		git(work, ["checkout", "-qb", "release/1.0.0", base]);
+		const fix = commitFile(work, "apps/mobile/a.ts", "fixed", "fix");
+		const tag = "ota-production-ios";
+		git(work, ["tag", "-a", tag, fix, "-m", `hotfix-base ${base}`]);
+		git(work, ["checkout", "-q", "main"]);
+		git(work, ["merge", "--no-edit", "-s", "ours", fix]);
+		const check = (commit) => evaluateCandidate({ commit, tag, platform: "ios", deployed: commit, git: createGitRunner(work) });
+		expect(check(git(work, ["rev-parse", "HEAD"])).ok).toBe(false);
+		expect(check(commitFile(work, "apps/mobile/a.ts", "fixed", "restore fix")).ok).toBe(true);
+	});
+
 	it("approves a valid hotfix branch off main while skipping soak, on-main, and tag checks", () => {
 		const { work } = createRepoFixture();
 		const v1 = commitFile(work, "apps/mobile/src/a.ts", "export const a = 1;\n", "v1.0.0", 1700000000);
@@ -397,6 +426,30 @@ describe("reconcileProduction", () => {
 	const group = { group: "latest", branch: "production", isRollBackToEmbedded: false };
 	const list = { ...branch, currentPage: [group] };
 
+	it("checks the candidate runtime even when another runtime has the newest group", () => {
+		const { work } = createRepoFixture();
+		const sha = commitFile(work, "apps/mobile/a.ts", "1", "release");
+		git(work, ["tag", tag, sha]);
+		const check = (candidate) => reconcileProduction("ios", tag, {
+			git: createGitRunner(work), runtime: "R2",
+			eas: (args) => {
+				if (args[0] === "channel:view") return channel;
+				if (args[0] === "update:view") return [{ ...group, platform: "ios", gitCommitHash: sha }];
+				return args.includes("R2") ? { ...branch, currentPage: [candidate] } : list;
+			},
+		});
+		expect(() => check({ ...group, runtimeVersion: "R2" })).not.toThrow();
+		expect(() => check({ ...group, runtimeVersion: "R2", isRollBackToEmbedded: true })).toThrow();
+		expect(() => check({ ...group, runtimeVersion: "R2", rolloutPercentage: 10 })).toThrow();
+	});
+
+	it("requires an active production route for a hotfix even during tag recovery", () => {
+		const check = (page) => reconcileProduction("ios", tag, { hotfix: true, eas: () => page });
+		expect(() => check(channel)).not.toThrow();
+		expect(() => check(null)).toThrow();
+		expect(() => check({ currentPage: { ...channel.currentPage, updateBranches: [{ name: "other" }] } })).toThrow();
+	});
+
 	it("permits first publication only with no tag and no production update", () => {
 		const { work } = createRepoFixture();
 		const check = (page, history) => reconcileProduction("ios", tag, {
@@ -537,7 +590,7 @@ fi
 			},
 		});
 		expect(passRun.status, passRun.stderr).toBe(0);
-		expect(readFileSync(passOut, "utf8")).toBe("ok=true\n");
+		expect(readFileSync(passOut, "utf8")).toBe(`ok=true\nbase=${v1}\n`);
 		expect(readFileSync(passSummary, "utf8")).toContain("production backend verified");
 
 		// EAS accepted the hotfix, but the tag push failed. A fresh runner
@@ -550,6 +603,8 @@ case "$*" in
     echo '{"currentPage":{"name":"production","isPaused":false,"updateBranches":[{"name":"production","id":"p"}]}}' ;;
   "exec eas update:list --branch production --platform ios --limit 1 --non-interactive --json")
     printf '{"name":"production","id":"p","currentPage":[{"group":"g","branch":"production","isRollBackToEmbedded":%s}]}' "\${ROLLBACK:-false}" ;;
+  "exec eas update:list --branch production --platform ios --runtime-version R2 --limit 1 --non-interactive --json")
+    echo '{"name":"production","id":"p","currentPage":[]}' ;;
   "exec eas update:view g --json")
     printf '[{"group":"g","branch":"production","platform":"ios","isRollBackToEmbedded":false,"gitCommitHash":"%s"}]' "$LIVE_SHA" ;;
   *) exit 9 ;;
@@ -582,7 +637,7 @@ esac
 			cwd: work, encoding: "utf8",
 			env: {
 				...process.env, PATH: `${binDir}:${process.env.PATH}`, LIVE_SHA: v1,
-				PLATFORM: "ios", TAG: "ota-production-ios", ROLLBACK: String(rollback),
+				PLATFORM: "ios", TAG: "ota-production-ios", ROLLBACK: String(rollback), CANDIDATE_RUNTIME: "R2", HOTFIX_REF: "",
 				GITHUB_STEP_SUMMARY: passSummary,
 			},
 		});
@@ -633,8 +688,10 @@ esac
 		expect(workflow).toContain("cp scripts/ci-skip-builds.mjs \"$RUNNER_TEMP/\"");
 		expect(workflow).toContain("git checkout --quiet \"$MAIN_SHA\" -- apps/mobile/scripts/fingerprint.mjs");
 
+		expect(workflow).toContain("CANDIDATE_RUNTIME: ${{ steps.match.outputs.runtime }}");
+		expect(workflow).toContain('tag -fa "$TAG" "$COMMIT" -m "hotfix-base $HOTFIX_BASE"');
 		expect(workflow).toContain('cp scripts/mobile-update-production.mjs "$RUNNER_TEMP/"');
-		expect(workflow).toMatch(/if \[ -z "\$HOTFIX_REF" \]; then\s+\(cd "\$GITHUB_WORKSPACE" && node "\$RUNNER_TEMP\/mobile-update-production.mjs" reconcile\)\s+fi\s+pnpm exec eas update --channel/);
+		expect(workflow).toMatch(/\(cd "\$GITHUB_WORKSPACE" && node "\$RUNNER_TEMP\/mobile-update-production.mjs" reconcile\)\s+pnpm exec eas update --channel/);
 
 		// Exact publish step name stays `eas update` for developer-home/tools/changelog.mjs
 		expect(workflow).toMatch(/^\s+- name: eas update$/m);

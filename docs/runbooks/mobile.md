@@ -150,13 +150,16 @@ builds with `APP_VARIANT=production` and the EAS `production` environment, then
 moves `ota-production-<platform>` to the commit. Before the first publish
 there is no tag; the first soaked commit publishes, still fingerprint-gated.
 Before checkout and again immediately before a daily publish, the gate checks
-the production channel and the newest
-production update for that platform across all runtimes. Its commit must
+the production channel and the newest production update for that platform across all runtimes. Its commit must
 match the tag. Only an empty history with no tag permits a first publish.
+The final check also examines the candidate runtime separately, so a newer
+hotfix for another runtime cannot hide a rollback or partial rollout.
 A rollback, ambiguous rollout, unreadable state or mismatch stops promotion.
 If EAS published but the tag push failed, compare the failed run's commit
 with the production group in EAS. Have the release owner restore the platform
-tag to that verified commit before retrying. Never advance it to the waiting
+tag to that verified commit before retrying. For a hotfix, preserve the
+annotated tag message `hotfix-base <full base SHA>` from the failed run.
+Never advance it to the waiting
 preview commit to clear the error.
 
 Production updates have no Sentry source maps yet, so their stack traces are
@@ -176,7 +179,11 @@ published, skipped (with the reason), or **store build due**.
   With Eric's approval, republish a known-good group compatible with the
   store build. If native changes on `main` prevent a fix from reaching that
   build, use the hotfix steps below.
-  Verify the live group's commit and platform tag agree before resuming daily runs.
+  After republishing a good group, leave the tag on the bad commit to block
+  daily updates. Moving it back immediately can promote the bad preview again.
+  Wait until the newest preview that has soaked for 24 hours contains the fix.
+  Then have the release owner restore the tag to the verified live group's
+  commit, preserving any hotfix annotation, before resuming daily runs.
 - Run it by hand from the Actions tab (on `main`, leaving `ref` empty) to
   publish sooner than the schedule; the same gates apply.
 
@@ -204,17 +211,18 @@ build's fingerprint.
    on-`main`, and tag-diff checks, still verifies that the latest successful
    production Deploy on `main` includes the branch's merge-base with `main`
    (relying on backward-compatible production backend deploys) and that the
-   fingerprint matches `production`, publishes with the branch's `expo.version`,
-   and moves `ota-production-<platform>` to the hotfix commit. Moving the tag
+   fingerprint matches `production`. It uses the branch's `expo.version`,
+   checks that the active production channel points only to the production
+   branch, and moves `ota-production-<platform>` to the hotfix commit. Moving the tag
    keeps the hotfix commit reachable after the branch is deleted, lets the next
    daily run diff against what production actually runs, and prevents pre-hotfix
    soaked commits from overwriting the hotfix.
 5. Check Sentry for `fairway@<version>+<sha>`, delete `release/<version>`, and
    land the same fix on `main` so the next store build keeps it. Daily updates
-   resume when the candidate contains the tagged commit or merging the tag
-   cleanly leaves its tree unchanged. If a port conflicts, merge the tagged
-   commit into the integration branch and resolve the conflict, preserving
-   that ancestry when landing it on `main` (no squash in that case).
+   resume when replaying the hotfix from the base recorded in the annotated
+   tag leaves the candidate tree unchanged. A merge that drops the fix fails
+   this check even if the hotfix commit appears in the history. If a port
+   conflicts, keep promotion blocked and review the differences with Eric.
 
 ### Store builds
 

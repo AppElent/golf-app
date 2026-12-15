@@ -3,6 +3,7 @@
 //
 //   node scripts/mobile-update-production.mjs resolve-ref
 //   node scripts/mobile-update-production.mjs gate
+//   node scripts/mobile-update-production.mjs reconcile
 //
 // Only Node built-ins: `resolve-ref` runs before `pnpm install` so an invalid
 // `ref` input fails immediately without installing dependencies.
@@ -103,21 +104,29 @@ export function resolveHotfixBranch(ref, { git = createGitRunner() } = {}) {
 }
 
 /**
- * Returns the `head_sha` of the newest completed `deploy.yml` run on `main`
+ * Returns the `head_sha` of the most recently deployed `deploy.yml` run on `main`
  * whose `production*` jobs all succeeded, or `null` if none exists.
  */
 export function findLatestProductionDeploy(repo, { ghJson = defaultGhJson } = {}) {
-	const runs = ghJson(`repos/${repo}/actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=20`);
+	const runs = ghJson(`repos/${repo}/actions/workflows/deploy.yml/runs?branch=main&per_page=20`);
+	// Production can finish before the downstream mobile job, and an older
+	// workflow can deploy later than one started more recently.
+	let latest = null;
+	let latestTime = -1;
 	for (const run of runs.workflow_runs ?? []) {
 		const jobsPayload = ghJson(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`);
 		const prodJobs = (jobsPayload.jobs ?? []).filter(
 			(job) => typeof job.name === "string" && job.name.startsWith("production"),
 		);
 		if (prodJobs.length > 0 && prodJobs.every((job) => job.conclusion === "success")) {
-			return run.head_sha;
+			const finished = Math.max(...prodJobs.map(job => Date.parse(job.completed_at) || 0));
+			if (finished > latestTime) {
+				latestTime = finished;
+				latest = run.head_sha;
+			}
 		}
 	}
-	return null;
+	return latest;
 }
 
 /**
@@ -195,11 +204,19 @@ export function evaluateCandidate({
 			};
 		}
 
+		// If the fix already reached main, the current merge base can be
+		// the fix itself. Preserve the delta from the original store tag.
+		const store = git(["rev-parse", "--verify", `refs/tags/v${validRef.slice("release/".length)}^{commit}`]);
+		const patchBase = store.ok ? store.stdout.trim() : forkBase;
+		if (patchBase === commit || !isAncestor(patchBase, commit)) {
+			throw new Error("Cannot establish a hotfix delta from the store build.");
+		}
 		return {
 			ok: true,
 			mode,
 			commit,
 			ref: validRef,
+			patchBase,
 			summaryLine: `- ${platform}: production backend verified (latest production deploy \`${shortSha(latestDeployed)}\` includes hotfix base \`${shortSha(forkBase)}\`)`,
 		};
 	}
@@ -231,8 +248,13 @@ export function evaluateCandidate({
 		// A preview timestamp cannot prove the fix landed. For a squash or
 		// cherry-pick, a clean merge must leave the candidate tree unchanged.
 		const published = `refs/tags/${tag}`;
-		if (!isAncestor(published, commit)) {
-			if (isAncestor(published, mainRef)) {
+		// An ancestry-only merge can discard the fix. Replay the original
+		// delta even after main has merged the hotfix branch.
+		const subject = git(["for-each-ref", "--format=%(objecttype) %(subject)", published]);
+		if (!subject.ok) throw new Error("Cannot read production tag metadata.");
+		const base = subject.stdout.trim().match(/^tag hotfix-base ([0-9a-f]{40})$/)?.[1];
+		if (base || !isAncestor(published, commit)) {
+			if (!base && isAncestor(published, mainRef)) {
 				return {
 					ok: false,
 					fail: false,
@@ -240,7 +262,7 @@ export function evaluateCandidate({
 					summaryLine: `- ${platform}: skipped, \`${tag}\` is not behind \`${shortSha(commit)}\` (production already has newer code)`,
 				};
 			}
-			const merge = git(["merge-tree", "--write-tree", commit, published]);
+			const merge = git(["merge-tree", "--write-tree", ...(base ? [`--merge-base=${base}`] : []), commit, published]);
 			const tree = git(["rev-parse", "--verify", `${commit}^{tree}`]);
 			if (!merge.ok || !tree.ok || merge.stdout.trim() !== tree.stdout.trim()) {
 				return {
@@ -274,7 +296,7 @@ function easJson(args, missingMessage) {
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
 		if (missingMessage && result.stderr.includes(missingMessage)) return null;
-		throw new Error(`EAS ${args[0]} failed while checking production. Daily promotion blocked.`);
+		throw new Error(`EAS ${args[0]} failed while checking production. Publication blocked.`);
 	}
 	const data = JSON.parse(result.stdout);
 	if (!data) throw new Error(`Empty EAS ${args[0]} response.`);
@@ -283,13 +305,12 @@ function easJson(args, missingMessage) {
 
 // EAS publication and the subsequent tag push cannot be atomic. Check all
 // runtimes here: a hotfix may target an older store runtime than today's main.
-export function reconcileProduction(platform, tag, { git = createGitRunner(), eas = easJson } = {}) {
-	const ref = `refs/tags/${tag}`;
-	const exists = git(["show-ref", "--verify", "--quiet", ref]);
-	if (!exists.ok && exists.status !== 1) throw new Error(`Cannot read ${tag}.`);
-	const tagged = exists.ok ? git(["rev-parse", "--verify", `${ref}^{commit}`]) : null;
-	if (tagged && !tagged.ok) throw new Error(`Cannot resolve ${tag}.`);
+function fullyPublished(group) {
+	return group?.group && group.branch === "production" && group.isRollBackToEmbedded === false &&
+		(group.rolloutPercentage == null || group.rolloutPercentage === 100);
+}
 
+export function reconcileProduction(platform, tag, { git = createGitRunner(), eas = easJson, runtime, hotfix = false } = {}) {
 	const channel = eas(["channel:view", "production", "--non-interactive"], "Could not find channel with the name production");
 	if (channel !== null) {
 		const page = channel.currentPage;
@@ -299,6 +320,29 @@ export function reconcileProduction(platform, tag, { git = createGitRunner(), ea
 			throw new Error("Cannot confirm production channel points only to the production branch.");
 		}
 	}
+	// A recovery hotfix may repair a stale tag or a rollback, but must
+	// publish to the same branch used for the fingerprint check.
+	if (hotfix) {
+		if (!channel) throw new Error("Hotfix requires an existing production channel.");
+		return;
+	}
+	if (runtime) {
+		const history = eas(["update:list", "--branch", "production", "--platform", platform,
+			"--runtime-version", runtime, "--limit", "1", "--non-interactive"], 'Could not find branch "production"');
+		if (history !== null) {
+			const groups = history.currentPage;
+			if (!Array.isArray(groups) || groups.length > 1 || (groups.length === 1 &&
+				(!fullyPublished(groups[0]) || groups[0].runtimeVersion !== runtime))) {
+				throw new Error("Candidate runtime has a rollback, partial rollout or unknown state. Daily promotion blocked.");
+			}
+		}
+	}
+	const ref = `refs/tags/${tag}`;
+	const exists = git(["show-ref", "--verify", "--quiet", ref]);
+	if (!exists.ok && exists.status !== 1) throw new Error(`Cannot read ${tag}.`);
+	const tagged = exists.ok ? git(["rev-parse", "--verify", `${ref}^{commit}`]) : null;
+	if (tagged && !tagged.ok) throw new Error(`Cannot resolve ${tag}.`);
+
 	const list = eas(["update:list", "--branch", "production", "--platform", platform,
 		"--limit", "1", "--non-interactive"], 'Could not find branch "production"');
 	if (channel && (!list || list.name !== "production" || (list.currentPage?.length && list.id !== channel.currentPage.updateBranches[0].id))) {
@@ -309,8 +353,7 @@ export function reconcileProduction(platform, tag, { git = createGitRunner(), ea
 	if (!tagged && groups.length === 0) return; // First publish on this platform.
 
 	const latest = groups[0];
-	if (!channel || !tagged || groups.length !== 1 || !latest?.group || latest.branch !== "production" ||
-		latest.isRollBackToEmbedded !== false || (latest.rolloutPercentage != null && latest.rolloutPercentage !== 100)) {
+	if (!channel || !tagged || groups.length !== 1 || !fullyPublished(latest)) {
 		throw new Error(`Cannot reconcile ${tag} with a single active production update. Daily promotion blocked.`);
 	}
 	const updates = eas(["update:view", latest.group]);
@@ -367,7 +410,11 @@ function runCli() {
 			return;
 		}
 		if (command === "reconcile") {
-			reconcileProduction(platform, process.env.TAG);
+			if (!process.env.CANDIDATE_RUNTIME) throw new Error("Missing candidate runtime.");
+			reconcileProduction(platform, process.env.TAG, {
+				runtime: process.env.CANDIDATE_RUNTIME,
+				hotfix: validateHotfixRef(process.env.HOTFIX_REF).mode === "hotfix",
+			});
 			return;
 		}
 		if (command === "gate") {
@@ -385,7 +432,7 @@ function runCli() {
 			appendSummary(summaryFile, result.summaryLine);
 			if (result.ok) {
 				if (result.mode === "daily") reconcileProduction(platform, process.env.TAG);
-				appendOutput(outputFile, { ok: "true" });
+				appendOutput(outputFile, result.patchBase ? { ok: "true", base: result.patchBase } : { ok: "true" });
 				return;
 			}
 			if (result.fail) {

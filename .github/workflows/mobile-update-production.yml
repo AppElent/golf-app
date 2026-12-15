@@ -102,7 +102,7 @@ jobs:
       # dependencies so an invalid ref or missing remote branch fails at once.
       - name: Resolve hotfix ref
         id: hotfix
-        if: inputs.ref != ''
+        if: inputs.ref != '' || inputs.approved_sha != ''
         working-directory: .
         env:
           HOTFIX_REF: ${{ inputs.ref }}
@@ -212,6 +212,8 @@ jobs:
             --runtime-version "$runtime" --status finished --limit 1 --json --non-interactive \
             | jq length)
           if [ "${updates:-0}" -gt 0 ] || [ "${builds:-0}" -gt 0 ]; then
+            [[ "$runtime" =~ ^[[:alnum:]_.-]+$ && "$runtime" != null ]] || exit 1
+            echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
             echo "- $PLATFORM \`${runtime:0:12}\`: publishing" >> "$GITHUB_STEP_SUMMARY"
           else
@@ -225,6 +227,8 @@ jobs:
       - name: eas update
         if: steps.match.outputs.publish == 'true'
         env:
+          CANDIDATE_RUNTIME: ${{ steps.match.outputs.runtime }}
+          HOTFIX_BASE: ${{ steps.gate.outputs.base }}
           # Source maps for updates are not uploaded yet (as on preview).
           SENTRY_DISABLE_AUTO_UPLOAD: "true"
           # Inlined by Metro: fairway@<version>+<short sha> in Sentry.
@@ -236,13 +240,17 @@ jobs:
           # app shows the same one, from EXPO_PUBLIC_COMMIT_SHA above.
           message=$(node scripts/ota-label.mjs "$COMMIT")
           # A rollback may have landed during install or fingerprint checks.
-          # Recheck with main's script immediately before daily publication.
-          if [ -z "$HOTFIX_REF" ]; then
-            (cd "$GITHUB_WORKSPACE" && node "$RUNNER_TEMP/mobile-update-production.mjs" reconcile)
-          fi
+          # Recheck daily state or the hotfix route with main's script.
+          (cd "$GITHUB_WORKSPACE" && node "$RUNNER_TEMP/mobile-update-production.mjs" reconcile)
           pnpm exec eas update --channel "$CHANNEL" --environment production \
             --platform "$PLATFORM" --non-interactive --message "$message"
-          git tag -f "$TAG" "$COMMIT"
+          if [ -n "$HOTFIX_REF" ]; then
+            echo "- Hotfix tag annotation: hotfix-base $HOTFIX_BASE" >> "$GITHUB_STEP_SUMMARY"
+            git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+              tag -fa "$TAG" "$COMMIT" -m "hotfix-base $HOTFIX_BASE"
+          else
+            git tag -f "$TAG" "$COMMIT"
+          fi
           git push -f origin "refs/tags/$TAG"
           version=$(jq -r .expo.version app.json)
           if [ -n "$HOTFIX_REF" ]; then
