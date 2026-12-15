@@ -24,7 +24,8 @@ export interface RowAction {
 
 export type RowLeading =
 	| { symbol: SFSymbol; circle?: boolean }
-	| { initial: string };
+	| { initial: string }
+	| { illustration: ReactElement; label: string };
 
 export interface InsetListProps {
 	/** Section header above the group; the platform decides its case. */
@@ -36,7 +37,7 @@ export interface InsetListProps {
 }
 
 export interface InsetRowProps {
-	/** A symbol, or an avatar: an initial or a symbol in a tinted circle. */
+	/** A symbol, avatar or labelled illustration. */
 	leading?: RowLeading;
 	title: string;
 	secondary?: string;
@@ -75,9 +76,14 @@ export function swipeActions(actions: readonly RowAction[]) {
 }
 
 export function rowSpokenLabel({
+	leading,
 	title,
 	secondary,
 	value,
-}: Pick<InsetRowProps, "title" | "secondary" | "value">) {
-	return [title, secondary, value].filter(Boolean).join(", ");
+}: Pick<InsetRowProps, "leading" | "title" | "secondary" | "value">) {
+	const label =
+		leading && "illustration" in leading ? leading.label : undefined;
+	const type =
+		label?.toLowerCase() === title.trim().toLowerCase() ? undefined : label;
+	return [title, type, secondary, value].filter(Boolean).join(", ");
 }
