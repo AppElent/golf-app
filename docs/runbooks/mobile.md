@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 2.0.0
+version: 2.1.0
 ---
 
 # Mobile app (Fairway)
@@ -159,10 +159,8 @@ candidate runtime must match its own tag, even after a hotfix on another
 runtime. Republishing the same commit creates a different group and blocks
 promotion. A new runtime can start with neither a tag nor any updates.
 A rollback, ambiguous rollout, unreadable state or mismatch stops promotion.
-If EAS published but the tag push failed, compare the failed run's commit
-with the production group in EAS. Have the release owner restore the platform
-tag to that verified commit before retrying. For a hotfix, preserve the
-annotated tag message `hotfix-base <full base SHA>` from the failed run.
+If EAS published but the atomic push failed, [repair the tags](#repair-a-failed-tag-push)
+before retrying.
 For a missing runtime tag (including updates predating this workflow),
 verify the platform, runtime, live group ID and commit against the release
 record with Eric. Restore the runtime tag on that commit with the annotation
@@ -194,6 +192,57 @@ published, skipped (with the reason), or **store build due**.
   across all runtimes, preserving any hotfix annotation.
 - Run it by hand from the Actions tab (on `main`, leaving `ref` empty) to
   publish sooner than the schedule; the same gates apply.
+
+#### Repair a failed tag push
+
+Both tags can still exist with their old values. **Do not republish.** For a
+rollback, keep the hold above instead. Leave both tags untouched until the
+newest preview that has soaked for 24 hours contains the fix.
+
+With Eric, match the failed run's platform, runtime, full published commit
+and `eas-group` ID to the live EAS production group. It must still be the
+newest for that runtime and for the platform across all runtimes. Stop if
+the evidence is incomplete, a rollout is ambiguous or another publish intervened.
+
+In a fresh clone containing the published commit, set `platform`, `runtime`,
+`commit` and `group` to those verified values. For a hotfix set `base` to the
+full SHA after `hotfix-base` in the failed run summary. For a daily publish
+set `base=''`. Inspect the remote before changing anything.
+
+```sh
+pt=ota-production-$platform
+rt=ota-runtime-$platform-$runtime
+git ls-remote --refs origin "refs/tags/$pt" "refs/tags/$rt"
+```
+
+The platform tag may already match if the same commit shipped again.
+The runtime tag still needs the new group ID. Set `old_pt` and `old_rt` to
+the respective object IDs above, even for a matching tag (use an empty
+string for a missing ref). With Eric's approval, the release owner can
+restore both in one push.
+
+```sh
+(
+  set -eu
+  git tag -fa "$rt" "$commit" -m "eas-group $group"
+  if [ -n "$base" ]; then
+    git tag -fa "$pt" "$commit" -m "hotfix-base $base"
+  else
+    git tag -f "$pt" "$commit"
+  fi
+  git push --atomic \
+    --force-with-lease="refs/tags/$pt:$old_pt" \
+    --force-with-lease="refs/tags/$rt:$old_rt" \
+    origin "refs/tags/$pt" "refs/tags/$rt"
+  git show-ref --tags -d "$pt" "$rt"
+  git ls-remote --tags origin "refs/tags/$pt" "refs/tags/$pt^{}" \
+    "refs/tags/$rt" "refs/tags/$rt^{}"
+)
+```
+
+Check that the remote IDs match the local ones and both tags resolve to
+the published commit (`^{}` for annotated tags). If either lease fails,
+recheck Git and EAS before retrying. Never force past a changed ref.
 
 #### Hotfix branch
 

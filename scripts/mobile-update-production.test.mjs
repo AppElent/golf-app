@@ -511,9 +511,9 @@ describe("reconcileProduction", () => {
 });
 
 describe("CLI and workflow wiring", () => {
-	it("records the returned group and platform commit together on a local remote", () => {
+	it("records daily tags and atomically replaces both annotations for a hotfix", () => {
 		const { work, bare } = createRepoFixture();
-		const commit = commitFile(work, "apps/mobile/a.ts", "1", "release");
+		const base = commitFile(work, "apps/mobile/a.ts", "1", "release");
 		const tag = "ota-production-ios";
 		const runtimeTag = "ota-runtime-ios-R2";
 		// Run only the post-publish tag commands, with a fixture file and local origin.
@@ -521,18 +521,19 @@ describe("CLI and workflow wiring", () => {
 		expect(commands).toContain("git push --atomic");
 		expect(commands).not.toContain("pnpm");
 		const summary = join(work, "summary");
-		const record = (response) => {
+		const record = (commit, response, hotfix = {}) => {
 			writeFileSync(summary, "");
 			writeFileSync(join(work, "published.json"), response);
 			return spawnSync("bash", ["-e", "-c", commands], {
 				cwd: work, encoding: "utf8", env: {
 					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: summary,
 					COMMIT: commit, PLATFORM: "ios", TAG: tag, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag,
+					...hotfix,
 				},
 			});
 		};
 		const group = "a41e5287-504b-4aa3-8530-57c165411a42";
-		const update = { platform: "ios", branch: "production", gitCommitHash: commit, group, runtimeVersion: "R2" };
+		const update = { platform: "ios", branch: "production", gitCommitHash: base, group, runtimeVersion: "R2" };
 		const valid = JSON.stringify([update]);
 		for (const [response, candidate] of [
 			[JSON.stringify([{ ...update, runtimeVersion: "R1", message: "private-token" }]), group],
@@ -544,7 +545,7 @@ describe("CLI and workflow wiring", () => {
 			[valid + "private-token", "unavailable"],
 			['[{"private-token":', "unavailable"],
 		]) {
-			const result = record(response);
+			const result = record(base, response);
 			expect(result.status).toBe(1);
 			expect(result.stdout + result.stderr).toBe("");
 			expect(readFileSync(summary, "utf8")).toBe(
@@ -553,10 +554,35 @@ describe("CLI and workflow wiring", () => {
 			expect(git(work, ["tag", "--list"])).toBe("");
 			expect(git(bare, ["tag", "--list"])).toBe("");
 		}
-		const result = record(valid);
+		const publish = (commit, group, hotfix) =>
+			record(commit, JSON.stringify([{ ...update, gitCommitHash: commit, group }]), hotfix);
+		const result = publish(base, "group-2");
 		expect(result.status, result.stderr).toBe(0);
-		expect(git(bare, ["rev-parse", tag])).toBe(commit);
-		expect(git(bare, ["for-each-ref", "--format=%(subject)", `refs/tags/${runtimeTag}`])).toBe(`eas-group ${group}`);
+		expect(git(bare, ["rev-parse", tag])).toBe(base);
+		expect(git(bare, ["for-each-ref", "--format=%(subject)", `refs/tags/${runtimeTag}`])).toBe("eas-group group-2");
+
+		const hotfix = { HOTFIX_REF: "release/1.0.0", HOTFIX_BASE: base };
+		git(work, ["checkout", "-qb", hotfix.HOTFIX_REF]);
+		const fix = commitFile(work, "apps/mobile/a.ts", "2", "hotfix");
+		const published = publish(fix, "group-3", hotfix);
+		expect(published.status, published.stderr).toBe(0);
+		const annotation = (name) => git(bare, [
+			"for-each-ref", "--format=%(objecttype) %(*objectname) %(subject)", `refs/tags/${name}`,
+		]);
+		expect(annotation(tag)).toBe(`tag ${fix} hotfix-base ${base}`);
+		expect(annotation(runtimeTag)).toBe(`tag ${fix} eas-group group-3`);
+
+		// Reject only the runtime ref. A non-atomic push would still move the platform tag.
+		const remoteTags = () => git(bare, ["rev-parse", tag, runtimeTag]);
+		const before = remoteTags();
+		const hook = join(bare, "hooks", "update");
+		writeFileSync(hook, `#!/bin/sh\nif [ "$1" = "refs/tags/${runtimeTag}" ]; then echo "reject runtime" >&2; exit 1; fi\n`);
+		chmodSync(hook, 0o755);
+		const next = commitFile(work, "apps/mobile/a.ts", "3", "second hotfix");
+		const rejected = publish(next, "group-4", hotfix);
+		expect(rejected.status).not.toBe(0);
+		expect(rejected.stderr).toContain("reject runtime");
+		expect(remoteTags()).toBe(before);
 	});
 
 	it("writes outputs and summary on resolve-ref and sanitizes multiline invalid refs", () => {
