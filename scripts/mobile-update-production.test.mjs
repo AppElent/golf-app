@@ -520,10 +520,10 @@ describe("CLI and workflow wiring", () => {
 		const commands = workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"));
 		expect(commands).toContain("git push --atomic");
 		expect(commands).not.toContain("pnpm");
-		const record = (runtimeVersion) => {
-			writeFileSync(join(work, "published.json"), JSON.stringify([{
-				platform: "ios", branch: "production", gitCommitHash: commit, group: "group-2", runtimeVersion,
-			}]));
+		const summary = join(work, "summary");
+		const record = (response) => {
+			writeFileSync(summary, "");
+			writeFileSync(join(work, "published.json"), response);
 			return spawnSync("bash", ["-e", "-c", commands], {
 				cwd: work, encoding: "utf8", env: {
 					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: join(work, "summary"),
@@ -531,12 +531,31 @@ describe("CLI and workflow wiring", () => {
 				},
 			});
 		};
-		expect(record("R1").status).not.toBe(0);
-		expect(git(bare, ["tag", "--list"])).toBe("");
-		const result = record("R2");
+		const group = "a41e5287-504b-4aa3-8530-57c165411a42";
+		const update = { platform: "ios", branch: "production", gitCommitHash: commit, group, runtimeVersion: "R2" };
+		const valid = JSON.stringify([update]);
+		for (const [response, candidate] of [
+			[JSON.stringify([{ ...update, runtimeVersion: "R1", message: "private-token" }]), group],
+			[JSON.stringify([{ ...update, group: "private-token\n::error::" }]), "unavailable"],
+			[JSON.stringify([{ ...update, branch: "other", group: "private-token" }]), "unavailable"],
+			[JSON.stringify([update, update]), "unavailable"],
+			[valid + valid, "unavailable"],
+			[valid + "private-token", "unavailable"],
+			['[{"private-token":', "unavailable"],
+		]) {
+			const result = record(response);
+			expect(result.status).toBe(1);
+			expect(result.stdout + result.stderr).toBe("");
+			expect(readFileSync(summary, "utf8")).toBe(
+				`- EAS publish response rejected. Candidate group: ${candidate}. Both tags unchanged. Verify in EAS before retrying.\n`,
+			);
+			expect(git(work, ["tag", "--list"])).toBe("");
+			expect(git(bare, ["tag", "--list"])).toBe("");
+		}
+		const result = record(valid);
 		expect(result.status, result.stderr).toBe(0);
 		expect(git(bare, ["rev-parse", tag])).toBe(commit);
-		expect(git(bare, ["for-each-ref", "--format=%(subject)", `refs/tags/${runtimeTag}`])).toBe("eas-group group-2");
+		expect(git(bare, ["for-each-ref", "--format=%(subject)", `refs/tags/${runtimeTag}`])).toBe(`eas-group ${group}`);
 	});
 
 	it("writes outputs and summary on resolve-ref and sanitizes multiline invalid refs", () => {

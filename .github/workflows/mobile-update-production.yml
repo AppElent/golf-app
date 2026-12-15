@@ -247,11 +247,19 @@ jobs:
           pnpm exec eas update --channel "$CHANNEL" --environment production \
             --platform "$PLATFORM" --non-interactive --message "$message" --json > "$RUNNER_TEMP/published.json"
           # Record the group from this publish, never a later channel read.
-          group=$(jq -er --arg p "$PLATFORM" --arg r "$CANDIDATE_RUNTIME" --arg sha "$COMMIT" '
-            select(type == "array" and length == 1) | .[0] |
+          group=$(jq -ers --arg p "$PLATFORM" --arg r "$CANDIDATE_RUNTIME" --arg sha "$COMMIT" '
+            select(length == 1) | .[0] | select(type == "array" and length == 1) | .[0] |
             select(.platform == $p and .runtimeVersion == $r and .branch == "production" and .gitCommitHash == $sha) |
-            .group | select(type == "string" and test("^[a-zA-Z0-9-]+$"))
-          ' "$RUNNER_TEMP/published.json")
+            .group | strings | select(test("\\A[a-zA-Z0-9-]+\\z"))
+          ' "$RUNNER_TEMP/published.json" 2>/dev/null) || {
+            # A rejected response may still identify a live update. Never print parser errors or arbitrary fields.
+            candidate=$(jq -ers '
+              select(length == 1) | .[0] | select(type == "array" and length == 1) | .[0].group |
+              strings | select(test("\\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z"; "i"))
+            ' "$RUNNER_TEMP/published.json" 2>/dev/null) || candidate=unavailable
+            echo "- EAS publish response rejected. Candidate group: $candidate. Both tags unchanged. Verify in EAS before retrying." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
           echo "- $runtime_tag: eas-group $group" >> "$GITHUB_STEP_SUMMARY"
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
             tag -fa "$runtime_tag" "$COMMIT" -m "eas-group $group"
