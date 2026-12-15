@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 2.0.0
+version: 2.1.0
 ---
 
 # Mobile app (Fairway)
