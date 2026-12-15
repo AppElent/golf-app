@@ -254,8 +254,9 @@ jobs:
           ' "$RUNNER_TEMP/published.json" 2>/dev/null) || {
             # A rejected response may still identify a live update. Never print parser errors or arbitrary fields.
             candidate=$(jq -ers '
-              select(length == 1) | .[0] | select(type == "array" and length == 1) | .[0].group |
-              strings | select(test("\\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z"; "i"))
+              select(length == 1) | .[0] | arrays |
+              map(objects | .group | strings | select(test("\\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z"; "i"))) |
+              unique | select(length == 1) | .[0]
             ' "$RUNNER_TEMP/published.json" 2>/dev/null) || candidate=unavailable
             echo "- EAS publish response rejected. Candidate group: $candidate. Both tags unchanged. Verify in EAS before retrying." >> "$GITHUB_STEP_SUMMARY"
             exit 1

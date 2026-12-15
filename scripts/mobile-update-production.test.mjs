@@ -526,7 +526,7 @@ describe("CLI and workflow wiring", () => {
 			writeFileSync(join(work, "published.json"), response);
 			return spawnSync("bash", ["-e", "-c", commands], {
 				cwd: work, encoding: "utf8", env: {
-					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: join(work, "summary"),
+					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: summary,
 					COMMIT: commit, PLATFORM: "ios", TAG: tag, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag,
 				},
 			});
@@ -538,7 +538,8 @@ describe("CLI and workflow wiring", () => {
 			[JSON.stringify([{ ...update, runtimeVersion: "R1", message: "private-token" }]), group],
 			[JSON.stringify([{ ...update, group: "private-token\n::error::" }]), "unavailable"],
 			[JSON.stringify([{ ...update, branch: "other", group: "private-token" }]), "unavailable"],
-			[JSON.stringify([update, update]), "unavailable"],
+			[JSON.stringify([update, update]), group],
+			[JSON.stringify([update, { ...update, group: "b41e5287-504b-4aa3-8530-57c165411a42" }]), "unavailable"],
 			[valid + valid, "unavailable"],
 			[valid + "private-token", "unavailable"],
 			['[{"private-token":', "unavailable"],
