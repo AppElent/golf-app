@@ -67,7 +67,8 @@ overrides:
 # by Dependabot. Build/dev tooling only; remove once no parent resolves below it.
   # Alerts 103-106: @expo/cli, @expo/code-signing-certificates, @expo/pkcs12,
   # eas-cli, and jks-js all use major 1 (supersedes the APP-178 <1.4.1 floor).
-  "node-forge@>=1 <1.4.3": "^1.4.3"
+  # APP-1722 (2026-12-15): alert 116 raises the floor, including eas-cli’s 1.3.1 pin.
+  "node-forge@>=1 <1.4.4": "^1.4.4"
   # Alert 12: eas-cli pins 2.6.0; @expo/steps and vite ask for ^2.4.
   "yaml@>=2 <2.8.3": "^2.8.3"
   # Alert 6: eas-cli pins 8.11.0; @segment/ajv-human-errors and ajv-formats ask for ^8.0.0.
