@@ -1,6 +1,16 @@
+import {
+	paginationOptsValidator,
+	paginationResultValidator,
+} from "convex/server";
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { type MutationCtx, mutation, query } from "./_generated/server";
+import {
+	internalMutation,
+	type MutationCtx,
+	mutation,
+	query,
+} from "./_generated/server";
 import { getOptionalUserId, getUserId } from "./lib";
 
 export const list = query({
@@ -32,17 +42,17 @@ const historyFields = {
 	source: v.union(v.literal("entered"), v.literal("measured")),
 	shots: v.optional(v.number()),
 	at: v.optional(v.number()),
+	ordinal: v.optional(v.number()),
 };
 
+const change = v.object({
+	...historyFields,
+	_id: v.id("clubDistanceChanges"),
+	_creationTime: v.number(),
+});
 export const history = query({
 	args: { clubId: v.id("clubs") },
-	returns: v.array(
-		v.object({
-			...historyFields,
-			_id: v.id("clubDistanceChanges"),
-			_creationTime: v.number(),
-		}),
-	),
+	returns: v.array(change),
 	handler: async (ctx, { clubId }) => {
 		const userId = await getOptionalUserId(ctx);
 		if (!userId || (await ctx.db.get(clubId))?.userId !== userId) return [];
@@ -50,7 +60,24 @@ export const history = query({
 			.query("clubDistanceChanges")
 			.withIndex("by_club", (q) => q.eq("clubId", clubId))
 			.order("desc")
-			.collect();
+			.take(3);
+	},
+});
+export const historyPage = query({
+	args: { clubId: v.id("clubs"), paginationOpts: paginationOptsValidator },
+	returns: paginationResultValidator(change),
+	handler: async (ctx, { clubId, paginationOpts }) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId || (await ctx.db.get(clubId))?.userId !== userId)
+			return { page: [], continueCursor: "", isDone: true };
+		return ctx.db
+			.query("clubDistanceChanges")
+			.withIndex("by_club", (q) => q.eq("clubId", clubId))
+			.order("desc")
+			.paginate({
+				...paginationOpts,
+				numItems: Math.min(50, paginationOpts.numItems),
+			});
 	},
 });
 
@@ -75,6 +102,7 @@ async function record(
 	carryMeters: number,
 	totalMeters?: number,
 	shots?: number,
+	ordinal = 1,
 ) {
 	await ctx.db.insert("clubDistanceChanges", {
 		userId,
@@ -84,6 +112,7 @@ async function record(
 		source: shots === undefined ? "entered" : "measured",
 		shots,
 		at: Date.now(),
+		ordinal,
 	});
 }
 
@@ -160,9 +189,30 @@ export const update = mutation({
 				: (totalMeters ?? undefined);
 		validate(carry, total, shots);
 		if (carry !== club.carryMeters || total !== club.totalMeters) {
+			// An old editor sends both fields even for a rename. Reject an
+			// ambiguous echo of an earlier carry instead of overwriting newer data.
+			if (
+				!expected &&
+				totalMeters === undefined &&
+				name !== undefined &&
+				name !== club.name &&
+				carryMeters !== undefined
+			) {
+				const prior = await ctx.db
+					.query("clubDistanceChanges")
+					.withIndex("by_club_carry", (q) =>
+						q
+							.eq("clubId", clubId)
+							.gte("carryMeters", carryMeters - 0.5)
+							.lt("carryMeters", carryMeters + 0.5),
+					)
+					.first();
+				if (prior) throw new ConvexError({ code: "clubChanged" });
+			}
 			const previous = await ctx.db
 				.query("clubDistanceChanges")
 				.withIndex("by_club", (q) => q.eq("clubId", clubId))
+				.order("desc")
 				.first();
 			if (!previous)
 				await ctx.db.insert("clubDistanceChanges", {
@@ -171,8 +221,17 @@ export const update = mutation({
 					carryMeters: club.carryMeters,
 					totalMeters: club.totalMeters,
 					source: "entered",
+					ordinal: 1,
 				});
-			await record(ctx, userId, clubId, carry, total, shots);
+			await record(
+				ctx,
+				userId,
+				clubId,
+				carry,
+				total,
+				shots,
+				(previous?.ordinal ?? 1) + 1,
+			);
 		}
 		await ctx.db.patch(clubId, {
 			name: name ?? club.name,
@@ -188,12 +247,26 @@ export const remove = mutation({
 		const userId = await getUserId(ctx);
 		const club = await ctx.db.get(clubId);
 		if (!club || club.userId !== userId) throw new Error("Club not found.");
-		const changes = await ctx.db
-			.query("clubDistanceChanges")
-			.withIndex("by_club", (q) => q.eq("clubId", clubId))
-			.collect();
-		for (const change of changes) await ctx.db.delete(change._id);
 		await ctx.db.delete(clubId);
+		await removeHistoryBatch(ctx, clubId);
+	},
+});
+
+async function removeHistoryBatch(ctx: MutationCtx, clubId: Id<"clubs">) {
+	const batch = 200;
+	const rows = await ctx.db
+		.query("clubDistanceChanges")
+		.withIndex("by_club", (q) => q.eq("clubId", clubId))
+		.take(batch);
+	for (const row of rows) await ctx.db.delete(row._id);
+	if (rows.length === batch)
+		await ctx.scheduler.runAfter(0, internal.clubs.removeHistory, { clubId });
+}
+export const removeHistory = internalMutation({
+	args: { clubId: v.id("clubs") },
+	returns: v.null(),
+	handler: async (ctx, { clubId }) => {
+		if (!(await ctx.db.get(clubId))) await removeHistoryBatch(ctx, clubId);
 	},
 });
 

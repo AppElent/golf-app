@@ -5,13 +5,18 @@ import {
 } from "@fairway/core/format";
 import { useConvexConnectionState } from "convex/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { api, type Doc } from "../../../convex/api";
-import { useLiveQuery, useQuery } from "../../../convex/query-cache";
+import {
+	useLiveQuery,
+	usePaginatedQuery,
+	useQuery,
+} from "../../../convex/query-cache";
 import { dateLocale, fmt, plural, useI18n } from "../../../i18n";
 import { spacing } from "../../../theme";
 import { GhostButton } from "../../../ui/button";
 import { FormScreen, FormSection } from "../../../ui/form";
+import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { NavHeader } from "../../../ui/nav-header";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
@@ -36,6 +41,8 @@ function HistoryRow({
 		t: { clubs: t, stats },
 		locale,
 	} = useI18n();
+	const { fontScale } = useWindowDimensions();
+	const highlight = current && !preview;
 	const date =
 		row.at === undefined
 			? t.unknownDate
@@ -71,16 +78,47 @@ function HistoryRow({
 	} else if (row.at !== undefined) changes.push(t.added);
 	return (
 		<View accessible style={{ padding: spacing.md, gap: spacing.xs }}>
-			<AppText variant="label">
-				{current ? (preview ? t.now : fmt(t.since, { date })) : date}
-			</AppText>
-			<AppText>
-				{t.carry} {formatDistance(row.carryMeters, units)} · {t.total}{" "}
-				{formatDistance(row.totalMeters, units)}
-			</AppText>
-			<AppText variant="caption">
-				{[source, ...(preview ? [] : changes)].join(" · ")}
-			</AppText>
+			<View
+				style={{
+					flexDirection: highlight || fontScale > 1.2 ? "column" : "row",
+					gap: spacing.sm,
+				}}
+			>
+				<View style={{ flex: highlight || fontScale > 1.2 ? undefined : 1 }}>
+					<AppText variant="label">
+						{highlight
+							? fmt(t.since, { date })
+							: current
+								? `${t.now} · ${date}`
+								: date}
+					</AppText>
+					<AppText variant="caption">
+						{[source, ...(preview || highlight ? [] : changes)].join(" · ")}
+					</AppText>
+				</View>
+				<View
+					style={{
+						flexDirection: "row",
+						gap: spacing.sm,
+						flex: highlight || fontScale > 1.2 ? undefined : 1.35,
+					}}
+				>
+					{[
+						[t.carry, formatDistance(row.carryMeters, units)],
+						[t.total, formatDistance(row.totalMeters, units)],
+					].map(([label, value]) => (
+						<View key={label} style={{ flex: 1 }}>
+							<AppText variant="caption">{label}</AppText>
+							<AppText
+								variant={highlight ? "title" : "label"}
+								style={{ fontVariant: ["tabular-nums"] }}
+							>
+								{value}
+							</AppText>
+						</View>
+					))}
+				</View>
+			</View>
 		</View>
 	);
 }
@@ -99,26 +137,34 @@ export function HistoryPreview({
 	const { isWebSocketConnected } = useConvexConnectionState();
 	const rows = useLiveQuery(api.clubs.history, { clubId: club._id });
 	return (
-		<FormSection title={t.history} footer={t.historyHelp}>
-			{!isWebSocketConnected ? (
-				<AppText style={{ padding: spacing.md }}>{t.offlineHistory}</AppText>
-			) : !rows ? (
-				<SkeletonList rows={2} />
-			) : rows.length < 2 ? (
-				<AppText style={{ padding: spacing.md }}>{t.emptyHistory}</AppText>
-			) : (
-				<>
-					{rows.slice(0, 3).map((row, i) => (
-						<HistoryRow
-							key={row._id}
-							row={row}
-							units={units}
-							current={i === 0}
-							preview
-						/>
-					))}
-					<GhostButton
-						label={fmt(t.allChanges, { count: rows.length })}
+		<>
+			<FormSection title={t.history} footer={t.historyHelp}>
+				{!isWebSocketConnected ? (
+					<AppText style={{ padding: spacing.md }}>{t.offlineHistory}</AppText>
+				) : !rows ? (
+					<SkeletonList rows={2} />
+				) : rows.length < 2 ? (
+					<AppText style={{ padding: spacing.md }}>{t.emptyHistory}</AppText>
+				) : (
+					rows
+						.slice(0, 3)
+						.map((row, i) => (
+							<HistoryRow
+								key={row._id}
+								row={row}
+								units={units}
+								current={i === 0}
+								preview
+							/>
+						))
+				)}
+			</FormSection>
+			{isWebSocketConnected && rows && rows.length > 1 ? (
+				<InsetList>
+					<InsetRow
+						title={t.allChanges}
+						value={String(rows[0].ordinal ?? rows.length)}
+						chevron
 						onPress={() =>
 							router.push({
 								pathname: "/profile/club-history",
@@ -126,9 +172,9 @@ export function HistoryPreview({
 							})
 						}
 					/>
-				</>
-			)}
-		</FormSection>
+				</InsetList>
+			) : null}
+		</>
 	);
 }
 
@@ -136,9 +182,14 @@ export function ClubHistoryScreen() {
 	const { clubId } = useLocalSearchParams<{ clubId: string }>();
 	const clubs = useQuery(api.clubs.list, { exact: true });
 	const club = clubs?.find((c) => c._id === clubId);
-	const rows = useLiveQuery(
-		api.clubs.history,
+	const {
+		results: rows,
+		status,
+		loadMore,
+	} = usePaginatedQuery(
+		api.clubs.historyPage,
 		club ? { clubId: club._id } : "skip",
+		{ initialNumItems: 25 },
 	);
 	const units = useUnits();
 	const {
@@ -147,7 +198,7 @@ export function ClubHistoryScreen() {
 	const { isWebSocketConnected } = useConvexConnectionState();
 	const years = new Map<string, { row: Change; previous?: Change }[]>();
 	for (const [index, row] of (rows ?? []).entries()) {
-		if (index === 0) continue;
+		if (index === rows.length - 1 && status !== "Exhausted") continue;
 		const year =
 			row.at === undefined ? t.earlier : String(new Date(row.at).getFullYear());
 		const group = years.get(year) ?? [];
@@ -162,7 +213,7 @@ export function ClubHistoryScreen() {
 					<AppText>{t.offlineHistory}</AppText>
 				) : clubs && !club ? (
 					<AppText>{t.missing}</AppText>
-				) : !rows ? (
+				) : status === "LoadingFirstPage" ? (
 					<SkeletonList rows={4} />
 				) : !rows.length ? (
 					<AppText>{t.emptyHistory}</AppText>
@@ -191,6 +242,11 @@ export function ClubHistoryScreen() {
 								))}
 							</FormSection>
 						))}
+						{status === "CanLoadMore" ? (
+							<GhostButton label={t.older} onPress={() => loadMore(25)} />
+						) : status === "LoadingMore" ? (
+							<SkeletonList rows={2} />
+						) : null}
 					</>
 				)}
 			</FormScreen>

@@ -94,7 +94,9 @@ export default defineSchema({
 		source: v.union(v.literal("entered"), v.literal("measured")),
 		shots: v.optional(v.number()),
 		at: v.optional(v.number()),
+		ordinal: v.optional(v.number()),
 	})
+		.index("by_club_carry", ["clubId", "carryMeters"])
 		.index("by_club", ["clubId", "at"])
 		.index("by_user", ["userId"]),
 

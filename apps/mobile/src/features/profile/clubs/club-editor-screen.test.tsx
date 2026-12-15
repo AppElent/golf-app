@@ -9,6 +9,7 @@ import { AppearanceProvider } from "../../../theme";
 import { ClubEditorScreen } from "./club-editor-screen";
 
 const mockUpdate = jest.fn(async () => undefined);
+let mockUnits = "m";
 const mockBack = jest.fn();
 jest.mock("expo-router", () => ({
 	useLocalSearchParams: () => ({ clubId: "saved" }),
@@ -20,9 +21,15 @@ jest.mock("../../../convex/api", () => ({
 jest.mock("../../../convex/query-cache", () => ({
 	useLiveQuery: (query: string) =>
 		query === "clubs"
-			? [{ _id: "saved", name: "3w", carryMeters: 180 }]
+			? [
+					{
+						_id: "saved",
+						name: "3w",
+						carryMeters: mockUnits === "yd" ? 150 : 180,
+					},
+				]
 			: query === "settings"
-				? { units: "m" }
+				? { units: mockUnits }
 				: [],
 }));
 jest.mock("convex/react", () => ({
@@ -86,4 +93,19 @@ it("blocks a short total and lets the golfer correct it without losing carry", a
 		totalMeters: 195,
 		expected: { carryMeters: 180 },
 	});
+});
+
+it("accepts a total equal to the displayed carry in yards", async () => {
+	mockUnits = "yd";
+	try {
+		mockUpdate.mockClear();
+		await openEditor();
+		await fireEvent.changeText(screen.getByPlaceholderText("Optional"), "164");
+		await fireEvent.press(screen.getByText("Save"));
+		expect(mockUpdate).toHaveBeenCalledWith(
+			expect.objectContaining({ totalMeters: 150 }),
+		);
+	} finally {
+		mockUnits = "m";
+	}
 });

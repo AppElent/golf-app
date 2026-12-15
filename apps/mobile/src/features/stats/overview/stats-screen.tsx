@@ -227,10 +227,11 @@ export function StatsScreen() {
 								club.learned
 									? [
 											t.clubs.measured,
-											fmt(t.stats.typical, {
-												low: distanceValue(club.learned.lowMeters, units),
-												high: formatDistance(club.learned.highMeters, units),
-											}),
+											club.learned.shots >= 3 &&
+												fmt(t.stats.typical, {
+													low: distanceValue(club.learned.lowMeters, units),
+													high: formatDistance(club.learned.highMeters, units),
+												}),
 											plural(locale, club.learned.shots, t.stats.clubShots),
 										]
 											.filter(Boolean)

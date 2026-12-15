@@ -8,12 +8,12 @@ import { useConvexConnectionState, useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import type { TextInputInstance } from "react-native";
+import { type TextInputInstance, View } from "react-native";
 import { api, type Doc } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
 import { useSubmit } from "../../../convex/use-submit";
 import { fmt, plural, useI18n } from "../../../i18n";
-import { spacing } from "../../../theme";
+import { spacing, useTokens } from "../../../theme";
 import { GhostButton } from "../../../ui/button";
 import { FormScreen, FormSection, FormTextField } from "../../../ui/form";
 import { NavHeader } from "../../../ui/nav-header";
@@ -30,17 +30,26 @@ export function ClubEditorScreen() {
 	const { t } = useI18n();
 	if (!units || (clubId && clubs === undefined)) {
 		return (
-			<FormScreen>
-				<SkeletonList rows={3} />
-			</FormScreen>
+			<>
+				<NavHeader
+					title={clubId ? t.clubs.edit : t.clubs.add}
+					right={{ label: t.common.save, onPress: () => {}, disabled: true }}
+				/>
+				<FormScreen>
+					<SkeletonList rows={3} />
+				</FormScreen>
+			</>
 		);
 	}
 	const club = clubId ? clubs?.find((c) => c._id === clubId) : undefined;
 	if (clubId && !club)
 		return (
-			<FormScreen>
-				<AppText>{t.clubs.missing}</AppText>
-			</FormScreen>
+			<>
+				<NavHeader title={t.clubs.edit} />
+				<FormScreen>
+					<AppText>{t.clubs.missing}</AppText>
+				</FormScreen>
+			</>
 		);
 	return (
 		<ClubForm
@@ -58,6 +67,7 @@ function ClubForm({
 	initialClub?: Doc<"clubs">;
 	initialUnits: Units;
 }) {
+	const colors = useTokens();
 	const [club] = useState(initialClub);
 	const [units] = useState(initialUnits);
 	const { t, locale } = useI18n();
@@ -98,7 +108,11 @@ function ClubForm({
 			adopted?.meters ?? club?.totalMeters,
 		);
 		const totalMeters =
-			total.trim() && parsedTotal.ok ? parsedTotal.value : undefined;
+			total.trim() && parsedTotal.ok
+				? parsed.ok && Number(carry) === Number(total)
+					? Math.max(parsed.value, parsedTotal.value)
+					: parsedTotal.value
+				: undefined;
 		const invalid = fmt(t.clubs.distanceInvalid, {
 			max: distanceValue(400, units),
 			unit: units,
@@ -214,24 +228,31 @@ function ClubForm({
 					/>
 				</FormSection>
 				{errors.save ? (
-					<AppText accessibilityRole="alert">{errors.save}</AppText>
+					<AppText style={{ color: colors.danger }} accessibilityRole="alert">
+						{errors.save}
+					</AppText>
 				) : null}
 				{learned ? (
 					<FormSection title={t.clubs.onCourse} footer={t.clubs.advice}>
-						<AppText style={{ padding: spacing.md }}>
-							{[
-								formatDistance(learned.medianMeters, units),
-								plural(locale, learned.shots, t.stats.clubShots),
-								learned.shots === 1
-									? t.clubs.twoMore
-									: learned.shots === 2
-										? t.clubs.oneMore
-										: fmt(t.stats.typical, {
-												low: distanceValue(learned.lowMeters, units),
-												high: formatDistance(learned.highMeters, units),
-											}),
-							].join(" · ")}
-						</AppText>
+						<View style={{ padding: spacing.md, gap: spacing.xs }}>
+							<AppText variant="titleSm">
+								{formatDistance(learned.medianMeters, units)}{" "}
+								{t.clubs.total.toLocaleLowerCase()}
+							</AppText>
+							<AppText variant="caption">
+								{[
+									plural(locale, learned.shots, t.stats.clubShots),
+									learned.shots === 1
+										? t.clubs.twoMore
+										: learned.shots === 2
+											? t.clubs.oneMore
+											: fmt(t.stats.typical, {
+													low: distanceValue(learned.lowMeters, units),
+													high: formatDistance(learned.highMeters, units),
+												}),
+								].join(" · ")}
+							</AppText>
+						</View>
 						<GhostButton
 							label={fmt(t.clubs.useLearned, {
 								median: formatDistance(learned.medianMeters, units),

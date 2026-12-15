@@ -1219,6 +1219,74 @@ describe("course copies", () => {
 });
 
 describe("clubs and shots", () => {
+	it("refuses a stale installed rename instead of silently restoring a previous carry", async () => {
+		const { alice } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "7i",
+			carryMeters: 150.4,
+			totalMeters: 161,
+		});
+		const [old] = await alice.query(api.clubs.list, {});
+		await alice.mutation(api.clubs.update, { clubId, carryMeters: 152.2 });
+		await expect(
+			alice.mutation(api.clubs.update, {
+				clubId,
+				name: "Iron",
+				carryMeters: old.carryMeters,
+			}),
+		).rejects.toThrow();
+		expect(await alice.query(api.clubs.history, { clubId })).toMatchObject([
+			{ carryMeters: 152.2, totalMeters: 161 },
+			{ carryMeters: 150.4 },
+		]);
+	});
+	it("bounds the preview, pages private history and drains deletion batches", async () => {
+		const { alice, bob, t } = await setup();
+		vi.useFakeTimers();
+		try {
+			const clubId = await alice.mutation(api.clubs.create, {
+				name: "7i",
+				carryMeters: 150,
+			});
+			await t.run(async (ctx) => {
+				for (let i = 1; i <= 202; i++)
+					await ctx.db.insert("clubDistanceChanges", {
+						userId: ALICE.subject,
+						clubId,
+						carryMeters: 150 + (i % 10),
+						source: "entered",
+						at: Date.now() + i,
+						ordinal: i + 1,
+					});
+			});
+			const args = { clubId, paginationOpts: { numItems: 25, cursor: null } };
+			expect(await alice.query(api.clubs.history, { clubId })).toMatchObject([
+				{ ordinal: 203 },
+				{ ordinal: 202 },
+				{ ordinal: 201 },
+			]);
+			expect((await bob.query(api.clubs.historyPage, args)).page).toEqual([]);
+			const first = await alice.query(api.clubs.historyPage, args);
+			expect(first.page).toHaveLength(25);
+			const next = await alice.query(api.clubs.historyPage, {
+				clubId,
+				paginationOpts: { numItems: 25, cursor: first.continueCursor },
+			});
+			expect(next.page[0].ordinal).toBe(178);
+			await alice.mutation(api.clubs.remove, { clubId });
+			expect((await alice.query(api.clubs.historyPage, args)).page).toEqual([]);
+			await expect(
+				alice.mutation(api.clubs.update, { clubId, carryMeters: 152 }),
+			).rejects.toThrow();
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+			expect(
+				await t.run((ctx) => ctx.db.query("clubDistanceChanges").collect()),
+			).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("lets installed editors rename a yard club without rounding its carry", async () => {
 		const { alice } = await setup();
 		const carryMeters = 165 / 1.09361;
