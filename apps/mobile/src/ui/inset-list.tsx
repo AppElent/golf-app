@@ -2,7 +2,7 @@
 import { SymbolView } from "expo-symbols";
 import { Children, Fragment } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { metrics, radius, spacing, useTokens } from "../theme";
+import { metrics, radius, spacing, useFontScale, useTokens } from "../theme";
 import {
 	type InsetListProps,
 	type InsetRowProps,
@@ -12,6 +12,7 @@ import {
 } from "./inset-list.shared";
 import { type RowAccessibilityProps, SwipeableRow } from "./swipeable-row";
 import { AppText } from "./text";
+import { STACK_FONT_SCALE } from "./text-scale";
 
 export function InsetList({ header, footer, children }: InsetListProps) {
 	const tokens = useTokens();
@@ -63,17 +64,32 @@ export function InsetRow({
 }: InsetRowProps) {
 	const tokens = useTokens();
 
+	const illustrated = leading && "illustration" in leading;
+	const fontScale = useFontScale();
+	const stacked = illustrated && fontScale >= STACK_FONT_SCALE;
+	const valueText =
+		!trailing && value ? (
+			<AppText variant="secondary" style={styles.value}>
+				{value}
+			</AppText>
+		) : null;
 	const body = (accessibility?: RowAccessibilityProps) => (
 		<View style={{ flexDirection: "row", alignItems: "center" }}>
 			<Pressable
 				onPress={onPress}
 				disabled={!onPress && !accessibility}
 				accessibilityRole={onPress ? "button" : undefined}
-				accessibilityLabel={rowSpokenLabel({ title, secondary, value })}
+				accessibilityLabel={rowSpokenLabel({
+					leading,
+					title,
+					secondary,
+					value,
+				})}
 				accessibilityHint={accessibilityHint}
 				{...accessibility}
 				style={({ pressed }) => [
 					styles.row,
+					illustrated && { gap: 11 },
 					{ flex: 1 },
 					pressed && onPress ? { backgroundColor: tokens.surface2 } : null,
 				]}
@@ -82,7 +98,7 @@ export function InsetRow({
 				<View style={styles.text}>
 					<AppText
 						variant="row"
-						numberOfLines={2}
+						numberOfLines={illustrated ? undefined : 2}
 						style={
 							destructive
 								? { color: tokens.danger }
@@ -98,12 +114,9 @@ export function InsetRow({
 							{secondary}
 						</AppText>
 					) : null}
+					{stacked ? valueText : null}
 				</View>
-				{!trailing && value ? (
-					<AppText variant="secondary" style={styles.value}>
-						{value}
-					</AppText>
-				) : null}
+				{!stacked ? valueText : null}
 				{chevron || external ? (
 					<AppText
 						variant="row"
@@ -129,6 +142,7 @@ export function InsetRow({
 
 function Leading({ leading }: { leading: RowLeading }) {
 	const tokens = useTokens();
+	if ("illustration" in leading) return leading.illustration;
 	const circle = "initial" in leading || leading.circle;
 	const mark =
 		"initial" in leading ? (
