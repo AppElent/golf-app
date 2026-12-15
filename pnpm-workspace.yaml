@@ -40,6 +40,7 @@ verifyDepsBeforeRun: install
 
 # APP-1652 / APP-1303: Apple Targets imports this at config load but lists it
 # only for development. Reuse Expo's copy even when pnpm doesn't hoist it.
+# 2026-12-15: Remove when Apple Targets declares @expo/image-utils at runtime.
 packageExtensions:
   "@bacons/apple-targets@5.0.0":
     dependencies:
