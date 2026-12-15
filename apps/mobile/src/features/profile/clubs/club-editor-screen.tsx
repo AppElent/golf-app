@@ -11,6 +11,7 @@ import { FormScreen, FormSection, FormTextField } from "../../../ui/form";
 import { NavHeader } from "../../../ui/nav-header";
 import { SkeletonList } from "../../../ui/skeleton";
 import { parseCarry } from "./club-model";
+import { ClubPreview } from "./club-preview";
 
 export function ClubEditorScreen() {
 	const { clubId } = useLocalSearchParams<{ clubId?: string }>();
@@ -90,6 +91,7 @@ function ClubForm({ club }: { club?: Doc<"clubs"> }) {
 						returnKeyType="next"
 						error={errors.name}
 					/>
+					<ClubPreview name={name} />
 					<FormTextField
 						label={`${t.clubs.carry} (m)`}
 						value={carry}

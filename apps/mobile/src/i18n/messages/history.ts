@@ -515,6 +515,16 @@ export const profileNl: typeof profileEn = {
 };
 
 export const clubsEn = {
+	typeFromName: "Type based on name",
+	kinds: {
+		driver: "Driver",
+		wood: "Wood",
+		hybrid: "Hybrid",
+		iron: "Iron",
+		wedge: "Wedge",
+		putter: "Putter",
+		other: "Other",
+	},
 	title: "My bag",
 	empty: "No clubs yet",
 	emptyHint:
@@ -540,6 +550,16 @@ export const clubsEn = {
 };
 
 export const clubsNl: typeof clubsEn = {
+	typeFromName: "Type op basis van naam",
+	kinds: {
+		driver: "Driver",
+		wood: "Hout",
+		hybrid: "Hybride",
+		iron: "IJzer",
+		wedge: "Wedge",
+		putter: "Putter",
+		other: "Overig",
+	},
 	title: "Mijn tas",
 	empty: "Nog geen clubs",
 	emptyHint: "Voeg je clubs en carry-afstanden toe voor clubadvies op de baan.",

@@ -1,3 +1,4 @@
+import { clubKind } from "@fairway/core/club-kind";
 import { missingDefaults } from "@fairway/core/club-suggest";
 import { formatDistance } from "@fairway/core/format";
 import { useMutation } from "convex/react";
@@ -16,6 +17,7 @@ import { NavHeader } from "../../../ui/nav-header";
 import { SkeletonList } from "../../../ui/skeleton";
 import { useToast } from "../../../ui/toast";
 import { useUnits } from "../use-units";
+import { ClubPicture } from "./club-picture";
 
 /** Below this many clubs the screen offers to fill the bag with defaults. */
 const SPARSE_BAG = 3;
@@ -125,52 +127,59 @@ export function ClubsScreen() {
 				contentContainerStyle={styles.content}
 			>
 				<InsetList footer={t.clubs.emptyHint}>
-					{clubs.map((club, i) => (
-						<InsetRow
-							key={club._id}
-							title={club.name}
-							value={formatDistance(club.carryMeters, units)}
-							chevron
-							onPress={() =>
-								router.push({
-									pathname: "/profile/club",
-									params: { clubId: club._id },
-								})
-							}
-							actions={[
-								...(i > 0
-									? [
-											{
-												key: "up",
-												label: t.clubs.moveUp,
-												systemImage: "arrow.up" as const,
-												swipe: false,
-												onPress: () => move(clubs, i, i - 1),
-											},
-										]
-									: []),
-								...(i < clubs.length - 1
-									? [
-											{
-												key: "down",
-												label: t.clubs.moveDown,
-												systemImage: "arrow.down" as const,
-												swipe: false,
-												dividerAfter: true,
-												onPress: () => move(clubs, i, i + 1),
-											},
-										]
-									: []),
-								{
-									key: "delete",
-									label: t.clubs.delete,
-									systemImage: "trash",
-									destructive: true,
-									onPress: () => void onDelete(club),
-								},
-							]}
-						/>
-					))}
+					{clubs.map((club, i) => {
+						const kind = clubKind(club.name) ?? "other";
+						return (
+							<InsetRow
+								key={club._id}
+								title={club.name}
+								leading={{
+									illustration: <ClubPicture kind={kind} />,
+									label: t.clubs.kinds[kind],
+								}}
+								value={formatDistance(club.carryMeters, units)}
+								chevron
+								onPress={() =>
+									router.push({
+										pathname: "/profile/club",
+										params: { clubId: club._id },
+									})
+								}
+								actions={[
+									...(i > 0
+										? [
+												{
+													key: "up",
+													label: t.clubs.moveUp,
+													systemImage: "arrow.up" as const,
+													swipe: false,
+													onPress: () => move(clubs, i, i - 1),
+												},
+											]
+										: []),
+									...(i < clubs.length - 1
+										? [
+												{
+													key: "down",
+													label: t.clubs.moveDown,
+													systemImage: "arrow.down" as const,
+													swipe: false,
+													dividerAfter: true,
+													onPress: () => move(clubs, i, i + 1),
+												},
+											]
+										: []),
+									{
+										key: "delete",
+										label: t.clubs.delete,
+										systemImage: "trash",
+										destructive: true,
+										onPress: () => void onDelete(club),
+									},
+								]}
+							/>
+						);
+					})}
 				</InsetList>
 				{clubs.length < SPARSE_BAG ? (
 					<InsetList footer={t.clubs.standardBagHint}>

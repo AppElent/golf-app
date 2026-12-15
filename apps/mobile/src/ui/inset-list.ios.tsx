@@ -141,6 +141,8 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 
 function Leading({ leading }: { leading: RowLeading }) {
 	const tokens = useTokens();
+	if ("illustration" in leading)
+		return <RNHostView matchContents>{leading.illustration}</RNHostView>;
 	if (!("initial" in leading) && !leading.circle) {
 		return (
 			<Image
@@ -194,8 +196,9 @@ export function InsetRow({
 	const tokens = useTokens();
 	const { width, fontScale } = useWindowDimensions();
 	const stacked = fontScale >= STACK_FONT_SCALE;
-	const limit = fontScale > 1 ? [] : [lineLimit(2)];
-	const spoken = rowSpokenLabel({ title, secondary, value });
+	const illustrated = leading && "illustration" in leading;
+	const limit = illustrated || fontScale > 1 ? [] : [lineLimit(2)];
+	const spoken = rowSpokenLabel({ leading, title, secondary, value });
 	const swipe = swipeActions(actions ?? []);
 	const hint = accessibilityHint
 		? [accessibilityHintModifier(accessibilityHint)]
@@ -215,7 +218,7 @@ export function InsetRow({
 
 	const row = (
 		<HStack
-			spacing={12}
+			spacing={illustrated ? 11 : 12}
 			modifiers={[
 				contentShape(shapes.rectangle()),
 				listRowBackground(tokens.surface),
