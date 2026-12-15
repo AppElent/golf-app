@@ -4,9 +4,10 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 
 | Area | Study | Issue | Approved | Canvas |
 | --- | --- | --- | --- | --- |
-| Stats | [Strokes gained](stats/strokes-gained_final.md) | APP-236 | 17 Nov 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj) |
+| Stats | [Strokes gained](stats/strokes-gained_final.md) (superseded by APP-1331) | APP-236 | 17 Nov 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj) |
 | Stats | [Biggest leak](stats/biggest-leak_final.md) | APP-1288 | 8 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-lk) |
 | Stats | [Handicap trend and per-par strip](stats/trend_final.md) | APP-1287 | 10 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-tr) |
+| Stats | [Filters, Scrambling, Sand saves and Green gemist](stats/stats-filters_final.md) | APP-1331 | 12 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-sf) |
 | Rounds | [Match play and skins](rounds/match-play_final.md) | APP-148 | 17 Nov 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj) |
 | Rounds | [Round setup and score entry](rounds/round-setup-scoring_final.md) | APP-807 (APP-808..813) | 24 Nov 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj) |
 | Rounds | [Round detail](rounds/round-detail_final.md) | APP-1292 | 10 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-rd) |

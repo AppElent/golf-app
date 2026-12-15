@@ -1,5 +1,9 @@
 # Strokes gained — final study companion (APP-236)
 
+> **Superseded.** Eric dropped strokes gained on 8 Dec 2026. This study is historical.
+> Build the retained Stats and score sheet changes from [APP-1331](stats-filters_final.md).
+> GIR stays derived. Sand saves use the existing Bunker toggle.
+
 Approved by Eric on a decision card, 17 Nov 2026 ("Goedkeuren, t.o.v. scratch"), after round 2 feedback the same evening.
 
 - Canvas: [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj), page `APP-236 Strokes gained` (round history lives on the canvas).
