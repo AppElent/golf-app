@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when connecting to, operating, or changing the Fairway MCP server.
-version: 1.0.0
+version: 2.0.0
 ---
 
 # Fairway MCP
@@ -34,6 +34,18 @@ local server is the dev endpoint.
 The endpoint answers `401` with `WWW-Authenticate: Bearer resource_metadata=…`;
 the metadata (`/.well-known/oauth-protected-resource/mcp`) names Clerk as the
 authorization server, and the client signs the user in with PKCE.
+
+### Shared Clerk scopes
+
+Clerk saves only the scopes a new CIMD client requests on its first connect.
+On the shared production instance, the same client can connect to several apps.
+
+- Right after the first connect, ask Eric in one Helm `hands` item to give the
+  client every scope in the [Clerk scope registry](../standards/mcp/clerk-scopes.json).
+  Name the client and list the missing scopes. Wait for that change before
+  connecting the next app.
+- Add a new scope to `standards/mcp/clerk-scopes.json` in developer-home
+  in the same PR that creates it in Clerk. Add it to every existing CIMD client.
 
 ## How a request is authorized
 
@@ -146,9 +158,9 @@ development instance and, as Eric's step, the production instance:
 - An MCP resource for the endpoint URL (Clerk MCP `configure_mcp_server`, or
   the Dashboard).
 - CIMD on (OAuth applications → Settings → Publish CIMD support), DCR off.
-- Add both scopes to the CIMD clients Claude already has (OAuth
-  applications), or delete them so the next connect recreates them, and add
-  them to `default_scopes`.
+- Add both Fairway scopes to `default_scopes` and every existing CIMD client
+  under OAuth applications. In production, check each client against the
+  full [shared registry](#shared-clerk-scopes).
 
 **Convex:** nothing to set. `auth.config.ts` derives the issuer from
 `CLERK_JWT_ISSUER_DOMAIN`, which every deployment already has.
@@ -167,11 +179,11 @@ development instance and, as Eric's step, the production instance:
 
 - **`401 invalid_token`:** the token's `aud` is not this endpoint. Check the
   Clerk MCP resource and that the client sent `resource`.
-- **`403 insufficient_scope`:** the token has neither Fairway scope. Give the
-  client both scopes in Clerk and reconnect.
-- **`invalid_scope` ("not allowed to request scope …"):** Clerk saved that CIMD
-  client before the Fairway scopes existed. Add them to it, or delete it so the
-  next connect recreates it.
+- **`403 insufficient_scope`:** the token has neither Fairway scope. Check the
+  client's allowed scopes as in [setup](#setup-per-environment) and reconnect.
+- **`invalid_scope` ("not allowed to request scope …"):** the CIMD client
+  may have first connected through another app. Add the missing scopes
+  using the [setup checklist](#setup-per-environment) and reconnect.
 - **Tools fail with "Not signed in." or "no access to Fairway":** Convex does
   not trust the token, or the token lacks a Fairway scope. Check that the
   endpoint is in `MCP_RESOURCE_URLS` and that the deployment's
