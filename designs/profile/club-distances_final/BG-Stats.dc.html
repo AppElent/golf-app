@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>BG-Stats: Clubafstanden op Statistieken</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e4e7e1;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+.th-light{--bg:#f3f4ef;--surface:#ffffff;--surface2:#e7ebe3;--accent:#1a7348;--accentDim:rgba(26,115,72,.10);--text:#16241c;--muted:#506157;--faint:#606b57;--sep:rgba(26,32,21,.25);--border:rgba(26,32,21,.25);--danger:#b42332;--scrim:rgba(0,0,0,.28);--alert:#f2f2f2}
+.th-dark{--bg:#08130d;--surface:#11201a;--surface2:#1a2c23;--accent:#3fbf7a;--accentDim:rgba(63,191,122,.14);--text:#f1f5f0;--muted:#9aaa9f;--faint:#919789;--sep:rgba(255,255,255,.14);--border:rgba(255,255,255,.18);--danger:#ff6b6b;--scrim:rgba(0,0,0,.5);--alert:#2a2a2c}
+.board{display:flex;flex-direction:column;gap:48px;padding:32px}
+.row{display:flex;gap:48px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px}
+.cap{font-size:14px;font-weight:600;color:#36423b;line-height:1.35;min-height:38px;width:390px}
+.phone{width:390px;height:844px;border-radius:48px;overflow:hidden;position:relative;background:var(--bg);color:var(--text);border:1px solid rgba(0,0,0,.18);box-sizing:border-box}
+.phone.se{width:375px;height:667px;border-radius:12px}
+.scr{position:absolute;left:0;right:0;top:0;bottom:0;padding:58px 20px 34px;display:flex;flex-direction:column;gap:20px;overflow:hidden}
+.se .scr{padding-top:28px}
+.nav{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:-6px;flex:none;gap:8px}
+.navbtn{border:0;background:var(--surface);color:var(--text);font-family:inherit;font-size:16px;font-weight:500;line-height:1;min-height:44px;min-width:44px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.navbtn.go{color:var(--accent);font-weight:600}
+.navbtn.off{color:var(--faint)}
+.navt{font-size:17px;font-weight:600;text-align:center;flex:1}
+.lt{font-size:34px;font-weight:700;letter-spacing:.2px;line-height:1.15;margin:4px 0 -4px;flex:none}
+.sect{display:flex;flex-direction:column;gap:8px;flex:none}
+.hdr{font-size:15px;font-weight:600;color:var(--muted);padding:0 16px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hdr .cols{display:flex;font-size:13px;font-weight:600}
+.hdr .cols span{width:52px;text-align:right}
+.ftr{font-size:13px;color:var(--muted);padding:0 16px;line-height:1.35}
+.ftr.err{color:var(--danger)}
+.group{background:var(--surface);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.sepl{height:1px;background:var(--sep);margin-left:16px;transform:scaleY(.5);transform-origin:top}
+.field{padding:16px;display:flex;flex-direction:column;gap:8px}
+.flabel{font-size:15px;font-weight:600}
+.input{min-height:44px;border-radius:8px;background:var(--surface2);padding:0 16px;display:flex;align-items:center;justify-content:space-between;font-size:15px;box-sizing:border-box;border:1.5px solid transparent;font-variant-numeric:tabular-nums}
+.input.focus{border-color:var(--accent)}
+.input.bad{border-color:var(--danger)}
+.input .ph{color:var(--faint)}
+.input .unit{color:var(--muted);font-size:15px}
+.caret{display:inline-block;width:2px;height:20px;background:var(--accent);vertical-align:middle;margin-left:1px}
+.ferr{font-size:15px;color:var(--danger);line-height:1.3}
+.r{display:flex;align-items:center;gap:12px;min-height:44px;padding:10px 16px;box-sizing:border-box;border:0;background:none;color:var(--text);font:inherit;text-align:left;width:100%}
+.rt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.rt b{font-size:17px;font-weight:400}
+.rt span{font-size:15px;color:var(--muted);line-height:1.3}
+.rv{font-size:17px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chev{color:var(--faint);font-size:20px;line-height:1;margin-left:-4px}
+.vals{display:flex;font-size:17px;font-variant-numeric:tabular-nums}
+.vals span{width:52px;text-align:right}
+.vals .nil{color:var(--faint)}
+.btnrow{min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:17px;font-weight:500;border:0;background:none;font-family:inherit;width:100%}
+.empty{padding:14px 16px;font-size:15px;color:var(--muted);line-height:1.35}
+.hero{background:var(--surface);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:12px;flex:none}
+.hero .lbl{font-size:15px;color:var(--muted)}
+.hero .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.hero .big{font-size:40px;font-weight:600;letter-spacing:-1px;line-height:1.05;font-variant-numeric:tabular-nums}
+.hero .big small{font-size:20px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:4px}
+.hero .fn{font-size:13px;color:var(--muted);line-height:1.35}
+.sk{background:var(--surface2);border-radius:8px}
+.dim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center}
+.alert{width:270px;background:var(--alert);border-radius:14px;overflow:hidden;text-align:center;color:var(--text)}
+.alert .ab{padding:19px 16px 16px;display:flex;flex-direction:column;gap:4px}
+.alert .ab b{font-size:17px;font-weight:600}
+.alert .ab span{font-size:13px;line-height:1.35}
+.alert .ac{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--sep)}
+.alert .ac button{min-height:44px;border:0;background:none;font:inherit;font-size:17px;color:#0a84ff}
+.alert .ac button+button{border-left:1px solid var(--sep);color:var(--danger);font-weight:600}
+.ax .lt{font-size:40px}.ax .navt{font-size:23px}.ax .navbtn{font-size:21px}
+.ax .hdr{font-size:20px}.ax .ftr{font-size:18px}.ax .flabel{font-size:21px}.ax .input{font-size:21px;min-height:52px}.ax .input .unit{font-size:21px}
+.ax .rt b{font-size:23px}.ax .rt span{font-size:20px}.ax .rv{font-size:23px}.ax .btnrow{font-size:23px}.ax .ferr{font-size:20px}
+.ax .empty{font-size:20px}.ax .stackv{font-size:20px;color:var(--text);font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div class="board" style="width: 892px; box-sizing: border-box">
+<div class="row"><div class="col"><div class="cap">Statistieken, licht: gemeten totaal waar slagen zijn, anders wat je invoerde, met het soort erbij</div><div class="phone th-light"><div class="scr"><div class="nav"><span style="width:44px"></span><span class="navt"></span><span style="width:44px"></span></div><div class="lt">Statistieken</div><div class="sect"><div class="hdr"><span>Clubafstanden</span></div><div class="group"><button class="r"><span class="rt"><b>Driver</b><span>Gemeten totaal · meestal 238–255 · 14 slagen</span></span><span class="rv">247 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>3w</b><span>Ingevoerd totaal</span></span><span class="rv">224 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>5w</b><span>Ingevoerd carry · nog geen totaal</span></span><span class="rv">192 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>5i</b><span>Gemeten totaal · meestal 176–189 · 6 slagen</span></span><span class="rv">183 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>7i</b><span>Gemeten totaal · meestal 157–170 · 11 slagen</span></span><span class="rv">164 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>9i</b><span>Ingevoerd totaal</span></span><span class="rv">137 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>PW</b><span>Gemeten totaal · 2 slagen</span></span><span class="rv">126 m</span></button></div><div class="ftr ">Gemeten is totaal: carry plus rol, uit slagen die je op de baan markeert. Zonder slagen zie je wat je invoerde.</div></div></div></div></div><div class="col"><div class="cap">Statistieken, donker</div><div class="phone th-dark"><div class="scr"><div class="nav"><span style="width:44px"></span><span class="navt"></span><span style="width:44px"></span></div><div class="lt">Statistieken</div><div class="sect"><div class="hdr"><span>Clubafstanden</span></div><div class="group"><button class="r"><span class="rt"><b>Driver</b><span>Gemeten totaal · meestal 238–255 · 14 slagen</span></span><span class="rv">247 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>3w</b><span>Ingevoerd totaal</span></span><span class="rv">224 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>5w</b><span>Ingevoerd carry · nog geen totaal</span></span><span class="rv">192 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>5i</b><span>Gemeten totaal · meestal 176–189 · 6 slagen</span></span><span class="rv">183 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>7i</b><span>Gemeten totaal · meestal 157–170 · 11 slagen</span></span><span class="rv">164 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>9i</b><span>Ingevoerd totaal</span></span><span class="rv">137 m</span></button><div class="sepl"></div><button class="r"><span class="rt"><b>PW</b><span>Gemeten totaal · 2 slagen</span></span><span class="rv">126 m</span></button></div><div class="ftr ">Gemeten is totaal: carry plus rol, uit slagen die je op de baan markeert. Zonder slagen zie je wat je invoerde.</div></div></div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":892,"height":958}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
