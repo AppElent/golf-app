@@ -13,3 +13,4 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Play | [Target ring and hole list](play/aiming_final.md) | APP-1317, APP-1318 | 9 Dec 2026 | [Fairway — Play](https://claude.ai/artifact/VYPjtoBowitiupzHkKh2Ly) |
 | Play | [Hole view without covers](play/hole-view_final.md) | APP-1410 | 10 Dec 2026 | [Fairway — Play](https://claude.ai/artifact/VYPjtoBowitiupzHkKh2Ly#page-app1410) |
 | Watch | [Fairway Watch: play a round](watch/play_final.md) | APP-1106 | 4 Dec 2026 | Local HTML: [`play_final.html`](watch/play_final.html) |
+| Profile | [Club pictures in Mijn tas](profile/club-pictures_final.md) | APP-1562 | 12 Dec 2026 | Local HTML: [Club pictures](profile/club-pictures_final.html) |
