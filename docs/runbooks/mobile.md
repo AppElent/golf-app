@@ -171,17 +171,23 @@ published, skipped (with the reason), or **store build due**.
 - Roll back a bad update and fix forward:
   `pnpm exec eas update:rollback` (pick channel `production`), or republish
   the previous group with `eas update:republish --group <id> --destination-branch production`.
+  A production rollback to the embedded bundle blocks daily updates even
+  after a new preview has soaked. Moving the tag alone cannot clear it.
+  With Eric's approval, republish a known-good group compatible with the
+  store build or publish a reviewed recovery fix via the hotfix steps below.
+  Verify the live group's commit and platform tag agree before resuming daily runs.
 - Run it by hand from the Actions tab (on `main`, leaving `ref` empty) to
   publish sooner than the schedule; the same gates apply.
 
 #### Hotfix branch
 
-Only when production needs a JavaScript hotfix while `main` has moved on
-natively (so an update from `main` no longer matches the store build's
-fingerprint):
+Use this for a JavaScript fix when `main` no longer matches the store
+build's fingerprint or to recover from an embedded production rollback.
 
 1. Cut `release/<MAJOR>.<MINOR>.<PATCH>` from the store build's `v<version>`
-   tag, commit the fix, and push the branch to `origin`.
+   tag. Compare the branch with `ota-production-<platform>` if present.
+   Carry forward any fixes the store build still needs, excluding the change
+   that caused a rollback. Commit the fix and push the branch to `origin`.
 2. Have Eric review the full commit SHA and its diff against the store tag,
    including any install or config code that will run with publishing credentials.
    Wait for his yes. Only the AppElent owner account (GitHub ID 26725094)
