@@ -27,22 +27,27 @@ export async function signIn(page: Page) {
 		await page.getByLabel(/^password/i).fill(password);
 		await page.getByRole("button", { name: "Continue", exact: true }).click();
 	} else {
-		// The instance offers an email link first; the test code needs email code.
-		await page.getByRole("link", { name: "Use another method" }).click();
-		// Typing before Clerk has prepared the code fails with "You need to send a
-		// verification code before attempting to verify".
-		const codeSent = page.waitForResponse(
-			(res) =>
-				res.url().includes("/prepare_first_factor") &&
-				(res.request().postData() ?? "").includes("strategy=email_code") &&
-				res.ok(),
-		);
-		await page.getByRole("button", { name: /email code/i }).click();
-		await codeSent;
+		const code = page.getByRole("textbox", { name: "Enter verification code" });
+		const anotherMethod = page.getByRole("link", {
+			name: "Use another method",
+		});
+		// Clerk can show the method link alongside an already prepared code field.
+		await code.or(anotherMethod).first().waitFor();
+		if (!(await code.isVisible())) {
+			await anotherMethod.click();
+			// When switching from an email link, wait for Clerk to prepare the code.
+			await Promise.all([
+				page.waitForResponse(
+					(res) =>
+						res.url().includes("/prepare_first_factor") &&
+						(res.request().postData() ?? "").includes("strategy=email_code") &&
+						res.ok(),
+				),
+				page.getByRole("button", { name: /email code/i }).click(),
+			]);
+		}
 		// Clerk submits once all six digits are in.
-		await page
-			.getByRole("textbox", { name: "Enter verification code" })
-			.pressSequentially(CLERK_TEST_VERIFICATION_CODE);
+		await code.pressSequentially(CLERK_TEST_VERIFICATION_CODE);
 	}
 	// The tab bar shows while signed out too; a page renders only once Clerk and
 	// Convex both have the session.

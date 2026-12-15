@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running Fairway locally, running its checks, or adding an environment variable.
-version: 1.4.1
+version: 1.4.2
 ---
 
 # Local development
@@ -150,7 +150,8 @@ deployment has the variable, later runs need only the last command.
   project; `t3.json` is only what "Import from t3.json" copies into that project.
   The command there passes `--backend none`, so the worktree uses the shared dev
   deployment. Without it, the `cloud` mode in `appelent.json` creates a Convex
-  deployment per worktree.
+  deployment per worktree. `prepare` checks only the web port (3000) and leaves
+  Metro to `devbuild:ios` / `run-mobile.mjs` (8091, [mobile runbook](mobile.md#local-development)).
 - `convex dev` writes `CONVEX_DEPLOYMENT` in `.env.local`.
 - Which Clerk instance and Convex deployment each environment uses:
   [deploy runbook](deploy.md#auth).
