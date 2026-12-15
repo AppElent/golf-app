@@ -174,15 +174,16 @@ published, skipped (with the reason), or **store build due**.
   A production rollback to the embedded bundle blocks daily updates even
   after a new preview has soaked. Moving the tag alone cannot clear it.
   With Eric's approval, republish a known-good group compatible with the
-  store build or publish a reviewed recovery fix via the hotfix steps below.
+  store build. If native changes on `main` prevent a fix from reaching that
+  build, use the hotfix steps below.
   Verify the live group's commit and platform tag agree before resuming daily runs.
 - Run it by hand from the Actions tab (on `main`, leaving `ref` empty) to
   publish sooner than the schedule; the same gates apply.
 
 #### Hotfix branch
 
-Use this for a JavaScript fix when `main` no longer matches the store
-build's fingerprint or to recover from an embedded production rollback.
+Use this only for a JavaScript fix when `main` no longer matches the store
+build's fingerprint.
 
 1. Cut `release/<MAJOR>.<MINOR>.<PATCH>` from the store build's `v<version>`
    tag. Compare the branch with `ota-production-<platform>` if present.
