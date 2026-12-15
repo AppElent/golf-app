@@ -1,5 +1,6 @@
 import {
 	derivedGir,
+	type GreenMiss,
 	type HoleScore,
 	hasResult,
 	type MissSide,
@@ -22,6 +23,7 @@ export interface ScoreDraft {
 	putts: number | null;
 	fir: boolean | null;
 	firMiss: MissSide | null;
+	girMiss: GreenMiss | null;
 	bunker: boolean;
 	penalties: number;
 	/** Picked up: no score on this hole (counts 0 Stableford points). */
@@ -45,6 +47,7 @@ export function initialDrafts(
 			putts: s?.putts ?? null,
 			fir: s?.fir ?? null,
 			firMiss: s?.firMiss ?? null,
+			girMiss: s?.girMiss ?? null,
 			bunker: s?.bunker ?? false,
 			penalties: s?.penalties ?? 0,
 			nr: s?.nr ?? false,
@@ -151,6 +154,7 @@ export function draftUpdate(
 	return {
 		...result,
 		...stats,
+		girMiss: gir === false ? draft.girMiss : null,
 		...(keepsGir ? {} : { gir }),
 	};
 }

@@ -31,6 +31,7 @@ export const OWNER_INDEX = 0;
 export const ROUND_NOTES_MAX = 500;
 
 /** Where a tee shot that missed the fairway ended up. */
+export type GreenMiss = MissSide | "short" | "long";
 export type MissSide = "left" | "right";
 
 /** One player's stored result on one hole. */
@@ -44,6 +45,7 @@ export interface HoleScore {
 	/** Only when `fir` is false; older scores don't have it. */
 	firMiss?: MissSide;
 	gir?: boolean;
+	girMiss?: GreenMiss;
 	/** Was in a bunker on this hole. */
 	bunker?: boolean;
 	penalties?: number;
@@ -58,6 +60,7 @@ export interface ScoreUpdate {
 	fir?: boolean | null;
 	firMiss?: MissSide | null;
 	gir?: boolean | null;
+	girMiss?: GreenMiss | null;
 	bunker?: boolean | null;
 	penalties?: number;
 	nr?: boolean;

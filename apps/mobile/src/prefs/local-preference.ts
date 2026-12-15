@@ -18,6 +18,8 @@ import Storage from "expo-sqlite/kv-store";
 
 export const PREFERENCE_KEYS = {
 	locale: "fairway:locale",
+	statsPeriod: "fairway:stats-period",
+	statsCourse: "fairway:stats-course",
 	appearance: "fairway:appearance",
 	/** Opt-in: keep tracking position while the phone is locked during a round. */
 	backgroundLocation: "fairway:background-location",

@@ -2891,3 +2891,66 @@ describe("connected app scopes", () => {
 		expect(readers).toEqual(["./lib.ts"]);
 	});
 });
+
+it("protects personal recovery fields and reconciles direction with the stored score", async () => {
+	const { alice, bob, course } = await setup();
+	const roundId = await startRound(alice, course);
+	const par = course.holes[0].par ?? 0;
+	const base = { roundId, holeIndex: 0, playerIndex: 0 };
+	for (const stat of [{ girMiss: "left" as const }, { bunker: true }]) {
+		await expect(
+			bob.mutation(api.rounds.setScore, { ...base, ...stat }),
+		).rejects.toThrow();
+		await expect(
+			bob.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [{ playerIndex: 0, ...stat }],
+			}),
+		).rejects.toThrow();
+	}
+	const row = async () => (await alice.query(api.rounds.active, {}))?.scores[0];
+	await alice.mutation(api.rounds.setScore, {
+		...base,
+		strokes: par + 1,
+		putts: 2,
+		gir: true,
+	});
+	await alice.mutation(api.rounds.setScore, {
+		...base,
+		girMiss: "left",
+		bunker: true,
+	});
+	expect(await row()).toMatchObject({
+		girMiss: "left",
+		gir: false,
+		bunker: true,
+	});
+	await alice.mutation(api.rounds.setScore, { ...base, girMiss: null });
+	expect(await row()).not.toHaveProperty("girMiss");
+	await alice.mutation(api.rounds.setScore, { ...base, girMiss: "long" });
+	await alice.mutation(api.rounds.setScore, { ...base, strokes: par });
+	expect(await row()).toMatchObject({ gir: true });
+	expect(await row()).not.toHaveProperty("girMiss");
+	await alice.mutation(api.rounds.setScore, { ...base, girMiss: "left" });
+	expect(await row()).not.toHaveProperty("girMiss");
+	await alice.mutation(api.rounds.setScore, {
+		...base,
+		strokes: par + 1,
+		girMiss: "short",
+	});
+	expect(await row()).toMatchObject({ girMiss: "short" });
+	await alice.mutation(api.rounds.setScore, { ...base, putts: null });
+	expect(await row()).not.toHaveProperty("girMiss");
+	expect(await row()).not.toHaveProperty("gir");
+	await alice.mutation(api.rounds.finish, { roundId });
+	expect(await bob.query(api.rounds.statsBatch, { ids: [roundId] })).toEqual(
+		[],
+	);
+	expect(await alice.query(api.rounds.statsIndex, {})).toMatchObject([
+		{ _id: roundId, courseId: course.course._id },
+	]);
+	expect(
+		await alice.query(api.rounds.statsBatch, { ids: [roundId] }),
+	).toMatchObject([{ results: [{ bunker: true }] }]);
+});

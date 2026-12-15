@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { HoleScore, OwnerRoundStats } from "./round";
 import {
 	aggregateStats,
+	filterRounds,
 	holeAverages,
 	type RoundStatInput,
+	recoveryStats,
 	statSamples,
 } from "./stats";
 
@@ -296,4 +298,57 @@ describe("holeAverages", () => {
 			]),
 		).toEqual({ rounds: 0, holes: [] });
 	});
+});
+
+it("pools recovery chances and excludes unknown directions without losing measured zeroes", () => {
+	const miss = { par: 4, strokes: 5, gir: false };
+	const result = recoveryStats([
+		miss,
+		{ ...miss, strokes: 4, girMiss: "short", bunker: true },
+		{ ...miss, girMiss: "right" },
+		{ ...miss, gir: true, bunker: true },
+		{ ...miss, strokes: null, bunker: true },
+		{ par: 0, strokes: 5, bunker: true },
+	]);
+	expect(result).toEqual({
+		scrambling: { made: 1, of: 3, share: 1 / 3 },
+		sand: { made: 1, of: 2, share: 0.5 },
+		known: 2,
+		unknown: 2,
+		shares: { short: 0.5, right: 0.5, left: 0, long: 0 },
+	});
+	expect(recoveryStats([miss])).toMatchObject({
+		scrambling: { share: 0 },
+		sand: { share: null },
+		shares: { short: null },
+	});
+	expect(recoveryStats([]).scrambling.share).toBeNull();
+});
+it("filters by course before the window, using local calendar dates across leap years", () => {
+	const today = new Date(2024, 1, 29, 17);
+	const round = (y: number, m: number, d: number) => ({
+		startedAt: new Date(y, m, d).getTime(),
+		courseId: "a",
+	});
+	const current = round(2024, 0, 1),
+		boundary = round(2023, 1, 28),
+		old = round(2023, 1, 27);
+	const rows = [
+		...Array.from({ length: 21 }, () => ({ ...current, courseId: "b" })),
+		current,
+		boundary,
+		old,
+	];
+	expect(filterRounds(rows, "recent", null, today)).toHaveLength(20);
+	expect(filterRounds(rows, "recent", "a", today)).toEqual([
+		current,
+		boundary,
+		old,
+	]);
+	expect(filterRounds(rows, "year", "a", today)).toEqual([current]);
+	expect(filterRounds(rows, "rolling", "a", today)).toEqual([
+		current,
+		boundary,
+	]);
+	expect(filterRounds(rows, "all", null, today)).toHaveLength(24);
 });

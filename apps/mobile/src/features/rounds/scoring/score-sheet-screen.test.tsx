@@ -428,3 +428,23 @@ describe("the owner card at large text (APP-1490)", () => {
 		});
 	});
 });
+
+it("offers an optional direction only for a missed green and toggles it off", async () => {
+	const score = { strokes: 5, putts: 2 };
+	await openWhile(score, score);
+	const short = () => screen.getByRole("radio", { name: "Short" });
+	await fireEvent.press(short());
+	expect(short()).toBeChecked();
+	await fireEvent.press(short());
+	expect(short()).not.toBeChecked();
+	await fireEvent.press(screen.getByRole("radio", { name: "Long" }));
+	expect((await savedScores()).scores).toEqual([
+		{ playerIndex: 0, girMiss: "long" },
+	]);
+});
+it("hides the direction on a hit or without putts", async () => {
+	await openWhile({ strokes: 4 }, { strokes: 4, putts: 2 });
+	expect(screen.queryByRole("radio", { name: "Short" })).toBeNull();
+	await fireEvent.press(screen.getByRole("radio", { name: "5" }));
+	expect(screen.getByRole("radio", { name: "Short" })).toBeTruthy();
+});

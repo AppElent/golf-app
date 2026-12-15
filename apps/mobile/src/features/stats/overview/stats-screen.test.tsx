@@ -46,11 +46,29 @@ let mockLeak: { rounds: LeakRound[]; round: null } = {
 	round: null,
 };
 
+jest.mock("@expo/ui/community/menu", () => ({
+	MenuView: ({
+		children,
+		actions,
+		onPressAction,
+	}: import("react").PropsWithChildren<{
+		actions: unknown[];
+		onPressAction: () => void;
+	}>) => {
+		const { View } = require("react-native");
+		return (
+			<View testID="menu" actions={actions} onPressAction={onPressAction}>
+				{children}
+			</View>
+		);
+	},
+}));
 jest.mock("../../../convex/api", () => ({
 	api: {
 		rounds: {
 			history: "history",
-			holeResults: "holeResults",
+			statsIndex: "index",
+			statsBatch: "batch",
 			leakRounds: "leakRounds",
 		},
 		clubs: { list: "clubs" },
@@ -58,10 +76,17 @@ jest.mock("../../../convex/api", () => ({
 	},
 }));
 jest.mock("../../../convex/query-cache", () => ({
+	useQueryBatches: (_query: string, batches: { ids: string[] }[]) =>
+		batches.map(({ ids }) =>
+			ids.map((id, i) => ({
+				...mockHistory.find((r) => r._id === id),
+				results: i === 0 ? mockResults : [],
+			})),
+		),
 	useQuery: (query: string) =>
 		({
 			history: mockHistory,
-			holeResults: mockResults,
+			index: mockHistory.map((r) => ({ ...r, courseId: r.courseName })),
 			leakRounds: mockLeak,
 			clubs: [],
 			shots: [],
@@ -517,4 +542,25 @@ describe("StatsScreen by par", () => {
 		await stats();
 		expect(screen.getByText("Average 5.00 · 1 hole")).toBeTruthy();
 	});
+});
+
+it("keeps handicap visible on an empty course/year intersection and clears both filters", async () => {
+	mockHistory = [
+		{ ...nine, startedAt: Date.now(), courseName: "New" },
+		{ ...nine, _id: "old", startedAt: 1, courseName: "Old" },
+	];
+	await stats();
+	const choose = (i: number, event: string) =>
+		fireEvent(screen.getAllByTestId("menu")[i], "pressAction", {
+			nativeEvent: { event },
+		});
+	await choose(1, "Old");
+	await choose(0, "year");
+	expect(screen.getByText("No rounds in this selection")).toBeTruthy();
+	expect(screen.getByLabelText("2 of 3 rounds")).toBeTruthy();
+	expect(screen.queryByText("Scrambling")).toBeNull();
+	await fireEvent.press(screen.getByText("Clear filters"));
+	expect(screen.getByText("Scrambling")).toBeTruthy();
+	expect(screen.getByText("Sand saves")).toBeTruthy();
+	expect(screen.getByText("No direction yet")).toBeTruthy();
 });

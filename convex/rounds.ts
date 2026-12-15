@@ -433,6 +433,12 @@ async function writeScore(
 	if (playerIndex < 0 || playerIndex >= sideCount(round)) {
 		throw new Error("playerIndex out of range.");
 	}
+	if (
+		(playerIndex !== OWNER_INDEX || !countsForPlayer(round.format)) &&
+		(fields.girMiss !== undefined || fields.bunker !== undefined)
+	) {
+		throw new Error("Only the owner can record personal stats.");
+	}
 	// Values to store; a null clears the field (patch() drops undefined).
 	const set = Object.fromEntries(
 		Object.entries(fields).filter(([, value]) => value != null),
@@ -469,11 +475,18 @@ async function writeScore(
 	// meanwhile, so GIR is derived again from what will be stored (APP-934).
 	// A save with both derived its GIR from them (older builds may have set it
 	// by hand), so it keeps that GIR.
+	// Reconcile legacy manual GIR when the phone records a direction alone.
+	const recordingMiss = fields.girMiss != null && !explicitGir;
 	const sent = (key: keyof ScoreUpdate) => key in set || key in cleared;
 	if (
-		!explicitGir &&
-		fields.gir !== undefined &&
-		!(sent("strokes") && sent("putts"))
+		recordingMiss ||
+		(playerIndex === OWNER_INDEX &&
+			countsForPlayer(round.format) &&
+			fields.gir === undefined &&
+			(sent("strokes") || sent("putts") || sent("nr"))) ||
+		(!explicitGir &&
+			fields.gir !== undefined &&
+			!(sent("strokes") && sent("putts")))
 	) {
 		const value = <K extends "strokes" | "putts">(key: K) =>
 			key in cleared ? undefined : (set[key] ?? existing?.[key]);
@@ -488,16 +501,25 @@ async function writeScore(
 			strokes !== existing.strokes ||
 			putts !== existing.putts ||
 			nr !== (existing.nr ?? false);
-		if (changes) {
+		if (changes || recordingMiss) {
 			const holes = holesOfRound(round, await courseHoles(ctx, round.courseId));
-			const gir = derivedGir(holes[holeIndex].par, {
-				strokes: strokes ?? null,
-				putts: putts ?? null,
-				nr,
-			});
+			const par = holes[holeIndex].par;
+			const gir =
+				par <= 0
+					? null
+					: derivedGir(par, {
+							strokes: strokes ?? null,
+							putts: putts ?? null,
+							nr,
+						});
 			if (gir === null) cleared.gir = undefined;
 			else set.gir = gir;
 		}
+	}
+	const storedGir = "gir" in cleared ? undefined : (set.gir ?? existing?.gir);
+	if (storedGir !== false) {
+		delete set.girMiss;
+		cleared.girMiss = undefined;
 	}
 	// A miss side belongs to a missed fairway only. An older app corrects `fir`
 	// without knowing `firMiss`, so it is dropped here rather than rejected.
@@ -695,6 +717,71 @@ export const history = query({
 				};
 			}),
 		);
+	},
+});
+
+/** Lightweight choices for the Stats menus, including older courses. */
+export const statsIndex = query({
+	args: {},
+	handler: async (ctx) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return [];
+		const rounds = await finishedRounds(ctx, userId, { limit: Infinity });
+		const nameOf = perCourse(
+			async (id) => (await ctx.db.get(id))?.name ?? "Unknown course",
+		);
+		return Promise.all(
+			rounds.map(async (r) => ({
+				_id: r._id,
+				startedAt: r.startedAt,
+				courseId: r.courseId,
+				courseName: await nameOf(r.courseId),
+			})),
+		);
+	},
+});
+
+/** Bound score reads even when a player selects their entire history. */
+export const statsBatch = query({
+	args: { ids: v.array(v.id("rounds")) },
+	handler: async (ctx, { ids }) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId || ids.length > 40) return [];
+		const holesOf = perCourse((id) => courseHoles(ctx, id));
+		const rows = [];
+		for (const id of ids) {
+			const r = await ctx.db.get(id);
+			if (
+				!r ||
+				r.userId !== userId ||
+				r.status !== "finished" ||
+				!countsForPlayer(r.format)
+			)
+				continue;
+			const holes = holesOfRound(r, await holesOf(r.courseId));
+			const scores = await roundScores(ctx, id);
+			const results = holes.flatMap(({ par }, i) => {
+				const s = scoreAt(scores, i, OWNER_INDEX);
+				return s
+					? [
+							{
+								par,
+								strokes: countedStrokes(s),
+								gir: s.gir,
+								girMiss: s.girMiss,
+								bunker: s.bunker,
+							},
+						]
+					: [];
+			});
+			rows.push({
+				_id: id,
+				holeCount: holes.length,
+				owner: ownerRoundStats(holes, comparedScores(r, scores)),
+				results,
+			});
+		}
+		return rows;
 	},
 });
 
