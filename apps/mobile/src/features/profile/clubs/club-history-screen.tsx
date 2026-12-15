@@ -65,7 +65,7 @@ function HistoryRow({
 			Number(distanceValue(value, units)) -
 			Number(distanceValue(before, units));
 		if (delta)
-			changes.push(`${label} ${delta > 0 ? "+" : ""}${delta} ${units}`);
+			changes.push(`${label} ${delta > 0 ? "+" : ""}${delta}\u00a0${units}`);
 	}
 	if (previous) {
 		difference(t.carry, row.carryMeters, previous.carryMeters);
@@ -106,7 +106,7 @@ function HistoryRow({
 					style={{
 						flexDirection: "row",
 						gap: spacing.sm,
-						flex: highlight || fontScale > 1.2 ? undefined : 1.35,
+						flex: highlight || fontScale > 1.2 ? undefined : 1,
 					}}
 				>
 					{[

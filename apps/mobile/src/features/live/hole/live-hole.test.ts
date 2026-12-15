@@ -6,10 +6,11 @@ const mockFactory = {
 	start: jest.fn(() => mockInstance),
 	getInstances: jest.fn((): unknown[] => []),
 };
-jest.mock("./hole-activity", () => ({
+const mockLoadActivity = jest.fn(() => ({
 	__esModule: true,
 	default: mockFactory,
 }));
+jest.mock("./hole-activity", () => mockLoadActivity());
 const mockReportRefused = jest.fn();
 jest.mock("../../../monitoring/report", () => ({
 	reportLiveCardRefused: (reason: string) => mockReportRefused(reason),
@@ -181,6 +182,7 @@ it("does nothing on Android", () => {
 	Platform.OS = "android";
 	live.setLiveHole(hole("1"));
 	live.liveHolePosition(anchors.tee, "foreground");
+	expect(mockLoadActivity).not.toHaveBeenCalled();
 	expect(mockFactory.start).not.toHaveBeenCalled();
 });
 
