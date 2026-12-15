@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { TableNames } from "./_generated/dataModel";
 import { COUNT_KEYS, type PortalExportPage } from "./accountPortal";
+import { historyLimits } from "./clubs";
 import { Refusal, withReadableErrors } from "./rounds";
 import schema from "./schema";
 import * as seed from "./seed";
@@ -1219,6 +1220,28 @@ describe("course copies", () => {
 });
 
 describe("clubs and shots", () => {
+	it("protects a matching-name save from an old editor with a stale carry", async () => {
+		const { alice } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "7i",
+			carryMeters: 150,
+		});
+		await alice.mutation(api.clubs.update, {
+			clubId,
+			name: "Iron",
+			carryMeters: 152,
+		});
+		await expect(
+			alice.mutation(api.clubs.update, {
+				clubId,
+				name: "Iron",
+				carryMeters: 150,
+			}),
+		).rejects.toThrow();
+		expect(
+			(await alice.query(api.clubs.history, { clubId }))[0].carryMeters,
+		).toBe(152);
+	});
 	it("refuses a stale installed rename instead of silently restoring a previous carry", async () => {
 		const { alice } = await setup();
 		const clubId = await alice.mutation(api.clubs.create, {
@@ -1239,6 +1262,21 @@ describe("clubs and shots", () => {
 			{ carryMeters: 152.2, totalMeters: 161 },
 			{ carryMeters: 150.4 },
 		]);
+	});
+	it("bounds a wide reactive range even when the caller requests a larger read budget", () => {
+		expect(
+			historyLimits({
+				cursor: null,
+				endCursor: "end",
+				numItems: 500,
+				maximumRowsRead: 1000,
+			}),
+		).toEqual({
+			cursor: null,
+			endCursor: "end",
+			numItems: 50,
+			maximumRowsRead: 50,
+		});
 	});
 	it("bounds the preview, pages private history and drains deletion batches", async () => {
 		const { alice, bob, t } = await setup();
@@ -1656,6 +1694,53 @@ describe("biggest leak", () => {
 });
 
 describe("account", () => {
+	it("drains large legacy history without deleting a newly created bag or another owner’s rows", async () => {
+		const { alice, bob, t } = await setup();
+		vi.useFakeTimers();
+		try {
+			const clubId = await alice.mutation(api.clubs.create, {
+				name: "7i",
+				carryMeters: 150,
+			});
+			const other = await bob.mutation(api.clubs.create, {
+				name: "5i",
+				carryMeters: 170,
+			});
+			await t.run(async (ctx) => {
+				for (let i = 0; i < 405; i++)
+					await ctx.db.insert("clubDistanceChanges", {
+						userId: ALICE.subject,
+						clubId,
+						carryMeters: 150 + (i % 10),
+						source: "entered",
+					});
+			});
+			await alice.mutation(api.account.deleteMyData, {});
+			expect(await alice.query(api.clubs.list, {})).toEqual([]);
+			expect(
+				await t.run((ctx) =>
+					ctx.db
+						.query("clubDistanceChanges")
+						.withIndex("by_user", (q) => q.eq("userId", ALICE.subject))
+						.collect(),
+				),
+			).toHaveLength(206);
+			vi.setSystemTime(Date.now() + 1000);
+			const fresh = await alice.mutation(api.clubs.create, {
+				name: "PW",
+				carryMeters: 100,
+			});
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+			const ids = await t.run(async (ctx) =>
+				(await ctx.db.query("clubDistanceChanges").collect()).map(
+					(row) => row.clubId,
+				),
+			);
+			expect(ids).toEqual([other, fresh]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 	it("names the verified caller, or nobody", async () => {
 		const { t, alice } = await setup();
 		expect(await alice.query(api.account.viewer, {})).toBe("user_alice");

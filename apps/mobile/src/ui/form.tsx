@@ -177,34 +177,52 @@ export function FormTextField({
 }) {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
+	const feedback = error ? (
+		<AppText selectable accessibilityRole="alert" style={styles.error}>
+			{error}
+		</AppText>
+	) : null;
+	const input = (
+		<TextInput
+			ref={ref}
+			{...props}
+			accessibilityLabel={props.accessibilityLabel ?? label}
+			placeholderTextColor={colors.textFaint}
+			style={[
+				styles.textInput,
+				suffix && styles.suffixedInput,
+				appearance === "plain" && styles.plainInput,
+				// Read-only (the account name above a new password): information,
+				// not a field to fill in.
+				props.editable === false && styles.readOnlyInput,
+				style,
+			]}
+		/>
+	);
 	return (
 		<View
 			style={[styles.fieldRow, appearance === "plain" && styles.plainField]}
 		>
 			<AppText variant="label">{label}</AppText>
-			<View style={suffix ? styles.withSuffix : undefined}>
-				<TextInput
-					ref={ref}
-					{...props}
-					accessibilityLabel={props.accessibilityLabel ?? label}
-					placeholderTextColor={colors.textFaint}
-					style={[
-						styles.textInput,
-						suffix && styles.suffixedInput,
-						appearance === "plain" && styles.plainInput,
-						// Read-only (the account name above a new password): information,
-						// not a field to fill in.
-						props.editable === false && styles.readOnlyInput,
-						style,
-					]}
-				/>
-				{suffix ? <AppText variant="caption">{suffix}</AppText> : null}
-			</View>
-			{error ? (
-				<AppText selectable accessibilityRole="alert" style={styles.error}>
-					{error}
-				</AppText>
-			) : null}
+			{suffix ? (
+				<>
+					{feedback}
+					<View
+						style={[
+							styles.withSuffix,
+							error && { borderWidth: 1, borderColor: colors.danger },
+						]}
+					>
+						{input}
+						<AppText variant="caption">{suffix}</AppText>
+					</View>
+				</>
+			) : (
+				<>
+					{input}
+					{feedback}
+				</>
+			)}
 		</View>
 	);
 }

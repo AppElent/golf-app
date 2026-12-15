@@ -1,4 +1,5 @@
 import {
+	type PaginationOptions,
 	paginationOptsValidator,
 	paginationResultValidator,
 } from "convex/server";
@@ -63,6 +64,15 @@ export const history = query({
 			.take(3);
 	},
 });
+// An end cursor can span more rows than numItems during reactive pagination.
+export function historyLimits(options: PaginationOptions) {
+	return {
+		...options,
+		numItems: Math.min(50, options.numItems),
+		maximumRowsRead: 50,
+	};
+}
+
 export const historyPage = query({
 	args: { clubId: v.id("clubs"), paginationOpts: paginationOptsValidator },
 	returns: paginationResultValidator(change),
@@ -74,10 +84,7 @@ export const historyPage = query({
 			.query("clubDistanceChanges")
 			.withIndex("by_club", (q) => q.eq("clubId", clubId))
 			.order("desc")
-			.paginate({
-				...paginationOpts,
-				numItems: Math.min(50, paginationOpts.numItems),
-			});
+			.paginate(historyLimits(paginationOpts));
 	},
 });
 
@@ -187,15 +194,14 @@ export const update = mutation({
 					? club.totalMeters
 					: undefined
 				: (totalMeters ?? undefined);
-		validate(carry, total, shots);
 		if (carry !== club.carryMeters || total !== club.totalMeters) {
-			// An old editor sends both fields even for a rename. Reject an
+			validate(carry, total, shots);
+			// An old editor sends both fields even for an untouched form. Reject an
 			// ambiguous echo of an earlier carry instead of overwriting newer data.
 			if (
 				!expected &&
 				totalMeters === undefined &&
 				name !== undefined &&
-				name !== club.name &&
 				carryMeters !== undefined
 			) {
 				const prior = await ctx.db

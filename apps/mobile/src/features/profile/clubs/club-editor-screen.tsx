@@ -207,7 +207,10 @@ function ClubForm({
 						suffix={units}
 						accessibilityLabel={`${t.clubs.carry} (${units})`}
 						value={carry}
-						onChangeText={setCarry}
+						onChangeText={(value) => {
+							setCarry(value);
+							setErrors({});
+						}}
 						placeholder="150"
 						keyboardType="number-pad"
 						error={errors.carry}
@@ -219,6 +222,7 @@ function ClubForm({
 						accessibilityLabel={`${t.clubs.total} (${units})`}
 						value={total}
 						onChangeText={(value) => {
+							setErrors({});
 							setAdopted(undefined);
 							setTotal(value);
 						}}

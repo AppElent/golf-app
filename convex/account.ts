@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import {
 	internalMutation,
+	type MutationCtx,
 	mutation,
 	type QueryCtx,
 	query,
@@ -40,7 +41,8 @@ export const viewer = query({
  * `expectedSubject` is the Clerk user the client means to delete; a different
  * signed-in subject (an account switch mid-run) is refused. Installed apps
  * from before it call with no arguments and expect everything gone in one
- * call, so that call runs every batch in one transaction, as it always did.
+ * call. Retain the old synchronous purge for those tables. Large distance
+ * histories drain separately, bounded to rows already present at deletion.
  */
 export const deleteMyData = mutation({
 	args: { expectedSubject: v.optional(v.string()) },
@@ -48,7 +50,14 @@ export const deleteMyData = mutation({
 		await rejectConnectedApps(ctx);
 		const userId = await getUserId(ctx);
 		if (expectedSubject === undefined) {
-			while (!(await purgeUserData(ctx, userId)).done) {}
+			const newest = await ctx.db
+				.query("clubDistanceChanges")
+				.withIndex("by_user", (q) => q.eq("userId", userId))
+				.order("desc")
+				.first();
+			if (newest)
+				await purgeLegacyHistoryBatch(ctx, userId, newest._creationTime);
+			while (!(await purgeUserData(ctx, userId, undefined, !!newest)).done) {}
 			return { done: true };
 		}
 		if (expectedSubject !== userId) {
@@ -56,6 +65,33 @@ export const deleteMyData = mutation({
 		}
 		return await purgeUserData(ctx, userId);
 	},
+});
+
+// A legacy phone cannot drive multiple batches. Never purge clubs or
+// distances created after its request, even if the same user starts over.
+async function purgeLegacyHistoryBatch(
+	ctx: MutationCtx,
+	userId: string,
+	through: number,
+) {
+	const rows = await ctx.db
+		.query("clubDistanceChanges")
+		.withIndex("by_user", (q) =>
+			q.eq("userId", userId).lte("_creationTime", through),
+		)
+		.take(200);
+	for (const row of rows) await ctx.db.delete(row._id);
+	if (rows.length === 200)
+		await ctx.scheduler.runAfter(0, internal.account.purgeLegacyHistory, {
+			userId,
+			through,
+		});
+}
+export const purgeLegacyHistory = internalMutation({
+	args: { userId: v.string(), through: v.number() },
+	returns: v.null(),
+	handler: async (ctx, { userId, through }) =>
+		purgeLegacyHistoryBatch(ctx, userId, through),
 });
 
 /**

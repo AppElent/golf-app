@@ -75,12 +75,16 @@ function HistoryRow({
 			changes.push(
 				row.totalMeters === undefined ? t.totalRemoved : t.totalAdded,
 			);
-	} else if (row.at !== undefined) changes.push(t.added);
+	}
 	return (
 		<View accessible style={{ padding: spacing.md, gap: spacing.xs }}>
 			<View
 				style={{
-					flexDirection: highlight || fontScale > 1.2 ? "column" : "row",
+					flexDirection: highlight
+						? "column-reverse"
+						: fontScale > 1.2
+							? "column"
+							: "row",
 					gap: spacing.sm,
 				}}
 			>
@@ -93,7 +97,9 @@ function HistoryRow({
 								: date}
 					</AppText>
 					<AppText variant="caption">
-						{[source, ...(preview || highlight ? [] : changes)].join(" · ")}
+						{!previous && !preview && !highlight && row.at !== undefined
+							? t.added
+							: [source, ...(preview || highlight ? [] : changes)].join(" · ")}
 					</AppText>
 				</View>
 				<View
@@ -105,7 +111,12 @@ function HistoryRow({
 				>
 					{[
 						[t.carry, formatDistance(row.carryMeters, units)],
-						[t.total, formatDistance(row.totalMeters, units)],
+						[
+							t.total,
+							row.totalMeters === undefined
+								? "–"
+								: formatDistance(row.totalMeters, units),
+						],
 					].map(([label, value]) => (
 						<View key={label} style={{ flex: 1 }}>
 							<AppText variant="caption">{label}</AppText>
@@ -231,7 +242,11 @@ export function ClubHistoryScreen() {
 							/>
 						</FormSection>
 						{Array.from(years, ([year, group]) => (
-							<FormSection key={year} title={year}>
+							<FormSection
+								key={year}
+								title={year}
+								footer={year === t.earlier ? t.legacyHelp : undefined}
+							>
 								{group.map(({ row, previous }) => (
 									<HistoryRow
 										key={row._id}

@@ -196,9 +196,11 @@ export async function purgeUserData(
 	ctx: MutationCtx,
 	userId: string,
 	budget = PURGE_BATCH,
+	legacyHistoryScheduled = false,
 ): Promise<{ done: boolean }> {
 	let left = budget;
 	for (const table of [...OWNED_TABLES, ...RECEIPT_TABLES]) {
+		if (legacyHistoryScheduled && table === "clubDistanceChanges") continue;
 		const owned = USER_DATA[table] as Owned<TableNames> | Receipt<TableNames>;
 		const children = childTables(table).map((child) => ({
 			table: child,

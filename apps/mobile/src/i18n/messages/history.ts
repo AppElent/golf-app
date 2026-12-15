@@ -483,6 +483,7 @@ export const clubsEn = {
 	earlier: "Earlier",
 	unknownDate: "Date unknown",
 	legacy: "From your bag before history began",
+	legacyHelp: "Distances entered before Fairway kept history have no date.",
 	since: "Since {date}",
 	added: "Club added",
 	totalAdded: "Total added",
@@ -549,6 +550,8 @@ export const clubsNl: typeof clubsEn = {
 	earlier: "Eerder",
 	unknownDate: "Datum onbekend",
 	legacy: "Uit je tas van vóór de geschiedenis",
+	legacyHelp:
+		"Wat je invoerde voordat Fairway afstanden bewaarde, staat hier zonder datum.",
 	since: "Sinds {date}",
 	added: "Club toegevoegd",
 	totalAdded: "Totaal erbij",
