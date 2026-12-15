@@ -16,12 +16,10 @@ updates:
     commit-message: { prefix: "chore(deps)" }
     labels: [dependencies]
     groups:
-      # Each update joins the first group it matches, so packages linked by a peer
-      # dependency share a group listed before the dependency-type groups; split
-      # across dev and prod, each PR fails CI. Ignore entries still apply inside a
-      # group.
+      # Name peer-linked packages explicitly. Dependabot can prefer a dependency-type
+      # group over @cloudflare/* and split the Vite plugin from the Wrangler it needs.
       cloudflare:
-        patterns: ["wrangler", "@cloudflare/*"]
+        patterns: ["wrangler", "@cloudflare/vite-plugin", "@cloudflare/*"]
         update-types: [minor, patch]
       convex:
         patterns: ["convex", "convex-test", "convex-helpers"]
