@@ -14,12 +14,21 @@ jest.mock("expo-router", () => ({
 	useLocalSearchParams: () => ({ clubId: "saved" }),
 	useRouter: () => ({ back: mockBack }),
 }));
-jest.mock("../../../convex/api", () => ({ api: { clubs: {}, shots: {} } }));
-jest.mock("../../../convex/query-cache", () => ({
-	useLiveQuery: () => [{ _id: "saved", name: "3w", carryMeters: 180 }],
-	useQuery: () => [],
+jest.mock("../../../convex/api", () => ({
+	api: { clubs: { list: "clubs" }, shots: {}, settings: { get: "settings" } },
 }));
-jest.mock("convex/react", () => ({ useMutation: () => mockUpdate }));
+jest.mock("../../../convex/query-cache", () => ({
+	useLiveQuery: (query: string) =>
+		query === "clubs"
+			? [{ _id: "saved", name: "3w", carryMeters: 180 }]
+			: query === "settings"
+				? { units: "m" }
+				: [],
+}));
+jest.mock("convex/react", () => ({
+	useConvexConnectionState: () => ({ isWebSocketConnected: true }),
+	useMutation: () => mockUpdate,
+}));
 jest.mock("react-native-safe-area-context", () => ({
 	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -59,6 +68,22 @@ it("previews only the draft, restores the saved kind on reopen and saves without
 	expect(mockUpdate).toHaveBeenCalledWith({
 		clubId: "saved",
 		name: "Chipper",
-		carryMeters: 180,
+	});
+});
+
+it("blocks a short total and lets the golfer correct it without losing carry", async () => {
+	mockUpdate.mockClear();
+	await openEditor();
+	const field = screen.getByPlaceholderText("Optional");
+	await fireEvent.changeText(field, "170");
+	await fireEvent.press(screen.getByText("Save"));
+	expect(screen.getByText(/Total cannot be shorter/)).toBeTruthy();
+	expect(mockUpdate).not.toHaveBeenCalled();
+	await fireEvent.changeText(field, "195");
+	await fireEvent.press(screen.getByText("Save"));
+	expect(mockUpdate).toHaveBeenCalledWith({
+		clubId: "saved",
+		totalMeters: 195,
+		expected: { carryMeters: 180 },
 	});
 });

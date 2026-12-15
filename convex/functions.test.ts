@@ -1219,6 +1219,117 @@ describe("course copies", () => {
 });
 
 describe("clubs and shots", () => {
+	it("lets installed editors rename a yard club without rounding its carry", async () => {
+		const { alice } = await setup();
+		const carryMeters = 165 / 1.09361;
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "7i",
+			carryMeters,
+			totalMeters: 160,
+		});
+		const [old] = await alice.query(api.clubs.list, {});
+		expect(old.carryMeters).toBe(151);
+		await alice.mutation(api.clubs.update, {
+			clubId,
+			name: "Iron",
+			carryMeters: old.carryMeters,
+		});
+		expect(await alice.query(api.clubs.list, { exact: true })).toMatchObject([
+			{ name: "Iron", carryMeters, totalMeters: 160 },
+		]);
+		expect(await alice.query(api.clubs.history, { clubId })).toHaveLength(1);
+		await expect(
+			alice.mutation(api.clubs.update, {
+				clubId,
+				carryMeters: 152,
+				expected: { carryMeters: 150 },
+			}),
+		).rejects.toThrow();
+		await alice.mutation(api.clubs.update, {
+			clubId,
+			carryMeters: 151,
+			expected: { carryMeters, totalMeters: 160 },
+		});
+		expect(await alice.query(api.clubs.history, { clubId })).toMatchObject([
+			{ carryMeters: 151 },
+			{ carryMeters },
+		]);
+	});
+	it("records only changed distances, protects history, and preserves compatible installed writes", async () => {
+		const { alice, bob, t } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "7i",
+			carryMeters: 150,
+			totalMeters: 162,
+		});
+		const history = () => alice.query(api.clubs.history, { clubId });
+		expect(await history()).toMatchObject([
+			{
+				carryMeters: 150,
+				totalMeters: 162,
+				source: "entered",
+				at: expect.any(Number),
+			},
+		]);
+		expect(await bob.query(api.clubs.history, { clubId })).toEqual([]);
+		expect(await t.query(api.clubs.history, { clubId })).toEqual([]);
+		await alice.mutation(api.clubs.update, {
+			clubId,
+			name: "Iron",
+			carryMeters: 150,
+		});
+		expect(await history()).toHaveLength(1);
+		await alice.mutation(api.clubs.update, {
+			clubId,
+			totalMeters: 164,
+			shots: 11,
+		});
+		await alice.mutation(api.clubs.update, {
+			clubId,
+			name: "Iron",
+			carryMeters: 151,
+		});
+		expect(await history()).toMatchObject([
+			{ carryMeters: 151, totalMeters: 164 },
+			{ source: "measured", shots: 11, totalMeters: 164 },
+			{ carryMeters: 150 },
+		]);
+		await alice.mutation(api.clubs.update, { clubId, carryMeters: 165 });
+		expect((await history())[0].totalMeters).toBeUndefined();
+		await alice.mutation(api.clubs.update, { clubId, totalMeters: 170 });
+		await alice.mutation(api.clubs.update, { clubId, totalMeters: null });
+		expect((await history())[0].totalMeters).toBeUndefined();
+		await alice.mutation(api.clubs.remove, { clubId });
+		expect(
+			await t.run((ctx) => ctx.db.query("clubDistanceChanges").collect()),
+		).toEqual([]);
+	});
+	it("captures legacy carry without a fabricated date and rejects invalid totals atomically", async () => {
+		const { t, alice } = await setup();
+		const clubId = await t.run((ctx) =>
+			ctx.db.insert("clubs", {
+				userId: ALICE.subject,
+				name: "7i",
+				carryMeters: 150,
+				sortOrder: 0,
+			}),
+		);
+		await expect(
+			alice.mutation(api.clubs.create, {
+				name: "bad",
+				carryMeters: 150,
+				totalMeters: 145,
+			}),
+		).rejects.toThrow();
+		await expect(
+			alice.mutation(api.clubs.update, { clubId, totalMeters: 145 }),
+		).rejects.toThrow();
+		expect(await alice.query(api.clubs.history, { clubId })).toEqual([]);
+		await alice.mutation(api.clubs.update, { clubId, totalMeters: 160 });
+		const history = await alice.query(api.clubs.history, { clubId });
+		expect(history).toMatchObject([{ totalMeters: 160 }, { carryMeters: 150 }]);
+		expect(history[1].at).toBeUndefined();
+	});
 	it("keep one user's clubs and shots from another", async () => {
 		const { alice, bob, course } = await setup();
 		const clubId = await alice.mutation(api.clubs.create, {
@@ -1863,6 +1974,7 @@ describe("account portal", () => {
 				{ key: "rounds", count: 2, more: false },
 				{ key: "shots", count: 1, more: false },
 				{ key: "clubs", count: 1, more: false },
+				{ key: "clubDistanceChanges", count: 1, more: false },
 				{ key: "courseCopies", count: 2, more: false },
 				{ key: "courseSuggestions", count: 1, more: false },
 				{ key: "settings", count: 1, more: false },

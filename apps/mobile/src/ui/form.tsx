@@ -162,6 +162,7 @@ export function GroupedSurface({
 export function FormTextField({
 	ref,
 	label,
+	suffix,
 	error,
 	appearance = "inset",
 	style,
@@ -170,6 +171,7 @@ export function FormTextField({
 	/** React 19 plain prop, so a form can move focus to the next field. */
 	ref?: Ref<TextInputInstance>;
 	label: string;
+	suffix?: string;
 	error?: string;
 	appearance?: "inset" | "plain";
 }) {
@@ -180,20 +182,24 @@ export function FormTextField({
 			style={[styles.fieldRow, appearance === "plain" && styles.plainField]}
 		>
 			<AppText variant="label">{label}</AppText>
-			<TextInput
-				ref={ref}
-				{...props}
-				accessibilityLabel={props.accessibilityLabel ?? label}
-				placeholderTextColor={colors.textFaint}
-				style={[
-					styles.textInput,
-					appearance === "plain" && styles.plainInput,
-					// Read-only (the account name above a new password): information,
-					// not a field to fill in.
-					props.editable === false && styles.readOnlyInput,
-					style,
-				]}
-			/>
+			<View style={suffix ? styles.withSuffix : undefined}>
+				<TextInput
+					ref={ref}
+					{...props}
+					accessibilityLabel={props.accessibilityLabel ?? label}
+					placeholderTextColor={colors.textFaint}
+					style={[
+						styles.textInput,
+						suffix && styles.suffixedInput,
+						appearance === "plain" && styles.plainInput,
+						// Read-only (the account name above a new password): information,
+						// not a field to fill in.
+						props.editable === false && styles.readOnlyInput,
+						style,
+					]}
+				/>
+				{suffix ? <AppText variant="caption">{suffix}</AppText> : null}
+			</View>
 			{error ? (
 				<AppText selectable accessibilityRole="alert" style={styles.error}>
 					{error}
@@ -437,6 +443,14 @@ const createStyles = (colors: Tokens) =>
 		},
 		fieldRow: { padding: spacing.md, gap: spacing.sm },
 		segmentedRow: { padding: spacing.md },
+		withSuffix: {
+			flexDirection: "row",
+			alignItems: "center",
+			paddingRight: spacing.md,
+			backgroundColor: colors.surface2,
+			borderRadius: radius.md,
+		},
+		suffixedInput: { flex: 1 },
 		textInput: {
 			minHeight: metrics.fieldMinHeight,
 			borderRadius: radius.md,

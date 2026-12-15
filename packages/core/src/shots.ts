@@ -98,19 +98,19 @@ export function clubDistances(
 export const LEARNED_MIN_SHOTS = 3;
 
 /**
- * The bag as the course sees it: each club's carry is its learned median once
+ * The bag as the course sees it: each club's total is its learned median once
  * it has `LEARNED_MIN_SHOTS` measured shots, otherwise the distance entered
  * in the bag. Club suggestions on the course use this.
  */
 export function learnedBag<C extends { name: string; carryMeters: number }>(
 	bag: ReadonlyArray<C>,
 	shots: ReadonlyArray<MarkedShot>,
-): C[] {
+): (C & { totalMeters?: number })[] {
 	const learned = new Map(clubDistances(shots).map((d) => [d.club, d]));
 	return bag.map((club) => {
 		const d = learned.get(club.name);
 		return d && d.shots >= LEARNED_MIN_SHOTS
-			? { ...club, carryMeters: d.medianMeters }
+			? { ...club, totalMeters: d.medianMeters }
 			: club;
 	});
 }

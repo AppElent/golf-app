@@ -67,6 +67,12 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		pageSize: 100,
 		references: (s) => ({ courses: [s.homeCourseId] }),
 	},
+	clubDistanceChanges: {
+		kind: "owned",
+		index: "by_user",
+		field: "userId",
+		pageSize: 200,
+	},
 	clubs: { kind: "owned", index: "by_user", field: "userId", pageSize: 200 },
 	// 20 rounds of up to 36 holes for 4 players stay far below the read limits.
 	rounds: {

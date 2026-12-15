@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveBag } from "./club-suggest";
+import { effectiveBag, suggestClub } from "./club-suggest";
 import {
 	clubDistances,
 	LEARNED_MIN_SHOTS,
@@ -83,9 +83,26 @@ describe("learnedBag", () => {
 	it("uses the learned median once a club has enough shots", () => {
 		const shots = sevens([135, 140, 145].slice(0, LEARNED_MIN_SHOTS));
 		expect(learnedBag(bag, shots)).toEqual([
-			{ name: "7i", carryMeters: 140 },
+			{ name: "7i", carryMeters: 150, totalMeters: 140 },
 			{ name: "PW", carryMeters: 120 },
 		]);
+	});
+	it("prefers measured total over entered total, then carry for advice", () => {
+		const entered = [
+			{ name: "7i", carryMeters: 150, totalMeters: 165 },
+			{ name: "6i", carryMeters: 160 },
+		];
+		expect(
+			suggestClub(learnedBag(entered, sevens([135, 140])), 165)?.name,
+		).toBe("7i");
+		const measured = learnedBag(entered, sevens([135, 140, 145]));
+		expect(suggestClub(measured, 165)?.name).toBe("6i");
+		expect(suggestClub(measured, 140)).toEqual({
+			name: "7i",
+			carryMeters: 150,
+			totalMeters: 140,
+		});
+		expect(entered[0].totalMeters).toBe(165);
 	});
 	it("keeps the bag distance below the threshold", () => {
 		expect(learnedBag(bag, sevens([135, 140]))[0].carryMeters).toBe(150);
@@ -93,7 +110,7 @@ describe("learnedBag", () => {
 	it("still overrides a sparse bag filled with defaults", () => {
 		const filled = effectiveBag([{ name: "7i", carryMeters: 150 }]);
 		const learned = learnedBag(filled, sevens([135, 140, 145]));
-		expect(learned.find((c) => c.name === "7i")?.carryMeters).toBe(140);
+		expect(learned.find((c) => c.name === "7i")?.totalMeters).toBe(140);
 		expect(learned.find((c) => c.name === "Driver")?.carryMeters).toBe(230);
 	});
 });

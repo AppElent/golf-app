@@ -85,7 +85,7 @@ export function PlayScreen() {
 		api.courses.get,
 		active ? { courseId: active.round.courseId } : "skip",
 	);
-	const clubs = useQuery(api.clubs.list);
+	const clubs = useQuery(api.clubs.list, { exact: true });
 	const units = useUnits();
 	const shots = useQuery(api.shots.mine);
 	// Read from the first opening on: every hole change reruns this query.
