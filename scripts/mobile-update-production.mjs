@@ -8,8 +8,7 @@
 // Only Node built-ins: `resolve-ref` runs before `pnpm install` so an invalid
 // `ref` input fails immediately without installing dependencies.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
-import { realpathSync } from "node:fs";
+import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /** Strict SemVer hotfix branch name: `release/<MAJOR>.<MINOR>.<PATCH>`. */
@@ -303,13 +302,33 @@ function easJson(args, missingMessage) {
 	return data;
 }
 
-// EAS publication and the subsequent tag push cannot be atomic. Check all
-// runtimes here: a hotfix may target an older store runtime than today's main.
 function fullyPublished(group) {
 	return group?.group && group.branch === "production" && group.isRollBackToEmbedded === false &&
 		(group.rolloutPercentage == null || group.rolloutPercentage === 100);
 }
 
+// A republish looks like a normal full rollout, even when it undoes a
+// release. Compare group IDs, since the same commit can be published twice.
+function checkRuntime(platform, runtime, git, eas) {
+	const marker = `ota-runtime-${platform}-${runtime}`;
+	const ref = `refs/tags/${marker}`;
+	const recorded = git(["for-each-ref", "--format=%(objecttype) %(subject)", ref]);
+	if (!recorded.ok) throw new Error(`Cannot read ${marker}.`);
+	const history = eas(["update:list", "--branch", "production", "--platform", platform,
+		"--runtime-version", runtime, "--limit", "1", "--non-interactive"], 'Could not find branch "production"');
+	const groups = history === null ? [] : history.currentPage;
+	if (!Array.isArray(groups) || groups.length > 1 || (groups.length === 1 &&
+		(!fullyPublished(groups[0]) || groups[0].runtimeVersion !== runtime))) {
+		throw new Error("Candidate runtime has a rollback, partial rollout or unknown state. Daily promotion blocked.");
+	}
+	if (!groups.length && !recorded.stdout) return;
+	if (!groups.length || recorded.stdout.trim() !== `tag eas-group ${groups[0].group}`) {
+		throw new Error(`Production group differs from the last acknowledged group for ${marker}. Daily promotion blocked.`);
+	}
+}
+
+// EAS publication and the subsequent tag push cannot be atomic. Check all
+// runtimes here: a hotfix may target an older store runtime than today's main.
 export function reconcileProduction(platform, tag, { git = createGitRunner(), eas = easJson, runtime, hotfix = false } = {}) {
 	const channel = eas(["channel:view", "production", "--non-interactive"], "Could not find channel with the name production");
 	if (channel !== null) {
@@ -326,17 +345,7 @@ export function reconcileProduction(platform, tag, { git = createGitRunner(), ea
 		if (!channel) throw new Error("Hotfix requires an existing production channel.");
 		return;
 	}
-	if (runtime) {
-		const history = eas(["update:list", "--branch", "production", "--platform", platform,
-			"--runtime-version", runtime, "--limit", "1", "--non-interactive"], 'Could not find branch "production"');
-		if (history !== null) {
-			const groups = history.currentPage;
-			if (!Array.isArray(groups) || groups.length > 1 || (groups.length === 1 &&
-				(!fullyPublished(groups[0]) || groups[0].runtimeVersion !== runtime))) {
-				throw new Error("Candidate runtime has a rollback, partial rollout or unknown state. Daily promotion blocked.");
-			}
-		}
-	}
+	if (runtime) checkRuntime(platform, runtime, git, eas);
 	const ref = `refs/tags/${tag}`;
 	const exists = git(["show-ref", "--verify", "--quiet", ref]);
 	if (!exists.ok && exists.status !== 1) throw new Error(`Cannot read ${tag}.`);

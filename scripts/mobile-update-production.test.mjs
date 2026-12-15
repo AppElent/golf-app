@@ -426,10 +426,34 @@ describe("reconcileProduction", () => {
 	const group = { group: "latest", branch: "production", isRollBackToEmbedded: false };
 	const list = { ...branch, currentPage: [group] };
 
+	it("blocks a republished rollback on R2 even after an R1 hotfix moves the platform tag", () => {
+		const { work } = createRepoFixture();
+		const previous = commitFile(work, "apps/mobile/a.ts", "previous", "R2");
+		const hotfix = commitFile(work, "apps/mobile/a.ts", "fix", "R1");
+		git(work, ["tag", tag, hotfix]);
+		const marker = "ota-runtime-ios-R2";
+		const check = (currentPage) => reconcileProduction("ios", tag, {
+			git: createGitRunner(work), runtime: "R2",
+			eas: (args) => {
+				if (args[0] === "channel:view") return channel;
+				if (args[0] === "update:view") return [{ ...group, platform: "ios", gitCommitHash: hotfix }];
+				return args.includes("R2") ? { ...branch, currentPage } : list;
+			},
+		});
+		const r2 = { ...group, runtimeVersion: "R2", group: "original" };
+		expect(() => check([])).not.toThrow();
+		expect(() => check([r2])).toThrow(/acknowledged/);
+		git(work, ["tag", "-a", marker, previous, "-m", "eas-group original"]);
+		expect(() => check([r2])).not.toThrow();
+		expect(() => check([{ ...r2, group: "republished" }])).toThrow(/acknowledged/);
+		expect(() => check([])).toThrow(/acknowledged/);
+	});
+
 	it("checks the candidate runtime even when another runtime has the newest group", () => {
 		const { work } = createRepoFixture();
 		const sha = commitFile(work, "apps/mobile/a.ts", "1", "release");
 		git(work, ["tag", tag, sha]);
+		git(work, ["tag", "-a", "ota-runtime-ios-R2", sha, "-m", "eas-group latest"]);
 		const check = (candidate) => reconcileProduction("ios", tag, {
 			git: createGitRunner(work), runtime: "R2",
 			eas: (args) => {
@@ -487,6 +511,34 @@ describe("reconcileProduction", () => {
 });
 
 describe("CLI and workflow wiring", () => {
+	it("records the returned group and platform commit together on a local remote", () => {
+		const { work, bare } = createRepoFixture();
+		const commit = commitFile(work, "apps/mobile/a.ts", "1", "release");
+		const tag = "ota-production-ios";
+		const runtimeTag = "ota-runtime-ios-R2";
+		// Run only the post-publish tag commands, with a fixture file and local origin.
+		const commands = workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"));
+		expect(commands).toContain("git push --atomic");
+		expect(commands).not.toContain("pnpm");
+		const record = (runtimeVersion) => {
+			writeFileSync(join(work, "published.json"), JSON.stringify([{
+				platform: "ios", branch: "production", gitCommitHash: commit, group: "group-2", runtimeVersion,
+			}]));
+			return spawnSync("bash", ["-e", "-c", commands], {
+				cwd: work, encoding: "utf8", env: {
+					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: join(work, "summary"),
+					COMMIT: commit, PLATFORM: "ios", TAG: tag, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag,
+				},
+			});
+		};
+		expect(record("R1").status).not.toBe(0);
+		expect(git(bare, ["tag", "--list"])).toBe("");
+		const result = record("R2");
+		expect(result.status, result.stderr).toBe(0);
+		expect(git(bare, ["rev-parse", tag])).toBe(commit);
+		expect(git(bare, ["for-each-ref", "--format=%(subject)", `refs/tags/${runtimeTag}`])).toBe("eas-group group-2");
+	});
+
 	it("writes outputs and summary on resolve-ref and sanitizes multiline invalid refs", () => {
 		const { bare, work } = createRepoFixture();
 		const baseSha = commitFile(work, "apps/mobile/app.json", '{"expo":{"version":"1.0.0"}}\n', "v1.0.0", 1700000000);

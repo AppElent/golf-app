@@ -239,11 +239,22 @@ jobs:
           # The OTA label (developer-home standards/releases.md, "OTA label"); the
           # app shows the same one, from EXPO_PUBLIC_COMMIT_SHA above.
           message=$(node scripts/ota-label.mjs "$COMMIT")
+          runtime_tag="ota-runtime-$PLATFORM-$CANDIDATE_RUNTIME"
+          git check-ref-format "refs/tags/$runtime_tag"
           # A rollback may have landed during install or fingerprint checks.
           # Recheck daily state or the hotfix route with main's script.
           (cd "$GITHUB_WORKSPACE" && node "$RUNNER_TEMP/mobile-update-production.mjs" reconcile)
           pnpm exec eas update --channel "$CHANNEL" --environment production \
-            --platform "$PLATFORM" --non-interactive --message "$message"
+            --platform "$PLATFORM" --non-interactive --message "$message" --json > "$RUNNER_TEMP/published.json"
+          # Record the group from this publish, never a later channel read.
+          group=$(jq -er --arg p "$PLATFORM" --arg r "$CANDIDATE_RUNTIME" --arg sha "$COMMIT" '
+            select(type == "array" and length == 1) | .[0] |
+            select(.platform == $p and .runtimeVersion == $r and .branch == "production" and .gitCommitHash == $sha) |
+            .group | select(type == "string" and test("^[a-zA-Z0-9-]+$"))
+          ' "$RUNNER_TEMP/published.json")
+          echo "- $runtime_tag: eas-group $group" >> "$GITHUB_STEP_SUMMARY"
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            tag -fa "$runtime_tag" "$COMMIT" -m "eas-group $group"
           if [ -n "$HOTFIX_REF" ]; then
             echo "- Hotfix tag annotation: hotfix-base $HOTFIX_BASE" >> "$GITHUB_STEP_SUMMARY"
             git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
@@ -251,7 +262,7 @@ jobs:
           else
             git tag -f "$TAG" "$COMMIT"
           fi
-          git push -f origin "refs/tags/$TAG"
+          git push --atomic -f origin "refs/tags/$TAG" "refs/tags/$runtime_tag"
           version=$(jq -r .expo.version app.json)
           if [ -n "$HOTFIX_REF" ]; then
             echo "- $PLATFORM: published hotfix \`$HOTFIX_REF\` (\`fairway@$version+${COMMIT:0:7}\`) to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"

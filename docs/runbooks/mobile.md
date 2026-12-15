@@ -152,15 +152,22 @@ there is no tag; the first soaked commit publishes, still fingerprint-gated.
 Before checkout and again immediately before a daily publish, the gate checks
 the production channel and the newest production update for that platform across all runtimes. Its commit must
 match the tag. Only an empty history with no tag permits a first publish.
-The final check also examines the candidate runtime separately, so a newer
-hotfix for another runtime cannot hide a rollback or partial rollout.
+Each publish records the returned EAS group ID in an annotated
+`ota-runtime-<platform>-<runtime>` tag on the published commit. Git updates
+both tags atomically. Before daily publication, the newest group for the
+candidate runtime must match its own tag, even after a hotfix on another
+runtime. Republishing the same commit creates a different group and blocks
+promotion. A new runtime can start with neither a tag nor any updates.
 A rollback, ambiguous rollout, unreadable state or mismatch stops promotion.
 If EAS published but the tag push failed, compare the failed run's commit
 with the production group in EAS. Have the release owner restore the platform
 tag to that verified commit before retrying. For a hotfix, preserve the
 annotated tag message `hotfix-base <full base SHA>` from the failed run.
-Never advance it to the waiting
-preview commit to clear the error.
+For a missing runtime tag (including updates predating this workflow),
+verify the platform, runtime, live group ID and commit against the release
+record with Eric. Restore the runtime tag on that commit with the annotation
+`eas-group <group ID>`. Restore both tags together when both were lost.
+Never advance either tag to a waiting preview commit to clear the error.
 
 Production updates have no Sentry source maps yet, so their stack traces are
 minified. The run summary says per platform:
@@ -179,11 +186,12 @@ published, skipped (with the reason), or **store build due**.
   With Eric's approval, republish a known-good group compatible with the
   store build. If native changes on `main` prevent a fix from reaching that
   build, use the hotfix steps below.
-  After republishing a good group, leave the tag on the bad commit to block
-  daily updates. Moving it back immediately can promote the bad preview again.
+  After republishing a good group, leave both tags unchanged to block
+  daily updates. Acknowledging the new group immediately can promote the bad preview again.
   Wait until the newest preview that has soaked for 24 hours contains the fix.
-  Then have the release owner restore the tag to the verified live group's
-  commit, preserving any hotfix annotation, before resuming daily runs.
+  Then have the release owner acknowledge the verified live group in the
+  runtime tag. Restore the platform tag only if this group is still the newest
+  across all runtimes, preserving any hotfix annotation.
 - Run it by hand from the Actions tab (on `main`, leaving `ref` empty) to
   publish sooner than the schedule; the same gates apply.
 
@@ -223,6 +231,11 @@ build's fingerprint.
    tag leaves the candidate tree unchanged. A merge that drops the fix fails
    this check even if the hotfix commit appears in the history. If a port
    conflicts, keep promotion blocked and review the differences with Eric.
+   Once he confirms the exact soaked commit preserves the fix, the release
+   owner can replace the annotated platform tag with a lightweight tag at
+   the same live commit if it is already an ancestor of that candidate.
+   Otherwise integrate the hotfix into main and verify the resulting soaked
+   commit first. Leave the runtime tag intact.
 
 ### Store builds
 
@@ -259,6 +272,7 @@ maps are uploaded under.
 | Tag | Moved by | Points at |
 | --- | --- | --- |
 | `ota-preview` | Mobile Update | Last `preview` publish |
+| `ota-runtime-<platform>-<runtime>` | Mobile Update (production) | Last acknowledged EAS group for that platform and runtime, annotated `eas-group <group ID>` on its commit |
 | `ota-production-ios`, `ota-production-android` | Mobile Update (production) | Last `production` publish per platform (the standard's `ota-production`, split because each platform publishes on its own; moves to the hotfix commit after a `release/<version>` publish so the next daily run diffs against what production actually runs) |
 | `v<version>` | The manager, per store build | The store build's commit |
 
