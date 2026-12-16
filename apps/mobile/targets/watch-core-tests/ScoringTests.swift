@@ -7,7 +7,7 @@ final class ScoringTests: XCTestCase {
 
   func testStrokesStartAtParPuttsEmpty() {
     let draft = ScoreDraft(hole: par4)
-    XCTAssertEqual(draft.strokes, 99)
+    XCTAssertEqual(draft.strokes, 4)
     XCTAssertNil(draft.putts)
     XCTAssertEqual(draft.entry, ScoreEntry(strokes: 4, putts: nil, pickedUp: false))
   }
@@ -43,7 +43,7 @@ final class ScoringTests: XCTestCase {
     XCTAssertTrue(draft.pickedUp)
     draft.step(1)
     XCTAssertFalse(draft.pickedUp)
-    XCTAssertEqual(draft.strokes, 99)
+    XCTAssertEqual(draft.strokes, 4)
   }
 
   func testResultLineAsTheScoreSheet() {
