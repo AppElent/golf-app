@@ -93,7 +93,8 @@ Project decisions below select implementations and explain deviations from share
 - **Data access:** query hooks come from `src/convex/query-cache`, mutations from
   `convex/react`, `Id`/`Doc` types from `src/convex/api`.
 - **Exception — tests:** Jest (`jest-expo`) inside `apps/mobile` only; the rest of
-  the repo stays on Vitest. Scope: `apps/mobile/src/**/*.test.ts(x)`. Reason: the
+  the repo stays on Vitest. Scope: `apps/mobile/src/**/*.test.ts(x)` and
+  `apps/mobile/plugins/**/*.test.js` (config plugins). Reason: the
   React Native transform and native-module mocks are only maintained for Jest.
 
 Project facts (identity, env, builds): [mobile runbook](docs/runbooks/mobile.md).

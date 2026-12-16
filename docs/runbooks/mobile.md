@@ -633,8 +633,10 @@ to the iPhone; the iPhone writes to Convex.
   Swift-only change gets a new runtime version and needs a new build, never an
   OTA.
 - **Tests.** `pnpm --filter @fairway/mobile watch:test` runs the watch's
-  Foundation-only core (`targets/Package.swift`) on the Mac; Jest covers the
-  phone side.
+  Foundation-only core (`targets/Package.swift`) on the Mac, and
+  `watch-tests.yml` runs it on a macOS runner for a PR that changes
+  `targets/`. Jest covers the phone side and the version plugin
+  (`plugins/with-extension-versions.test.js`).
 - **Simulator.** Use a paired iPhone and Apple Watch simulator
   (`xcrun simctl list pairs`). Build the dev client with Xcode (the watch app
   is embedded), install the iPhone app, then install
