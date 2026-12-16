@@ -629,12 +629,25 @@ to the iPhone; the iPhone writes to Convex.
   hole replaces it. The signed-out screens
   send the no-round context on every mount, so a sign-out clear lost to an app
   kill goes on the next launch.
+- **Complications in the background.** The application context reaches the
+  watch only when its app next runs. When the hole, the owner's score or the
+  round state changes, the phone also sends the same context with
+  `transferCurrentComplicationUserInfo`, which wakes the watch app to write
+  the snapshot and reload the complications (APP-1202,
+  `ComplicationTransfer.swift`). This needs a Fairway complication on the
+  active watch face and budget: the system allows a limited number a day
+  (`remainingComplicationUserInfoTransfers`). Without either, only the context
+  goes, and the change is transferred once there is budget again. Distances
+  and putts never spend budget. Both channels carry `sentAt`, which only
+  counts up; the watch keeps the newest. Simulators do not support this
+  transfer, so prove a change here on a real watch.
 - **Fingerprint.** `fingerprint.config.js` adds `targets/` as a source, so a
   Swift-only change gets a new runtime version and needs a new build, never an
   OTA.
 - **Tests.** `pnpm --filter @fairway/mobile watch:test` runs the watch's
-  Foundation-only core (`targets/Package.swift`) on the Mac; Jest covers the
-  phone side.
+  Foundation-only core (`targets/Package.swift`) and the phone's transfer
+  decision (`modules/watch-connectivity/Package.swift`) on the Mac; Jest covers
+  the rest of the phone side.
 - **Simulator.** Use a paired iPhone and Apple Watch simulator
   (`xcrun simctl list pairs`). Build the dev client with Xcode (the watch app
   is embedded), install the iPhone app, then install

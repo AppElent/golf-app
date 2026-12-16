@@ -32,6 +32,11 @@ module.exports = {
 		"targets/watch-core-tests/**",
 		"targets/.build/**",
 		"targets/.swiftpm/**",
+		// The same for the phone half's tests.
+		"modules/watch-connectivity/Package.swift",
+		"modules/watch-connectivity/tests/**",
+		"modules/watch-connectivity/.build/**",
+		"modules/watch-connectivity/.swiftpm/**",
 		// Generated at prebuild from the target's `icon`; the source icon is fingerprinted already.
 		"targets/*/Assets.xcassets/AppIcon.appiconset/**",
 	],

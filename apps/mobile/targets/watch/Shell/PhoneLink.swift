@@ -3,13 +3,17 @@ import WatchConnectivity
 
 /// The watch's end of WatchConnectivity. The phone sends the round as its
 /// application context (`modules/watch-connectivity`), which the system
-/// delivers even when this app was not running; the watch sends each outbox
-/// entry as a message and waits for the phone's answer.
+/// delivers even when this app was not running, and as a complication transfer,
+/// which wakes this app in the background (APP-1202); the watch sends each
+/// outbox entry as a message and waits for the phone's answer.
 final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
   struct Unreachable: Error {}
 
   private let receive: @MainActor ([String: Any]) -> Void
   private let reachabilityChanged: @MainActor (Bool) -> Void
+  private let lock = NSLock()
+  /// Contexts handed to the main actor that the store has not read yet.
+  private var delivering = 0
 
   init(
     receive: @escaping @MainActor ([String: Any]) -> Void,
@@ -58,11 +62,35 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
   }
 
+  /// The last complication transfer. The system keeps only the application
+  /// context for the next launch, and that can be the older of the two.
+  private static let transferKey = "lastTransfer"
+
+  /// Runs while the system has woken the app for WatchConnectivity content:
+  /// returns once the session delivered everything, or after `limit`.
+  func receivePending(limit: Duration = .seconds(10)) async {
+    guard WCSession.isSupported() else { return }
+    let session = WCSession.default
+    let end = ContinuousClock.now + limit
+    repeat {
+      do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+      if session.activationState == .activated, !session.hasContentPending,
+        lock.withLock({ delivering == 0 })
+      {
+        return
+      }
+    } while ContinuousClock.now < end
+  }
+
   private func deliver(_ context: [String: Any]) {
     guard !context.isEmpty else { return }
     let receive = self.receive
     let sendable = SendableContext(value: context)
-    Task { @MainActor in receive(sendable.value) }
+    lock.withLock { delivering += 1 }
+    Task { @MainActor in
+      receive(sendable.value)
+      lock.withLock { delivering -= 1 }
+    }
   }
 
   private func reachability(_ session: WCSession) {
@@ -74,12 +102,34 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
   func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
     if let error { NSLog("[watch] activation failed: \(error.localizedDescription)") }
     // A context that arrived while the app was closed.
-    if state == .activated { deliver(session.receivedApplicationContext) }
+    if state == .activated {
+      let context = session.receivedApplicationContext
+      dropTransfer(olderThan: context)
+      deliver(UserDefaults.standard.dictionary(forKey: Self.transferKey) ?? context)
+    }
     reachability(session)
   }
 
   func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+    dropTransfer(olderThan: applicationContext)
     deliver(applicationContext)
+  }
+
+  /// Once the application context caught up, the saved transfer goes: after a
+  /// sign-out no round stays on the watch.
+  private func dropTransfer(olderThan context: [String: Any]) {
+    guard let transfer = UserDefaults.standard.dictionary(forKey: Self.transferKey),
+      !PhoneState.isNewer(transfer, than: PhoneState.sentAt(context))
+    else { return }
+    UserDefaults.standard.removeObject(forKey: Self.transferKey)
+  }
+
+  func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+    let saved = UserDefaults.standard.dictionary(forKey: Self.transferKey) ?? [:]
+    if PhoneState.isNewer(userInfo, than: PhoneState.sentAt(saved)) {
+      UserDefaults.standard.set(userInfo, forKey: Self.transferKey)
+    }
+    deliver(userInfo)
   }
 
   func sessionReachabilityDidChange(_ session: WCSession) { reachability(session) }

@@ -113,6 +113,19 @@ public enum PhoneState: Equatable, Sendable {
     number(context["rev"])
   }
 
+  /// When the phone sent `context`. The same round comes as application context
+  /// and as complication transfer (APP-1202), in any order; the newest counts.
+  public static func sentAt(_ context: [String: Any]) -> Double? {
+    number(context["sentAt"])
+  }
+
+  /// Whether `context` was sent after the one sent at `last`. Without a stamp
+  /// the order is unknown and the context counts.
+  public static func isNewer(_ context: [String: Any], than last: Double?) -> Bool {
+    guard let last, let sentAt = sentAt(context) else { return true }
+    return sentAt > last
+  }
+
   static func readRound(_ raw: [String: Any]) -> WatchRound? {
     guard let id = raw["id"] as? String, let holeIndex = int(raw["holeIndex"]),
       let rawHoles = raw["holes"] as? [[String: Any]]
