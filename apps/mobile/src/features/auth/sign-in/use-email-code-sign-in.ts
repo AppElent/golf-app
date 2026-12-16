@@ -3,6 +3,10 @@
  * `verify` / `resend` on `sign-in-code`. Clerk's `signIn` resource survives
  * the navigation in between, the same way `signUp` does for `verify-email`.
  *
+ * `verify` / `resend` also finish a password sign-in that asks for a second
+ * emailed code (`second-factor.ts`); the attempt's status says which of the two
+ * codes is in flight.
+ *
  * Core 3 again: calls resolve to `{ error }`, and a verified code still needs
  * `finalize()` before `isSignedIn` flips — at which point the `(auth)` layout
  * redirects and the caller unmounts, so `busy` is only cleared on failure.
@@ -13,6 +17,7 @@ import { useI18n } from "../../../i18n";
 import { pickError } from "../clerk-errors";
 import { useClerkStep } from "../use-clerk-step";
 import { useResend } from "../use-resend";
+import { needsSecondFactor } from "./second-factor";
 
 export function useEmailCodeSignIn() {
 	const { signIn, errors } = useSignIn();
@@ -29,7 +34,15 @@ export function useEmailCodeSignIn() {
 
 	/** Re-sends to the address of the sign-in already in progress. */
 	const { resend, resending, notice, clearNotice } = useResend(() =>
-		run(async (ok) => ok(await signIn.emailCode.sendCode()), "none"),
+		run(
+			async (ok) =>
+				ok(
+					await (needsSecondFactor(signIn.status)
+						? signIn.mfa.sendEmailCode()
+						: signIn.emailCode.sendCode()),
+				),
+			"none",
+		),
 	);
 
 	/**
@@ -45,7 +58,13 @@ export function useEmailCodeSignIn() {
 		(code: string) => {
 			clearNotice();
 			return run(async (ok) => {
-				if (!ok(await signIn.emailCode.verifyCode({ code }))) return false;
+				// Complete already: an earlier `finalize()` failed on a spent code.
+				if (signIn.status !== "complete") {
+					const verified = await (needsSecondFactor(signIn.status)
+						? signIn.mfa.verifyEmailCode({ code })
+						: signIn.emailCode.verifyCode({ code }));
+					if (!ok(verified)) return false;
+				}
 				return ok(await signIn.finalize());
 			}, "hold");
 		},
@@ -53,6 +72,8 @@ export function useEmailCodeSignIn() {
 	);
 
 	return {
+		/** The code in flight confirms a password sign-in. */
+		confirming: needsSecondFactor(signIn.status),
 		send,
 		resend,
 		resending,

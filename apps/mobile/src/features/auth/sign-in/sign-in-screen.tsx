@@ -1,6 +1,7 @@
 /**
- * The submit does not navigate: `finalize()` (in `usePasswordSignIn`) flips
- * `isSignedIn`, the `(auth)` layout redirects to `/`, and this screen unmounts.
+ * A complete submit does not navigate: `finalize()` (in `usePasswordSignIn`)
+ * flips `isSignedIn`, the `(auth)` layout redirects to `/`, and this screen
+ * unmounts. Only a sign-in that still needs an emailed code opens `sign-in-code`.
  */
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -33,10 +34,22 @@ export function SignInScreen() {
 		{ email: devLogin?.email ?? "", password: devLogin?.password ?? "" },
 		(latest) => {
 			if (credentialsReady(latest) && !(busy || emailCode.busy))
-				void submit(latest.email, latest.password);
+				void signIn(latest.email, latest.password);
 		},
 	);
 	const { email } = form.values;
+
+	function openCode(sentTo: string) {
+		router.push({
+			pathname: "/sign-in-code",
+			params: { email: emailToParam(sentTo) },
+		});
+	}
+
+	async function signIn(address: string, password: string) {
+		const codeSentTo = await submit(address, password);
+		if (codeSentTo) openCode(codeSentTo);
+	}
 
 	async function sendCode() {
 		setCodeHint(null);
@@ -44,12 +57,7 @@ export function SignInScreen() {
 			setCodeHint(copy.emailFirst);
 			return;
 		}
-		if (await emailCode.send(email)) {
-			router.push({
-				pathname: "/sign-in-code",
-				params: { email: emailToParam(email.trim()) },
-			});
-		}
+		if (await emailCode.send(email)) openCode(email.trim());
 	}
 
 	return (

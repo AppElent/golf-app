@@ -16,6 +16,7 @@ import {
 const CODE_LENGTH = 6;
 
 export function EmailCodeForm({
+	purpose = "email",
 	email,
 	busy,
 	error,
@@ -25,6 +26,8 @@ export function EmailCodeForm({
 	resendDisabled,
 	onChangeEmail,
 }: {
+	/** `confirm`: the code confirms a password sign-in, not the address. */
+	purpose?: "email" | "confirm";
 	email: string | undefined;
 	busy: boolean;
 	error: string | null;
@@ -36,12 +39,15 @@ export function EmailCodeForm({
 }) {
 	const copy = useI18n().t.verifyEmail;
 	const [code, setCode] = useState("");
+	const confirming = purpose === "confirm";
 	const ready = code.length === CODE_LENGTH;
 
 	return (
 		<AuthScreen
-			title={copy.title}
-			subtitle={fmt(copy.subtitle, { email: email ?? "" })}
+			title={confirming ? copy.confirmTitle : copy.title}
+			subtitle={fmt(confirming ? copy.confirmSubtitle : copy.subtitle, {
+				email: email ?? "",
+			})}
 			footer={
 				<>
 					<AuthLink

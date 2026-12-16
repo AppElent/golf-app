@@ -63,6 +63,9 @@ export const signUpNl: typeof signUpEn = {
 export const verifyEmailEn = {
 	title: "Check your email",
 	subtitle: "We sent a 6-digit code to {email}.",
+	confirmTitle: "Confirm it's you",
+	confirmSubtitle:
+		"For your security, enter the 6-digit code we sent to {email}.",
 	code: "Code",
 	submit: "Verify",
 	resend: "Send a new code",
@@ -73,6 +76,9 @@ export const verifyEmailEn = {
 export const verifyEmailNl: typeof verifyEmailEn = {
 	title: "Controleer je e-mail",
 	subtitle: "We hebben een code van 6 cijfers gestuurd naar {email}.",
+	confirmTitle: "Bevestig dat jij het bent",
+	confirmSubtitle:
+		"Voor je veiligheid: vul de code van 6 cijfers in die we naar {email} stuurden.",
 	code: "Code",
 	submit: "Bevestigen",
 	resend: "Stuur een nieuwe code",
