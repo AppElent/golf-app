@@ -520,21 +520,43 @@ describe("CLI and workflow wiring", () => {
 		const commands = workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"));
 		expect(commands).toContain("git push --atomic");
 		expect(commands).not.toContain("pnpm");
-		const record = (commit, runtimeVersion, group, hotfix = {}) => {
-			writeFileSync(join(work, "published.json"), JSON.stringify([{
-				platform: "ios", branch: "production", gitCommitHash: commit, group, runtimeVersion,
-			}]));
+		const summary = join(work, "summary");
+		const record = (commit, response, hotfix = {}) => {
+			writeFileSync(summary, "");
+			writeFileSync(join(work, "published.json"), response);
 			return spawnSync("bash", ["-e", "-c", commands], {
 				cwd: work, encoding: "utf8", env: {
-					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: join(work, "summary"),
+					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: summary,
 					COMMIT: commit, PLATFORM: "ios", TAG: tag, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag,
 					...hotfix,
 				},
 			});
 		};
-		expect(record(base, "R1", "group-1").status).not.toBe(0);
-		expect(git(bare, ["tag", "--list"])).toBe("");
-		const result = record(base, "R2", "group-2");
+		const group = "a41e5287-504b-4aa3-8530-57c165411a42";
+		const update = { platform: "ios", branch: "production", gitCommitHash: base, group, runtimeVersion: "R2" };
+		const valid = JSON.stringify([update]);
+		for (const [response, candidate] of [
+			[JSON.stringify([{ ...update, runtimeVersion: "R1", message: "private-token" }]), group],
+			[JSON.stringify([{ ...update, group: "private-token\n::error::" }]), "unavailable"],
+			[JSON.stringify([{ ...update, branch: "other", group: "private-token" }]), "unavailable"],
+			[JSON.stringify([update, update]), group],
+			[JSON.stringify([update, { ...update, group: "b41e5287-504b-4aa3-8530-57c165411a42" }]), "unavailable"],
+			[valid + valid, "unavailable"],
+			[valid + "private-token", "unavailable"],
+			['[{"private-token":', "unavailable"],
+		]) {
+			const result = record(base, response);
+			expect(result.status).toBe(1);
+			expect(result.stdout + result.stderr).toBe("");
+			expect(readFileSync(summary, "utf8")).toBe(
+				`- EAS publish response rejected. Candidate group: ${candidate}. Both tags unchanged. Verify in EAS before retrying.\n`,
+			);
+			expect(git(work, ["tag", "--list"])).toBe("");
+			expect(git(bare, ["tag", "--list"])).toBe("");
+		}
+		const publish = (commit, group, hotfix) =>
+			record(commit, JSON.stringify([{ ...update, gitCommitHash: commit, group }]), hotfix);
+		const result = publish(base, "group-2");
 		expect(result.status, result.stderr).toBe(0);
 		expect(git(bare, ["rev-parse", tag])).toBe(base);
 		expect(git(bare, ["for-each-ref", "--format=%(subject)", `refs/tags/${runtimeTag}`])).toBe("eas-group group-2");
@@ -542,7 +564,7 @@ describe("CLI and workflow wiring", () => {
 		const hotfix = { HOTFIX_REF: "release/1.0.0", HOTFIX_BASE: base };
 		git(work, ["checkout", "-qb", hotfix.HOTFIX_REF]);
 		const fix = commitFile(work, "apps/mobile/a.ts", "2", "hotfix");
-		const published = record(fix, "R2", "group-3", hotfix);
+		const published = publish(fix, "group-3", hotfix);
 		expect(published.status, published.stderr).toBe(0);
 		const annotation = (name) => git(bare, [
 			"for-each-ref", "--format=%(objecttype) %(*objectname) %(subject)", `refs/tags/${name}`,
@@ -557,7 +579,7 @@ describe("CLI and workflow wiring", () => {
 		writeFileSync(hook, `#!/bin/sh\nif [ "$1" = "refs/tags/${runtimeTag}" ]; then echo "reject runtime" >&2; exit 1; fi\n`);
 		chmodSync(hook, 0o755);
 		const next = commitFile(work, "apps/mobile/a.ts", "3", "second hotfix");
-		const rejected = record(next, "R2", "group-4", hotfix);
+		const rejected = publish(next, "group-4", hotfix);
 		expect(rejected.status).not.toBe(0);
 		expect(rejected.stderr).toContain("reject runtime");
 		expect(remoteTags()).toBe(before);
