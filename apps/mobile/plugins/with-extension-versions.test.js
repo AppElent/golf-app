@@ -105,6 +105,14 @@ describe("with-extension-versions", () => {
 		expect(addVersionSyncPhases(project)).toContain("Companion");
 	});
 
+	it("finds extensions by their product type, not their name", () => {
+		const project = readProject();
+		targetNamed(project, "ExpoWidgetsTarget").name = "Renamed";
+		targetNamed(project, "watchwidget").productType =
+			'"com.apple.product-type.bundle.unit-test"';
+		expect(addVersionSyncPhases(project).sort()).toEqual(["Renamed", "watch"]);
+	});
+
 	it("throws when no application target is an iOS app", () => {
 		const project = readProject();
 		setSdk(project, APP, "watchos");
