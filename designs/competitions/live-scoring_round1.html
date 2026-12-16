@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Fairway live scoring</title>
+<meta name="claude:search" content="Design study for live golf competition scoring. A clickable prototype with three linked screens: the organiser's phone with a code and QR code, a scorer's phone for strokes per hole, and a live leaderboard. Also shows edge states and the proposed data model.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--fg:var(--foreground,light-dark(#16241c,#f1f5f0));--dim:color-mix(in srgb,var(--fg) 68%,transparent);--rule:color-mix(in srgb,var(--fg) 16%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color:var(--fg);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.page{max-width:1240px;margin:auto;padding:16px 14px 40px}
+@media(min-width:780px){.page{padding-inline:20px}}
+h1,h2,h3,.num{font-family:"Space Grotesk",system-ui,sans-serif}
+h1{font-size:30px;line-height:1.1;margin:0 0 6px;letter-spacing:-.02em}
+.page>h2,.page>section>h2{font-size:21px;margin:44px 0 4px;letter-spacing:-.01em}
+.lead{margin:0;max-width:68ch;color:var(--dim)}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #2f9e63;outline-offset:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 12px;align-items:center}
+.ctl>button{border:1px solid var(--rule);border-radius:99px;min-height:40px;padding:0 15px;font-weight:600;font-size:14px}
+.ctl>button.on{background:var(--fg);color:var(--background,Canvas);border-color:transparent}
+.cap{font-size:14px;color:var(--dim);margin:0 0 8px}
+.cap b{color:var(--fg)}
+
+/* frames: Fairway's own tokens (src/styles.css, apps/mobile tokens) */
+.web{--bg:#f3efe4;--s:#fffdf8;--field:#f3efe4;--line:#e9e2d2;--edge:#80877f;--t:#16241c;--m:#5a6a60;--g:#0f3d2a;--ong:#f3efe4;--cta:#c93f1d;--err:#a73619;--live:#1f6b43;--hit:#dcefdc}
+.ios{--bg:#f3f4ef;--s:#fff;--field:#e7ebe3;--line:rgba(60,62,50,.14);--edge:rgba(26,32,21,.25);--t:#16241c;--m:#506157;--g:#1a7348;--ong:#fff;--cta:#1a7348;--err:#b42332;--live:#1c6b45;--hit:#dcefdc}
+.web,.ios{--e:#17683f;--oe:#fff;--b:#b9e3c7;--ob:#0c3a21;--o1:#f9d6cf;--oo1:#6e1b12;--o2:#ee8c7c;--oo2:#3f0a04;--o3:#b8302a;--oo3:#fff}
+.dark .web{--bg:#08130d;--s:#11201a;--field:#1a2c23;--line:rgba(255,255,255,.14);--edge:#6b7a71;--t:#f1f5f0;--m:#9aaa9f;--g:#22704a;--ong:#f3efe4;--err:#ffa48a;--live:#7fe0a6;--hit:#1d3a2a}
+.dark .ios{--bg:#08130d;--s:#11201a;--field:#1a2c23;--line:rgba(255,255,255,.14);--edge:rgba(255,255,255,.25);--t:#f1f5f0;--m:#9aaa9f;--g:#3fbf7a;--ong:#06110b;--cta:#3fbf7a;--err:#ff6b6b;--live:#7fe0a6;--hit:#1d3a2a}
+.dark .web,.dark .ios{--e:#3fbf7a;--oe:#03130a;--b:#1d5236;--ob:#d6f4e2;--o1:#5c2b26;--oo1:#ffd7cf;--o2:#9c3a2d;--oo2:#fff;--o3:#e45a4b;--oo3:#1a0402}
+.web,.ios{background:var(--bg);color:var(--t)}
+.ios{font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+
+.desk{border:1px solid var(--rule);border-radius:14px;overflow:hidden}
+.bar{display:flex;gap:10px;align-items:center;padding:8px 14px;background:var(--s);border-bottom:1px solid var(--line);font-size:13px;color:var(--m)}
+.bar i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.phones{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px;margin-top:26px}
+.phones>div{max-width:400px;width:100%;margin-inline:auto}
+.phone{height:690px;border:1px solid var(--rule);border-radius:34px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.phone .scroll{flex:1;overflow:auto;scrollbar-width:none}
+.url{margin:12px 16px 8px;background:var(--s);border-radius:12px;padding:7px 12px;font-size:13px;text-align:center;color:var(--m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.foot{padding:12px 16px 18px;background:var(--bg);border-top:1px solid var(--line);flex:none}
+.cta{display:block;width:100%;min-height:50px;border-radius:14px;background:var(--cta);color:#fff;font-weight:700;font-size:16px;padding:6px 12px}
+.ios .cta{color:var(--ong);border-radius:99px}
+.cta:disabled{opacity:.45;cursor:default}
+.sec{display:block;width:100%;min-height:46px;border-radius:14px;border:1px solid var(--edge);font-weight:600;margin-top:8px;font-size:15px}
+.ios .sec{border-radius:99px}
+.pad{padding:8px 16px 20px}
+.box{background:var(--s);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.ios .box{border:0}
+.lab{font-size:13px;color:var(--m);font-weight:600;margin:14px 4px 6px}
+.box .lab{margin-inline:0!important}.lab input,.lab select{margin-top:4px}
+.note{font-size:13px;color:var(--m);margin:8px 4px}
+.row{display:flex;align-items:center;gap:10px;min-height:46px;width:100%;text-align:left;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.row:first-child{border-top:0}
+.row>span:first-child{flex:1}
+.row small{display:block;color:var(--m);font-size:13px}
+.row>b,.row>em{font-style:normal;color:var(--m);font-weight:500;text-align:right}
+.row.act{color:var(--live);font-weight:600}.row.red{color:var(--err);font-weight:600}
+.phone input,.phone select{height:44px;border:1px solid var(--edge);border-radius:10px;background:var(--field);color:var(--t);padding:0 10px;width:100%;font-size:16px;font-weight:500}
+.seg{display:flex;background:var(--field);border-radius:10px;padding:3px}
+.seg button{flex:1;min-height:38px;border-radius:8px;font-size:14px;font-weight:600}
+.seg .on{background:var(--s);box-shadow:0 1px 3px #0002}
+.sw{width:50px;height:30px;border-radius:99px;background:var(--edge);position:relative;flex:none}
+.sw::after{content:"";position:absolute;width:26px;height:26px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .15s}
+.sw.on{background:var(--g)}.sw.on::after{left:22px}
+
+/* leaderboard: one markup, phone to large screen by container width */
+.lb{container-type:inline-size}
+.lb header{background:#0f3d2a;color:#f3efe4;padding:18px 16px}
+.dark .lb header{background:#11301f}
+.lb h3{margin:0;font-size:23px;line-height:1.15;letter-spacing:-.01em;overflow-wrap:anywhere}
+.lb header p{margin:4px 0 0;font-size:14px;color:#cfdccf}
+.tag{display:inline-flex;align-items:center;gap:7px;font-weight:700;color:#7fe0a6}
+.tag::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.tag.done{color:#f3efe4}.tag.off{color:#ffcf8f}
+.grid{display:grid;grid-template-columns:38px minmax(0,1fr) 42px 48px 50px;align-items:center;padding:0 14px}
+.th{font-size:12px;color:var(--m);font-weight:600;min-height:34px;border-bottom:1px solid var(--line)}
+.th span:nth-child(n+3),.pl>*:nth-child(n+3){text-align:center}
+.pl{width:100%;text-align:left;min-height:52px;border-bottom:1px solid var(--line);font-size:15px;background:var(--bg)}
+.pl:hover{background:var(--s)}
+.pl.hit{animation:hit 2.2s}
+@keyframes hit{0%,35%{background:var(--hit)}}
+.pl .nm{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:8px}
+.pl .nm small{display:block;font-weight:400;font-size:12.5px;color:var(--m);overflow:hidden;text-overflow:ellipsis}
+.pl .main{font:700 19px "Space Grotesk"}
+.pl .pos{font:600 15px "Space Grotesk";color:var(--m)}
+.hs{display:none}
+.c{width:25px;height:25px;display:inline-grid;place-items:center;font-size:13px;font-weight:600}
+.c.e{background:var(--e);color:var(--oe);border-radius:50%}.c.b{background:var(--b);color:var(--ob);border-radius:50%}
+.c.o1{background:var(--o1);color:var(--oo1);border-radius:4px}.c.o2{background:var(--o2);color:var(--oo2);border-radius:4px}.c.o3{background:var(--o3);color:var(--oo3);border-radius:4px}
+.c.x{color:var(--m)}
+.card{padding:10px 14px 14px;background:var(--s);border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(9,1fr);gap:8px 2px;text-align:center;font-size:12px;color:var(--m)}
+.card .c{color:var(--t);display:grid;margin:2px auto 0}
+.card .c.e{color:var(--oe)}.card .c.b{color:var(--ob)}.card .c.o1{color:var(--oo1)}.card .c.o2{color:var(--oo2)}.card .c.o3{color:var(--oo3)}
+@container(min-width:900px){
+ .grid{grid-template-columns:52px minmax(150px,1fr) 52px 62px 62px 520px;padding:0 24px}
+ .hs{display:grid;grid-template-columns:repeat(18,1fr);justify-items:center}
+ .lb header{padding:22px 24px;display:flex;justify-content:space-between;align-items:end;gap:20px}
+ .lb h3{font-size:30px}.card{display:none}
+ .pl .main{font-size:22px}.pl{min-height:50px}
+}
+.empty{padding:34px 22px;text-align:center}.empty h3{margin:0 0 6px;font-size:19px}.empty p{margin:0 0 16px;color:var(--m);font-size:15px}
+.sk{height:14px;border-radius:7px;background:var(--line);margin:19px 14px}
+
+.code{font:700 33px "Space Grotesk";letter-spacing:.13em;text-align:center;margin:8px 0 0}
+.qr{width:170px;display:block;margin:auto;background:#fff;border-radius:12px;padding:6px}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px;flex:none;font-size:16px}
+.nav button{color:var(--live);font-weight:600;min-height:44px;min-width:60px;text-align:left}
+.nav b{text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav span{min-width:60px}
+.big{font:700 29px/1.1 "Space Grotesk";letter-spacing:-.02em;margin:6px 0 12px}
+.ios .big{font-family:inherit}
+.hole{display:flex;align-items:center;justify-content:space-between;padding:4px 10px 10px}
+.hole button{width:46px;height:46px;border-radius:50%;background:var(--s);border:1px solid var(--line);font-size:20px}
+.hole button:disabled{opacity:.3}
+.hole div{text-align:center}.hole strong{font:700 24px/1.1 "Space Grotesk";display:block}.hole span{font-size:14px;color:var(--m)}
+.sc{display:grid;grid-template-columns:minmax(0,1fr) 48px 52px 48px;align-items:center;padding:8px 14px 0;background:var(--s);border-bottom:1px solid var(--line)}
+.sc .who{font-weight:650;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc .who small{display:block;font-weight:400;font-size:13px;color:var(--m)}
+.sc>button{width:46px;height:46px;border-radius:50%;background:var(--field);border:1px solid var(--edge);font-size:22px;line-height:1}
+.sc .n{font:700 27px "Space Grotesk";text-align:center}
+.sc .pu{grid-column:2/5;width:auto;height:44px;border:0;background:none;border-radius:0;font-size:13px;font-weight:600;color:var(--live);text-align:right;text-decoration:underline;text-underline-offset:3px}
+.lnk{display:block;margin:0 auto;min-height:44px;padding:0 14px;font-size:14px;font-weight:600;color:var(--live);text-decoration:underline;text-underline-offset:3px}
+.sync{font-size:13.5px;text-align:center;margin:0 0 8px;color:var(--m)}.sync.w{color:var(--err);font-weight:600}
+.holes{display:flex;gap:5px;overflow-x:auto;padding:0 12px 12px;scrollbar-width:none}
+.holes button{flex:none;min-width:44px;height:44px;border-radius:10px;font-size:14px;border:1px solid var(--line)}
+.holes .f{background:var(--b);color:var(--ob);border-color:transparent}.holes .on{outline:2px solid var(--t);outline-offset:-2px;font-weight:700}
+
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:22px 18px;margin-top:16px}
+.st{border:1px solid var(--rule);border-radius:18px;overflow:hidden;height:318px}
+.st .foot{border:0}
+.pick{display:grid;gap:0;margin-top:12px}
+.pick>div{border-top:1px solid var(--rule);padding:14px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.pick h3{margin:0;font-size:17px}.pick p{margin:0;max-width:72ch;font-size:15.5px}.pick .dim{color:var(--dim)}
+@media(min-width:700px){.pick>div{grid-template-columns:230px minmax(0,1fr);column-gap:20px}.pick p{grid-column:2}}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:8px 0 22px;min-width:560px}
+th{text-align:left;font-size:13px;color:var(--dim);font-weight:600}
+td,th{padding:7px 12px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+code{font-size:.92em}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page" id="root">
+<h1>Live scoring voor Fairway</h1>
+<p class="lead">Klikbaar prototype, ronde 1 (APP-1731). Sla bij de scorer een hole op en het scorebord verandert mee. Namen en scores zijn voorbeelden. Par en stroke index komen uit de banencatalogus (Welderen).</p>
+
+<div class="ctl">
+ <button id="play">Laat de andere flights een hole spelen</button>
+ <button id="net">Zet bereik van de scorer uit</button>
+ <button id="sort">Sorteer op punten</button>
+ <button id="theme">Donker</button>
+</div>
+
+<p class="cap"><b>Scorebord</b> op de website. Openbaar, zonder account. Tik op een speler voor de kaart per hole.</p>
+<div class="desk web"><div class="bar"><i></i><i></i><i></i>fairway.appelent.nl/live/K7M4QP</div><div class="lb" id="board"></div></div>
+
+<div class="phones">
+ <div><p class="cap"><b>Organisator</b> in de Fairway-app</p><div class="phone ios" id="app"></div></div>
+ <div><p class="cap"><b>Scorer</b> in de browser, zonder app of account</p><div class="phone web" id="scorer"></div></div>
+</div>
+
+<section><h2>Andere toestanden</h2>
+<p class="lead">Wat mensen zien als het niet gewoon loopt.</p>
+<div class="states" id="states"></div></section>
+
+<section><h2>Keuzes in dit ontwerp</h2>
+<div class="pick">
+ <div><h3>Eén code voor alles</h3><p>Dezelfde code en QR openen het scorebord. Daar staat de knop om scores in te voeren. Je hangt dus één QR op in het clubhuis.</p></div>
+ <div><h3>Flights melden zichzelf aan</h3><p>Jij typt geen deelnemerslijst. Eén speler per flight vult namen, handicaps en tees in en houdt de score bij. Alleen dat toestel en jij kunnen die kaart wijzigen.</p><p class="dim">Nadeel: iedereen met de code kan een flight toevoegen. Daarom kun je aanmelden sluiten en flights verwijderen.</p></div>
+ <div><h3>Stand ten opzichte van handicap</h3><p>De eerste flight heeft anders de hele ochtend de meeste punten, alleen omdat die al verder is. Na 18 holes is de volgorde dezelfde als op punten.</p></div>
+ <div><h3>Eerst Stableford en strokeplay</h3><p>Matchplay, skins, sixes en scramble spelen binnen één flight en passen niet op één scorebord.</p></div>
+ <div><h3>Nog niet in versie 1</h3><p>Je eigen Fairway-ronde met gps telt nog niet automatisch mee: je voert je flight apart in. Dat koppelen is een logische stap 2.</p></div>
+ <div><h3>Zonder bereik</h3><p>Opgeslagen holes wachten in het open tabblad en gaan vanzelf weg zodra er bereik is. Wie het tabblad toch sluit, verliest de holes die nog wachten.</p></div>
+</div></section>
+
+<section><h2>Datamodel</h2>
+<p class="lead">Twee nieuwe tabellen. Bestaande tabellen en rondes veranderen niet, en er is geen migratie.</p>
+<h3>competitions (nieuw)</h3>
+<div class="tw"><table><tr><th>Veld</th><th>Type</th><th>Verplicht</th><th>Betekenis</th></tr>
+<tr><td><code>ownerId</code></td><td>string</td><td>ja</td><td>Organisator (Clerk-gebruiker)</td></tr>
+<tr><td><code>name</code>, <code>date</code></td><td>string</td><td>ja</td><td>Naam (max. 60 tekens) en speeldag (JJJJ-MM-DD)</td></tr>
+<tr><td><code>code</code></td><td>string</td><td>ja</td><td>Unieke code van 6 tekens, zonder 0, 1, I en O</td></tr>
+<tr><td><code>courseName</code></td><td>string</td><td>ja</td><td>Naam van de baan, met lus als die er is</td></tr>
+<tr><td><code>holes</code></td><td>array van {ref, par, strokeIndex}</td><td>ja</td><td>Kopie bij het aanmaken. Een latere baanwijziging verandert de uitslag dus niet</td></tr>
+<tr><td><code>tees</code></td><td>array van {name, courseRating, slopeRating}</td><td>ja</td><td>Kopie van de tees. De eerste is de standaardtee</td></tr>
+<tr><td><code>format</code></td><td>"stableford" of "stroke"</td><td>ja</td><td>Spelvorm</td></tr>
+<tr><td><code>scoring</code></td><td>"net" of "gross"</td><td>ja</td><td>Met of zonder handicap</td></tr>
+<tr><td><code>signupOpen</code></td><td>boolean</td><td>ja</td><td>Kunnen nieuwe flights zich aanmelden</td></tr>
+<tr><td><code>finishedAt</code></td><td>number</td><td>nee</td><td>Afgerond: scores staan vast. Heropenen maakt dit leeg</td></tr></table></div>
+<p class="cap">Indexen: <code>by_owner</code> (jouw wedstrijden, export, verwijderen) en <code>by_code</code> (openbare pagina).</p>
+<h3>competitionFlights (nieuw)</h3>
+<div class="tw"><table><tr><th>Veld</th><th>Type</th><th>Verplicht</th><th>Betekenis</th></tr>
+<tr><td><code>competitionId</code></td><td>id</td><td>ja</td><td>Wedstrijd waar de flight bij hoort</td></tr>
+<tr><td><code>number</code></td><td>number</td><td>ja</td><td>Flightnummer op het scorebord (max. 36 flights)</td></tr>
+<tr><td><code>key</code></td><td>string</td><td>ja</td><td>Geheime sleutel van 128 bits. Wie die heeft, mag deze kaart invullen. Staat nooit in een openbaar antwoord</td></tr>
+<tr><td><code>startHoleIndex</code></td><td>number</td><td>ja</td><td>Starthole, ook voor een shotgunstart</td></tr>
+<tr><td><code>players</code></td><td>1 tot 4 × {name, handicapIndex?, playingHandicap?, tee, results}</td><td>ja</td><td><code>results</code> heeft één waarde per hole: slagen, "nr" (opgepakt) of null (nog niet gespeeld)</td></tr></table></div>
+<p class="cap">Index: <code>by_competition</code>. De stand wordt berekend en nooit opgeslagen.</p>
+<p class="lead">Verwijder je een wedstrijd of je account, dan verdwijnen de flights mee en stopt de link. De wedstrijden zitten in je gegevensexport, zonder de sleutels.</p>
+</section>
+</div>
+<script>
+{
+const QR='M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM12 0h1v1h-1zM17 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM15 1h1v1h-1zM17 1h1v1h-1zM20 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM14 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM17 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM15 5h1v1h-1zM16 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM18 7h1v1h-1zM20 7h1v1h-1zM0 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM15 8h1v1h-1zM17 8h1v1h-1zM18 8h1v1h-1zM19 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM24 8h1v1h-1zM25 8h1v1h-1zM26 8h1v1h-1zM1 9h1v1h-1zM7 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM24 9h1v1h-1zM28 9h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM16 10h1v1h-1zM17 10h1v1h-1zM20 10h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM16 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM22 11h1v1h-1zM24 11h1v1h-1zM25 11h1v1h-1zM27 11h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM23 12h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM0 13h1v1h-1zM1 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM28 13h1v1h-1zM1 14h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM17 14h1v1h-1zM21 14h1v1h-1zM23 14h1v1h-1zM24 14h1v1h-1zM25 14h1v1h-1zM26 14h1v1h-1zM1 15h1v1h-1zM2 15h1v1h-1zM3 15h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM10 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM18 15h1v1h-1zM27 15h1v1h-1zM1 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM11 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM20 16h1v1h-1zM25 16h1v1h-1zM26 16h1v1h-1zM0 17h1v1h-1zM1 17h1v1h-1zM4 17h1v1h-1zM9 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM26 17h1v1h-1zM28 17h1v1h-1zM0 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM21 18h1v1h-1zM22 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM26 18h1v1h-1zM0 19h1v1h-1zM2 19h1v1h-1zM11 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM18 19h1v1h-1zM24 19h1v1h-1zM27 19h1v1h-1zM0 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM15 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM28 20h1v1h-1zM8 21h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM17 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM26 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM13 23h1v1h-1zM16 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM27 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM11 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM16 25h1v1h-1zM17 25h1v1h-1zM18 25h1v1h-1zM19 25h1v1h-1zM21 25h1v1h-1zM25 25h1v1h-1zM26 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM21 26h1v1h-1zM22 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM27 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM9 27h1v1h-1zM11 27h1v1h-1zM12 27h1v1h-1zM13 27h1v1h-1zM14 27h1v1h-1zM15 27h1v1h-1zM18 27h1v1h-1zM20 27h1v1h-1zM22 27h1v1h-1zM25 27h1v1h-1zM27 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM12 28h1v1h-1zM14 28h1v1h-1zM17 28h1v1h-1zM19 28h1v1h-1zM21 28h1v1h-1zM22 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM26 28h1v1h-1z';
+const $=q=>document.querySelector(q),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const HOLES=[[5,11],[4,7],[5,17],[3,13],[4,15],[4,3],[3,9],[4,1],[4,5],[4,14],[3,6],[4,2],[3,16],[5,18],[5,12],[4,10],[4,8],[4,4]].map(([par,si])=>({par,si}));
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const got=(p,i)=>Math.floor(p.hcp/18)+(HOLES[i].si<=p.hcp%18?1:0);
+const roll=(p,i)=>{const r=rnd(),net=HOLES[i].par+got(p,i);return Math.max(2,net+(r<.05?-2:r<.27?-1:r<.65?0:r<.9?1:2))};
+const mk=(n,done,ps)=>({n,players:ps.map(([name,idx,hcp])=>{const p={name,idx,hcp,r:Array(18).fill(null)};for(let i=0;i<done;i++)p.r[i]=roll(p,i);return p})});
+const flights=[mk(1,11,[['Anouk de Wit',8.4,10],['Pieter Smeets',14.2,17],['Joost van den Heuvel',21,25]]),mk(2,6,[['Sanne Vermeer',12.1,15],['Mark Jacobs',18.6,22],['Lisa Bakker',24.3,28],['Tom Hendriks',6.9,8]]),mk(3,8,[['Fleur Peters',15.5,19],['Bas Willems',10.3,12],['Koen Mulder',27.8,33]]),mk(4,4,[['Iris Kok',19.4,23],['Daan Visser',11.7,14]])];
+const ME=flights[1];
+const st={net:true,sort:'hcp',open:null,sc:'board',hole:6,draft:null,app:'share',signup:true,fin:false,hits:[],wait:[],copied:false};
+const served=new Map();const sync=()=>flights.forEach(f=>f.players.forEach(p=>served.set(p,[...p.r])));sync();
+const pts=(p,i,v)=>typeof v==='number'?Math.max(0,2+HOLES[i].par+got(p,i)-v):0;
+const sum=(p,r)=>{let t=0,s=0;r.forEach((v,i)=>{if(v!=null){t++;s+=pts(p,i,v)}});return{thru:t,pts:s,rel:s-2*t}};
+const sign=n=>n>0?'+'+n:n<0?'−'+-n:'0';
+const cls=(v,i)=>{if(v==null)return'';if(v==='nr')return'x';const d=v-HOLES[i].par;return d<=-2?'e':d===-1?'b':d===0?'':d===1?'o1':d===2?'o2':'o3'};
+const cell=(v,i)=>`<i class="c ${cls(v,i)}" style="font-style:normal">${v==null?'·':v==='nr'?'×':v}</i>`;
+function ranked(){const l=flights.flatMap(f=>f.players.map(p=>({p,f,r:served.get(p),...sum(p,served.get(p))})));
+ const k=x=>st.sort==='hcp'?x.rel:x.pts;l.sort((a,b)=>k(b)-k(a)||b.thru-a.thru);
+ l.forEach(x=>{const same=l.filter(y=>k(y)===k(x)).length,pos=l.findIndex(y=>k(y)===k(x))+1;x.pos=(same>1?'T':'')+pos});return l}
+function board(o={}){const l=o.rows??ranked();const tag=o.fin??st.fin?'<span class="tag done">Einduitslag</span>':o.off?'<span class="tag off">Geen verbinding</span>':'<span class="tag">Live</span>';
+ return `<header><div><h3>${esc(o.name??'Decembercup 2026')}</h3><p>Welderen · Stableford netto · za 19 dec</p></div><p>${tag}</p></header>
+ ${o.body??`<div class="grid th"><span>#</span><span>Speler</span><span>Holes</span><span>Hcp ±</span><span>Punten</span><span class="hs">${HOLES.map((_,i)=>`<span>${i+1}</span>`).join('')}</span></div>
+ ${l.map(x=>`<button class="pl grid ${st.hits.includes(x.p)?'hit':''}" data-p="${esc(x.p.name)}" aria-expanded="${st.open===x.p.name}"><span class="pos">${x.thru?x.pos:'–'}</span><span class="nm">${esc(x.p.name)}<small>Flight ${x.f.n} · hcp ${String(x.p.idx).replace('.',',')}</small></span><span>${x.thru===18?'Klaar':x.thru}</span><span class="${st.sort==='hcp'?'main':''}">${sign(x.rel)}</span><span class="${st.sort==='hcp'?'':'main'}">${x.pts}</span><span class="hs">${x.r.map((v,i)=>cell(v,i)).join('')}</span></button>${st.open===x.p.name?`<div class="card">${x.r.map((v,i)=>`<div>${i+1}${cell(v,i)}</div>`).join('')}</div>`:''}`).join('')}`}`}
+function drawBoard(){const el=$('#board');const old=new Map([...el.querySelectorAll('.pl')].map(n=>[n.dataset.p,n.getBoundingClientRect().top]));
+ el.innerHTML=board();const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ if(!calm)el.querySelectorAll('.pl').forEach(n=>{const o=old.get(n.dataset.p);if(o==null)return;const d=o-n.getBoundingClientRect().top;if(d)n.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:550,easing:'cubic-bezier(.2,.8,.2,1)'})})}
+const url=t=>`<div class="url">${t}</div>`;
+const draftFor=h=>ME.players.map(p=>p.r[h]??HOLES[h].par);
+function drawScorer(){const el=$('#scorer');
+ if(st.sc==='board'){el.innerHTML=url('fairway.appelent.nl/live/K7M4QP')+`<div class="scroll"><div class="lb">${board()}</div></div><div class="foot">${st.fin?'<p class="sync">De organisator heeft de wedstrijd afgerond.</p>':`<button class="cta" data-s="score">Verder met flight 2 · hole ${Math.min(18,next()+1)}</button>${st.signup?'<button class="sec" data-s="join">Andere flight aanmelden</button>':''}`}</div>`;return}
+ if(st.sc==='join'){el.innerHTML=url('fairway.appelent.nl/live/K7M4QP')+`<div class="scroll"><div class="pad"><div class="big">Je flight</div>
+ ${[['Ruben Maas','9,8','Geel · heren'],['Eva Scholten','16,4','Rood · dames']].map(([n,h,t],i)=>`<div class="box"><label class="lab" style="margin-top:0;display:block">Speler ${i+1}<input value="${n}" aria-label="Naam speler ${i+1}"></label><div style="display:grid;grid-template-columns:104px 1fr;gap:10px;margin-top:8px"><label class="lab" style="margin:0">Handicap<input value="${h}" inputmode="decimal"></label><label class="lab" style="margin:0">Tee<select>${['Geel · heren','Rood · dames','Wit · heren','Blauw · dames'].map(x=>`<option ${x===t?'selected':''}>${x}</option>`).join('')}</select></label></div></div>`).join('')}
+ <button class="sec">Speler toevoegen</button><label class="lab" style="display:block">Starthole<select>${HOLES.map((_,i)=>`<option>Hole ${i+1}</option>`).join('')}</select></label>
+ <p class="note">Geen handicap? Laat het veld leeg, dan telt de brutoscore. Iedereen met de code ziet de namen, handicaps en scores.</p></div></div><div class="foot"><button class="cta" data-s="score">Flight aanmelden</button><button class="sec" data-s="board">Terug naar scorebord</button></div>`;return}
+ const h=st.hole,H=HOLES[h];st.draft??=draftFor(h);const w=st.wait.length;
+ el.innerHTML=url('fairway.appelent.nl/live/K7M4QP/score')+`<div class="hole"><button data-h="${h-1}" ${h?'':'disabled'} aria-label="Vorige hole">‹</button><div><strong>Hole ${h+1}</strong><span>Par ${H.par} · stroke index ${H.si}</span></div><button data-h="${h+1}" ${h<17?'':'disabled'} aria-label="Volgende hole">›</button></div>
+ <div class="holes">${HOLES.map((_,i)=>`<button data-h="${i}" class="${ME.players[0].r[i]!=null?'f':''} ${i===h?'on':''}" aria-label="Hole ${i+1}${ME.players[0].r[i]!=null?', ingevuld':''}">${i+1}</button>`).join('')}</div>
+ <div class="scroll">${ME.players.map((p,i)=>{const v=st.draft[i],g=got(p,h),nr=v==='nr';return`<div class="sc"><div class="who">${esc(p.name)}<small>${g?`${g} slag${g>1?'en':''} mee · `:''}${pts(p,h,v)} ${pts(p,h,v)===1?'punt':'punten'}</small></div><button data-d="${i},-1" aria-label="Minder slagen voor ${esc(p.name)}" ${nr||v<=1?'disabled':''}>−</button><div class="n" aria-live="polite">${nr?'×':v}</div><button data-d="${i},1" aria-label="Meer slagen voor ${esc(p.name)}" ${nr?'disabled':''}>+</button><button class="pu" data-nr="${i}">${nr?'Toch slagen invullen':'Opgepakt'}</button></div>`}).join('')}</div>
+ <div class="foot"><p class="sync ${w?'w':''}" role="status" style="margin:0">${w?`${w} hole${w>1?'s':''} nog niet verzonden. Houd deze pagina open.`:'Alles staat op het scorebord.'}</p><button class="lnk" data-s="board">Scorebord bekijken</button><button class="cta" data-save ${st.fin?'disabled':''}>${h<17?`Opslaan en naar hole ${h+2}`:'Opslaan en scorebord bekijken'}</button></div>`;
+ el.querySelector('.holes .on')?.scrollIntoView({block:'nearest',inline:'center'})}
+const next=()=>{const i=ME.players[0].r.indexOf(null);return i<0?17:i};
+function drawApp(){const el=$('#app');
+ if(st.app==='new'){el.innerHTML=`<div class="nav"><button data-a="share">Annuleer</button><b>Nieuwe wedstrijd</b><span></span></div><div class="scroll"><div class="pad"><div class="lab">Naam</div><input value="Decembercup 2026" aria-label="Naam"><div class="lab">Baan</div><div class="box"><div class="row"><span>Baan</span><b>Welderen</b></div><div class="row"><span>Holes</span><b>18 holes</b></div><div class="row"><span>Standaardtee</span><b>Geel · heren</b></div><div class="row"><span>Datum</span><b>za 19 dec</b></div></div><div class="lab">Spelvorm</div><div class="seg"><button class="on">Stableford</button><button>Strokeplay</button></div><div class="lab">Score</div><div class="seg"><button class="on">Netto</button><button>Bruto</button></div><p class="note">Spelers kiezen bij het aanmelden zelf hun tee. Daarna verandert de baan niet meer.</p></div></div><div class="foot"><button class="cta" data-a="share">Wedstrijd maken</button></div>`;return}
+ el.innerHTML=`<div class="nav"><button data-a="new">‹ Start</button><b>Wedstrijd</b><span></span></div><div class="scroll"><div class="pad"><div class="big">Decembercup 2026</div>
+ <div class="box"><svg class="qr" viewBox="-2 -2 33 33" role="img" aria-label="QR-code naar het scorebord"><path d="${QR}" fill="#000"/></svg><div class="code">K7M 4QP</div><p class="note" style="text-align:center;margin-bottom:12px">Scan de code of ga naar fairway.appelent.nl/live</p><button class="cta" data-share>${st.copied?'Deelvenster geopend':'Uitnodiging delen'}</button></div>
+ <div class="lab">${flights.length} flights · ${flights.reduce((n,f)=>n+f.players.length,0)} spelers</div><div class="box">${flights.map(f=>`<button class="row"><span>Flight ${f.n}<small>${f.players.map(p=>esc(p.name.split(' ')[0])).join(', ')}</small></span><em>${sum(f.players[0],served.get(f.players[0])).thru} holes ›</em></button>`).join('')}<button class="row act"><span>Mijn flight toevoegen</span></button></div><p class="note">Open een flight om scores te corrigeren, de scorelink opnieuw te sturen of de flight te verwijderen.</p>
+ <div class="box"><button class="row" data-signup role="switch" aria-checked="${st.signup}"><span>Aanmelden open<small>Nieuwe flights kunnen meedoen</small></span><i class="sw ${st.signup?'on':''}"></i></button><button class="row act"><span>Scorebord openen</span></button><button class="row act" data-fin><span>${st.fin?'Wedstrijd heropenen':'Wedstrijd afronden'}</span></button><button class="row red"><span>Wedstrijd verwijderen</span></button></div></div></div>`}
+function drawStates(){const B=(t,b)=>`<div><p class="cap">${t}</p><div class="st web">${b}</div></div>`;const lb=o=>`<div class="lb">${board(o)}</div>`;const l=ranked();
+ const long={...l[0],p:{...l[0].p,name:'Maximiliaan van Oldenbarnevelt-de Graaf'}};
+ $('#states').innerHTML=[
+ B('<b>Nog geen flights</b>',lb({body:'<div class="empty"><h3>Nog niemand aangemeld</h3><p>Eén speler per flight houdt de score bij.</p><button class="cta">Mijn flight aanmelden</button></div>'})),
+ B('<b>Laden</b>',lb({body:'<div class="sk"></div>'.repeat(5)})),
+ B('<b>Code klopt niet</b>',`<div class="empty" style="padding-top:44px"><h3>Deze wedstrijd bestaat niet</h3><p>Controleer de code of vraag de organisator om een nieuwe link.</p><input aria-label="Code" value="K7M 4QR" style="height:48px;width:100%;text-align:center;font:700 20px 'Space Grotesk';letter-spacing:.1em;border:1px solid var(--edge);border-radius:12px;background:var(--field);margin-bottom:10px"><button class="cta">Openen</button></div>`),
+ B('<b>Scorebord zonder verbinding</b>, laatste stand blijft staan',lb({off:true,rows:l.slice(0,4)})),
+ B('<b>Aanmelden gesloten</b>',`<div class="empty" style="padding-top:60px"><h3>Aanmelden is gesloten</h3><p>De organisator neemt geen nieuwe flights meer aan. Je kunt de stand wel volgen.</p><button class="cta">Naar het scorebord</button></div>`),
+ B('<b>Afgerond</b>, met een lange naam',lb({fin:true,name:'Clubkampioenschap heren en dames senioren 2026',rows:[long,...l.slice(1,3)]})),
+ B('<b>Scorer op een ander toestel</b>',`<div class="empty" style="padding-top:50px"><h3>Deze kaart hoort bij een ander toestel</h3><p>Vraag de organisator om de scorelink van je flight. Daarmee ga je hier verder.</p><button class="cta">Naar het scorebord</button></div>`),
+ B('<b>Opslaan mislukt</b>, invoer blijft staan',`<div class="sc" style="margin-top:34px"><div class="who">Sanne Vermeer<small>1 slag mee · 2 punten</small></div><button aria-label="Minder">−</button><div class="n">5</div><button aria-label="Meer">+</button></div><div class="sc"><div class="who">Mark Jacobs<small>1 slag mee · 1 punt</small></div><button aria-label="Minder">−</button><div class="n">6</div><button aria-label="Meer">+</button></div><div class="foot"><p class="sync w">Hole 7 is niet opgeslagen. Je invoer staat er nog.</p><button class="cta">Opnieuw proberen</button></div>`)].join('')}
+function draw(){drawBoard();drawScorer();drawApp();drawStates()}
+const flush=()=>{st.wait=[];ME.players.forEach(p=>served.set(p,[...p.r]));st.hits=[...ME.players]};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;st.hits=[];
+ if(d.p){st.open=st.open===d.p?null:d.p;draw();return}
+ if(d.s){st.sc=d.s;if(d.s==='score'){st.hole=next();st.draft=null}}
+ else if(d.h!=null){st.hole=+d.h;st.draft=null}
+ else if(d.d){const[i,n]=d.d.split(',').map(Number);st.draft[i]=Math.max(1,st.draft[i]+n)}
+ else if(d.nr!=null){st.draft[d.nr]=st.draft[d.nr]==='nr'?HOLES[st.hole].par+2:'nr'}
+ else if(d.save!=null){ME.players.forEach((p,i)=>p.r[st.hole]=st.draft[i]);if(!st.wait.includes(st.hole))st.wait.push(st.hole);if(st.net)flush();if(st.hole<17)st.hole++;else st.sc='board';st.draft=null}
+ else if(d.a)st.app=d.a;
+ else if(d.share!=null)st.copied=true;
+ else if(d.signup!=null)st.signup=!st.signup;
+ else if(d.fin!=null)st.fin=!st.fin;
+ else if(b.id==='play'){flights.forEach(f=>{if(f===ME)return;const i=f.players[0].r.indexOf(null);if(i<0)return;f.players.forEach(p=>{p.r[i]=roll(p,i);served.set(p,[...p.r]);st.hits.push(p)})})}
+ else if(b.id==='net'){st.net=!st.net;b.classList.toggle('on',!st.net);b.textContent=st.net?'Zet bereik van de scorer uit':'Bereik is uit. Zet weer aan';if(st.net&&st.wait.length)flush()}
+ else if(b.id==='sort'){st.sort=st.sort==='hcp'?'pts':'hcp';b.textContent=st.sort==='hcp'?'Sorteer op punten':'Sorteer op handicap'}
+ else if(b.id==='theme'){const on=$('#root').classList.toggle('dark');b.textContent=on?'Licht':'Donker'}
+ else return;
+ const sc=$('#app .scroll')?.scrollTop;draw();if(!d.a&&sc)$('#app .scroll').scrollTop=sc});
+st.sc='score';draw();
+}
+</script>
+</body>
+</html>
