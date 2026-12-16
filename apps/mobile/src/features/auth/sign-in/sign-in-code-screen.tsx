@@ -1,5 +1,4 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
 import { EmailCodeForm } from "../components/email-code-form";
 import { emailFromParam } from "./email-param";
 import { useEmailCodeSignIn } from "./use-email-code-sign-in";
@@ -17,15 +16,10 @@ export function SignInCodeScreen() {
 		busy,
 		error,
 	} = useEmailCodeSignIn();
-	// Fixed at mount: verifying or starting over changes the status while this
-	// screen is still showing.
-	const [purpose] = useState<"email" | "confirm">(
-		confirming ? "confirm" : "email",
-	);
 
 	return (
 		<EmailCodeForm
-			purpose={purpose}
+			confirming={confirming}
 			email={emailFromParam(email)}
 			busy={busy}
 			error={error}

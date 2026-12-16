@@ -38,6 +38,9 @@ export function SignInScreen() {
 		},
 	);
 	const { email } = form.values;
+	// Leaving or starting another attempt mid-request would let `openCode` push
+	// over the wrong screen.
+	const working = busy || emailCode.busy;
 
 	function openCode(sentTo: string) {
 		router.push({
@@ -67,7 +70,7 @@ export function SignInScreen() {
 				<>
 					<AuthLink
 						label={t.resetPassword.forgot}
-						disabled={busy || emailCode.busy}
+						disabled={working}
 						onPress={() =>
 							router.push({
 								pathname: "/forgot-password",
@@ -75,10 +78,15 @@ export function SignInScreen() {
 							})
 						}
 					/>
-					<AuthLink label={copy.emailCode} onPress={sendCode} />
+					<AuthLink
+						label={copy.emailCode}
+						disabled={working}
+						onPress={sendCode}
+					/>
 					<AuthLink
 						prompt={copy.noAccount}
 						label={copy.createAccount}
+						disabled={working}
 						onPress={() => router.replace("/sign-up")}
 					/>
 					{devLogin ? (
@@ -100,13 +108,13 @@ export function SignInScreen() {
 
 			<AuthSubmit
 				label={copy.submit}
-				busy={busy || emailCode.busy}
+				busy={working}
 				disabled={!(credentialsReady(form.values) || form.editing)}
 				onPress={form.press}
 				testID="sign-in-submit"
 			/>
 
-			<SocialButtons />
+			<SocialButtons disabled={working} />
 		</AuthScreen>
 	);
 }

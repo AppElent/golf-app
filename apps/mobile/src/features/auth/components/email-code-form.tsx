@@ -1,7 +1,8 @@
 /**
- * The code half of an emailed-code flow, shared by passwordless sign-in and
- * sign-up verification. The flow has already sent the code: sending from a
- * mount would re-send on every remount, and Clerk rate-limits that.
+ * The code half of an emailed-code flow, shared by passwordless sign-in,
+ * password sign-in that asks for a second code, and sign-up verification. The
+ * flow has already sent the code: sending from a mount would re-send on every
+ * remount, and Clerk rate-limits that.
  */
 import { useState } from "react";
 import { fmt, useI18n } from "../../../i18n";
@@ -16,7 +17,7 @@ import {
 const CODE_LENGTH = 6;
 
 export function EmailCodeForm({
-	purpose = "email",
+	confirming = false,
 	email,
 	busy,
 	error,
@@ -26,8 +27,8 @@ export function EmailCodeForm({
 	resendDisabled,
 	onChangeEmail,
 }: {
-	/** `confirm`: the code confirms a password sign-in, not the address. */
-	purpose?: "email" | "confirm";
+	/** The code confirms a password sign-in, not the address. */
+	confirming?: boolean;
 	email: string | undefined;
 	busy: boolean;
 	error: string | null;
@@ -39,7 +40,6 @@ export function EmailCodeForm({
 }) {
 	const copy = useI18n().t.verifyEmail;
 	const [code, setCode] = useState("");
-	const confirming = purpose === "confirm";
 	const ready = code.length === CODE_LENGTH;
 
 	return (
@@ -55,7 +55,12 @@ export function EmailCodeForm({
 						onPress={onResend}
 						disabled={resendDisabled}
 					/>
-					<AuthLink label={copy.changeEmail} onPress={onChangeEmail} />
+					{/* A request still in flight would bring the dropped attempt back. */}
+					<AuthLink
+						label={copy.changeEmail}
+						onPress={onChangeEmail}
+						disabled={busy || resendDisabled}
+					/>
 				</>
 			}
 		>

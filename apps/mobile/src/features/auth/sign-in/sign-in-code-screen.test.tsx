@@ -129,6 +129,26 @@ it("sends a new second-factor code", async () => {
 	expect(screen.getByText(copy.resent)).toBeTruthy();
 });
 
+it("keeps to the second factor after a failed finalize()", async () => {
+	mockSignIn.finalize.mockResolvedValueOnce({
+		error: { code: "network_error" },
+	});
+	await renderScreen();
+	await enter("424242");
+	await press(copy.resend);
+	expect(mockSignIn.mfa.sendEmailCode).toHaveBeenCalledTimes(1);
+	expect(mockSignIn.emailCode.sendCode).not.toHaveBeenCalled();
+});
+
+it("cannot drop the attempt while a code is being checked", async () => {
+	mockSignIn.mfa.verifyEmailCode.mockReturnValue(new Promise(() => {}));
+	await renderScreen();
+	await enter("424242");
+	await press(copy.changeEmail);
+	expect(mockSignIn.reset).not.toHaveBeenCalled();
+	expect(mockBack).not.toHaveBeenCalled();
+});
+
 it("drops the attempt for a different email", async () => {
 	await renderScreen();
 	await press(copy.changeEmail);
