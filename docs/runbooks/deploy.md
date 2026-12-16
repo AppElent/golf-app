@@ -30,7 +30,7 @@ its own backend.
    app's `production` channel is published once a day from what soaked on
    `preview` ([production updates](mobile.md#production-updates)).
 
-This follows the [releases standard](https://github.com/AppElent/developer-home/blob/main/standards/releases.md):
+This follows the [releases standard](https://github.com/AppElent/developer-home/blob/main/toolkit/standards/releases.md):
 web and backend ship one merge at a time, never batched.
 
 **Exception to that standard:** staging web uses the production Convex
