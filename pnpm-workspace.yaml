@@ -38,13 +38,15 @@ virtualStoreDirMaxLength: 60
 # Install before `pnpm run <script>` when node_modules is stale.
 verifyDepsBeforeRun: install
 
-# APP-71 (2026-11-13): @expo/fingerprint 0.21.7 drops every Expo module from the
-# Android fingerprint (it throws on expo-widgets' Maven-only gradle plugin, which
-# has no sourceDir). Fixed in 0.21.8. Remove once `expo` is 58.0.22 or later,
-# which requires ^0.21.8 itself.
-overrides:
-  "@expo/fingerprint": "^0.21.8"
+# APP-1652 / APP-1303: Apple Targets imports this at config load but lists it
+# only for development. Reuse Expo's copy even when pnpm doesn't hoist it.
+# 2026-12-15: Remove when Apple Targets declares @expo/image-utils at runtime.
+packageExtensions:
+  "@bacons/apple-targets@5.0.0":
+    dependencies:
+      "@expo/image-utils": "0.12.7"
 
+overrides:
 # APP-178 (2026-11-16): security floors for transitive packages flagged by
 # Dependabot (critical/high). Each stays inside the major the parent asks for.
 # Most come from eas-cli, Expo build tooling, jsdom and devtools, which run at
@@ -67,7 +69,8 @@ overrides:
 # by Dependabot. Build/dev tooling only; remove once no parent resolves below it.
   # Alerts 103-106: @expo/cli, @expo/code-signing-certificates, @expo/pkcs12,
   # eas-cli, and jks-js all use major 1 (supersedes the APP-178 <1.4.1 floor).
-  "node-forge@>=1 <1.4.3": "^1.4.3"
+  # APP-1722 (2026-12-15): alert 116 raises the floor, including eas-cli’s 1.3.1 pin.
+  "node-forge@>=1 <1.4.4": "^1.4.4"
   # Alert 12: eas-cli pins 2.6.0; @expo/steps and vite ask for ^2.4.
   "yaml@>=2 <2.8.3": "^2.8.3"
   # Alert 6: eas-cli pins 8.11.0; @segment/ajv-human-errors and ajv-formats ask for ^8.0.0.

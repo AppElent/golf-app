@@ -1,6 +1,11 @@
 export interface Club {
 	name: string;
 	carryMeters: number;
+	totalMeters?: number;
+}
+
+export function playingDistance(club: Club) {
+	return club.totalMeters ?? club.carryMeters;
 }
 
 export function suggestClub(
@@ -9,10 +14,11 @@ export function suggestClub(
 ): Club | null {
 	if (clubs.length === 0) return null;
 	return clubs.reduce((best, club) => {
-		const diff = Math.abs(club.carryMeters - targetMeters);
-		const bestDiff = Math.abs(best.carryMeters - targetMeters);
+		const diff = Math.abs(playingDistance(club) - targetMeters);
+		const bestDiff = Math.abs(playingDistance(best) - targetMeters);
 		if (diff < bestDiff) return club;
-		if (diff === bestDiff && club.carryMeters > best.carryMeters) return club;
+		if (diff === bestDiff && playingDistance(club) > playingDistance(best))
+			return club;
 		return best;
 	});
 }

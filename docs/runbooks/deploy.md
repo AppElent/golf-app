@@ -5,7 +5,9 @@ description: Read before changing how the web app and Convex reach staging or pr
 
 # Deploys
 
-A merge to `main` runs **Deploy** (`.github/workflows/deploy.yml`), which calls
+The [Deploy trigger](../../.github/workflows/deploy.yml) excludes pushes confined to designs, documentation and root Markdown. PR checks still run. See the [factory runbook](https://github.com/AppElent/developer-home/blob/main/RUNBOOK.md) for merge authority.
+
+A shipping merge to `main` runs **Deploy** (`.github/workflows/deploy.yml`), which calls
 `deploy-web.yml` once per target:
 
 1. **checks**: `ci.yml` (Biome, typecheck, tests, build).
@@ -17,11 +19,6 @@ A merge to `main` runs **Deploy** (`.github/workflows/deploy.yml`), which calls
    Environment only restricts deploys to `main`; it has no required reviewer),
    deploys production Convex, syncs the course catalog, and ships the `golf-app`
    Worker on https://fairway.appelent.nl, then the same smoke and version check.
-
-Because a merge ships to production and mobile without a stop, the approval is
-the merge itself: a change that is `high` or could block the installed mobile
-apps waits for Eric's yes on a decision card before it merges (factory
-[runbook](https://github.com/AppElent/developer-home/blob/main/RUNBOOK.md)).
 
 Between steps 2 and 3, staging runs new frontend code against the backend
 production last shipped. A change that needs new Convex functions works on

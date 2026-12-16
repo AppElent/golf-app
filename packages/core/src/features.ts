@@ -277,7 +277,11 @@ export const FEATURES = defineFeatures([
 		platforms: ["mobile"],
 		reason: WEB_RETIRED,
 		routes: {
-			mobile: ["(app)/(tabs)/profile/clubs", "(app)/(tabs)/profile/club"],
+			mobile: [
+				"(app)/(tabs)/profile/clubs",
+				"(app)/(tabs)/profile/club",
+				"(app)/(tabs)/profile/club-history",
+			],
 		},
 	},
 

@@ -80,7 +80,7 @@ export function offlineRound(
 			isRecord(settings) && (settings.units === "m" || settings.units === "yd")
 				? settings.units
 				: DEFAULT_UNITS;
-		const clubs = read(account, "clubs:list", {});
+		const clubs = read(account, "clubs:list", { exact: true });
 		return {
 			account,
 			active,

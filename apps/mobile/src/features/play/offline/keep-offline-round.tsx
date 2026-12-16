@@ -18,6 +18,6 @@ export function KeepOfflineRound() {
 		active ? { courseId: active.round.courseId } : "skip",
 	);
 	useQuery(api.settings.get, active ? {} : "skip");
-	useQuery(api.clubs.list, active ? {} : "skip");
+	useQuery(api.clubs.list, active ? { exact: true } : "skip");
 	return null;
 }

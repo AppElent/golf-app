@@ -27,7 +27,7 @@ export function ClubsScreen() {
 	const router = useRouter();
 	const confirm = useConfirm();
 	const toast = useToast();
-	const clubs = useLiveQuery(api.clubs.list);
+	const clubs = useLiveQuery(api.clubs.list, { exact: true });
 	const remove = useMutation(api.clubs.remove);
 	const reorder = useMutation(api.clubs.reorder);
 	const create = useMutation(api.clubs.create);
@@ -113,6 +113,7 @@ export function ClubsScreen() {
 	async function onDelete(club: Doc<"clubs">) {
 		const ok = await confirm({
 			title: fmt(t.clubs.deleteTitle, { name: club.name }),
+			message: t.clubs.deleteHistory,
 			confirmLabel: t.clubs.delete,
 			destructive: true,
 		});
@@ -137,6 +138,11 @@ export function ClubsScreen() {
 									illustration: <ClubPicture kind={kind} />,
 									label: t.clubs.kinds[kind],
 								}}
+								secondary={
+									club.totalMeters === undefined
+										? undefined
+										: `${t.clubs.total} ${formatDistance(club.totalMeters, units)}`
+								}
 								value={formatDistance(club.carryMeters, units)}
 								chevron
 								onPress={() =>

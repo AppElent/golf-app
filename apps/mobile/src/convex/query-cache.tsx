@@ -59,6 +59,9 @@ import {
 } from "./last-known";
 import { PERSISTED } from "./persisted";
 
+// Convex manages the live page subscriptions. Never seed these from disk.
+export { usePaginatedQuery } from "convex/react";
+
 const EXPIRATION_MS = 5 * 60_000;
 const MAX_IDLE_ENTRIES = 20;
 

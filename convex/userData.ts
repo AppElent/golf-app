@@ -67,6 +67,12 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		pageSize: 100,
 		references: (s) => ({ courses: [s.homeCourseId] }),
 	},
+	clubDistanceChanges: {
+		kind: "owned",
+		index: "by_user",
+		field: "userId",
+		pageSize: 200,
+	},
 	clubs: { kind: "owned", index: "by_user", field: "userId", pageSize: 200 },
 	// 20 rounds of up to 36 holes for 4 players stay far below the read limits.
 	rounds: {
@@ -190,9 +196,11 @@ export async function purgeUserData(
 	ctx: MutationCtx,
 	userId: string,
 	budget = PURGE_BATCH,
+	legacyHistoryScheduled = false,
 ): Promise<{ done: boolean }> {
 	let left = budget;
 	for (const table of [...OWNED_TABLES, ...RECEIPT_TABLES]) {
+		if (legacyHistoryScheduled && table === "clubDistanceChanges") continue;
 		const owned = USER_DATA[table] as Owned<TableNames> | Receipt<TableNames>;
 		const children = childTables(table).map((child) => ({
 			table: child,

@@ -10,7 +10,14 @@ import { greenNumbers, type HoleAnchors } from "@fairway/core/hole-view";
 import type { LiveActivity } from "expo-widgets";
 import { Platform } from "react-native";
 import { reportLiveCardRefused } from "../../../monitoring/report";
-import HoleActivity, { type HoleActivityProps } from "./hole-activity";
+import type { HoleActivityProps } from "./hole-activity";
+
+// Importing the widget constructs its iOS-only native factory. Load it only
+// after the platform checks, so Android can start even without that module.
+function holeActivity() {
+	const widget: typeof import("./hole-activity") = require("./hole-activity");
+	return widget.default;
+}
 
 export type LiveHole = {
 	anchors: HoleAnchors;
@@ -148,7 +155,7 @@ function start(
 	url: string,
 ): LiveActivity<HoleActivityProps> | null {
 	try {
-		return HoleActivity.start(props, url);
+		return holeActivity().start(props, url);
 	} catch (error) {
 		const reason = errorClass(error);
 		if (reason !== SWITCHED_OFF) reportLiveCardRefused(reason);
@@ -166,7 +173,7 @@ function errorClass(error: unknown): string {
 /** Running activities from an earlier launch: keep the first, end the rest. */
 function adopt(): LiveActivity<HoleActivityProps> | null {
 	try {
-		const [first, ...rest] = HoleActivity.getInstances();
+		const [first, ...rest] = holeActivity().getInstances();
 		for (const extra of rest) void extra.end("immediate").catch(() => {});
 		return first ?? null;
 	} catch {

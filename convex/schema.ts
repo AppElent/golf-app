@@ -86,10 +86,25 @@ export default defineSchema({
 		handicapIndex: v.optional(v.number()),
 	}).index("by_user", ["userId"]),
 
+	clubDistanceChanges: defineTable({
+		userId: v.string(),
+		clubId: v.id("clubs"),
+		carryMeters: v.number(),
+		totalMeters: v.optional(v.number()),
+		source: v.union(v.literal("entered"), v.literal("measured")),
+		shots: v.optional(v.number()),
+		at: v.optional(v.number()),
+		ordinal: v.optional(v.number()),
+	})
+		.index("by_club_carry", ["clubId", "carryMeters"])
+		.index("by_club", ["clubId", "at"])
+		.index("by_user", ["userId"]),
+
 	clubs: defineTable({
 		userId: v.string(),
 		name: v.string(),
 		carryMeters: v.number(),
+		totalMeters: v.optional(v.number()),
 		sortOrder: v.number(),
 	}).index("by_user", ["userId"]),
 
