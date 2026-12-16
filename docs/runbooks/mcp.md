@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when connecting to, operating, or changing the Fairway MCP server.
-version: 2.0.0
+version: 2.0.1
 ---
 
 # Fairway MCP
@@ -44,7 +44,7 @@ On the shared production instance, the same client can connect to several apps.
   client every scope in the [Clerk scope registry](../standards/mcp/clerk-scopes.json).
   Name the client and list the missing scopes. Wait for that change before
   connecting the next app.
-- Add a new scope to `standards/mcp/clerk-scopes.json` in developer-home
+- Add a new scope to `toolkit/standards/mcp/clerk-scopes.json` in developer-home
   in the same PR that creates it in Clerk. Add it to every existing CIMD client.
 
 ## How a request is authorized

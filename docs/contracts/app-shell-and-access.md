@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing sign-in, the web app shell, or who may read or write a user's data in Convex.
-version: 1.6.1
+version: 1.6.2
 status: current
 ---
 
@@ -45,7 +45,7 @@ signing in with Clerk.
   with it. Unsigned or badly signed deliveries get 401 and do nothing; other
   events get 200 and do nothing.
 - **Account portal:** `convex/accountPortal.ts` serves account.appelent.nl
-  (developer-home `standards/account-portal.md`, contract 1): `summary`
+  (developer-home `toolkit/standards/account-portal.md`, contract 1): `summary`
   (counts per kind, capped at 1,000 reads, `null` when Fairway holds nothing),
   `deletionBlocker` (always `null`: nothing blocks deleting Fairway data) and
   `exportPage` (the in-app export's rows, page by page, behind an opaque

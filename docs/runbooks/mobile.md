@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 2.2.0
+version: 2.2.1
 ---
 
 # Mobile app (Fairway)
@@ -102,7 +102,7 @@ installed preview app) is written from `staging`: `pnpm env:apply staging --only
 > `ANDROID_ENABLED` is `true`, Mobile Build ignores `build:android`, and Mobile
 > Update and Mobile Update (production) publish iOS only. Re-enable with
 > `gh variable set ANDROID_ENABLED --body true` (developer-home
-> `standards/releases.md`, "Android pause").
+> `toolkit/standards/releases.md`, "Android pause").
 
 - CI: label a PR `build:ios` / `build:android`, or run **Mobile Build** manually
   (`.github/workflows/mobile-build.yml` → `eas-local-build.yml`). Builds run
@@ -146,7 +146,7 @@ The store app follows channel `production`. **Mobile Update (production)**
 (`.github/workflows/mobile-update-production.yml`) runs every morning at 06:23
 CET (07:23 CEST) and publishes, per platform (one matrix job each), the
 newest code that ran on that platform's `preview` channel for at least 24 hours, following the
-[releases standard](https://github.com/AppElent/developer-home/blob/main/standards/releases.md).
+[releases standard](https://github.com/AppElent/developer-home/blob/main/toolkit/standards/releases.md).
 It publishes only when that commit changed what the app bundles since the
 platform's `ota-production-<platform>` tag, a Deploy on `main` whose production
 job succeeded includes it, and an update
