@@ -23,6 +23,7 @@ const draft = (over: Partial<ScoreDraft> = {}): ScoreDraft => ({
 	putts: null,
 	fir: null,
 	firMiss: null,
+	girMiss: null,
 	bunker: false,
 	penalties: 0,
 	nr: false,
@@ -49,6 +50,7 @@ describe("initialDrafts", () => {
 			putts: 2,
 			fir: false,
 			firMiss: "right" as const,
+			girMiss: "short" as const,
 			bunker: true,
 			penalties: 1,
 			nr: false,
@@ -108,6 +110,7 @@ describe("tee shot", () => {
 		expect(draftUpdate(old, owner())).toMatchObject({
 			fir: false,
 			firMiss: null,
+			girMiss: null,
 		});
 	});
 });
@@ -142,6 +145,7 @@ describe("draftUpdate", () => {
 			putts: 2,
 			fir: null,
 			firMiss: null,
+			girMiss: null,
 			bunker: true,
 			penalties: 0,
 			nr: false,

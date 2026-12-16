@@ -42,6 +42,8 @@ const unclearableScoreFields = {
 
 const missSide = v.union(v.literal("left"), v.literal("right"));
 
+const greenMiss = v.union(missSide, v.literal("short"), v.literal("long"));
+
 /** One player's stored result on one hole. */
 export const holeScoreFields = {
 	...unclearableScoreFields,
@@ -50,6 +52,7 @@ export const holeScoreFields = {
 	fir: v.optional(v.boolean()),
 	firMiss: v.optional(missSide),
 	gir: v.optional(v.boolean()),
+	girMiss: v.optional(greenMiss),
 	bunker: v.optional(v.boolean()),
 };
 
@@ -61,6 +64,7 @@ export const scoreUpdateFields = {
 	fir: v.optional(v.union(v.boolean(), v.null())),
 	firMiss: v.optional(v.union(missSide, v.null())),
 	gir: v.optional(v.union(v.boolean(), v.null())),
+	girMiss: v.optional(v.union(greenMiss, v.null())),
 	bunker: v.optional(v.union(v.boolean(), v.null())),
 };
 

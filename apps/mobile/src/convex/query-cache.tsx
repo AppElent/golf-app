@@ -199,3 +199,21 @@ export function AppQueryCacheProvider({
 		</DiskScope>
 	);
 }
+
+/** One subscription per bounded batch. Never display partial totals. */
+export function useQueryBatches<Q extends FunctionReference<"query">>(
+	query: Q,
+	batches: FunctionArgs<Q>[],
+) {
+	const answers = useRetainedQueries(
+		Object.fromEntries(batches.map((args, i) => [i, { query, args }])),
+	);
+	const values: FunctionReturnType<Q>[] = [];
+	for (let i = 0; i < batches.length; i++) {
+		const answer = answers[i];
+		if (answer instanceof Error) throw answer;
+		if (answer === undefined) return undefined;
+		values.push(answer);
+	}
+	return values;
+}

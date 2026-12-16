@@ -5,6 +5,7 @@ import {
 	screen,
 	within,
 } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
 import { StatsScreen } from "./stats-screen";
@@ -46,11 +47,39 @@ let mockLeak: { rounds: LeakRound[]; round: null } = {
 	round: null,
 };
 
+jest.mock("@expo/ui/community/menu", () => ({
+	MenuView: ({
+		children,
+		actions,
+		onOpenMenu,
+		onCloseMenu,
+		onPressAction,
+	}: import("react").PropsWithChildren<{
+		actions: unknown[];
+		onOpenMenu: () => void;
+		onCloseMenu: () => void;
+		onPressAction: () => void;
+	}>) => {
+		const { View } = require("react-native");
+		return (
+			<View
+				testID="menu"
+				onOpenMenu={onOpenMenu}
+				onCloseMenu={onCloseMenu}
+				actions={actions}
+				onPressAction={onPressAction}
+			>
+				{children}
+			</View>
+		);
+	},
+}));
 jest.mock("../../../convex/api", () => ({
 	api: {
 		rounds: {
 			history: "history",
-			holeResults: "holeResults",
+			statsIndex: "index",
+			statsBatch: "batch",
 			leakRounds: "leakRounds",
 		},
 		clubs: { list: "clubs" },
@@ -58,10 +87,17 @@ jest.mock("../../../convex/api", () => ({
 	},
 }));
 jest.mock("../../../convex/query-cache", () => ({
+	useQueryBatches: (_query: string, batches: { ids: string[] }[]) =>
+		batches.map(({ ids }) =>
+			ids.map((id, i) => ({
+				...mockHistory.find((r) => r._id === id),
+				results: i === 0 ? mockResults : [],
+			})),
+		),
 	useQuery: (query: string) =>
 		({
 			history: mockHistory,
-			holeResults: mockResults,
+			index: mockHistory.map((r) => ({ ...r, courseId: r.courseName })),
 			leakRounds: mockLeak,
 			clubs: [],
 			shots: [],
@@ -518,3 +554,52 @@ describe("StatsScreen by par", () => {
 		expect(screen.getByText("Average 5.00 · 1 hole")).toBeTruthy();
 	});
 });
+
+it("keeps handicap visible on an empty course/year intersection and clears both filters", async () => {
+	mockHistory = [
+		{ ...nine, startedAt: Date.now(), courseName: "New" },
+		{ ...nine, _id: "old", startedAt: 1, courseName: "Old" },
+	];
+	await stats();
+	const choose = (i: number, event: string) =>
+		fireEvent(screen.getAllByTestId("menu")[i], "pressAction", {
+			nativeEvent: { event },
+		});
+	await choose(1, "Old");
+	await choose(0, "year");
+	expect(screen.getByText("No rounds in this selection")).toBeTruthy();
+	expect(screen.getByLabelText("2 of 3 rounds")).toBeTruthy();
+	expect(screen.queryByText("Scrambling")).toBeNull();
+	await fireEvent.press(screen.getByText("Clear filters"));
+	expect(screen.getByText("Scrambling")).toBeTruthy();
+	expect(screen.getByText("Sand saves")).toBeTruthy();
+	expect(screen.getByText("No direction yet")).toBeTruthy();
+});
+
+it.each(["ios", "android"] as const)(
+	"exposes the native menu selection and expansion on %s",
+	async (os) => {
+		const original = Platform.OS;
+		try {
+			Platform.OS = os;
+			mockHistory = [nine];
+			await stats();
+			const button = () => screen.getByLabelText("Period: Last 20 rounds");
+			const menu = () => screen.getAllByTestId("menu")[0];
+			expect(menu().props.actions[0]).toMatchObject({
+				id: "recent",
+				state: "on",
+			});
+			await fireEvent(menu(), "openMenu");
+			expect(button().props.accessibilityState?.expanded).toBe(
+				os === "android" ? true : undefined,
+			);
+			await fireEvent(menu(), "closeMenu");
+			expect(button().props.accessibilityState?.expanded).toBe(
+				os === "android" ? false : undefined,
+			);
+		} finally {
+			Platform.OS = original;
+		}
+	},
+);

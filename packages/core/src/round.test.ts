@@ -60,6 +60,7 @@ describe("derivedGir", () => {
 	});
 
 	it("is unknown when picked up, without putts, or with only putts", () => {
+		expect(derivedGir(0, { strokes: 5, putts: 2, nr: false })).toBeNull();
 		expect(derivedGir(4, { strokes: 4, putts: 2, nr: true })).toBeNull();
 		expect(derivedGir(4, { strokes: 4, putts: null, nr: false })).toBeNull();
 		expect(derivedGir(4, { strokes: null, putts: 2, nr: false })).toBeNull();

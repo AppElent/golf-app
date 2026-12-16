@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>APP-1331 Kleine en grote telefoon · iPhone SE en Pro Max</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#e4e7e1;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+.th-light{--bg:#f3f4ef;--surface:#ffffff;--surface2:#e7ebe3;--accent:#1a7348;--accentFill:#1a7348;--onAccent:#ffffff;--accentDim:rgba(26,115,72,.10);--accentInk:#1c6b45;--text:#16241c;--muted:#506157;--faint:#606b57;--sep:rgba(60,62,50,.10);--borderStrong:rgba(26,32,21,.25);--danger:#b42332;--other:#8b958c;--birdie:#1f8a55;--bogey:#d4503f;--par:#6f7a71;--menu:#f9f9f7;--menuSep:rgba(60,62,50,.16);--dim:rgba(0,0,0,.14);--navbg:#f3f4ef}
+.th-dark{--bg:#08130d;--surface:#11201a;--surface2:#1a2c23;--accent:#3fbf7a;--accentFill:#3fbf7a;--onAccent:#06110b;--accentDim:rgba(63,191,122,.14);--accentInk:#7fe0a6;--text:#f1f5f0;--muted:#9aaa9f;--faint:#919789;--sep:rgba(255,255,255,.14);--borderStrong:rgba(255,255,255,.14);--danger:#ff6b6b;--other:#6d7b72;--birdie:#34a56a;--bogey:#cf6a5b;--par:#7f8d84;--menu:#252826;--menuSep:rgba(255,255,255,.12);--dim:rgba(0,0,0,.35);--navbg:#08130d}
+.board{display:flex;gap:48px;padding:32px;box-sizing:border-box;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px}
+.cap{font-size:14px;font-weight:600;color:#36423b;min-height:18px;line-height:1.3}
+.phone{border-radius:48px;overflow:hidden;position:relative;background:var(--bg);color:var(--text);border:1px solid rgba(0,0,0,.18);box-sizing:border-box;flex:none}
+.scr{position:absolute;inset:0;padding:60px 20px 0;display:flex;flex-direction:column;gap:24px;overflow:hidden}
+.lt{font-size:34px;font-weight:700;letter-spacing:-.4px;margin:0 0 -10px}
+.navsm{position:absolute;left:0;right:0;top:0;height:96px;padding-top:54px;box-sizing:border-box;text-align:center;font-size:17px;font-weight:600;background:var(--navbg);border-bottom:1px solid var(--sep);z-index:2}
+.card{background:var(--surface);border-radius:24px;padding:16px;box-sizing:border-box}
+.list{background:var(--surface);border-radius:24px;overflow:hidden}
+.row{display:flex;align-items:center;min-height:56px;padding:8px 16px;gap:12px;font-size:17px;border-top:1px solid var(--sep);box-sizing:border-box}
+.row:first-child{border-top:0}
+.rt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.row .v{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.sec{display:block;font-size:13px;color:var(--muted);line-height:1.3}
+.new{display:inline-block;font-size:11px;font-weight:700;color:var(--accentInk);background:var(--accentDim);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:2px}
+.hdr{font-size:13px;color:var(--muted);padding:0 16px 7px;font-weight:600;margin:0}
+.ftr{font-size:13px;color:var(--muted);padding:7px 16px 0;line-height:1.35;margin:0}
+.lbl{font-size:13px;font-weight:600;color:var(--muted)}
+.fn{font-size:13px;color:var(--muted);line-height:1.35}
+.big{font-size:52px;font-weight:600;letter-spacing:-1.5px;line-height:1.05}
+.chev{color:var(--faint);flex:none}
+.cmp{display:grid;grid-template-columns:128px minmax(0,1fr) 34px;align-items:center;gap:10px;font-size:15px}
+.trk{height:10px;border-radius:5px;background:var(--surface2);overflow:hidden}
+.trk span{display:block;height:10px;border-radius:5px}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.leak{display:flex;flex-direction:column;gap:8px;width:100%;border:0;text-align:left;color:var(--text);font:inherit}
+.filters{display:flex;flex-direction:column;gap:8px}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:36px;max-width:230px;padding:0 12px 0 14px;border-radius:999px;border:0;background:var(--surface);color:var(--text);font:600 15px/1.2 inherit;box-sizing:border-box;cursor:pointer;margin:4px 0}
+.pill span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill.on{background:var(--accentDim);color:var(--accentInk)}
+.pill.clear{background:none;color:var(--accent);padding:0 8px}
+.pill svg{flex:none}
+.gm{display:flex;flex-direction:column;gap:12px}
+.gmh{font-size:17px;font-weight:600}
+.cross{display:grid;grid-template-columns:minmax(0,1fr) 112px minmax(0,1fr);grid-template-rows:auto 112px auto;align-items:center;justify-items:center;gap:6px 8px}
+.cv{display:flex;flex-direction:column;align-items:center;gap:1px;font-variant-numeric:tabular-nums}
+.cv b{font-size:22px;font-weight:600;letter-spacing:-.3px}
+.cv span{font-size:13px;color:var(--muted)}
+.cv.top b{color:var(--accentInk)}
+.disc{width:104px;height:104px;border-radius:52px;background:var(--accentDim);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--accentInk);font-size:13px;font-weight:600;position:relative}
+.prow{display:grid;grid-template-columns:70px minmax(0,1fr) 48px;align-items:center;gap:12px;min-height:52px}
+.pn{font-size:17px;font-weight:600}
+.pnum{text-align:right;font-variant-numeric:tabular-nums;font-size:17px;font-weight:600}
+.ptrk{position:relative;height:12px;border-radius:6px;background:var(--surface2)}
+.pmid{position:absolute;left:50%;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--muted);border-radius:1px}
+.pbar{position:absolute;top:0;bottom:0}
+.tabbar{position:absolute;left:16px;right:16px;bottom:24px;height:62px;border-radius:31px;background:var(--surface);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;border:1px solid var(--sep);z-index:3}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:600;color:var(--muted)}
+.tab.on{color:var(--accentInk)}
+.dim{position:absolute;inset:0;background:var(--dim);z-index:4}
+.menu{position:absolute;z-index:5;width:262px;border-radius:14px;background:var(--menu);box-shadow:0 12px 40px rgba(0,0,0,.28);overflow:hidden;font-size:17px}
+.mi{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 16px 8px 12px;border-top:1px solid var(--menuSep);box-sizing:border-box}
+.mi:first-child{border-top:0}
+.mi .ck{width:18px;flex:none;color:var(--text)}
+.mi .mt{display:flex;flex-direction:column;flex:1;min-width:0}
+.mi small{font-size:13px;color:var(--muted)}
+.mgap{height:8px;background:var(--menuSep)}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:28px 20px}
+.empty b{font-size:20px;font-weight:700}
+.btn{min-height:44px;padding:0 20px;border-radius:999px;border:0;background:var(--accentFill);color:var(--onAccent);font:600 16px inherit;margin-top:8px}
+.sk{background:var(--surface2);border-radius:7px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:22px 22px 0 0;display:flex;flex-direction:column}
+.hole{display:flex;align-items:center;min-height:64px;padding:0 8px}
+.sh-a{min-width:84px;min-height:44px;border:0;background:none;font:500 17px/1 inherit;color:var(--muted);text-align:left;padding:0 8px}
+.sh-s{color:var(--accent);font-weight:700;text-align:right}
+.ht{flex:1;text-align:center;display:flex;flex-direction:column;align-items:center}
+.ht b{font-size:22px;font-weight:800;letter-spacing:-.3px}
+.ht span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.body{padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px}
+.me{background:var(--surface);border-radius:24px;padding:14px 14px 16px;display:flex;flex-direction:column;gap:14px}
+.mehead{display:flex;align-items:center;gap:10px}
+.av{width:34px;height:34px;border-radius:17px;background:var(--accentDim);color:var(--accentInk);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px;flex:none}
+.badge{margin-left:auto;font-size:13px;font-weight:700;color:var(--accentInk);background:var(--accentDim);border-radius:999px;padding:4px 10px}
+.hero{display:flex;align-items:center;justify-content:center;gap:28px}
+.rb{width:52px;height:52px;border-radius:26px;border:0;background:var(--surface2);color:var(--text);font:500 28px/1 inherit;display:flex;align-items:center;justify-content:center}
+.bignum{font-size:72px;font-weight:800;line-height:1;letter-spacing:-2px;font-variant-numeric:tabular-nums;min-width:64px;text-align:center}
+.qp{display:flex;justify-content:center;gap:8px}
+.qp button{width:52px;height:40px;border-radius:20px;border:0;background:var(--bg);color:var(--muted);font:700 16px inherit;font-variant-numeric:tabular-nums}
+.qp button.on{background:var(--accentFill);color:var(--onAccent)}
+.lab{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.2px}
+.grp{display:flex;flex-direction:column;gap:6px}
+.fw{display:flex;gap:4px;height:52px}
+.fw button{border:0;font:600 14px inherit;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--text);background:var(--surface2);flex:1;border-radius:6px;padding:0}
+.fw .l{border-radius:16px 6px 6px 16px}
+.fw .r{border-radius:6px 16px 16px 6px}
+.fw .fm{flex:1.5;background:var(--accentDim)}
+.fw button.on{background:var(--accentFill);color:var(--onAccent)}
+.fw button.miss.on{background:var(--text);color:var(--bg)}
+.tiles3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.st{background:var(--bg);border-radius:16px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:80px;box-sizing:border-box}
+.ctl{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+.ctl button{width:36px;height:36px;border-radius:18px;border:0;background:var(--surface2);color:var(--text);font:500 20px/1 inherit}
+.ctl b{font-size:20px;min-width:18px;text-align:center}
+.tog{min-height:36px;padding:0 14px;border-radius:18px;border:0;background:var(--surface2);color:var(--muted);font:600 15px inherit;display:inline-flex;align-items:center;gap:6px}
+.tog.on{background:#c9a35a;color:#1d1608}
+.plus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:44px 44px 44px;gap:4px}
+.plus button{border:0;border-radius:10px;background:var(--surface2);color:var(--text);font:600 14px inherit;display:flex;align-items:center;justify-content:center;gap:4px}
+.plus button.on{background:var(--text);color:var(--bg)}
+.plus .g{border-radius:22px;background:var(--accentDim);color:var(--accentInk);font-size:13px;display:flex;align-items:center;justify-content:center}
+.flight{background:var(--surface);border-radius:20px;overflow:hidden}
+.fr{display:flex;align-items:center;gap:10px;min-height:58px;padding:6px 12px;border-top:1px solid var(--sep);box-sizing:border-box}
+.fr:first-child{border-top:0}
+.fn2{flex:1;display:flex;flex-direction:column;font-size:16px;font-weight:600;min-width:0}
+.fn2 small{font-size:12px;font-weight:500;color:var(--muted)}
+.fp{display:flex;gap:5px}
+.fp button{width:38px;height:38px;border-radius:19px;border:0;background:var(--bg);color:var(--muted);font:700 15px inherit}
+.fp button.on{background:var(--accentFill);color:var(--onAccent)}
+.note{border:1px dashed rgba(26,32,21,.35);border-radius:16px;padding:12px 14px;font-size:13px;color:#36423b;line-height:1.4;background:rgba(255,255,255,.55);box-sizing:border-box}
+.xl .row{flex-direction:column;align-items:flex-start;gap:4px;font-size:23px}
+.xl .row .v{margin-left:0;font-size:23px}
+.xl .sec{font-size:18px}
+.xl .hdr,.xl .ftr,.xl .fn{font-size:18px}
+.xl .pill{font-size:21px;min-height:48px;max-width:none;width:100%;justify-content:space-between}
+.xl .pill.clear{width:auto;justify-content:flex-start;gap:8px}
+.edge{position:absolute;left:0;right:0;bottom:0;height:130px;background:linear-gradient(to bottom,transparent,var(--bg) 40%);z-index:3;pointer-events:none}
+</style>
+</helmet>
+<div class="board" style="width:1415px;height:1060px">
+<div class="col"><div class="cap">iPhone SE · Stats: filters en het begin van Gemiddelden</div><div class="phone th-light" style="width:375px;height:667px"><div class="navsm" style="height:76px;padding-top:34px">Statistieken</div><div class="scr" style="padding:90px 16px 0;gap:18px"><div class="filters" role="group" aria-label="Filters voor de statistieken hieronder">
+<div class="pills">
+<button class="pill on" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Periode: Afgelopen 12 maanden"><span>Afgelopen 12 maanden</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<button class="pill on" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Baan: Koninklijke Haagsche Golf & Country Club"><span>Koninklijke Haagsche Golf & Country Club</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<button class="pill clear" type="button" aria-label="Filters wissen"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7m0-7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg><span>Wissen</span></button>
+</div>
+<span class="fn" style="padding:0 4px">Je handicap en grootste lek blijven over je laatste 20 rondes.</span>
+</div><section><h2 class="hdr">Gemiddelden · Laatste 20 rondes</h2><div class="list"><div class="row"><div class="rt"><span>Rondes</span></div><span class="v">20</span></div><div class="row"><div class="rt"><span>Score (18 holes)</span><span class="sec">19 rondes · 342 holes</span></div><span class="v">89,4</span></div><div class="row"><div class="rt"><span>T.o.v. par (18 holes)</span><span class="sec">19 rondes · 342 holes</span></div><span class="v">+17,4</span></div><div class="row"><div class="rt"><span>Putts per 18</span><span class="sec">17 rondes · 306 holes</span></div><span class="v">33,1</span></div><div class="row"><div class="rt"><span>Fairways geraakt</span><span class="sec">98 van 214 · Gemist: 58% links · 42% rechts</span></div><span class="v">46%</span></div><div class="row"><div class="rt"><span>Greens in regulation</span><span class="sec">92 van 306</span></div><span class="v">30%</span></div><div class="row"><div class="rt"><span>Scrambling<span class="new">nieuw</span></span><span class="sec">47 van 214 gemiste greens · par of beter</span></div><span class="v">22%</span></div><div class="row"><div class="rt"><span>Sand saves<span class="new">nieuw</span></span><span class="sec">7 van 31 holes met Bunker aan · par of beter</span></div><span class="v">23%</span></div></div></section></div><div class="edge"></div><div class="tabbar" aria-hidden="true">
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>Home</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"></rect><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"></path></svg>Rondes</div>
+<div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 4v16h16M7 15l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Statistieken</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M6.5 18c1.5-2 3.3-3 5.5-3s4 1 5.5 3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>Profiel</div>
+</div></div></div><div class="col"><div class="cap">iPhone SE · scorekaart: de flight scrolt onder de rij</div><div class="phone th-dark" style="width:375px;height:667px"><div style="position:absolute;inset:0;background:#2b3a31"></div><div class="sheet" style="top:20px">
+<div class="hole"><button class="sh-a" type="button">Annuleren</button><span class="ht"><b>Hole 7</b><span>Par 4 · HCP 3 · 352 m</span></span><button class="sh-a sh-s" type="button">Opslaan</button></div>
+<div class="body">
+<section class="me" aria-label="Jouw hole">
+<div class="mehead"><span class="av">E</span><span style="font-weight:700;font-size:17px">Eric</span><span class="badge">Dubbel bogey · +2</span></div>
+<div class="hero"><button class="rb" type="button" aria-label="Eén slag minder">−</button><span class="bignum">6</span><button class="rb" type="button" aria-label="Eén slag meer">+</button></div>
+<div class="qp" role="radiogroup" aria-label="Snelkeuze slagen"><button type="button" role="radio" aria-checked="false" class="">3</button><button type="button" role="radio" aria-checked="false" class="">4</button><button type="button" role="radio" aria-checked="false" class="">5</button><button type="button" role="radio" aria-checked="true" class="on">6</button><button type="button" role="radio" aria-checked="false" class="">7</button></div>
+<div class="grp"><span class="lab">AFSLAG</span><div class="fw" role="radiogroup" aria-label="Afslag">
+<button type="button" role="radio" aria-checked="false" class="l miss "><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg> Links</button>
+<button type="button" role="radio" aria-checked="false" class="fm "><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 14V2l7 3-7 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg> Fairway</button>
+<button type="button" role="radio" aria-checked="true" class="r miss on">Rechts <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></div>
+<div class="tiles3">
+<div class="st"><span class="lab">PUTTS</span><div class="ctl"><button type="button" aria-label="Minder putts">−</button><b>2</b><button type="button" aria-label="Meer putts">+</button></div></div>
+<div class="st"><span class="lab">BUNKER</span><button type="button" aria-pressed="true" class="tog on">✓ Ja</button></div>
+<div class="st"><span class="lab">STRAF</span><div class="ctl"><button type="button" aria-label="Minder strafslagen">−</button><b>0</b><button type="button" aria-label="Meer strafslagen">+</button></div></div>
+</div>
+<div class="grp"><span class="lab">GREEN GEMIST</span><div class="fw" role="radiogroup" aria-label="Green gemist, richting"><button type="button" role="radio" aria-checked="true" class="l miss on"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg> Links</button><button type="button" role="radio" aria-checked="false" class="miss "><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg> Kort</button><button type="button" role="radio" aria-checked="false" class="miss "><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg> Lang</button><button type="button" role="radio" aria-checked="false" class="r miss ">Rechts <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></div>
+</section>
+<span class="lab" style="padding:0 4px">FLIGHT</span>
+<div class="flight"><div class="fr"><span class="av">P</span><span class="fn2">Piet<small>+1 slag · netto 4</small></span><div class="fp" role="radiogroup" aria-label="Slagen Piet"><button type="button" role="radio" aria-checked="false" class="">3</button><button type="button" role="radio" aria-checked="true" class="on">4</button><button type="button" role="radio" aria-checked="false" class="">5</button><button type="button" role="radio" aria-checked="false" class="">6</button><button type="button" aria-label="Andere score of opgeraapt">⋯</button></div></div><div class="fr"><span class="av">J</span><span class="fn2">Jan<small>+1 slag · netto 5</small></span><div class="fp" role="radiogroup" aria-label="Slagen Jan"><button type="button" role="radio" aria-checked="false" class="">3</button><button type="button" role="radio" aria-checked="false" class="">4</button><button type="button" role="radio" aria-checked="true" class="on">5</button><button type="button" role="radio" aria-checked="false" class="">6</button><button type="button" aria-label="Andere score of opgeraapt">⋯</button></div></div><div class="fr"><span class="av">A</span><span class="fn2">Anna<small>+1 slag</small></span><div class="fp" role="radiogroup" aria-label="Slagen Anna"><button type="button" role="radio" aria-checked="false" class="">3</button><button type="button" role="radio" aria-checked="false" class="">4</button><button type="button" role="radio" aria-checked="false" class="">5</button><button type="button" role="radio" aria-checked="false" class="">6</button><button type="button" aria-label="Andere score of opgeraapt">⋯</button></div></div></div>
+</div></div></div></div><div class="col"><div class="cap">Pro Max · Gemiddelden en Green gemist</div><div class="phone th-light" style="width:440px;height:956px"><div class="navsm">Statistieken</div><div class="scr" style="padding-top:110px;gap:20px"><div class="filters" role="group" aria-label="Filters voor de statistieken hieronder">
+<div class="pills">
+<button class="pill " type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Periode: Laatste 20 rondes"><span>Laatste 20 rondes</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<button class="pill " type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Baan: Alle banen"><span>Alle banen</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+
+</div>
+
+</div><section><h2 class="hdr">Gemiddelden · Laatste 20 rondes</h2><div class="list"><div class="row"><div class="rt"><span>Rondes</span></div><span class="v">20</span></div><div class="row"><div class="rt"><span>Score (18 holes)</span><span class="sec">19 rondes · 342 holes</span></div><span class="v">89,4</span></div><div class="row"><div class="rt"><span>T.o.v. par (18 holes)</span><span class="sec">19 rondes · 342 holes</span></div><span class="v">+17,4</span></div><div class="row"><div class="rt"><span>Putts per 18</span><span class="sec">17 rondes · 306 holes</span></div><span class="v">33,1</span></div><div class="row"><div class="rt"><span>Fairways geraakt</span><span class="sec">98 van 214 · Gemist: 58% links · 42% rechts</span></div><span class="v">46%</span></div><div class="row"><div class="rt"><span>Greens in regulation</span><span class="sec">92 van 306</span></div><span class="v">30%</span></div><div class="row"><div class="rt"><span>Scrambling<span class="new">nieuw</span></span><span class="sec">47 van 214 gemiste greens · par of beter</span></div><span class="v">22%</span></div><div class="row"><div class="rt"><span>Sand saves<span class="new">nieuw</span></span><span class="sec">7 van 31 holes met Bunker aan · par of beter</span></div><span class="v">23%</span></div></div></section><section><h2 class="hdr">Green gemist</h2><div class="card gm" role="img" aria-label="Green gemist, uit 58 gemiste greens met richting: kort 41 procent, lang 16 procent, links 22 procent, rechts 21 procent.">
+<span class="gmh">Je mist de green het vaakst kort</span>
+<div class="cross" aria-hidden="true">
+<div></div><div class="cv " style=""><b>16%</b><span>Lang</span></div><div></div>
+<div class="cv " style=""><b>22%</b><span>Links</span></div><div class="disc"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 14V2l7 3-7 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg><span>Green</span></div><div class="cv " style=""><b>21%</b><span>Rechts</span></div>
+<div></div><div class="cv top" style=""><b>41%</b><span>Kort</span></div><div></div>
+</div>
+<span class="fn">Uit 58 gemiste greens met een richting. 156 zonder richting tellen hier niet mee.</span>
+</div></section></div><div class="edge"></div><div class="tabbar" aria-hidden="true">
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M6 21V4m0 0h10l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>Home</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"></rect><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"></path></svg>Rondes</div>
+<div class="tab on"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 4v16h16M7 15l4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>Statistieken</div>
+<div class="tab"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M6.5 18c1.5-2 3.3-3 5.5-3s4 1 5.5 3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>Profiel</div>
+</div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1415,"height":1060}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

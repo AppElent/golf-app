@@ -121,6 +121,45 @@ export const roundsNl: typeof roundsEn = {
 };
 
 export const statsEn = {
+	sampleMiss:
+		"Misses with direction: {known}. Excluded without direction: {unknown}.",
+	directionHint:
+		"When you miss a green, choose short, long, left or right on the scorecard.",
+	unknown: "No direction yet",
+	leader: "You miss the green most often {side}",
+	green: "Green",
+	right: "Right",
+	left: "Left",
+	long: "Long",
+	short: "Short",
+	direction: "Green missed, direction",
+	miss: "Green missed",
+	sandHint: "Turn on Bunker on the scorecard to see this",
+	scrambleHint: "Enter putts to see this",
+	sandMade: {
+		one: "{made} of {count} bunker hole · par or better",
+		other: "{made} of {count} bunker holes · par or better",
+	},
+	scrambleMade: {
+		one: "{made} of {count} missed green · par or better",
+		other: "{made} of {count} missed greens · par or better",
+	},
+	sand: "Sand saves",
+	scrambling: "Scrambling",
+	noneYear:
+		"You haven’t played at {course} this year. Choose another period or course.",
+	noneHint: "Choose another period or course.",
+	none: "No rounds in this selection",
+	fixed: "Your handicap and biggest leak still use your last 20 rounds.",
+	clearFilters: "Clear filters",
+	clear: "Clear",
+	anyCourse: "All courses",
+	all: "All rounds",
+	rolling: "Last 12 months",
+	year: "This year",
+	course: "Course",
+	period: "Period",
+	filterGroup: "Filters for the stats below",
 	title: "Stats",
 	empty: "No stats yet",
 	emptyHint: "Finish a round and your averages show up here.",
@@ -138,7 +177,8 @@ export const statsEn = {
 	},
 	wouldBeProgress: "{count} of {total} rounds",
 	averages: "Averages",
-	/** Stats cover the latest finished rounds only (the WHS window). */
+
+	roundCount: { one: "{count} round", other: "{count} rounds" },
 	averagesWindow: "Last {n} rounds",
 	rounds: "Rounds",
 	avgScore: "Score (18 holes)",
@@ -200,6 +240,45 @@ export const statsEn = {
 };
 
 export const statsNl: typeof statsEn = {
+	sampleMiss:
+		"Gemiste greens met richting: {known}. Zonder richting: {unknown} (niet meegeteld).",
+	directionHint:
+		"Mis je een green, kies dan op de scorekaart kort, lang, links of rechts.",
+	unknown: "Nog geen richting",
+	leader: "Je mist de green het vaakst {side}",
+	green: "Green",
+	right: "Rechts",
+	left: "Links",
+	long: "Lang",
+	short: "Kort",
+	direction: "Green gemist, richting",
+	miss: "Green gemist",
+	sandHint: "Zet Bunker aan op de scorekaart om dit te zien",
+	scrambleHint: "Vul je putts in om dit te zien",
+	sandMade: {
+		one: "{made} van {count} hole met Bunker aan · par of beter",
+		other: "{made} van {count} holes met Bunker aan · par of beter",
+	},
+	scrambleMade: {
+		one: "{made} van {count} gemiste green · par of beter",
+		other: "{made} van {count} gemiste greens · par of beter",
+	},
+	sand: "Sand saves",
+	scrambling: "Scrambling",
+	noneYear:
+		"Je speelde dit jaar nog niet op {course}. Kies een andere periode of baan.",
+	noneHint: "Kies een andere periode of baan.",
+	none: "Geen rondes in deze selectie",
+	fixed: "Je handicap en grootste lek blijven over je laatste 20 rondes.",
+	clearFilters: "Filters wissen",
+	clear: "Wissen",
+	anyCourse: "Alle banen",
+	all: "Alle rondes",
+	rolling: "Afgelopen 12 maanden",
+	year: "Dit jaar",
+	course: "Baan",
+	period: "Periode",
+	filterGroup: "Filters voor de statistieken hieronder",
 	title: "Statistieken",
 	empty: "Nog geen statistieken",
 	emptyHint: "Rond een ronde af en je gemiddelden verschijnen hier.",
@@ -216,6 +295,7 @@ export const statsNl: typeof statsEn = {
 	},
 	wouldBeProgress: "{count} van {total} rondes",
 	averages: "Gemiddelden",
+	roundCount: { one: "{count} ronde", other: "{count} rondes" },
 	averagesWindow: "Laatste {n} rondes",
 	rounds: "Rondes",
 	avgScore: "Score (18 holes)",

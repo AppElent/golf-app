@@ -14,6 +14,7 @@ const empty: ScoreDraft = {
 	putts: null,
 	fir: null,
 	firMiss: null,
+	girMiss: null,
 	bunker: false,
 	penalties: 0,
 	nr: false,

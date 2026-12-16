@@ -1,4 +1,4 @@
-import { hasFairway } from "@fairway/core/round";
+import { derivedGir, hasFairway } from "@fairway/core/round";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
@@ -257,6 +257,52 @@ export function OwnerScoreCard({
 					onChange={(penalties) => onChange({ penalties })}
 				/>
 			</View>
+			{derivedGir(par, draft) === false ? (
+				<View style={{ gap: spacing.xs }}>
+					<AppText variant="label">{t.stats.miss.toUpperCase()}</AppText>
+					<View
+						accessibilityRole="radiogroup"
+						accessibilityLabel={t.stats.direction}
+						style={{
+							flexDirection: stacked ? "column" : "row",
+							gap: spacing.xs,
+						}}
+					>
+						{(["left", "short", "long", "right"] as const).map((side, i) => {
+							const selected = draft.girMiss === side;
+							return (
+								<Pressable
+									key={side}
+									accessibilityRole="radio"
+									accessibilityLabel={t.stats[side]}
+									accessibilityState={{ checked: selected }}
+									onPress={() => {
+										haptics.selectionChanged();
+										onChange({ girMiss: selected ? null : side });
+									}}
+									style={{
+										flex: stacked ? undefined : 1,
+										minHeight: 52,
+										alignItems: "center",
+										justifyContent: "center",
+										borderRadius: radius.md,
+										backgroundColor: selected ? colors.text : colors.surface2,
+									}}
+								>
+									<AppText
+										variant="label"
+										style={{ color: selected ? colors.bg : colors.text }}
+									>
+										{side === "right"
+											? `${t.stats.right} →`
+											: `${["←", "↓", "↑"][i]} ${t.stats[side]}`}
+									</AppText>
+								</Pressable>
+							);
+						})}
+					</View>
+				</View>
+			) : null}
 		</View>
 	);
 }

@@ -1,3 +1,4 @@
+import { WHS_WINDOW } from "./handicap";
 import {
 	countedStrokes,
 	type HoleScore,
@@ -208,3 +209,80 @@ const mean = (values: readonly number[]): number | null =>
 		values.reduce((t, n) => t + n, 0),
 		values.length,
 	);
+
+export const periods = ["recent", "year", "rolling", "all"] as const;
+export type StatsPeriod = (typeof periods)[number];
+
+/** Newest first. A course selection gets its own last 20 rounds. */
+export function filterRounds<T extends { courseId: string; startedAt: number }>(
+	rounds: readonly T[],
+	period: StatsPeriod,
+	courseId: string | null,
+	today: Date,
+) {
+	const year = today.getFullYear(),
+		month = today.getMonth();
+	const rolling = new Date(
+		year - 1,
+		month,
+		Math.min(today.getDate(), new Date(year - 1, month + 1, 0).getDate()),
+	);
+	const from =
+		period === "year"
+			? new Date(year, 0, 1).getTime()
+			: period === "rolling"
+				? rolling.getTime()
+				: -Infinity;
+	const selected = rounds.filter(
+		(r) => (!courseId || r.courseId === courseId) && r.startedAt >= from,
+	);
+	return period === "recent" ? selected.slice(0, WHS_WINDOW) : selected;
+}
+
+export function recoveryStats(
+	holes: readonly ({ par: number; strokes: number | null } & Pick<
+		HoleScore,
+		"gir" | "girMiss" | "bunker"
+	>)[],
+) {
+	const counts = { short: 0, long: 0, left: 0, right: 0 };
+	let known = 0,
+		misses = 0;
+	const scrambling = { made: 0, of: 0 },
+		sand = { made: 0, of: 0 };
+	for (const h of holes) {
+		if (h.gir === false) {
+			misses++;
+			if (h.girMiss) {
+				counts[h.girMiss]++;
+				known++;
+			}
+		}
+		if (h.strokes === null || h.par <= 0) continue;
+		const saved = Number(h.strokes <= h.par);
+		if (h.gir === false) {
+			scrambling.of++;
+			scrambling.made += saved;
+		}
+		if (h.bunker) {
+			sand.of++;
+			sand.made += saved;
+		}
+	}
+	const rate = (sample: typeof sand) => ({
+		...sample,
+		share: ratio(sample.made, sample.of),
+	});
+	return {
+		scrambling: rate(scrambling),
+		sand: rate(sand),
+		known,
+		unknown: misses - known,
+		shares: {
+			short: ratio(counts.short, known),
+			long: ratio(counts.long, known),
+			left: ratio(counts.left, known),
+			right: ratio(counts.right, known),
+		},
+	};
+}
