@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 2.1.0
+version: 2.2.0
 ---
 
 # Mobile app (Fairway)
@@ -67,6 +67,11 @@ pnpm check && pnpm typecheck && pnpm test             # repo-wide
 - Native folders (`ios/`, `android/`) are generated and gitignored. Rebuild the dev
   client after adding a native module or changing `app.json` plugins.
 - Install Expo packages with `pnpm --filter @fairway/mobile exec expo install <pkg>`.
+- On SDK 58, `pnpm peers check` reports a TypeScript 5 peer for
+  `@expo/require-utils@55.0.8` (APP-1652). Both `eas-cli@18.13.1` via
+  `@expo/config` and `@bacons/apple-targets@5.0.0` via `@expo/prebuild-config`
+  still use SDK 55 tooling. Keep TypeScript 6 and recheck both paths with
+  `pnpm -r why @expo/require-utils` when upgrading those dev dependencies.
 - Test login: a Clerk `+clerk_test` address with code `424242` (dev instance only).
 - Simulator GPS for on-course testing: set a location on a hole of the seeded
   course (De Oosterhoutse, around `51.6168,4.8700`) with the simulator's location
@@ -390,8 +395,7 @@ against fixture fingerprints.
   that module the check always reports "supported".
 - `@expo/fingerprint` 0.21.7 threw on expo-widgets' Maven gradle plugin (no
   `sourceDir`) and dropped every Expo module from the Android fingerprint
-  (APP-71). An override in `pnpm-workspace.yaml` keeps it at ^0.21.8, which
-  skips such plugins; remove it once `expo` is 58.0.22 or later.
+  (APP-71). Expo 58.1.3 requires the fixed version range `^0.22.0` directly.
 
 ```bash
 node apps/mobile/scripts/fingerprint.mjs            # hashes per variant
