@@ -7,14 +7,19 @@
  * `scripts/course-data/refresh-geometry.mjs`. `courseCatalog:sync` writes both
  * into the database; the catalog always wins over database edits.
  * Process: docs/runbooks/course-catalog.md.
+ *
+ * JSON imports need `with { type: "json" }`: `scripts/breaking.mjs` loads these
+ * modules in plain Node, which refuses a JSON import without it.
  */
 
-import oosterhoutse from "./courses/oosterhoutse.json";
-import oosterhoutseAcademy from "./courses/oosterhoutse-academy.json";
-import welderen from "./courses/welderen.json";
-import welderenPar3 from "./courses/welderen-par3.json";
-import geometry901850 from "./geometry/901850.json";
-import geometry4458605 from "./geometry/4458605.json";
+import oosterhoutse from "./courses/oosterhoutse.json" with { type: "json" };
+import oosterhoutseAcademy from "./courses/oosterhoutse-academy.json" with {
+	type: "json",
+};
+import welderen from "./courses/welderen.json" with { type: "json" };
+import welderenPar3 from "./courses/welderen-par3.json" with { type: "json" };
+import geometry901850 from "./geometry/901850.json" with { type: "json" };
+import geometry4458605 from "./geometry/4458605.json" with { type: "json" };
 
 type LatLng = { lat: number; lng: number };
 

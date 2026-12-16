@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when adding a course, correcting course data, or handling a user's course suggestion.
-version: 2.0.0
+version: 2.0.1
 ---
 
 # Course catalog
@@ -54,7 +54,8 @@ and production, and by hand with `pnpm courses:sync` (add `--prod` for productio
    rated layout (a par-3 course) is its own catalog course on the same
    relation.
 3. Add the relation to `GEOMETRY` and the course to `CATALOG` in
-   `convex/catalog/index.ts`, run `pnpm courses:geometry`, commit both files.
+   `convex/catalog/index.ts` (import the JSON `with { type: "json" }`), run
+   `pnpm courses:geometry`, commit both files.
 
 Overpass sheds load with 429/502/504; the script retries with backoff. If it
 keeps failing, try again later; the committed geometry keeps working.
