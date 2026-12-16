@@ -5,6 +5,7 @@ import {
 	screen,
 	within,
 } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
 import { StatsScreen } from "./stats-screen";
@@ -50,14 +51,24 @@ jest.mock("@expo/ui/community/menu", () => ({
 	MenuView: ({
 		children,
 		actions,
+		onOpenMenu,
+		onCloseMenu,
 		onPressAction,
 	}: import("react").PropsWithChildren<{
 		actions: unknown[];
+		onOpenMenu: () => void;
+		onCloseMenu: () => void;
 		onPressAction: () => void;
 	}>) => {
 		const { View } = require("react-native");
 		return (
-			<View testID="menu" actions={actions} onPressAction={onPressAction}>
+			<View
+				testID="menu"
+				onOpenMenu={onOpenMenu}
+				onCloseMenu={onCloseMenu}
+				actions={actions}
+				onPressAction={onPressAction}
+			>
 				{children}
 			</View>
 		);
@@ -564,3 +575,31 @@ it("keeps handicap visible on an empty course/year intersection and clears both 
 	expect(screen.getByText("Sand saves")).toBeTruthy();
 	expect(screen.getByText("No direction yet")).toBeTruthy();
 });
+
+it.each(["ios", "android"] as const)(
+	"exposes the native menu selection and expansion on %s",
+	async (os) => {
+		const original = Platform.OS;
+		try {
+			Platform.OS = os;
+			mockHistory = [nine];
+			await stats();
+			const button = () => screen.getByLabelText("Period: Last 20 rounds");
+			const menu = () => screen.getAllByTestId("menu")[0];
+			expect(menu().props.actions[0]).toMatchObject({
+				id: "recent",
+				state: "on",
+			});
+			await fireEvent(menu(), "openMenu");
+			expect(button().props.accessibilityState?.expanded).toBe(
+				os === "android" ? true : undefined,
+			);
+			await fireEvent(menu(), "closeMenu");
+			expect(button().props.accessibilityState?.expanded).toBe(
+				os === "android" ? false : undefined,
+			);
+		} finally {
+			Platform.OS = original;
+		}
+	},
+);

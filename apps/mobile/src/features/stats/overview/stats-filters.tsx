@@ -2,7 +2,7 @@ import { type MenuAction, MenuView } from "@expo/ui/community/menu";
 import { WHS_WINDOW } from "@fairway/core/handicap";
 import { filterRounds, periods, type StatsPeriod } from "@fairway/core/stats";
 import { useState } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { api } from "../../../convex/api";
 import { useQuery, useQueryBatches } from "../../../convex/query-cache";
 import { fmt, plural, useI18n } from "../../../i18n";
@@ -134,7 +134,10 @@ function FilterMenu({
 			<View
 				accessible
 				accessibilityRole="button"
-				accessibilityState={{ expanded }}
+				// Only Android reports menu open and close events.
+				accessibilityState={
+					Platform.OS === "android" ? { expanded } : undefined
+				}
 				accessibilityLabel={`${menu.label}: ${menu.value}`}
 				style={{
 					minHeight: 44,

@@ -482,6 +482,9 @@ async function writeScore(
 		recordingMiss ||
 		(playerIndex === OWNER_INDEX &&
 			countsForPlayer(round.format) &&
+			// MCP may have supplied a manual GIR. Preserve omitted values unless
+			// a recorded direction depends on the corrected score.
+			(!explicitGir || existing?.girMiss !== undefined) &&
 			fields.gir === undefined &&
 			(sent("strokes") || sent("putts") || sent("nr"))) ||
 		(!explicitGir &&
@@ -504,14 +507,11 @@ async function writeScore(
 		if (changes || recordingMiss) {
 			const holes = holesOfRound(round, await courseHoles(ctx, round.courseId));
 			const par = holes[holeIndex].par;
-			const gir =
-				par <= 0
-					? null
-					: derivedGir(par, {
-							strokes: strokes ?? null,
-							putts: putts ?? null,
-							nr,
-						});
+			const gir = derivedGir(par, {
+				strokes: strokes ?? null,
+				putts: putts ?? null,
+				nr,
+			});
 			if (gir === null) cleared.gir = undefined;
 			else set.gir = gir;
 		}

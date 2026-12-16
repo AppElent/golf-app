@@ -2678,6 +2678,36 @@ describe("past rounds from a connected app", () => {
 		expect(cleared?.round.notes).toBeUndefined();
 	});
 
+	it("keeps manual GIR on MCP corrections and clears invalidated directions", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await alice.mutation(
+			api.rounds.logPast,
+			pastRound(course, {
+				scores: [
+					{ holeIndex: 0, strokes: 5, gir: true },
+					{ holeIndex: 1, strokes: 8, putts: 2, gir: false, girMiss: "short" },
+					{ holeIndex: 2, strokes: 8, putts: 2, gir: false, girMiss: "long" },
+				],
+			}),
+		);
+		await alice.mutation(api.rounds.amend, {
+			roundId,
+			operationId: "mcp:score-only",
+			scores: [
+				{ holeIndex: 0, strokes: 6 },
+				{ holeIndex: 1, putts: null },
+				{ holeIndex: 2, gir: true },
+			],
+		});
+		const rows = await holeScoresOf(t, roundId);
+		const at = (i: number) => rows.find((s) => s.holeIndex === i);
+		expect(at(0)).toMatchObject({ strokes: 6, gir: true });
+		expect(at(1)?.gir).toBeUndefined();
+		expect(at(1)?.girMiss).toBeUndefined();
+		expect(at(2)?.gir).toBe(true);
+		expect(at(2)?.girMiss).toBeUndefined();
+	});
+
 	it("stores gir as sent, even when nothing it rests on changes", async () => {
 		const { t, alice, course } = await setup();
 		const roundId = await alice.mutation(

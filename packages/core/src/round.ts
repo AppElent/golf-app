@@ -201,7 +201,8 @@ export function derivedGir(
 	score: { strokes: number | null; putts: number | null; nr: boolean },
 ): boolean | null {
 	const { strokes, putts, nr } = score;
-	if (nr || strokes === null || putts === null || putts >= strokes) return null;
+	if (par <= 0 || nr || strokes === null || putts === null || putts >= strokes)
+		return null;
 	return strokes - putts <= par - 2;
 }
 
