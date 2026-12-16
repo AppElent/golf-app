@@ -29,6 +29,9 @@ export function SignInScreen() {
 	const { submit, busy, error } = usePasswordSignIn();
 	const emailCode = useEmailCodeSignIn();
 	const [codeHint, setCodeHint] = useState<string | null>(null);
+	// Both flows report on one Clerk attempt, as does `sign-in-code`: show only
+	// what the last submit here led to.
+	const [submitted, setSubmitted] = useState<"password" | "code" | null>(null);
 	// AutoFill can change a field without `onChangeText`; submit its final text.
 	const form = useCredentialsForm(
 		{ email: devLogin?.email ?? "", password: devLogin?.password ?? "" },
@@ -41,8 +44,10 @@ export function SignInScreen() {
 	// Leaving or starting another attempt mid-request would let `openCode` push
 	// over the wrong screen.
 	const working = busy || emailCode.busy;
+	const failure = submitted === "code" ? emailCode.error : error;
 
 	function openCode(sentTo: string) {
+		setSubmitted(null);
 		router.push({
 			pathname: "/sign-in-code",
 			params: { email: emailToParam(sentTo) },
@@ -50,6 +55,8 @@ export function SignInScreen() {
 	}
 
 	async function signIn(address: string, password: string) {
+		setCodeHint(null);
+		setSubmitted("password");
 		const codeSentTo = await submit(address, password);
 		if (codeSentTo) openCode(codeSentTo);
 	}
@@ -60,6 +67,7 @@ export function SignInScreen() {
 			setCodeHint(copy.emailFirst);
 			return;
 		}
+		setSubmitted("code");
 		if (await emailCode.send(email)) openCode(email.trim());
 	}
 
@@ -104,7 +112,7 @@ export function SignInScreen() {
 				form={form}
 			/>
 
-			<AuthMessage message={codeHint ?? emailCode.error ?? error} />
+			<AuthMessage message={codeHint ?? (submitted && failure)} />
 
 			<AuthSubmit
 				label={copy.submit}

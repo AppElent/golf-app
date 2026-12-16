@@ -1,6 +1,6 @@
 /**
- * Keeps a reset screen in place while it waits on Clerk. The reset and
- * ordinary sign-in share one Clerk sign-in attempt, so leaving mid-call and
+ * Keeps a reset or code screen in place while it waits on Clerk. They and the
+ * sign-in screen share one Clerk sign-in attempt, so leaving mid-call and
  * starting a sign-in would overlap the two on it. The back swipe and
  * `router.back()` wait until the call settles; nothing is shown.
  *

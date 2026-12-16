@@ -17,15 +17,19 @@ const mockSignIn = {
 	mfa: { sendEmailCode: jest.fn(), verifyEmailCode: jest.fn() },
 };
 const mockBack = jest.fn();
+const mockHeld = jest.fn();
 
 jest.mock("@clerk/expo", () => ({
 	useSignIn: () => ({
 		signIn: mockSignIn,
 		errors: { fields: {}, global: null },
 	}),
+	useAuth: () => ({ isSignedIn: false }),
 }));
 jest.mock("expo-router", () => ({
 	useRouter: () => ({ back: mockBack }),
+	usePreventRemove: (held: boolean) => mockHeld(held),
+	Stack: { Screen: () => null },
 	useLocalSearchParams: () => ({ email: mockEmail }),
 }));
 const mockEmail = emailToParam("s**@example.test");
@@ -129,21 +133,46 @@ it("sends a new second-factor code", async () => {
 	expect(screen.getByText(copy.resent)).toBeTruthy();
 });
 
-it("keeps to the second factor after a failed finalize()", async () => {
+it("has no code to resend once only finalize() is left", async () => {
 	mockSignIn.finalize.mockResolvedValueOnce({
 		error: { code: "network_error" },
 	});
 	await renderScreen();
 	await enter("424242");
 	await press(copy.resend);
-	expect(mockSignIn.mfa.sendEmailCode).toHaveBeenCalledTimes(1);
+	expect(mockSignIn.mfa.sendEmailCode).not.toHaveBeenCalled();
 	expect(mockSignIn.emailCode.sendCode).not.toHaveBeenCalled();
 });
 
-it("cannot drop the attempt while a code is being checked", async () => {
-	mockSignIn.mfa.verifyEmailCode.mockReturnValue(new Promise(() => {}));
+it("says another step is needed when the code does not complete the sign-in", async () => {
+	mockSignIn.status = "needs_first_factor";
+	mockSignIn.emailCode.verifyCode.mockImplementation(async () => {
+		mockSignIn.status = "needs_second_factor";
+		return ok;
+	});
 	await renderScreen();
 	await enter("424242");
+	expect(screen.getByText(en.authErrors.signInStep)).toBeTruthy();
+	expect(mockSignIn.finalize).not.toHaveBeenCalled();
+});
+
+it("cannot check a code while a new one is being sent", async () => {
+	mockSignIn.mfa.sendEmailCode.mockReturnValue(new Promise(() => {}));
+	await renderScreen();
+	await press(copy.resend);
+	await enter("424242");
+	expect(mockSignIn.mfa.verifyEmailCode).not.toHaveBeenCalled();
+	expect(mockHeld).toHaveBeenLastCalledWith(true);
+});
+
+it("cannot be left or send a code while one is being checked", async () => {
+	mockSignIn.mfa.verifyEmailCode.mockReturnValue(new Promise(() => {}));
+	await renderScreen();
+	expect(mockHeld).toHaveBeenLastCalledWith(false);
+	await enter("424242");
+	expect(mockHeld).toHaveBeenLastCalledWith(true);
+	await press(copy.resend);
+	expect(mockSignIn.mfa.sendEmailCode).not.toHaveBeenCalled();
 	await press(copy.changeEmail);
 	expect(mockSignIn.reset).not.toHaveBeenCalled();
 	expect(mockBack).not.toHaveBeenCalled();

@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { EmailCodeForm } from "../components/email-code-form";
+import { HoldWhileBusy } from "../components/hold-while-busy";
 import { emailFromParam } from "./email-param";
 import { useEmailCodeSignIn } from "./use-email-code-sign-in";
 
@@ -8,6 +9,7 @@ export function SignInCodeScreen() {
 	const { email } = useLocalSearchParams<{ email?: string }>();
 	const {
 		confirming,
+		codeAccepted,
 		verify,
 		resend,
 		resending,
@@ -18,19 +20,23 @@ export function SignInCodeScreen() {
 	} = useEmailCodeSignIn();
 
 	return (
-		<EmailCodeForm
-			confirming={confirming}
-			email={emailFromParam(email)}
-			busy={busy}
-			error={error}
-			notice={notice}
-			onSubmit={verify}
-			onResend={resend}
-			resendDisabled={resending}
-			onChangeEmail={async () => {
-				await startOver();
-				router.back();
-			}}
-		/>
+		<>
+			<HoldWhileBusy busy={busy || resending} />
+			<EmailCodeForm
+				confirming={confirming}
+				email={emailFromParam(email)}
+				busy={busy}
+				error={error}
+				notice={notice}
+				onSubmit={verify}
+				onResend={resend}
+				resending={resending}
+				codeAccepted={codeAccepted}
+				onChangeEmail={async () => {
+					await startOver();
+					router.back();
+				}}
+			/>
+		</>
 	);
 }

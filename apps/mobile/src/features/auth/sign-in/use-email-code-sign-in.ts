@@ -26,6 +26,8 @@ export function useEmailCodeSignIn() {
 	// changes the status while `sign-in-code` is still showing.
 	const [confirming] = useState(() => needsSecondFactor(signIn.status));
 
+	const [unfinished, setUnfinished] = useState(false);
+
 	const send = useCallback(
 		(email: string) =>
 			run(async (ok) =>
@@ -59,6 +61,7 @@ export function useEmailCodeSignIn() {
 	const verify = useCallback(
 		(code: string) => {
 			clearNotice();
+			setUnfinished(false);
 			return run(async (ok) => {
 				// Complete already: an earlier `finalize()` failed on a spent code.
 				if (signIn.status !== "complete") {
@@ -66,6 +69,11 @@ export function useEmailCodeSignIn() {
 						? signIn.mfa.verifyEmailCode({ code })
 						: signIn.emailCode.verifyCode({ code }));
 					if (!ok(verified)) return false;
+				}
+				// An account with its own second factor is not done after the code.
+				if (signIn.status !== "complete") {
+					setUnfinished(true);
+					return false;
 				}
 				return ok(await signIn.finalize());
 			}, "hold");
@@ -76,6 +84,8 @@ export function useEmailCodeSignIn() {
 	return {
 		/** The code in flight confirms a password sign-in. */
 		confirming,
+		/** Verified; only `finalize()` is left. */
+		codeAccepted: signIn.status === "complete",
 		send,
 		resend,
 		resending,
@@ -83,6 +93,8 @@ export function useEmailCodeSignIn() {
 		startOver,
 		verify,
 		busy,
-		error: pickError(errors, returned, messages),
+		error: unfinished
+			? messages.signInStep
+			: pickError(errors, returned, messages),
 	};
 }
