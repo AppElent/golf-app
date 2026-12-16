@@ -44,7 +44,7 @@ export function StatsScreen() {
 	const trendRounds = useQuery(api.rounds.history, { limit: TREND_ROUNDS });
 	const history = trendRounds?.slice(0, WHS_WINDOW);
 	const results = useQuery(api.rounds.holeResults, {});
-	const clubs = useQuery(api.clubs.list);
+	const clubs = useQuery(api.clubs.list, { exact: true });
 	const shots = useQuery(api.shots.mine);
 	const leak = useLeak();
 	const units = useUnits();
@@ -226,18 +226,24 @@ export function StatsScreen() {
 							secondary={
 								club.learned
 									? [
-											fmt(t.stats.typical, {
-												low: distanceValue(club.learned.lowMeters, units),
-												high: formatDistance(club.learned.highMeters, units),
-											}),
+											t.clubs.measured,
+											club.learned.shots >= 3 &&
+												fmt(t.stats.typical, {
+													low: distanceValue(club.learned.lowMeters, units),
+													high: formatDistance(club.learned.highMeters, units),
+												}),
 											plural(locale, club.learned.shots, t.stats.clubShots),
 										]
 											.filter(Boolean)
 											.join(" · ")
-									: undefined
+									: club.totalMeters !== undefined
+										? t.clubs.enteredTotal
+										: t.clubs.enteredCarry
 							}
 							value={formatDistance(
-								club.learned?.medianMeters ?? club.carryMeters,
+								club.learned?.medianMeters ??
+									club.totalMeters ??
+									club.carryMeters,
 								units,
 							)}
 						/>

@@ -1,0 +1,127 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-11T20:46:04Z"
+ },
+ "title": "Fairway — Profile & bag",
+ "launch": {
+  "view": "canvas",
+  "page": "app1447"
+ },
+ "pages": [
+  {
+   "id": "app1447",
+   "name": "APP-1447 Clubafstanden"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1330,
+   "h": 958,
+   "title": "BG-Bag: Mijn tas met carry en totaal",
+   "page": "app1447"
+  },
+  "BG-Editor.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 1768,
+   "h": 958,
+   "title": "BG-Editor: club bewerken met carry, totaal, meting en geschiedenis",
+   "page": "app1447"
+  },
+  "BG-History.dc.html": {
+   "x": 3258,
+   "y": 0,
+   "w": 1330,
+   "h": 958,
+   "title": "BG-History: alle wijzigingen van een club",
+   "page": "app1447"
+  },
+  "BG-Stats.dc.html": {
+   "x": 0,
+   "y": 1078,
+   "w": 892,
+   "h": 958,
+   "title": "BG-Stats: Clubafstanden op Statistieken",
+   "page": "app1447"
+  },
+  "BG-Large.dc.html": {
+   "x": 972,
+   "y": 1078,
+   "w": 1330,
+   "h": 958,
+   "title": "BG-Large: grote tekst en iPhone SE",
+   "page": "app1447"
+  },
+  "BG-States.dc.html": {
+   "x": 0,
+   "y": 2156,
+   "w": 2644,
+   "h": 1900,
+   "title": "BG-States: nieuw, zonder totaal, ongeldig, offline, laden, verwijderen",
+   "page": "app1447"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "BG-Editor.dc.html",
+  "BG-History.dc.html",
+  "BG-Stats.dc.html",
+  "BG-Large.dc.html",
+  "BG-States.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -300,
+   "text": "APP-1447 Clubafstanden · ronde 1",
+   "kind": "title1",
+   "maxW": 4588,
+   "page": "app1447"
+  },
+  "brief": {
+   "x": -560,
+   "y": 0,
+   "w": 480,
+   "fill": "green",
+   "page": "app1447",
+   "text": "Ronde 1: clubafstanden met carry, totaal en geschiedenis\n\nEen club krijgt naast carry een optioneel totaal (carry plus rol). Mijn tas toont carry met het totaal eronder. Het clubscherm toont wat Fairway op de baan heeft gemeten en de laatste wijzigingen; Alle wijzigingen opent de volledige geschiedenis.\n\nKeuzes (A is mijn advies):\n1. Clubadvies op Play. A: totaal (gemeten totaal na 3+ slagen, anders ingevoerd totaal, anders carry). B: carry.\n2. Geschiedenis. A: wat jij invoert, plus een meting die je overneemt met Gebruik (uit n slagen). B: ook elke maand automatisch de gemeten mediaan.\n3. Rij in Mijn tas. A: carry groot, totaal eronder. B: 150 / 162 m."
+  },
+  "where": {
+   "x": -560,
+   "y": 760,
+   "w": 480,
+   "fill": "blue",
+   "page": "app1447",
+   "text": "Welke afstand waar\n\nPlay (clubadvies): totaal, zie keuze 1.\nMijn tas: carry, totaal eronder.\nStatistieken: gemeten totaal waar slagen zijn, anders de ingevoerde afstand, altijd met label.\nGemeten = afstand tot de volgende gemarkeerde slag, dus carry plus rol. Daarom vult Gebruik het totaal, niet de carry.\nOntbrekende standaardclubs en de standaardtas blijven op carry."
+  },
+  "model": {
+   "x": -560,
+   "y": 1300,
+   "w": 480,
+   "fill": "gray",
+   "page": "app1447",
+   "text": "Datamodel (concept, staat ook in het issue)\n\nclubs.totalMeters optioneel.\nNieuwe tabel clubDistanceChanges: club, carry, totaal, bron (ingevoerd of gemeten), slagen, datum (leeg = van voor de geschiedenis).\nOpslaan zonder wijziging schrijft niets. De eerste wijziging van een oude club bewaart eerst de oude stand zonder datum.\nOude app stuurt alleen carry: totaal blijft staan; wordt carry groter dan totaal, dan vervalt het totaal.\nVerwijderen wist ook de geschiedenis; export en accountverwijdering nemen de tabel mee.\nGeschiedenis komt uit een eigen query, niet offline gecachet."
+  },
+  "refs": {
+   "x": -560,
+   "y": 2156,
+   "w": 480,
+   "fill": "purple",
+   "page": "app1447",
+   "text": "Referenties (Mobbin)\n\nLadder: oefening met eerdere gewichten per datum, nieuwste boven, verschil per stap.\nCal AI: gewichtsgeschiedenis met huidige waarde als kop en daaronder de lijst per datum.\nBeide: de huidige stand groot bovenaan, de geschiedenis als rustige lijst eronder."
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Fairway",
+   "namespace": "fairway",
+   "artifact": "https://claude.ai/artifact/7wJEEjq25dsdd5zmmxiwpN",
+   "version": null,
+   "copiedAt": "2026-12-11T20:46:10Z"
+  }
+ ]
+}

@@ -1,4 +1,8 @@
-import { type Club, suggestClub } from "@fairway/core/club-suggest";
+import {
+	type Club,
+	playingDistance,
+	suggestClub,
+} from "@fairway/core/club-suggest";
 import { distanceValue, holeLabel, type Units } from "@fairway/core/format";
 import {
 	GPS_WEAK_ACCURACY_M,
@@ -36,7 +40,7 @@ export function defaultTarget(
 	holeLine: ReadonlyArray<LatLng> | undefined,
 ): LatLng {
 	const toGreen = haversineMeters(from, green);
-	const longest = Math.max(0, ...bag.map((c) => c.carryMeters));
+	const longest = Math.max(0, ...bag.map(playingDistance));
 	if (longest === 0 || toGreen <= longest + 10) return green;
 	return (
 		doglegAhead(from, green, holeLine) ??

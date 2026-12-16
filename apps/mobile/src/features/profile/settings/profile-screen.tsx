@@ -50,7 +50,7 @@ export function ProfileScreen() {
 	const settings = useQuery(api.settings.get);
 	const units = useUnits();
 	const courses = useQuery(api.courses.list);
-	const clubs = useQuery(api.clubs.list);
+	const clubs = useQuery(api.clubs.list, { exact: true });
 	const updateSettings = useMutation(api.settings.update);
 	const convex = useConvex();
 	const [exporting, setExporting] = useState(false);

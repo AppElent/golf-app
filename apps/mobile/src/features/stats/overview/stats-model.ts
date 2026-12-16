@@ -17,6 +17,7 @@ interface ClubRow {
 	name: string;
 	/** Carry from the bag, if the club is in it. */
 	carryMeters: number | null;
+	totalMeters?: number;
 	learned: ClubDistance | null;
 }
 
@@ -25,7 +26,7 @@ interface ClubRow {
  * seen in marked shots (renamed or removed from the bag) after it.
  */
 export function clubRows(
-	bag: readonly { name: string; carryMeters: number }[],
+	bag: readonly { name: string; carryMeters: number; totalMeters?: number }[],
 	shots: readonly {
 		roundId: string;
 		holeIndex: number;
@@ -38,6 +39,7 @@ export function clubRows(
 	const rows: ClubRow[] = bag.map((club) => ({
 		name: club.name,
 		carryMeters: club.carryMeters,
+		totalMeters: club.totalMeters,
 		learned: learned.get(club.name) ?? null,
 	}));
 	for (const [name, distance] of learned) {
