@@ -43,6 +43,24 @@ only. Production always deploys from `main`. There is no local deploy script:
 local work runs against your worktree's own Convex deployment
 (`appelent.json` `workspace.backend`), by default the shared dev deployment.
 
+## Queue
+
+Deploy runs share one group, `deploy`, for the whole run: staging and production
+use the same Convex backend, so a newer run starts its checks only after the
+earlier run's mobile update. A run in progress is never cancelled.
+
+GitHub keeps one waiting run. A newer run replaces it, and the replaced run shows
+as cancelled:
+
+- **Replaced by a newer merge**: nothing to do. The newer commit contains the
+  older one.
+- **Replaced by a manual run from another branch**: that run ships staging only,
+  so the `main` release is lost. Start **Run workflow** on `main`. Before a
+  manual run from a branch, check that no `main` run is waiting.
+
+Recover with a new run on `main`, not "Re-run jobs" on the replaced run: that
+deploys its older commit, over a newer `main` if one has shipped.
+
 ## Convex dev
 
 **Convex dev** (`.github/workflows/convex-dev.yml`) keeps the shared dev
@@ -139,12 +157,13 @@ and Sentry carry the commit.
 ## When it goes wrong
 
 - **Version check fails**: the Worker answering is not the one this job built
-  (a failed flip, or a newer deploy won the race). Re-run the job; if it still
+  (a failed flip, or a deploy outside this workflow). Re-run the job; if it still
   reports the old commit, check the Worker's deployments in Cloudflare.
 
-- **Production never starts**: a newer merge replaced it in the queue, or
-  someone added a reviewer gate back to the `production` Environment. Remove
-  the gate; approvals happen before the merge, not in the Actions UI.
+- **Production never starts**: an earlier run is still in progress, a newer run
+  replaced this one while it waited ([Queue](#queue)), or someone added a
+  reviewer gate back to the `production` Environment. Remove the gate;
+  approvals happen before the merge, not in the Actions UI.
 - **Build targets the wrong Worker**: the Cloudflare Vite plugin writes the
   Worker name into `dist/server/wrangler.json` from `CLOUDFLARE_ENV` at build
   time, and `wrangler deploy --env` is ignored. The deploy step refuses a
