@@ -123,3 +123,32 @@ it("replaces the sign-in code hint with the password's own outcome", async () =>
 	expect(screen.getByText(en.authErrors.signInStep)).toBeTruthy();
 	expect(screen.queryByText(copy.emailFirst)).toBeNull();
 });
+
+it("leaves the reset screen's errors there, and still shows its own", async () => {
+	mockSignIn.password.mockImplementation(async () => {
+		mockErrors.fields = { password: { code: "form_password_incorrect" } };
+		return { error: { code: "form_password_incorrect" } };
+	});
+	await renderScreen();
+	await fireEvent.changeText(
+		screen.getByPlaceholderText(copy.email),
+		"sam@example.test",
+	);
+	await fireEvent.changeText(screen.getByPlaceholderText(copy.password), "pw");
+	await press(screen.getByTestId("sign-in-submit"));
+	expect(screen.getByText(en.authErrors.passwordIncorrect)).toBeTruthy();
+
+	await press(screen.getByText(en.resetPassword.forgot));
+	expect(mockRouter.push).toHaveBeenCalledWith(
+		expect.objectContaining({ pathname: "/forgot-password" }),
+	);
+	expect(screen.queryByText(en.authErrors.passwordIncorrect)).toBeNull();
+	// The reset screen fails on the same Clerk attempt, then the user comes back.
+	mockErrors.fields = { identifier: { code: "form_identifier_not_found" } };
+	await screen.rerender(tree());
+	expect(screen.queryByText(en.authErrors.identifierNotFound)).toBeNull();
+
+	await press(screen.getByTestId("sign-in-submit"));
+	expect(mockSignIn.password).toHaveBeenCalledTimes(2);
+	expect(screen.getByText(en.authErrors.passwordIncorrect)).toBeTruthy();
+});

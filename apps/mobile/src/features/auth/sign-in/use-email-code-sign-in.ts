@@ -26,6 +26,9 @@ export function useEmailCodeSignIn() {
 	// changes the status while `sign-in-code` is still showing.
 	const [confirming] = useState(() => needsSecondFactor(signIn.status));
 
+	// The code was right but the account needs a step this app cannot take
+	// (an authenticator app, say). Final for this attempt: only starting over
+	// clears it, so another tap cannot swap the message for a generic error.
 	const [unfinished, setUnfinished] = useState(false);
 
 	const send = useCallback(
@@ -55,13 +58,14 @@ export function useEmailCodeSignIn() {
 	 */
 	const startOver = useCallback(async () => {
 		clearReturned();
+		setUnfinished(false);
 		await signIn.reset();
 	}, [signIn, clearReturned]);
 
 	const verify = useCallback(
 		(code: string) => {
+			if (unfinished) return Promise.resolve(false);
 			clearNotice();
-			setUnfinished(false);
 			return run(async (ok) => {
 				// Complete already: an earlier `finalize()` failed on a spent code.
 				if (signIn.status !== "complete") {
@@ -78,7 +82,7 @@ export function useEmailCodeSignIn() {
 				return ok(await signIn.finalize());
 			}, "hold");
 		},
-		[signIn, confirming, run, clearNotice],
+		[signIn, confirming, unfinished, run, clearNotice],
 	);
 
 	return {
@@ -86,6 +90,8 @@ export function useEmailCodeSignIn() {
 		confirming,
 		/** Verified; only `finalize()` is left. */
 		codeAccepted: signIn.status === "complete",
+		/** Needs a step this app cannot take; only a different email is left. */
+		unfinished,
 		send,
 		resend,
 		resending,

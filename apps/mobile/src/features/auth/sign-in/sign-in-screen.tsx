@@ -79,12 +79,16 @@ export function SignInScreen() {
 					<AuthLink
 						label={t.resetPassword.forgot}
 						disabled={working}
-						onPress={() =>
+						onPress={() => {
+							// The reset reads the same Clerk attempt: its errors are not
+							// this screen's to show when the user comes back.
+							setSubmitted(null);
+							setCodeHint(null);
 							router.push({
 								pathname: "/forgot-password",
 								params: { email: emailToParam(email.trim()) },
-							})
-						}
+							});
+						}}
 					/>
 					<AuthLink
 						label={copy.emailCode}
