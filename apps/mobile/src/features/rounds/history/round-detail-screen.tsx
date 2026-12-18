@@ -200,7 +200,13 @@ export function RoundDetailScreen() {
 				/>
 			</InsetSection>
 			{recap.scored > 0 ? (
-				<View style={styles.offscreen} pointerEvents="none">
+				<View
+					style={styles.offscreen}
+					pointerEvents="none"
+					// Off-screen for view-shot only; screen readers must not land on it.
+					accessibilityElementsHidden
+					importantForAccessibility="no-hide-descendants"
+				>
 					<ShareCard
 						ref={cardRef}
 						course={course.name}

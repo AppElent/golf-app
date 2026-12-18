@@ -74,6 +74,41 @@ jest.mock("@expo/ui/community/menu", () => ({
 		);
 	},
 }));
+jest.mock("@expo/ui/swift-ui", () => {
+	const { View } = require("react-native");
+	return {
+		...jest.requireActual("@expo/ui/swift-ui"),
+		Menu: ({
+			label,
+			children,
+			modifiers,
+		}: import("react").PropsWithChildren<{
+			label: import("react").ReactNode;
+			modifiers: unknown[];
+		}>) => (
+			<View testID="swift-menu" modifiers={modifiers}>
+				{label}
+				{children}
+			</View>
+		),
+		Toggle: ({
+			label,
+			isOn,
+			onIsOnChange,
+		}: {
+			label: string;
+			isOn: boolean;
+			onIsOnChange: () => void;
+		}) => (
+			<View
+				testID="swift-toggle"
+				accessibilityLabel={label}
+				accessibilityState={{ checked: isOn }}
+				onIsOnChange={onIsOnChange}
+			/>
+		),
+	};
+});
 jest.mock("../../../convex/api", () => ({
 	api: {
 		rounds: {
@@ -555,7 +590,13 @@ describe("StatsScreen by par", () => {
 	});
 });
 
+const platform = Platform.OS;
+afterEach(() => {
+	Platform.OS = platform;
+});
+
 it("keeps handicap visible on an empty course/year intersection and clears both filters", async () => {
+	Platform.OS = "android";
 	mockHistory = [
 		{ ...nine, startedAt: Date.now(), courseName: "New" },
 		{ ...nine, _id: "old", startedAt: 1, courseName: "Old" },
@@ -576,30 +617,52 @@ it("keeps handicap visible on an empty course/year intersection and clears both 
 	expect(screen.getByText("No direction yet")).toBeTruthy();
 });
 
-it.each(["ios", "android"] as const)(
-	"exposes the native menu selection and expansion on %s",
-	async (os) => {
-		const original = Platform.OS;
-		try {
-			Platform.OS = os;
-			mockHistory = [nine];
-			await stats();
-			const button = () => screen.getByLabelText("Period: Last 20 rounds");
-			const menu = () => screen.getAllByTestId("menu")[0];
-			expect(menu().props.actions[0]).toMatchObject({
-				id: "recent",
-				state: "on",
-			});
-			await fireEvent(menu(), "openMenu");
-			expect(button().props.accessibilityState?.expanded).toBe(
-				os === "android" ? true : undefined,
-			);
-			await fireEvent(menu(), "closeMenu");
-			expect(button().props.accessibilityState?.expanded).toBe(
-				os === "android" ? false : undefined,
-			);
-		} finally {
-			Platform.OS = original;
-		}
-	},
-);
+it("exposes the native menu selection and expansion on android", async () => {
+	Platform.OS = "android";
+	mockHistory = [nine];
+	await stats();
+	const button = () => screen.getByLabelText("Period: Last 20 rounds");
+	const menu = () => screen.getAllByTestId("menu")[0];
+	expect(menu().props.actions[0]).toMatchObject({
+		id: "recent",
+		state: "on",
+	});
+	await fireEvent(menu(), "openMenu");
+	expect(button().props.accessibilityState?.expanded).toBe(true);
+	await fireEvent(menu(), "closeMenu");
+	expect(button().props.accessibilityState?.expanded).toBe(false);
+});
+
+it("names the SwiftUI filter menus on iOS and hides the pill inside them", async () => {
+	Platform.OS = "ios";
+	mockHistory = [
+		{ ...nine, startedAt: Date.now(), courseName: "New" },
+		{ ...nine, _id: "old", startedAt: 1, courseName: "Old" },
+	];
+	await stats();
+	const menus = () => screen.getAllByTestId("swift-menu");
+	const names = () =>
+		menus().map((m) =>
+			(m.props.modifiers as { $type: string; label?: string; value?: string }[])
+				.map((x) => x.label ?? x.value)
+				.join(": "),
+		);
+	expect(names()).toEqual(["Period: Last 20 rounds", "Course: All courses"]);
+	// The pill is only the look; VoiceOver reads the native menu button.
+	expect(screen.queryByLabelText("Period: Last 20 rounds")).toBeNull();
+	expect(screen.queryByText("Last 20 rounds")).toBeNull();
+	expect(
+		screen.getByText("Last 20 rounds", { includeHiddenElements: true }),
+	).toBeTruthy();
+	const toggle = (label: string) =>
+		screen
+			.getAllByTestId("swift-toggle", { includeHiddenElements: true })
+			.find((t) => t.props.accessibilityLabel === label);
+	expect(toggle("Last 20 rounds")?.props.accessibilityState).toEqual({
+		checked: true,
+	});
+	await fireEvent(toggle("Old · 1 round") as never, "isOnChange");
+	expect(names()[1]).toBe("Course: Old");
+	await fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+	expect(names()).toEqual(["Period: Last 20 rounds", "Course: All courses"]);
+});

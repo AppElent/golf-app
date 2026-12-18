@@ -274,7 +274,9 @@ export function OwnerScoreCard({
 								<Pressable
 									key={side}
 									accessibilityRole="radio"
-									accessibilityLabel={t.stats[side]}
+									// iOS does not read the radiogroup's name, so each option carries
+									// it; otherwise Left and Right sound like the tee shot's.
+									accessibilityLabel={`${t.stats.miss}, ${t.stats[side]}`}
 									accessibilityState={{ checked: selected }}
 									onPress={() => {
 										haptics.selectionChanged();
