@@ -27,7 +27,11 @@ jest.mock("./use-delete-round", () => ({
 	useDeleteRound: () => ({ pending: false, error: null }),
 }));
 jest.mock("./round-share", () => ({ shareRound: jest.fn() }));
-jest.mock("./share-card", () => ({ ShareCard: jest.fn(() => null) }));
+jest.mock("./share-card", () => {
+	const { Text } =
+		jest.requireActual<typeof import("react-native")>("react-native");
+	return { ShareCard: jest.fn(() => <Text>share card</Text>) };
+});
 jest.mock("../../stats/leak/round-leak-line", () => {
 	const { Text } =
 		jest.requireActual<typeof import("react-native")>("react-native");
@@ -103,6 +107,14 @@ describe("RoundDetailScreen", () => {
 			props?.toPar,
 			...(props?.stats ?? []).map(({ label }) => label),
 		]).toEqual(["90", "+18", "Netto", "Punten", "Differential"]);
+	});
+
+	it("keeps the off-screen share image away from screen readers", async () => {
+		await open({}, played(holes.map(() => 5)));
+		expect(screen.queryByText("share card")).toBeNull();
+		expect(
+			screen.getByText("share card", { includeHiddenElements: true }),
+		).toBeTruthy();
 	});
 
 	it("says a hole was picked up", async () => {
