@@ -650,6 +650,10 @@ it("names the SwiftUI filter menus on iOS and hides the pill inside them", async
 	expect(names()).toEqual(["Period: Last 20 rounds", "Course: All courses"]);
 	// The pill is only the look; VoiceOver reads the native menu button.
 	expect(screen.queryByLabelText("Period: Last 20 rounds")).toBeNull();
+	expect(screen.queryByText("Last 20 rounds")).toBeNull();
+	expect(
+		screen.getByText("Last 20 rounds", { includeHiddenElements: true }),
+	).toBeTruthy();
 	const toggle = (label: string) =>
 		screen
 			.getAllByTestId("swift-toggle", { includeHiddenElements: true })
@@ -659,4 +663,6 @@ it("names the SwiftUI filter menus on iOS and hides the pill inside them", async
 	});
 	await fireEvent(toggle("Old · 1 round") as never, "isOnChange");
 	expect(names()[1]).toBe("Course: Old");
+	await fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+	expect(names()).toEqual(["Period: Last 20 rounds", "Course: All courses"]);
 });
