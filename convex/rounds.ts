@@ -360,7 +360,7 @@ export const start = mutation({
  * preselect. Its own query, so the course detail Play subscribes to doesn't
  * re-run on every round write. `null` without one, or when that tee is retired.
  */
-export const lastTee = query({
+const lastTee = query({
 	args: { courseId: v.id("courses") },
 	handler: async (ctx, { courseId }) => {
 		const userId = await getOptionalUserId(ctx);
