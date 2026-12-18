@@ -27,7 +27,8 @@ date for the current head with the five checks of the
 
 - **Advisory.** It is not a required check and never authorizes a merge.
 - **Fairway's surfaces.** It reads `convex/schema.ts`, the public Convex
-  functions, the `*_MCP_TOOLS` lists in `src/lib/mcp/server.ts`, `ENTRIES` in
+  functions, the exported `FAIRWAY_MCP_TOOLS` array in `src/lib/mcp/server.ts`,
+  `ENTRIES` in
   `env.manifest.ts` and the fingerprints from `apps/mobile/scripts/fingerprint.mjs`.
   Plain Node loads the Convex modules, so JSON imports need
   `with { type: "json" }` ([course catalog](course-catalog.md)).
