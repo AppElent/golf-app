@@ -3,8 +3,7 @@ name: Deploy
 # A merge to main: checks → staging → production → mobile update.
 # Production deploys the commit staging just ran, through the same steps. The
 # `production` GitHub Environment only restricts deploys to main; it has no
-# required reviewer. Releases queue rather than cancel: a newer merge waiting behind
-# another replaces the older waiting one.
+# required reviewer.
 #
 # Each target's values are environment-scoped: the `staging` and `production`
 # GitHub Environments hold the same names with their own values, written by
@@ -20,6 +19,14 @@ on:
       - '*.md'
   workflow_dispatch:
 
+# One Deploy run at a time, checks through mobile update: staging is a frontend
+# on the production Convex deployment, so two runs must never deploy at once.
+# Nothing in progress is cancelled. GitHub keeps one waiting run per group, and
+# a newer run from any branch replaces it (docs/runbooks/deploy.md).
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
@@ -28,9 +35,6 @@ jobs:
 
   staging:
     needs: checks
-    concurrency:
-      group: deploy-staging
-      cancel-in-progress: false
     uses: ./.github/workflows/deploy-web.yml
     with:
       environment: staging
@@ -42,9 +46,6 @@ jobs:
     needs: staging
     # Only main reaches production, also from a manual run.
     if: github.ref == 'refs/heads/main'
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
     uses: ./.github/workflows/deploy-web.yml
     with:
       environment: production
