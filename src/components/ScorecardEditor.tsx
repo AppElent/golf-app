@@ -1,5 +1,6 @@
 import {
 	SCORECARD_TEES,
+	type ScorecardIssue,
 	type TeeMarker,
 	teeColor,
 } from "@fairway/core/scorecard";
@@ -59,8 +60,19 @@ export function ScorecardEditor({ data }: { data: Data }) {
 	const [draft, setDraft] = useState(initial);
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
+	// Rules the server refused that the form missed, until the next edit.
+	const [serverIssues, setServerIssues] = useState<ScorecardIssue[]>([]);
 
-	const check = checkDraft(draft);
+	const draftCheck = checkDraft(draft);
+	const byField = new Map(draftCheck.byField);
+	for (const issue of serverIssues) {
+		if (!byField.has(issue.field)) byField.set(issue.field, issue.message);
+	}
+	const check = {
+		...draftCheck,
+		byField,
+		issues: [...draftCheck.issues, ...serverIssues],
+	};
 	const dirty = !sameDraft(draft, saved);
 	const problems = issueCount(check.issues);
 
@@ -79,8 +91,11 @@ export function ScorecardEditor({ data }: { data: Data }) {
 			await saveScorecard({ courseId, ...check.card });
 			setSaved(draft);
 		} catch (e) {
+			const refused =
+				e instanceof ConvexError && e.data?.code === "invalidScorecard";
+			if (refused) setServerIssues((e.data.issues ?? []) as ScorecardIssue[]);
 			setSaveError(
-				e instanceof ConvexError && e.data?.code === "invalidScorecard"
+				refused
 					? "The card has a value Fairway can't save. Check the marked fields."
 					: "Couldn't save the card. Check your connection and try again.",
 			);
@@ -89,8 +104,10 @@ export function ScorecardEditor({ data }: { data: Data }) {
 		}
 	}
 
-	const update = (change: (d: ScorecardDraft) => ScorecardDraft) =>
+	const update = (change: (d: ScorecardDraft) => ScorecardDraft) => {
+		setServerIssues([]);
 		setDraft((d) => change(d));
+	};
 
 	return (
 		<>

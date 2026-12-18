@@ -396,6 +396,12 @@ async function openNewCourseSuggestion(ctx: QueryCtx, course: Doc<"courses">) {
 	);
 }
 
+function newCourseMessage(
+	course: Pick<Doc<"courses">, "club" | "name" | "city">,
+) {
+	return `New course from a scorecard: ${course.club ?? ""} · ${course.name}, ${course.city ?? ""}`;
+}
+
 async function fileNewCourseSuggestion(
 	ctx: MutationCtx,
 	course: Doc<"courses">,
@@ -406,7 +412,7 @@ async function fileNewCourseSuggestion(
 		courseId: course._id,
 		kind: "new-course",
 		userId,
-		message: `New course from a scorecard: ${course.club ?? ""} · ${course.name}, ${course.city ?? ""}`,
+		message: newCourseMessage(course),
 		status: "open",
 		createdAt: Date.now(),
 	});
@@ -483,11 +489,19 @@ export const saveScorecard = mutation({
 		const issues = scorecardIssues(card as Scorecard, current.length);
 		if (issues.length > 0) refuse(issues);
 
-		await ctx.db.patch(course._id, {
+		const details = {
 			name: card.name.trim(),
 			club: card.club.trim(),
 			city: card.city.trim(),
-		});
+		};
+		await ctx.db.patch(course._id, details);
+		// An open suggestion names the course as it is now.
+		const suggestion = await openNewCourseSuggestion(ctx, course);
+		if (suggestion) {
+			await ctx.db.patch(suggestion._id, {
+				message: newCourseMessage(details),
+			});
+		}
 
 		const wanted = card.tees.flatMap((tee) =>
 			(["men", "women"] as const).flatMap((gender) => {

@@ -1537,8 +1537,50 @@ describe("scorecard courses (APP-1251)", () => {
 			courseId,
 			suggested: true,
 		});
+		await alice.mutation(api.courses.saveScorecard, {
+			courseId,
+			...card(),
+			name: "Vlietlanden Noord",
+		});
+		expect((await open())[0].message).toContain("Vlietlanden Noord");
 		await alice.mutation(api.courses.remove, { courseId });
 		expect(await open()).toEqual([]);
+	});
+
+	it("does not switch to the catalog version during a round on the course", async () => {
+		const { alice, course } = await setup();
+		const catalog = course.course;
+		const holeCount = course.holes.length === 9 ? 9 : 18;
+		const courseId = await alice.mutation(api.courses.create, {
+			...details,
+			club: catalog.club ?? "",
+			holeCount,
+			suggest: false,
+		});
+		await alice.mutation(api.courses.saveScorecard, {
+			courseId,
+			...card(holeCount),
+			club: catalog.club ?? "",
+		});
+		const own = await alice.query(api.courses.get, { courseId });
+		if (!own) throw new Error("course missing");
+		await alice.mutation(api.rounds.start, {
+			courseId,
+			teeId: own.tees[0]._id,
+			holeRefs: own.holes.map((h) => h.ref ?? ""),
+			format: "stroke",
+			players: [{ name: "Alice" }],
+		});
+		const error = await alice
+			.mutation(api.courses.switchToCatalog, {
+				courseId,
+				catalogId: catalog._id,
+			})
+			.catch((e: unknown) => e);
+		expect((error as ConvexError<{ code: string }>).data.code).toBe(
+			"courseInActiveRound",
+		);
+		expect(await alice.query(api.courses.get, { courseId })).not.toBeNull();
 	});
 
 	it("takes no correction, nor one from a copy of it", async () => {
