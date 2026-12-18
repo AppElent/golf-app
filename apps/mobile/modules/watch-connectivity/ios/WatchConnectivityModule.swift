@@ -2,13 +2,16 @@
 // the phone (no Convex access of its own, design decision 2):
 //
 // - The round goes to the watch as WatchConnectivity's application context,
-//   which the system delivers later when the watch app is not running.
+//   which the system delivers later when the watch app is not running. When
+//   the hole, the score or the round state changes and a Fairway complication
+//   is on the watch face, the same context also goes as a complication
+//   transfer, which wakes the watch app (APP-1202, `ComplicationTransfer.swift`).
 // - The watch sends each score from its outbox as a message with a reply. The
 //   module hands it to JavaScript, which saves it through Convex and answers
 //   with `reply(id, result)`. A message that no JavaScript takes in time is
 //   answered "retry", so the watch keeps it in its outbox.
 //
-// A local module, not a community package: it is two calls and an event.
+// A local module, not a community package: it is a few calls and an event.
 
 import ExpoModulesCore
 import WatchConnectivity
@@ -54,6 +57,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
   /// How long a watch message waits for JavaScript before it is answered
   /// "retry". WatchConnectivity times a reply out on the watch after a while.
   static let replyTimeout: TimeInterval = 20
+
+  /// The key of the last complication transfer; kept across launches, so a
+  /// relaunch spends no budget on what the watch face already shows.
+  private static let transferKey = "fairway.watch.complicationTransfer"
 
   private let lock = NSLock()
   private var current: [String: Any]?
@@ -105,11 +112,15 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
     // The system drops a context equal to the last one; a resend for a new
     // watch must not be.
-    context["sentAt"] = Date().timeIntervalSince1970
+    // The watch keeps the newest by this stamp (`PhoneState.sentAt`).
+    context["sentAt"] = ComplicationTransfer.stamp(
+      now: Date().timeIntervalSince1970,
+      after: session.applicationContext["sentAt"] as? Double)
     do {
       try session.updateApplicationContext(context)
       needsSend = false
       lastError = nil
+      transferToComplication(context, session)
       return "sent"
     } catch let error as WCError where Self.waits(error.code) {
       return "queued"
@@ -117,6 +128,23 @@ final class WatchLink: NSObject, WCSessionDelegate {
       lastError = error.localizedDescription
       throw Exception(name: "WatchContextFailed", description: error.localizedDescription)
     }
+  }
+
+  /// Called with the lock held, after `context` went as application context:
+  /// without budget or a complication, that is all the watch gets.
+  private func transferToComplication(_ context: [String: Any], _ session: WCSession) {
+    let defaults = UserDefaults.standard
+    let key = ComplicationTransfer.key(context)
+    guard
+      ComplicationTransfer.shouldSend(
+        key: key, last: defaults.string(forKey: Self.transferKey),
+        enabled: session.isComplicationEnabled,
+        remaining: session.remainingComplicationUserInfoTransfers)
+    else { return }
+    // Only the newest matters: one still waiting would arrive after it.
+    for transfer in session.outstandingUserInfoTransfers { transfer.cancel() }
+    session.transferCurrentComplicationUserInfo(context)
+    defaults.set(key, forKey: Self.transferKey)
   }
 
   private static func waits(_ code: WCError.Code) -> Bool {
@@ -203,12 +231,30 @@ final class WatchLink: NSObject, WCSessionDelegate {
   /// A message without a reply handler is never sent by the watch app.
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {}
 
+  func session(
+    _ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?
+  ) {
+    guard let error else { return }
+    NSLog("[watch-connectivity] complication transfer failed: \(error.localizedDescription)")
+    lock.lock()
+    defer { lock.unlock() }
+    // The next context tries again, unless a newer transfer replaced this one.
+    let key = ComplicationTransfer.key(userInfoTransfer.userInfo)
+    if UserDefaults.standard.string(forKey: Self.transferKey) == key {
+      UserDefaults.standard.removeObject(forKey: Self.transferKey)
+    }
+  }
+
   func sessionReachabilityDidChange(_ session: WCSession) { emitState() }
 
   func sessionWatchStateDidChange(_ session: WCSession) {
     lock.lock()
     // A reinstalled watch app starts with no context: send it again.
-    if session.isWatchAppInstalled, current != nil { needsSend = true }
+    if session.isWatchAppInstalled {
+      if current != nil { needsSend = true }
+    } else {
+      UserDefaults.standard.removeObject(forKey: Self.transferKey)
+    }
     lock.unlock()
     retry()
   }
@@ -218,6 +264,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
   func sessionDidDeactivate(_ session: WCSession) {
     // The person switched watches: the new one needs the round too.
     lock.lock()
+    UserDefaults.standard.removeObject(forKey: Self.transferKey)
     if current != nil { needsSend = true }
     lock.unlock()
     WCSession.default.activate()
