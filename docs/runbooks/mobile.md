@@ -10,7 +10,9 @@ Project facts for `apps/mobile`. Shared steps live in
 [mobile baseline](../standards/mobile-baseline.md); this file only binds them.
 
 On an iOS simulator, run and drive the dev client with `node scripts/run-mobile.mjs`
-([mobile run](../standards/mobile-run.md); Metro on port 8091). `down` releases the simulator.
+([mobile run](../standards/mobile-run.md); Metro on port 8091). The simulator is the one
+T3's `device_open` leases: pass its command with `up --device <command>`, and
+after `down` return it with `device_close`.
 
 ## Identity
 
@@ -48,16 +50,16 @@ pnpm check && pnpm typecheck && pnpm test             # repo-wide
   `expo run:ios`: since the Fairway Watch targets (APP-1297) it tries to install
   the watch app or its widget ([why](../standards/mobile-baseline.md#local-ios-builds)).
   `scripts/run-mobile.mjs up` finds its build in Xcode DerivedData.
+  - Agents pass `--build-only`: it builds without installing or booting a
+    simulator, and `run-mobile.mjs up` installs the build on the leased one
+    ([mobile run](../standards/mobile-run.md#dev-client)).
   - Without `--device` it takes the first booted iPhone simulator, whatever its
-    name, else the first available one. That can be another thread's, so agents
-    pass their own: `--device "$(node scripts/run-mobile.mjs udid)"` from the repo
-    root ([mobile run](../standards/mobile-run.md#dev-client)).
+    name, else the first available one.
   - A bare `--device` takes the one paired iPhone; `--device <name|udid>` takes a
     simulator or an iPhone by name or UDID.
   - The Metro port defaults to `runMobile.port` in `apps/mobile/package.json`
     (8091), the port `run-mobile.mjs` uses too. `--port` overrides it;
-    `--no-bundler` builds and installs without starting Metro, for when
-    `run-mobile.mjs` already runs one.
+    `--no-bundler` builds and installs without opening the app or starting Metro.
   - `APP_VARIANT` defaults to `development` (Fairway Dev).
 - Local iOS builds run `pod install`, which crashes with a Ruby
   `Encoding::CompatibilityError` unless the terminal's locale is UTF-8.

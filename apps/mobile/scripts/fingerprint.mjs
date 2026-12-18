@@ -34,7 +34,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const VARIANTS = ["preview", "production", "development"];
+export const VARIANTS = ["preview", "production", "development"];
 export const PLATFORMS = ["ios", "android"];
 
 /**
