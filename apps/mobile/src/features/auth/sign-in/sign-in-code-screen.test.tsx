@@ -154,6 +154,35 @@ it("says another step is needed when the code does not complete the sign-in", as
 	await enter("424242");
 	expect(screen.getByText(en.authErrors.signInStep)).toBeTruthy();
 	expect(mockSignIn.finalize).not.toHaveBeenCalled();
+
+	// Final for this attempt: neither Verify, the keyboard nor a new code
+	// replaces the message.
+	await press(copy.submit);
+	await act(async () => {
+		fireEvent(screen.getByPlaceholderText(copy.code), "submitEditing");
+	});
+	await press(copy.resend);
+	expect(mockSignIn.emailCode.verifyCode).toHaveBeenCalledTimes(1);
+	expect(mockSignIn.emailCode.sendCode).not.toHaveBeenCalled();
+	expect(mockSignIn.finalize).not.toHaveBeenCalled();
+	expect(screen.getByText(en.authErrors.signInStep)).toBeTruthy();
+
+	// A different email still drops the attempt.
+	await press(copy.changeEmail);
+	expect(mockSignIn.reset).toHaveBeenCalledTimes(1);
+	expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+it("lets a wrong code be retried", async () => {
+	mockSignIn.mfa.verifyEmailCode.mockResolvedValueOnce({
+		error: { code: "form_code_incorrect" },
+	});
+	await renderScreen();
+	await enter("000000");
+	expect(screen.getByText(en.authErrors.codeIncorrect)).toBeTruthy();
+	await enter("424242");
+	expect(mockSignIn.mfa.verifyEmailCode).toHaveBeenCalledTimes(2);
+	expect(mockSignIn.finalize).toHaveBeenCalledTimes(1);
 });
 
 it("cannot check a code while a new one is being sent", async () => {

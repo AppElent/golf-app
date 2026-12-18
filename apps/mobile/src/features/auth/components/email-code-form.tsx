@@ -26,6 +26,7 @@ export function EmailCodeForm({
 	onResend,
 	resending,
 	codeAccepted = false,
+	stuck = false,
 	onChangeEmail,
 }: {
 	/** The code confirms a password sign-in, not the address. */
@@ -39,6 +40,8 @@ export function EmailCodeForm({
 	resending: boolean;
 	/** Only the session is left to start, so there is no code to send. */
 	codeAccepted?: boolean;
+	/** The attempt cannot go on here: only a different email is left. */
+	stuck?: boolean;
 	onChangeEmail: () => void;
 }) {
 	const copy = useI18n().t.verifyEmail;
@@ -46,6 +49,7 @@ export function EmailCodeForm({
 	const ready = code.length === CODE_LENGTH;
 	// Every action works on the same Clerk attempt, so only one may run.
 	const locked = busy || resending;
+	const canSubmit = ready && !locked && !stuck;
 
 	return (
 		<AuthScreen
@@ -58,7 +62,7 @@ export function EmailCodeForm({
 					<AuthLink
 						label={copy.resend}
 						onPress={onResend}
-						disabled={locked || codeAccepted}
+						disabled={locked || codeAccepted || stuck}
 					/>
 					<AuthLink
 						label={copy.changeEmail}
@@ -79,7 +83,7 @@ export function EmailCodeForm({
 				autoFocus
 				returnKeyType="go"
 				onSubmitEditing={() => {
-					if (ready && !locked) onSubmit(code);
+					if (canSubmit) onSubmit(code);
 				}}
 			/>
 
@@ -89,7 +93,7 @@ export function EmailCodeForm({
 			<AuthSubmit
 				label={copy.submit}
 				busy={busy}
-				disabled={!ready || resending}
+				disabled={!ready || resending || stuck}
 				onPress={() => onSubmit(code)}
 			/>
 		</AuthScreen>

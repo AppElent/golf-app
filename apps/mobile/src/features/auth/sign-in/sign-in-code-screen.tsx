@@ -10,6 +10,7 @@ export function SignInCodeScreen() {
 	const {
 		confirming,
 		codeAccepted,
+		unfinished,
 		verify,
 		resend,
 		resending,
@@ -32,6 +33,7 @@ export function SignInCodeScreen() {
 				onResend={resend}
 				resending={resending}
 				codeAccepted={codeAccepted}
+				stuck={unfinished}
 				onChangeEmail={async () => {
 					await startOver();
 					router.back();
