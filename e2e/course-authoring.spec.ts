@@ -27,14 +27,20 @@ const notice = (page: Page) => page.getByRole("note");
 async function openFirstCourse(page: Page) {
 	await page.goto("/courses");
 	await page.getByRole("heading", { name: "Courses" }).waitFor();
-	await page.locator('a[href^="/courses/"]').first().click();
+	await page
+		.locator('a[href^="/courses/"]:not([href="/courses/new"])')
+		.first()
+		.click();
 	await page.getByRole("heading", { name: "Holes" }).waitFor();
 }
 
 test("course list", async ({ page }, info) => {
 	await page.goto("/courses");
 	await page.getByRole("heading", { name: "Courses" }).waitFor();
-	await page.locator('a[href^="/courses/"]').first().waitFor();
+	await page
+		.locator('a[href^="/courses/"]:not([href="/courses/new"])')
+		.first()
+		.waitFor();
 	const viewport = page.viewportSize()?.width ?? 0;
 
 	expect(await width(page)).toBe(viewport);

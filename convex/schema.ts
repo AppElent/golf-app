@@ -13,9 +13,13 @@ const polygon = v.array(latLng);
 
 export default defineSchema({
 	// A catalog course (no ownerId) is synced from convex/catalog and read-only
-	// to users; a course with an ownerId is that user's private, editable copy.
+	// to users; a course with an ownerId is that user's private, editable copy,
+	// or (without forkedFrom) a course they typed in from a scorecard.
 	courses: defineTable({
 		name: v.string(),
+		// The club the course belongs to, to find a scorecard course's catalog
+		// version (APP-1251). Absent on older rows.
+		club: v.optional(v.string()),
 		catalogKey: v.optional(v.string()),
 		ownerId: v.optional(v.string()),
 		forkedFrom: v.optional(v.id("courses")),
@@ -175,9 +179,12 @@ export default defineSchema({
 		.index("by_round_hole_player", ["roundId", "holeIndex", "playerIndex"]),
 
 	// "This hole's par is wrong": a user's correction to a catalog course,
-	// reviewed by a maintainer and applied to convex/catalog by hand.
+	// reviewed by a maintainer and applied to convex/catalog by hand. A
+	// `new-course` suggestion offers a user's scorecard course (`courseId`)
+	// for the catalog. Absent `kind` is a correction.
 	courseSuggestions: defineTable({
 		courseId: v.id("courses"),
+		kind: v.optional(v.union(v.literal("correction"), v.literal("new-course"))),
 		userId: v.string(),
 		message: v.string(),
 		// Optional own copy with the fix already made, to diff against.

@@ -379,6 +379,8 @@ export const profileEn = {
 		"Allow location access 'Always' for Fairway in Settings to use this.",
 	privacy: "Privacy policy",
 	opensInBrowser: "Opens in the browser",
+	newCourse: "New course from a scorecard",
+	newCourseHint: "Opens on the web. Then pick the course here on your phone.",
 	browserFailed: "This page could not be opened. Try again in a moment.",
 	report: "Report a problem",
 	reportUnavailable:
@@ -460,6 +462,9 @@ export const profileNl: typeof profileEn = {
 		"Sta locatietoegang 'Altijd' toe voor Fairway in Instellingen om dit te gebruiken.",
 	privacy: "Privacybeleid",
 	opensInBrowser: "Opent in de browser",
+	newCourse: "Nieuwe baan van scorekaart",
+	newCourseHint:
+		"Opent op het web. Daarna kies je de baan hier op je telefoon.",
 	browserFailed: "Deze pagina kon niet worden geopend. Probeer het zo opnieuw.",
 	report: "Probleem melden",
 	reportUnavailable:

@@ -8,6 +8,7 @@ import { type Club, effectiveBag } from "@fairway/core/club-suggest";
 import { holeLabel, type Units } from "@fairway/core/format";
 import type { LatLng } from "@fairway/core/geo";
 import { stepAlongPlay } from "@fairway/core/hole-view";
+import { isScorecardCourse } from "@fairway/core/scorecard";
 import { learnedBag } from "@fairway/core/shots";
 import type { HoleAverages } from "@fairway/core/stats";
 import { useKeepAwake } from "expo-keep-awake";
@@ -373,7 +374,10 @@ export function PlayHole({
 					creditBottom={layout.creditBottom}
 				/>
 			) : (
-				<PlayNoMap top={layout.top + hudLayout.noMapTop} />
+				<PlayNoMap
+					top={layout.top + hudLayout.noMapTop}
+					scorecard={detail ? isScorecardCourse(detail.course) : false}
+				/>
 			)}
 			<PlayTopBar
 				top={layout.top}

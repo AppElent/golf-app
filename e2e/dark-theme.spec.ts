@@ -19,7 +19,10 @@ function luminance(rgb: string): number {
 async function openCourseEditor(page: Page) {
 	await page.goto("/courses");
 	await page.getByRole("heading", { name: "Courses" }).waitFor();
-	await page.locator('a[href^="/courses/"]').first().click();
+	await page
+		.locator('a[href^="/courses/"]:not([href="/courses/new"])')
+		.first()
+		.click();
 	await page.getByRole("heading", { name: "Holes" }).waitFor();
 }
 

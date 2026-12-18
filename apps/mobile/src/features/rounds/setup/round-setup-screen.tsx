@@ -7,6 +7,7 @@ import {
 import { detectLoops, selectLoops } from "@fairway/core/loops";
 import type { RoundFormat } from "@fairway/core/round";
 import { formatFits } from "@fairway/core/round-formats";
+import { isScorecardCourse } from "@fairway/core/scorecard";
 import { useMutation } from "convex/react";
 import { Stack, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -35,6 +36,7 @@ import { RoundInProgress } from "../components/round-in-progress";
 import { setupParam } from "../handicap-table/handicap-table-params";
 import type { ActiveRound } from "../use-active-round";
 import { FormatOptions, gameArgs, useFormatOptions } from "./format-options";
+import { MapVersionOffer } from "./map-version-offer";
 import {
 	defaultTeeId,
 	doubledLoop,
@@ -371,6 +373,10 @@ function RoundSetupForm({
 				<AppText variant="footnote" style={styles.inset}>
 					{t.setup.simulationNote}
 				</AppText>
+			) : null}
+
+			{isScorecardCourse(detail.course) && !simulate ? (
+				<MapVersionOffer courseId={detail.course._id} />
 			) : null}
 
 			<SetupSection title={t.setup.holes} footer={holesFooter}>

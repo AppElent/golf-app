@@ -22,6 +22,10 @@ describe("course catalog", () => {
 
 	for (const course of CATALOG) {
 		describe(course.key, () => {
+			it("names its club", () => {
+				expect(course.club.trim()).not.toBe("");
+			});
+
 			it("numbers holes 1..n with unique refs", () => {
 				expect(course.holes.map((h) => h.number)).toEqual(
 					course.holes.map((_, i) => i + 1),

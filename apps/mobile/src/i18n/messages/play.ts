@@ -95,6 +95,9 @@ export const playEn = {
 	noRoundHint: "Start a round from Home.",
 	noMap: "No map for this hole",
 	noMapHint: "This hole's geometry is missing in OpenStreetMap.",
+	noMapCourse: "Course without a map",
+	noMapCourseHint:
+		"You play from the scorecard. Score and handicap count as usual; there are no distances to the green.",
 	/** Required by the OpenStreetMap licence wherever its data is shown. */
 	osmCredit: "© OpenStreetMap contributors",
 	holeError: "Could not change hole. Check your connection.",
@@ -202,6 +205,9 @@ export const playNl: typeof playEn = {
 	noRoundHint: "Start een ronde vanaf Home.",
 	noMap: "Geen kaart voor deze hole",
 	noMapHint: "De geometrie van deze hole ontbreekt in OpenStreetMap.",
+	noMapCourse: "Baan zonder kaart",
+	noMapCourseHint:
+		"Je speelt van de scorekaart. Score en handicap tellen gewoon mee; afstanden tot de green zijn er niet.",
 	osmCredit: "© OpenStreetMap-bijdragers",
 	holeError: "Hole wisselen mislukt. Controleer je verbinding.",
 	loading: "Ronde laden…",
