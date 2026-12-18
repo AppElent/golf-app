@@ -1,6 +1,6 @@
 # Keeps the shared dev deployment (dev:amiable-cuttlefish-923) on main's
 # functions, so dev clients, simulators and local web never run older functions
-# than main (APP-1119; docs/standards/deployments.md, template
+# than main (APP-1119; docs/standards/deployments.md 3.2.0, template
 # docs/standards/deployments/templates/convex-dev.yml). It is its own workflow,
 # so it never blocks, queues behind, or cancels a staging or production deploy
 # in deploy.yml, and a failed dev push leaves those untouched.
@@ -9,8 +9,8 @@
 # CONVEX_DEPLOY_KEY, from Infisical dev, written by
 # `pnpm env:apply dev --only github`.
 #
-# Adapted from the template: no convex.json in this repo, the key check pins
-# the shared deployment, and the install uses
+# Adapted from the template: no convex.json in this repo, no Run migrations
+# step while convex/migrations.ts does not exist, and the install uses
 # the shared setup action (which skips node-datachannel's build, APP-1088).
 # convex/ imports @fairway/core as source, so no build step runs before deploy.
 name: Convex dev
@@ -21,7 +21,11 @@ on:
     paths:
       - "convex/**"
       - "packages/core/**"
+      - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/actions/setup/**"
+      - "scripts/ci-skip-builds.mjs"
       - ".github/workflows/convex-dev.yml"
   # Manual rerun of main, for a missed or failed push.
   workflow_dispatch:
@@ -36,10 +40,12 @@ concurrency:
 jobs:
   push-dev:
     runs-on: ubuntu-latest
+    # A hung run would hold deploy-dev, and every later merge, for up to 6 hours.
+    timeout-minutes: 15
     environment: dev
     permissions: { contents: read }
-    env:
-      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+    # CONVEX_DEPLOY_KEY is set on each step that uses it, never on the job, so
+    # install scripts and third-party actions do not see it.
     steps:
       - name: Guard ref
         if: github.ref != 'refs/heads/main'
@@ -48,10 +54,12 @@ jobs:
           exit 1
 
       # The deploy key alone picks the deployment, and an Environment without
-      # its own key silently inherits a repository one, so check the prefix.
-      # Stricter than the template: the key must name the shared deployment,
-      # so a personal dev key cannot pass either.
+      # its own key silently inherits a repository one, so check that the key
+      # names the shared dev deployment: a personal dev key must not receive
+      # main.
       - name: Check dev key
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
           case "$CONVEX_DEPLOY_KEY" in
             "dev:amiable-cuttlefish-923|"*) ;;
@@ -59,22 +67,46 @@ jobs:
           esac
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # "Re-run jobs" on an older run keeps its older commit, which would roll
+      # dev back to older functions. Start a new run on main instead.
+      - name: Guard stale re-run
+        if: github.run_attempt != '1'
+        run: |
+          git fetch -q origin main
+          head=$(git rev-parse FETCH_HEAD)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::This run pushes $GITHUB_SHA but main is at $head. Re-running it would roll dev back; run Convex dev on main instead."
+            exit 1
+          fi
+
       - uses: ./.github/actions/setup
 
       # With a dev: key, `convex deploy` pushes to that dev deployment, never
       # production. No --cmd: nothing builds or ships besides the functions.
       - name: Push functions to dev
+        timeout-minutes: 10
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: pnpm exec convex deploy
 
       # Lists the functions now on dev in the run summary, so the run shows that
       # dev matches main without anyone reading the deployment by hand.
+      # `shell: bash` adds pipefail, and each value is computed on its own line,
+      # so bad function-spec output fails the step instead of leaving an empty
+      # summary. An HTTP action has no identifier, so its route is listed.
       - name: Function spec
+        shell: bash
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
           spec="$RUNNER_TEMP/function-spec.json"
           pnpm exec convex function-spec > "$spec"
+          count=$(jq -e '.functions | length' "$spec")
+          names=$(jq -er '.functions[] | .identifier // if .method and .path then "\(.method) \(.path)" else error("function without a name") end' "$spec" | sort)
           {
-            echo "### Functions on dev: $(jq '.functions | length' "$spec")"
+            echo "### Functions on dev: $count"
             echo '```'
-            jq -r '.functions[].identifier' "$spec" | sort
+            echo "$names"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
