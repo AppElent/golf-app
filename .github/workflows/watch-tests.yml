@@ -1,0 +1,26 @@
+name: Watch tests
+
+# The watch app's Foundation-only core (apps/mobile/targets/watch/Core) and the
+# phone's watch-connectivity module are Swift, so the Linux `check` job cannot
+# test them. Only PRs that touch them pay for a macOS runner.
+on:
+  pull_request:
+    paths:
+      - apps/mobile/targets/**
+      - apps/mobile/modules/watch-connectivity/**
+      - .github/workflows/watch-tests.yml
+
+concurrency:
+  group: watch-tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  watch-tests:
+    runs-on: macos-26
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @fairway/mobile watch:test

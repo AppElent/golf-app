@@ -32,7 +32,11 @@ module.exports = {
 	// `src/updates/ota-label.mjs` (developer-home's file, copied unchanged) is
 	// therefore read through a CommonJS loader in tests; see jest.ota-label.js.
 	moduleNameMapper: { "/ota-label\\.mjs$": "<rootDir>/jest.ota-label.js" },
-	testMatch: ["<rootDir>/src/**/*.test.ts", "<rootDir>/src/**/*.test.tsx"],
+	testMatch: [
+		"<rootDir>/src/**/*.test.ts",
+		"<rootDir>/src/**/*.test.tsx",
+		"<rootDir>/plugins/**/*.test.js",
+	],
 	// Both separators: on Windows these patterns are tested against backslash paths.
 	transformIgnorePatterns: [
 		`node_modules[\\\\/](?!([^\\\\/]+[\\\\/])*(${mustTransform})[\\\\/])`,

@@ -648,8 +648,10 @@ to the iPhone; the iPhone writes to Convex.
   OTA.
 - **Tests.** `pnpm --filter @fairway/mobile watch:test` runs the watch's
   Foundation-only core (`targets/Package.swift`) and the phone's transfer
-  decision (`modules/watch-connectivity/Package.swift`) on the Mac; Jest covers
-  the rest of the phone side.
+  decision (`modules/watch-connectivity/Package.swift`) on the Mac, and
+  `watch-tests.yml` runs it on a macOS runner for a PR that changes either.
+  Jest covers the rest of the phone side and the version plugin
+  (`plugins/with-extension-versions.test.js`).
 - **Simulator.** Use a paired iPhone and Apple Watch simulator
   (`xcrun simctl list pairs`). Build the dev client with Xcode (the watch app
   is embedded), install the iPhone app, then install
