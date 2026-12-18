@@ -37,7 +37,7 @@ const EXPO_CONFIG = {
 
 /** The error for a fingerprint without the Expo config. */
 function noConfig(variant, platform) {
-	return `${variant} ${platform}: the Expo config is not in the fingerprint, most likely because the app config failed to load. See why: cd apps/mobile && APP_VARIANT=${variant} pnpm exec expo config --type public`;
+	return `${variant} ${platform}: the Expo config is not in the fingerprint, most likely because the app config failed to load. See why, from the repo root: cd apps/mobile && APP_VARIANT=${variant} pnpm exec expo config --type public`;
 }
 
 /** A fingerprint holding every WATCHED package except `without`. */

@@ -16,8 +16,10 @@
 // `expoConfig` source). @expo/fingerprint drops it, and every config plugin
 // source with it, without an error when the app config fails to load (APP-1303:
 // a plugin's undeclared dependency). Changes to app.json or a plugin then keep
-// the runtime version. Also, each module that Expo
-// autolinking resolves for it (`expo-modules-autolinking resolve --platform
+// the runtime version.
+//
+// Also, for every variant and platform, each module that Expo autolinking
+// resolves for it (`expo-modules-autolinking resolve --platform
 // <apple|android>` with that APP_VARIANT, the list the native build links and
 // @expo/fingerprint hashes) must have a hashed source under
 // `node_modules/<package>/` with the platform's autolinking reason. The
@@ -161,9 +163,8 @@ function installedVersion(name, root = appRoot) {
 
 /**
  * Error lines for one fingerprint: no hashed Expo config, an `expected`
- * autolinked module (see
- * `autolinkedModules`) without a hashed autolinking source, no autolinked
- * module at all, or a WATCHED package missing. No platform or package is
+ * autolinked module (see `autolinkedModules`) without a hashed autolinking
+ * source, no autolinked module at all, or a WATCHED package missing. No platform or package is
  * exempt. This catches @expo/fingerprint dropping a platform's autolinking
  * sources, as 0.21.7 did for every module on Android when expo-widgets
  * declared a gradle plugin published to Maven (no `sourceDir`; APP-71), and
@@ -175,7 +176,7 @@ export function fingerprintErrors(variant, platform, print, expected = []) {
 	if (!print.sources.some((s) => s.hash !== null && s.id === "expoConfig")) {
 		errors.push(
 			`${variant} ${platform}: the Expo config is not in the fingerprint, most likely because the app config failed to load. ` +
-				`See why: cd apps/mobile && APP_VARIANT=${variant} pnpm exec expo config --type public`,
+				`See why, from the repo root: cd apps/mobile && APP_VARIANT=${variant} pnpm exec expo config --type public`,
 		);
 	}
 	const reason = AUTOLINKING_REASON[platform];
