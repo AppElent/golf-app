@@ -6,6 +6,10 @@
  * what promotes it to the active session — skipping it produces a flow that
  * reports success and leaves the person exactly where they were.
  *
+ * On a device the account has not used before, Clerk stops at
+ * `needs_client_trust` and wants an emailed code too. `submit` sends it and
+ * resolves to the address it went to, for `sign-in-code` to finish.
+ *
  * Nothing here navigates. When `finalize()` lands, `isSignedIn` flips, the
  * `(auth)` layout redirects, and this component unmounts out from under the
  * caller — which is also why `busy` is only ever cleared on the failure
@@ -16,6 +20,7 @@ import { useCallback, useState } from "react";
 import { useI18n } from "../../../i18n";
 import { pickError } from "../clerk-errors";
 import { useClerkStep } from "../use-clerk-step";
+import { emailCodeFactor } from "./second-factor";
 
 export function usePasswordSignIn() {
 	const { signIn, errors } = useSignIn();
@@ -24,14 +29,23 @@ export function usePasswordSignIn() {
 	const [override, setOverride] = useState<string | null>(null);
 
 	const submit = useCallback(
-		async (email: string, password: string) => {
+		async (email: string, password: string): Promise<string | null> => {
 			setOverride(null);
+			let codeSentTo: string | null = null;
 			await run(async (ok) => {
 				const attempt = await signIn.password({
 					identifier: email.trim(),
 					password,
 				});
 				if (!ok(attempt)) return false;
+
+				const factor = emailCodeFactor(signIn);
+				if (factor) {
+					if (ok(await signIn.mfa.sendEmailCode()))
+						codeSentTo = factor.safeIdentifier;
+					// Not signed in yet, so the form must not stay busy.
+					return false;
+				}
 
 				if (signIn.status !== "complete") {
 					if (__DEV__) {
@@ -45,6 +59,7 @@ export function usePasswordSignIn() {
 
 				return ok(await signIn.finalize());
 			}, "hold");
+			return codeSentTo;
 		},
 		[signIn, run, messages],
 	);

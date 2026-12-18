@@ -20,7 +20,7 @@ export function VerifyEmailScreen() {
 			notice={notice}
 			onSubmit={verify}
 			onResend={resend}
-			resendDisabled={resending}
+			resending={resending}
 			onChangeEmail={() => router.back()}
 		/>
 	);
