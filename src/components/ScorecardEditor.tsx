@@ -7,7 +7,7 @@ import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { Plus, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import {
@@ -225,13 +225,13 @@ function TeesCard({
 	update,
 }: CardProps & { holeCount: number }) {
 	const [picking, setPicking] = useState(false);
+	const errorsId = useId();
 	const free = freeMarkers(draft);
 	const setTee = (marker: TeeMarker, change: Partial<TeeDraft>) =>
 		update((d) => ({
 			...d,
 			tees: d.tees.map((t) => (t.marker === marker ? { ...t, ...change } : t)),
 		}));
-	const teesError = errors.get("tees");
 
 	return (
 		<section className={`mt-4 rounded-2xl border ${SURFACE} p-4`}>
@@ -268,6 +268,7 @@ function TeesCard({
 							);
 							const own = errors.get(`tee.${tee.marker}`);
 							const messages = [...new Set([...(own ? [own] : []), ...lines])];
+							const messagesId = `${errorsId}-${tee.marker}`;
 							const cell = (
 								gender: "men" | "women",
 								kind: "cr" | "slope",
@@ -283,6 +284,11 @@ function TeesCard({
 											errors.has(`tee.${tee.marker}.${gender}.${kind}`) ||
 											undefined
 										}
+										aria-describedby={
+											errors.has(`tee.${tee.marker}.${gender}.${kind}`) || own
+												? messagesId
+												: undefined
+										}
 										onChange={(e) =>
 											setTee(tee.marker, { [key]: e.target.value })
 										}
@@ -291,7 +297,11 @@ function TeesCard({
 								</td>
 							);
 							return (
-								<TeeRows key={tee.marker} messages={messages}>
+								<TeeRows
+									key={tee.marker}
+									messages={messages}
+									messagesId={messagesId}
+								>
 									<th scope="row" className="py-1.5 pr-2 font-normal">
 										<span className="flex items-center gap-2 text-callout text-ink">
 											<TeeDot marker={tee.marker} />
@@ -323,11 +333,6 @@ function TeesCard({
 					? "Leave men or women empty if the card has no rating. A 9-hole card can print the 9-hole rating."
 					: "Leave men or women empty if the card has no rating."}
 			</p>
-			{teesError && draft.tees.length > 0 ? (
-				<p className="mt-1 text-footnote font-semibold text-flag-ink">
-					{teesError}
-				</p>
-			) : null}
 
 			{free.length > 0 ? (
 				picking ? (
@@ -376,9 +381,11 @@ function TeesCard({
 
 function TeeRows({
 	messages,
+	messagesId,
 	children,
 }: {
 	messages: string[];
+	messagesId: string;
 	children: React.ReactNode;
 }) {
 	return (
@@ -386,7 +393,7 @@ function TeeRows({
 			<tr className="border-t border-card-line">{children}</tr>
 			{messages.length > 0 ? (
 				<tr>
-					<td colSpan={6} className="pb-1.5">
+					<td id={messagesId} colSpan={6} className="pb-1.5">
 						{messages.map((m) => (
 							<p key={m} className="text-footnote font-semibold text-flag-ink">
 								{m}
@@ -474,6 +481,29 @@ function HolesCard({ draft, errors, update }: CardProps) {
 	);
 	const cardMessage = errors.get("holes");
 	const invalid = (field: string) => errors.has(field);
+	const messagesId = useId();
+	const messages = [
+		...new Set(holeMessages),
+		...(cardMessage ? [cardMessage] : []),
+	];
+	// The duplicate stroke index's second hole has no line of its own: it
+	// points at its twin's.
+	const describedBy = (field: string) => {
+		let message = errors.get(field);
+		if (message === undefined) return undefined;
+		if (!message && field.endsWith(".strokeIndex")) {
+			const number = Number(field.split(".")[1]);
+			const index = draft.holes.find((h) => h.number === number)?.strokeIndex;
+			const twin = draft.holes.find(
+				(h) =>
+					h.number !== number &&
+					h.strokeIndex === index &&
+					errors.get(`hole.${h.number}.strokeIndex`),
+			);
+			message = twin ? errors.get(`hole.${twin.number}.strokeIndex`) : "";
+		}
+		return message ? `${messagesId}-${messages.indexOf(message)}` : undefined;
+	};
 
 	return (
 		<section className={`mt-6 rounded-2xl border ${SURFACE} p-4`}>
@@ -521,6 +551,7 @@ function HolesCard({ draft, errors, update }: CardProps) {
 										aria-invalid={
 											invalid(`hole.${hole.number}.par`) || undefined
 										}
+										aria-describedby={describedBy(`hole.${hole.number}.par`)}
 										onChange={(e) =>
 											setHole(hole.number, (h) => ({
 												...h,
@@ -538,6 +569,9 @@ function HolesCard({ draft, errors, update }: CardProps) {
 										aria-invalid={
 											invalid(`hole.${hole.number}.strokeIndex`) || undefined
 										}
+										aria-describedby={describedBy(
+											`hole.${hole.number}.strokeIndex`,
+										)}
 										onChange={(e) =>
 											setHole(hole.number, (h) => ({
 												...h,
@@ -556,6 +590,7 @@ function HolesCard({ draft, errors, update }: CardProps) {
 												inputMode="numeric"
 												value={hole.lengths[tee.marker] ?? ""}
 												aria-invalid={invalid(field) || undefined}
+												aria-describedby={describedBy(field)}
 												onChange={(e) =>
 													setHole(hole.number, (h) => ({
 														...h,
@@ -575,13 +610,15 @@ function HolesCard({ draft, errors, update }: CardProps) {
 					</tbody>
 				</table>
 			</div>
-			{[...new Set(holeMessages), ...(cardMessage ? [cardMessage] : [])].map(
-				(m) => (
-					<p key={m} className="mt-2 text-footnote font-semibold text-flag-ink">
-						{m}
-					</p>
-				),
-			)}
+			{messages.map((m, i) => (
+				<p
+					key={m}
+					id={`${messagesId}-${i}`}
+					className="mt-2 text-footnote font-semibold text-flag-ink"
+				>
+					{m}
+				</p>
+			))}
 		</section>
 	);
 }

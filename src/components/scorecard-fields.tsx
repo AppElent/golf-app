@@ -108,6 +108,7 @@ export function CheckboxRow({
 	disabled?: boolean;
 	className?: string;
 }) {
+	const labelId = useId();
 	const hintId = useId();
 	return (
 		<label className={`flex cursor-pointer items-start gap-3 ${className}`}>
@@ -115,6 +116,7 @@ export function CheckboxRow({
 				type="checkbox"
 				checked={checked}
 				disabled={disabled}
+				aria-labelledby={labelId}
 				aria-describedby={hint ? hintId : undefined}
 				onChange={(e) => onChange(e.target.checked)}
 				className="peer sr-only"
@@ -130,7 +132,10 @@ export function CheckboxRow({
 				{checked ? <Check className="size-3.5" strokeWidth={3} /> : null}
 			</span>
 			<span>
-				<span className="block text-callout font-semibold text-ink">
+				<span
+					id={labelId}
+					className="block text-callout font-semibold text-ink"
+				>
 					{label}
 				</span>
 				{hint ? (

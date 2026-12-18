@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
-import { useQuery } from "../../../convex/query-cache";
+import { useLiveQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
 import { radius, spacing, type Tokens, useThemedStyles } from "../../../theme";
 import { PrimaryButton } from "../../../ui/button";
@@ -24,7 +24,7 @@ export function MapVersionOffer({ courseId }: { courseId: Id<"courses"> }) {
 	const router = useRouter();
 	const confirm = useConfirm();
 	const toast = useToast();
-	const version = useQuery(api.courses.mapVersion, { courseId });
+	const version = useLiveQuery(api.courses.mapVersion, { courseId });
 	const switchToCatalog = useMutation(api.courses.switchToCatalog);
 	const [busy, setBusy] = useState(false);
 

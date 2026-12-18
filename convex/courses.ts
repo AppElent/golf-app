@@ -375,6 +375,7 @@ async function requireOwnScorecardCourse(
 	if (!isScorecardCourse(course)) {
 		throw new Error("This is not a course typed in from a scorecard.");
 	}
+	if (course.retired) throw new Error("This course was deleted.");
 	return course;
 }
 

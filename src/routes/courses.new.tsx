@@ -1,4 +1,8 @@
-import { detailIssues, MAX_COURSE_TEXT } from "@fairway/core/scorecard";
+import {
+	detailIssues,
+	MAX_COURSE_TEXT,
+	MAX_SCORECARD_COURSES,
+} from "@fairway/core/scorecard";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
@@ -61,7 +65,7 @@ function NewCourseScreen() {
 			setBusy(false);
 			if (e instanceof ConvexError && e.data?.code === "tooManyCourses") {
 				setError(
-					"You have 50 courses of your own. Delete one you no longer play first.",
+					`You have ${MAX_SCORECARD_COURSES} courses of your own. Delete one you no longer play first.`,
 				);
 			} else if (
 				e instanceof ConvexError &&

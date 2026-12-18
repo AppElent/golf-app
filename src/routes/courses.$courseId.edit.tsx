@@ -31,7 +31,7 @@ function CourseEditor() {
 	if (data === undefined) {
 		return <PageNote>Loading…</PageNote>;
 	}
-	if (data === null) {
+	if (data === null || data.course.retired) {
 		return <PageNote>Course not found.</PageNote>;
 	}
 

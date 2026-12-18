@@ -133,18 +133,13 @@ describe("details and tees", () => {
 		).toBe("name");
 	});
 
-	it("needs a tee, rated for men or women", () => {
-		expect(
-			fields(
-				scorecardIssues(
-					card({
-						tees: [],
-						holes: card().holes.map((h) => ({ ...h, lengths: {} })),
-					}),
-					18,
-				),
-			),
-		).toEqual(["tees"]);
+	it("saves a card without tees yet, but plays it only with one; a tee is rated for men or women", () => {
+		const teeless = card({
+			tees: [],
+			holes: card().holes.map((h) => ({ ...h, lengths: {} })),
+		});
+		expect(scorecardIssues(teeless, 18)).toEqual([]);
+		expect(scorecardProgress(teeless).complete).toBe(false);
 		expect(
 			fields(scorecardIssues(card({ tees: [{ marker: "red" }] }), 18)),
 		).toContain("tee.red");

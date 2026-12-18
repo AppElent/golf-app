@@ -1328,6 +1328,49 @@ describe("scorecard courses (APP-1251)", () => {
 		expect(row.differential).toBeTypeOf("number");
 	});
 
+	it("saves a card without tees yet", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		const { tees: _tees, ...rest } = card();
+		await alice.mutation(api.courses.saveScorecard, {
+			courseId,
+			...rest,
+			tees: [],
+			holes: rest.holes.map((h) => ({ ...h, lengths: {} })),
+		});
+		const course = await alice.query(api.courses.get, { courseId });
+		expect(course?.tees).toEqual([]);
+		expect(course?.holes[0].par).toBe(4);
+	});
+
+	it("takes no edit or suggestion once deleted and kept for finished rounds", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...card() });
+		const course = await alice.query(api.courses.get, { courseId });
+		if (!course) throw new Error("course missing");
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.map((h) => h.ref ?? ""),
+			format: "stroke",
+			players: [{ name: "Alice" }],
+		});
+		for (let holeIndex = 0; holeIndex < 18; holeIndex++) {
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex,
+				scores: [{ playerIndex: 0, strokes: 5 }],
+			});
+		}
+		await alice.mutation(api.rounds.finish, { roundId });
+		await alice.mutation(api.courses.remove, { courseId });
+		await expect(
+			alice.mutation(api.courses.saveScorecard, { courseId, ...card() }),
+		).rejects.toThrow("This course was deleted.");
+		await expect(
+			alice.mutation(api.courses.setSuggested, { courseId, suggested: true }),
+		).rejects.toThrow("This course was deleted.");
+	});
+
 	it("saves an incomplete card, but no round starts on it", async () => {
 		const { alice, courseId } = await scorecardCourse();
 		const partial = card();

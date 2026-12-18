@@ -219,9 +219,6 @@ export function scorecardIssues(
 	if (numbers.some((n, i) => n !== i + 1)) {
 		issues.push({ field: "holes", message: "Holes are numbered from 1." });
 	}
-	if (card.tees.length === 0) {
-		issues.push({ field: "tees", message: "Add at least one tee." });
-	}
 	const markers = new Set<string>();
 	for (const tee of card.tees) {
 		if (!isTeeMarker(tee.marker) || markers.has(tee.marker)) {
