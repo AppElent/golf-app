@@ -100,3 +100,9 @@ overrides:
   # and isows asks for ws "*" while it resolves ws 8.
   "ws@>=8 <8.23.0": "^8.23.0"
   "ws@>=7 <7.5.14": "^7.5.14"
+
+# APP-1806 (2026-12-18): security floor for Dependabot alert 144
+# (GHSA-rfgr-cjwv-66j6, slow range parsing). eas-cli pins 7.5.4 and @expo/eas-json
+# 7.5.2 (build tooling); Reanimated and Worklets ask for ^7.x. Remove once no parent
+# resolves below 7.8.6.
+  "semver@>=7 <7.8.6": "^7.8.6"
