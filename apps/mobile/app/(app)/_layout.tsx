@@ -94,6 +94,12 @@ export default function AppLayout() {
 												headerShown: false,
 												presentation: "fullScreenModal",
 												gestureEnabled: false,
+												// iOS takes the status bar style from the top view
+												// controller (UIViewControllerBasedStatusBarAppearance),
+												// so `expo-status-bar` cannot reach the modal: light
+												// over the dark map in both schemes (APP-1784).
+												statusBarStyle:
+													Platform.OS === "ios" ? "light" : undefined,
 											}}
 										/>
 										<Stack.Screen
