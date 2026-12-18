@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when using or changing Fairway's pull-request previews or mobile PR builds.
-version: 1.2.0
+version: 1.3.0
 ---
 
 # Pull-request previews
@@ -16,6 +16,24 @@ Project facts for the shared [previews standard](../standards/previews.md).
 - Web previews use the Clerk development instance ([deploy runbook](deploy.md#auth)).
 - Values come from repository-scope `PREVIEW_<name>` variables, written by
   `pnpm env:apply preview --only github`.
+
+## Compatibility report
+
+`.github/workflows/breaking.yml` runs on every PR, copied unchanged from the
+[baseline template](../standards/baseline/templates/breaking.yml). It compares
+the base with the proposed merge and keeps one `github-actions` comment up to
+date for the current head with the five checks of the
+[baseline standard](../standards/baseline.md#compatibility-evidence).
+
+- **Advisory.** It is not a required check and never authorizes a merge.
+- **Fairway's surfaces.** It reads `convex/schema.ts`, the public Convex
+  functions, the exported `FAIRWAY_MCP_TOOLS` array in `src/lib/mcp/server.ts`,
+  `ENTRIES` in
+  `env.manifest.ts` and the fingerprints from `apps/mobile/scripts/fingerprint.mjs`.
+  Plain Node loads the Convex modules, so JSON imports need
+  `with { type: "json" }` ([course catalog](course-catalog.md)).
+- **All unknown** when a PR edits `scripts/breaking.mjs`, this workflow or the
+  fingerprint helper. Forks and Dependabot get the comparison but no comment.
 
 ## Signed-in smoke
 
