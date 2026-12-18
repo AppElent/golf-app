@@ -79,3 +79,5 @@ the Convex preview first and then the Worker.
   10090), as on a PR that never deployed. Any other Wrangler failure, such as
   a bad token, fails it. A wrong account the token can access also reports
   10090 and passes.
+
+<!-- APP-1709 compatibility probe; this PR is closed unmerged. -->
