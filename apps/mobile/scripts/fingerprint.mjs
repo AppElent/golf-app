@@ -9,10 +9,14 @@
 //   node apps/mobile/scripts/fingerprint.mjs diff <base>  # Markdown: what changed vs
 //                                                         # another checkout (CI)
 //   node apps/mobile/scripts/fingerprint.mjs check        # fails when a fingerprint misses
-//                                                         # an Expo-autolinked module or a
-//                                                         # WATCHED package
+//                                                         # the Expo config, an Expo-autolinked
+//                                                         # module or a WATCHED package
 //
-// `check` rule: for every variant and platform, each module that Expo
+// `check` rule: every variant and platform must hash the Expo config (the
+// `expoConfig` source). @expo/fingerprint drops it, and every config plugin
+// source with it, without an error when the app config fails to load (APP-1303:
+// a plugin's undeclared dependency). Changes to app.json or a plugin then keep
+// the runtime version. Also, each module that Expo
 // autolinking resolves for it (`expo-modules-autolinking resolve --platform
 // <apple|android>` with that APP_VARIANT, the list the native build links and
 // @expo/fingerprint hashes) must have a hashed source under
@@ -156,7 +160,8 @@ function installedVersion(name, root = appRoot) {
 }
 
 /**
- * Error lines for one fingerprint: an `expected` autolinked module (see
+ * Error lines for one fingerprint: no hashed Expo config, an `expected`
+ * autolinked module (see
  * `autolinkedModules`) without a hashed autolinking source, no autolinked
  * module at all, or a WATCHED package missing. No platform or package is
  * exempt. This catches @expo/fingerprint dropping a platform's autolinking
@@ -167,6 +172,12 @@ function installedVersion(name, root = appRoot) {
  */
 export function fingerprintErrors(variant, platform, print, expected = []) {
 	const errors = [];
+	if (!print.sources.some((s) => s.hash !== null && s.id === "expoConfig")) {
+		errors.push(
+			`${variant} ${platform}: the Expo config is not in the fingerprint, most likely because the app config failed to load. ` +
+				`See why: cd apps/mobile && APP_VARIANT=${variant} pnpm exec expo config --type public`,
+		);
+	}
 	const reason = AUTOLINKING_REASON[platform];
 	const autolinked = print.sources.filter(
 		(s) => s.hash !== null && s.reasons.includes(reason),
@@ -221,7 +232,7 @@ function check() {
 		return false;
 	}
 	console.log(
-		"Every fingerprint has every Expo-autolinked module and every watched package.",
+		"Every fingerprint has the Expo config, every Expo-autolinked module and every watched package.",
 	);
 	return true;
 }
