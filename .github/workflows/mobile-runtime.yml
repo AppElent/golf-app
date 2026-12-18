@@ -8,7 +8,9 @@ name: Mobile runtime
 # new build is due after merging; if not, the merge ships as an update. The
 # comparison is informational and never fails a PR for changing native code.
 #
-# `check` does fail a PR, per variant and platform: when a module Expo
+# `check` does fail a PR, per variant and platform: when the fingerprint has
+# no Expo config, because the app config failed to load (APP-1303), when a
+# module Expo
 # autolinking resolves for it (with that APP_VARIANT) has no hashed source in
 # its fingerprint (APP-71, APP-103), when the fingerprint has no
 # Expo-autolinked module at all, or when a package in WATCHED

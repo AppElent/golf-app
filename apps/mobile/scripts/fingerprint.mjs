@@ -164,8 +164,8 @@ function installedVersion(name, root = appRoot) {
 /**
  * Error lines for one fingerprint: no hashed Expo config, an `expected`
  * autolinked module (see `autolinkedModules`) without a hashed autolinking
- * source, no autolinked module at all, or a WATCHED package missing. No platform or package is
- * exempt. This catches @expo/fingerprint dropping a platform's autolinking
+ * source, no autolinked module at all, or a WATCHED package missing. No
+ * platform or package is exempt. This catches @expo/fingerprint dropping a platform's autolinking
  * sources, as 0.21.7 did for every module on Android when expo-widgets
  * declared a gradle plugin published to Maven (no `sourceDir`; APP-71), and
  * the same failure for a single module. An update could then reach builds
