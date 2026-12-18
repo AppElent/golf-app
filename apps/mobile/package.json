@@ -68,7 +68,7 @@
     "test": "jest --passWithNoTests",
     "e2e:preview-sign-in": "maestro test .maestro/preview-sign-in.yaml",
     "eas-build-pre-install": "node ../../scripts/ci-skip-builds.mjs --file ../../pnpm-workspace.yaml --if-listed node-datachannel",
-    "watch:test": "swift test --package-path targets --scratch-path node_modules/.cache/watch-core"
+    "watch:test": "swift test --package-path targets --scratch-path node_modules/.cache/watch-core && swift test --package-path modules/watch-connectivity --scratch-path node_modules/.cache/watch-link"
   },
   "expo": {
     "autolinking": {

@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 2.2.0
+version: 2.2.1
 ---
 
 # Mobile app (Fairway)
@@ -10,7 +10,9 @@ Project facts for `apps/mobile`. Shared steps live in
 [mobile baseline](../standards/mobile-baseline.md); this file only binds them.
 
 On an iOS simulator, run and drive the dev client with `node scripts/run-mobile.mjs`
-([mobile run](../standards/mobile-run.md); Metro on port 8091). `down` releases the simulator.
+([mobile run](../standards/mobile-run.md); Metro on port 8091). The simulator is the one
+T3's `device_open` leases: pass its command with `up --device <command>`, and
+after `down` return it with `device_close`.
 
 ## Identity
 
@@ -48,16 +50,16 @@ pnpm check && pnpm typecheck && pnpm test             # repo-wide
   `expo run:ios`: since the Fairway Watch targets (APP-1297) it tries to install
   the watch app or its widget ([why](../standards/mobile-baseline.md#local-ios-builds)).
   `scripts/run-mobile.mjs up` finds its build in Xcode DerivedData.
+  - Agents pass `--build-only`: it builds without installing or booting a
+    simulator, and `run-mobile.mjs up` installs the build on the leased one
+    ([mobile run](../standards/mobile-run.md#dev-client)).
   - Without `--device` it takes the first booted iPhone simulator, whatever its
-    name, else the first available one. That can be another thread's, so agents
-    pass their own: `--device "$(node scripts/run-mobile.mjs udid)"` from the repo
-    root ([mobile run](../standards/mobile-run.md#dev-client)).
+    name, else the first available one.
   - A bare `--device` takes the one paired iPhone; `--device <name|udid>` takes a
     simulator or an iPhone by name or UDID.
   - The Metro port defaults to `runMobile.port` in `apps/mobile/package.json`
     (8091), the port `run-mobile.mjs` uses too. `--port` overrides it;
-    `--no-bundler` builds and installs without starting Metro, for when
-    `run-mobile.mjs` already runs one.
+    `--no-bundler` builds and installs without opening the app or starting Metro.
   - `APP_VARIANT` defaults to `development` (Fairway Dev).
 - Local iOS builds run `pod install`, which crashes with a Ruby
   `Encoding::CompatibilityError` unless the terminal's locale is UTF-8.
@@ -102,7 +104,7 @@ installed preview app) is written from `staging`: `pnpm env:apply staging --only
 > `ANDROID_ENABLED` is `true`, Mobile Build ignores `build:android`, and Mobile
 > Update and Mobile Update (production) publish iOS only. Re-enable with
 > `gh variable set ANDROID_ENABLED --body true` (developer-home
-> `standards/releases.md`, "Android pause").
+> `toolkit/standards/releases.md`, "Android pause").
 
 - CI: label a PR `build:ios` / `build:android`, or run **Mobile Build** manually
   (`.github/workflows/mobile-build.yml` → `eas-local-build.yml`). Builds run
@@ -146,7 +148,7 @@ The store app follows channel `production`. **Mobile Update (production)**
 (`.github/workflows/mobile-update-production.yml`) runs every morning at 06:23
 CET (07:23 CEST) and publishes, per platform (one matrix job each), the
 newest code that ran on that platform's `preview` channel for at least 24 hours, following the
-[releases standard](https://github.com/AppElent/developer-home/blob/main/standards/releases.md).
+[releases standard](https://github.com/AppElent/developer-home/blob/main/toolkit/standards/releases.md).
 It publishes only when that commit changed what the app bundles since the
 platform's `ota-production-<platform>` tag, a Deploy on `main` whose production
 job succeeded includes it, and an update
@@ -629,13 +631,26 @@ to the iPhone; the iPhone writes to Convex.
   hole replaces it. The signed-out screens
   send the no-round context on every mount, so a sign-out clear lost to an app
   kill goes on the next launch.
+- **Complications in the background.** The application context reaches the
+  watch only when its app next runs. When the hole, the owner's score or the
+  round state changes, the phone also sends the same context with
+  `transferCurrentComplicationUserInfo`, which wakes the watch app to write
+  the snapshot and reload the complications (APP-1202,
+  `ComplicationTransfer.swift`). This needs a Fairway complication on the
+  active watch face and budget: the system allows a limited number a day
+  (`remainingComplicationUserInfoTransfers`). Without either, only the context
+  goes, and the change is transferred once there is budget again. Distances
+  and putts never spend budget. Both channels carry `sentAt`, which only
+  counts up; the watch keeps the newest. Simulators do not support this
+  transfer, so prove a change here on a real watch.
 - **Fingerprint.** `fingerprint.config.js` adds `targets/` as a source, so a
   Swift-only change gets a new runtime version and needs a new build, never an
   OTA.
 - **Tests.** `pnpm --filter @fairway/mobile watch:test` runs the watch's
-  Foundation-only core (`targets/Package.swift`) on the Mac, and
-  `watch-tests.yml` runs it on a macOS runner for a PR that changes
-  `targets/`. Jest covers the phone side and the version plugin
+  Foundation-only core (`targets/Package.swift`) and the phone's transfer
+  decision (`modules/watch-connectivity/Package.swift`) on the Mac, and
+  `watch-tests.yml` runs it on a macOS runner for a PR that changes either.
+  Jest covers the rest of the phone side and the version plugin
   (`plugins/with-extension-versions.test.js`).
 - **Simulator.** Use a paired iPhone and Apple Watch simulator
   (`xcrun simctl list pairs`). Build the dev client with Xcode (the watch app

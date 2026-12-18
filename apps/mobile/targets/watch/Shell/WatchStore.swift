@@ -10,6 +10,8 @@ final class WatchStore: ObservableObject {
   @Published private(set) var phone: PhoneState?
   /// When the phone read that round: orders it against "saved" answers.
   private var phoneRev: Double?
+  /// When the phone sent what is shown: an older context is dropped.
+  private var phoneSentAt: Double?
   @Published private(set) var reachable = false
   /// In the outbox: entered here, not yet saved by the phone.
   @Published private(set) var pending: [Outbox.Entry] = []
@@ -21,7 +23,9 @@ final class WatchStore: ObservableObject {
   private let outbox: Outbox
   private var link: PhoneLink?
   private var retryTimer: Timer?
-  private var lastComplication: ComplicationSnapshot?
+  /// Kept across launches: a background wake reloads the watch face only for
+  /// a change, as the system limits reloads.
+  private var lastComplication = ComplicationStore.read()
   #if DEBUG
     /// Simulator only (`-FairwayWatchScore "5,2"`): saves strokes and putts on
     /// the phone's current hole once its round arrives, as the score entry
@@ -67,7 +71,9 @@ final class WatchStore: ObservableObject {
   // MARK: - From the phone
 
   func receive(_ context: [String: Any]) {
-    guard let next = PhoneState.read(context) else { return }
+    guard PhoneState.isNewer(context, than: phoneSentAt), let next = PhoneState.read(context)
+    else { return }
+    phoneSentAt = PhoneState.sentAt(context) ?? phoneSentAt
     let previousHole: Int? = {
       if case .playing(let r) = phone { return r.holeIndex }
       return nil
@@ -175,6 +181,9 @@ final class WatchStore: ObservableObject {
   // MARK: - Complications
 
   private func updateComplication() {
+    // Just launched, perhaps in the background: the watch face keeps what it
+    // shows until the phone's round is read.
+    guard phone != nil else { return }
     let snapshot: ComplicationSnapshot = {
       if case .playing = phone { return ComplicationSnapshot(round: round) }
       return .none
@@ -199,6 +208,12 @@ enum ComplicationStore {
       return nil
     }
     return "group." + id[..<range.lowerBound]
+  }
+
+  static func read() -> ComplicationSnapshot? {
+    guard let suiteName, let data = UserDefaults(suiteName: suiteName)?.data(forKey: key)
+    else { return nil }
+    return try? JSONDecoder().decode(ComplicationSnapshot.self, from: data)
   }
 
   static func write(_ snapshot: ComplicationSnapshot) {

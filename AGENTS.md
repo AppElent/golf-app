@@ -25,7 +25,7 @@ Before the task, read the matching project doc:
 | Watching a PR through CI and review | `babysit-pr` skill |
 
 `upgrade-dependencies` and `review-app` are toolkit skills from developer-home
-[`skills/`](https://github.com/AppElent/developer-home/tree/main/skills), installed
+[`toolkit/skills/`](https://github.com/AppElent/developer-home/tree/main/toolkit/skills), installed
 globally with `npx skills add`. `babysit-pr` is not in the toolkit and is installed
 only on Eric's Mac.
 
