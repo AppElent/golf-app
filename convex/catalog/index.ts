@@ -39,6 +39,8 @@ export type CatalogCourse = {
 	/** Stable identity across syncs and deployments. Never rename. */
 	key: string;
 	name: string;
+	/** The club, for matching a user's scorecard course to this one. */
+	club: string;
 	city: string;
 	osmRelationId: number;
 	notes: string;

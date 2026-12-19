@@ -7,6 +7,7 @@
  */
 
 import { collectExport, type DataExport } from "@fairway/core/data-export";
+import { MAX_SCORECARD_COURSES } from "@fairway/core/scorecard";
 import { aggregateStats } from "@fairway/core/stats";
 import type { FunctionArgs } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -1216,6 +1217,482 @@ describe("course copies", () => {
 		}));
 		expect(left.course).toBeNull();
 		expect(left.rows).toHaveLength(0);
+	});
+});
+
+describe("scorecard courses (APP-1251)", () => {
+	const SI = [7, 15, 3, 11, 1, 13, 17, 5, 9, 8, 4, 16, 12, 2, 10, 18, 6, 14];
+	const details = {
+		name: "De Vlietlanden",
+		club: "Golfclub De Vlietlanden",
+		city: "Leiden",
+	};
+	const card = (holeCount = 18) => ({
+		...details,
+		tees: [
+			{
+				marker: "yellow" as const,
+				men: { courseRating: 70.9, slopeRating: 129 },
+			},
+			{
+				marker: "red" as const,
+				women: { courseRating: 71.8, slopeRating: 127 },
+			},
+		],
+		holes: SI.slice(0, holeCount).map((strokeIndex, i) => ({
+			number: i + 1,
+			par: 4,
+			strokeIndex: holeCount === 9 ? i * 2 + 1 : strokeIndex,
+			lengths: { yellow: 350, red: 300 },
+		})),
+	});
+
+	async function scorecardCourse(holeCount: 9 | 18 = 18, suggest = false) {
+		const ctx = await setup();
+		const courseId = await ctx.alice.mutation(api.courses.create, {
+			...details,
+			holeCount,
+			suggest,
+		});
+		return { ...ctx, courseId };
+	}
+
+	async function refusal(p: Promise<unknown>) {
+		const error = await p.catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(ConvexError);
+		return (
+			error as ConvexError<{ code: string; issues?: { field: string }[] }>
+		).data;
+	}
+
+	it("creates an owner-only course with numbered holes and no tees", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		const course = await alice.query(api.courses.get, { courseId });
+		expect(course?.course).toMatchObject({ ...details, ownerId: "user_alice" });
+		expect(course?.course.forkedFrom).toBeUndefined();
+		expect(course?.course.catalogKey).toBeUndefined();
+		expect(course?.holes.map((h) => h.ref)).toEqual(
+			Array.from({ length: 18 }, (_, i) => String(i + 1)),
+		);
+		expect(course?.tees).toEqual([]);
+		expect(course?.suggested).toBe(false);
+	});
+
+	it("refuses an empty club or an overlong name", async () => {
+		const { alice } = await setup();
+		const data = await refusal(
+			alice.mutation(api.courses.create, {
+				...details,
+				club: " ",
+				name: "x".repeat(81),
+				holeCount: 18,
+				suggest: false,
+			}),
+		);
+		expect(data.code).toBe("invalidScorecard");
+		expect(data.issues?.map((i) => i.field)).toEqual(["club", "name"]);
+	});
+
+	it("saves the whole card and plays it with a differential", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...card() });
+		const course = await alice.query(api.courses.get, { courseId });
+		if (!course) throw new Error("course missing");
+		expect(course.tees.map((t) => t.name).sort()).toEqual([
+			"Geel · heren",
+			"Rood · dames",
+		]);
+		expect(course.holes[4]).toMatchObject({
+			par: 4,
+			strokeIndex: 1,
+			lengths: { yellow: 350, red: 300 },
+			lengthMeters: 350,
+		});
+
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.map((h) => h.ref ?? ""),
+			format: "stroke",
+			players: [{ name: "Alice", handicapIndex: 18 }],
+		});
+		for (let holeIndex = 0; holeIndex < 18; holeIndex++) {
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex,
+				scores: [{ playerIndex: 0, strokes: 5 }],
+			});
+		}
+		await alice.mutation(api.rounds.finish, { roundId });
+		const [row] = await alice.query(api.rounds.history, {});
+		expect(row.differential).toBeTypeOf("number");
+	});
+
+	it("saves a card without tees yet", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		const { tees: _tees, ...rest } = card();
+		await alice.mutation(api.courses.saveScorecard, {
+			courseId,
+			...rest,
+			tees: [],
+			holes: rest.holes.map((h) => ({ ...h, lengths: {} })),
+		});
+		const course = await alice.query(api.courses.get, { courseId });
+		expect(course?.tees).toEqual([]);
+		expect(course?.holes[0].par).toBe(4);
+	});
+
+	it("takes no edit or suggestion once deleted and kept for finished rounds", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...card() });
+		const course = await alice.query(api.courses.get, { courseId });
+		if (!course) throw new Error("course missing");
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.map((h) => h.ref ?? ""),
+			format: "stroke",
+			players: [{ name: "Alice" }],
+		});
+		for (let holeIndex = 0; holeIndex < 18; holeIndex++) {
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex,
+				scores: [{ playerIndex: 0, strokes: 5 }],
+			});
+		}
+		await alice.mutation(api.rounds.finish, { roundId });
+		await alice.mutation(api.courses.remove, { courseId });
+		await expect(
+			alice.mutation(api.courses.saveScorecard, { courseId, ...card() }),
+		).rejects.toThrow("This course was deleted.");
+		await expect(
+			alice.mutation(api.courses.setSuggested, { courseId, suggested: true }),
+		).rejects.toThrow("This course was deleted.");
+	});
+
+	it("saves an incomplete card, but no round starts on it", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		const partial = card();
+		partial.holes[17] = { number: 18, lengths: {} } as never;
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...partial });
+		const course = await alice.query(api.courses.get, { courseId });
+		if (!course) throw new Error("course missing");
+		await expect(
+			alice.mutation(api.rounds.start, {
+				courseId,
+				teeId: course.tees[0]._id,
+				holeRefs: course.holes.map((h) => h.ref ?? ""),
+				format: "stroke",
+				players: [{ name: "Alice" }],
+			}),
+		).rejects.toThrow("Holes missing par/stroke index: 18");
+	});
+
+	it("refuses a card that breaks a rule, saving nothing", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		const bad = card();
+		bad.holes[10].strokeIndex = 1;
+		bad.holes[0].par = 7;
+		bad.tees[0].men = { courseRating: 70.9, slopeRating: 29 };
+		const data = await refusal(
+			alice.mutation(api.courses.saveScorecard, { courseId, ...bad }),
+		);
+		expect(data.issues?.map((i) => i.field)).toEqual([
+			"tee.yellow.men.slope",
+			"hole.1.par",
+			"hole.5.strokeIndex",
+			"hole.11.strokeIndex",
+		]);
+		const course = await alice.query(api.courses.get, { courseId });
+		expect(course?.tees).toEqual([]);
+	});
+
+	it("takes 9-hole ratings and odd stroke indexes on 9 holes", async () => {
+		const { alice, courseId } = await scorecardCourse(9);
+		const nine = card(9);
+		nine.tees = [
+			{ marker: "yellow", men: { courseRating: 33.1, slopeRating: 118 } },
+		] as never;
+		for (const h of nine.holes) h.lengths = { yellow: 300 } as never;
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...nine });
+		const course = await alice.query(api.courses.get, { courseId });
+		expect(course?.holes.map((h) => h.strokeIndex)).toEqual([
+			1, 3, 5, 7, 9, 11, 13, 15, 17,
+		]);
+	});
+
+	it("retires a removed tee a round used, and deletes an unused one", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...card() });
+		const course = await alice.query(api.courses.get, { courseId });
+		if (!course) throw new Error("course missing");
+		const yellow = course.tees.find((t) => t.marker === "yellow");
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId,
+			teeId: yellow?._id ?? course.tees[0]._id,
+			holeRefs: ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+			format: "stroke",
+			players: [{ name: "Alice" }],
+		});
+		await alice.mutation(api.rounds.abandon, { roundId }).catch(() => {});
+		const without = card();
+		without.tees = [] as never;
+		for (const h of without.holes) h.lengths = {} as never;
+		without.tees = [card().tees[1]] as never;
+		for (const h of without.holes) h.lengths = { red: 300 } as never;
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...without });
+		const after = await alice.query(api.courses.get, { courseId });
+		expect(after?.tees.map((t) => t.name)).toEqual(["Rood · dames"]);
+	});
+
+	it("keeps the per-field editor off a scorecard course", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		const course = await alice.query(api.courses.get, { courseId });
+		await expect(
+			alice.mutation(api.courses.upsertHole, {
+				holeId: course?.holes[0]._id as never,
+				par: 4,
+			}),
+		).rejects.toThrow("Save a scorecard course from its card.");
+		await expect(
+			alice.mutation(api.courses.upsertTee, {
+				courseId,
+				name: "x",
+				courseRating: 70,
+				slopeRating: 120,
+			}),
+		).rejects.toThrow("Save a scorecard course from its card.");
+		await expect(
+			alice.mutation(api.courses.updateMeta, { courseId, name: "x" }),
+		).rejects.toThrow("Save a scorecard course from its card.");
+	});
+
+	it("is the owner's alone: another user and a signed-out caller get nothing", async () => {
+		const { t, alice, bob, courseId } = await scorecardCourse(18, true);
+		const notFound = "Course not found.";
+		expect(await bob.query(api.courses.get, { courseId })).toBeNull();
+		expect(await t.query(api.courses.get, { courseId })).toBeNull();
+		expect(
+			(await bob.query(api.courses.list, {})).map((c) => c._id),
+		).not.toContain(courseId);
+		expect(
+			(await t.query(api.courses.list, {})).map((c) => c._id),
+		).not.toContain(courseId);
+		expect(await bob.query(api.courses.mapVersion, { courseId })).toBeNull();
+		expect(await t.query(api.courses.mapVersion, { courseId })).toBeNull();
+		for (const who of [bob, t]) {
+			const error = who === t ? "Not signed in." : notFound;
+			await expect(
+				who.mutation(api.courses.saveScorecard, { courseId, ...card() }),
+			).rejects.toThrow(error);
+			await expect(
+				who.mutation(api.courses.setSuggested, { courseId, suggested: false }),
+			).rejects.toThrow(error);
+			await expect(
+				who.mutation(api.courses.remove, { courseId }),
+			).rejects.toThrow(error);
+			await expect(
+				who.mutation(api.courses.fork, { courseId }),
+			).rejects.toThrow(error);
+		}
+		await expect(
+			t.mutation(api.courses.create, {
+				...details,
+				holeCount: 18,
+				suggest: false,
+			}),
+		).rejects.toThrow("Not signed in.");
+		expect((await alice.query(api.courses.get, { courseId }))?.course._id).toBe(
+			courseId,
+		);
+	});
+
+	it("files, withdraws and refiles a new-course suggestion", async () => {
+		const { t, alice, courseId } = await scorecardCourse(18, true);
+		const open = () =>
+			t.run((ctx) =>
+				ctx.db
+					.query("courseSuggestions")
+					.withIndex("by_user", (q) => q.eq("userId", "user_alice"))
+					.collect(),
+			);
+		expect(await open()).toMatchObject([
+			{ courseId, kind: "new-course", status: "open" },
+		]);
+		expect((await alice.query(api.courses.get, { courseId }))?.suggested).toBe(
+			true,
+		);
+		await alice.mutation(api.courses.setSuggested, {
+			courseId,
+			suggested: true,
+		});
+		expect(await open()).toHaveLength(1);
+		await alice.mutation(api.courses.setSuggested, {
+			courseId,
+			suggested: false,
+		});
+		expect(await open()).toEqual([]);
+		await alice.mutation(api.courses.setSuggested, {
+			courseId,
+			suggested: true,
+		});
+		await alice.mutation(api.courses.saveScorecard, {
+			courseId,
+			...card(),
+			name: "Vlietlanden Noord",
+		});
+		expect((await open())[0].message).toContain("Vlietlanden Noord");
+		await alice.mutation(api.courses.remove, { courseId });
+		expect(await open()).toEqual([]);
+	});
+
+	it("does not switch to the catalog version during a round on the course", async () => {
+		const { alice, course } = await setup();
+		const catalog = course.course;
+		const holeCount = course.holes.length === 9 ? 9 : 18;
+		const courseId = await alice.mutation(api.courses.create, {
+			...details,
+			club: catalog.club ?? "",
+			holeCount,
+			suggest: false,
+		});
+		await alice.mutation(api.courses.saveScorecard, {
+			courseId,
+			...card(holeCount),
+			club: catalog.club ?? "",
+		});
+		const own = await alice.query(api.courses.get, { courseId });
+		if (!own) throw new Error("course missing");
+		await alice.mutation(api.rounds.start, {
+			courseId,
+			teeId: own.tees[0]._id,
+			holeRefs: own.holes.map((h) => h.ref ?? ""),
+			format: "stroke",
+			players: [{ name: "Alice" }],
+		});
+		const error = await alice
+			.mutation(api.courses.switchToCatalog, {
+				courseId,
+				catalogId: catalog._id,
+			})
+			.catch((e: unknown) => e);
+		expect((error as ConvexError<{ code: string }>).data.code).toBe(
+			"courseInActiveRound",
+		);
+		expect(await alice.query(api.courses.get, { courseId })).not.toBeNull();
+	});
+
+	it("takes no correction, nor one from a copy of it", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		await expect(
+			alice.mutation(api.courses.suggest, { courseId, message: "x" }),
+		).rejects.toThrow("Only catalog courses take suggestions.");
+		const copyId = await alice.mutation(api.courses.fork, { courseId });
+		await expect(
+			alice.mutation(api.courses.suggest, { courseId: copyId, message: "x" }),
+		).rejects.toThrow("Only catalog courses take suggestions.");
+	});
+
+	it("offers the catalog version of the same club, and switches to it", async () => {
+		const { t, alice, course } = await setup();
+		const catalog = course.course;
+		const holeCount = course.holes.length === 9 ? 9 : 18;
+		const courseId = await alice.mutation(api.courses.create, {
+			name: "Mijn baan",
+			club: (catalog.club ?? "").toUpperCase(),
+			city: "x",
+			holeCount,
+			suggest: true,
+		});
+		const other = await alice.mutation(api.courses.create, {
+			...details,
+			holeCount: 18,
+			suggest: false,
+		});
+		expect(
+			await alice.query(api.courses.mapVersion, { courseId: other }),
+		).toBeNull();
+		const version = await alice.query(api.courses.mapVersion, { courseId });
+		expect(version?._id).toBe(catalog._id);
+
+		await alice.mutation(api.settings.update, { homeCourseId: courseId });
+		await expect(
+			alice.mutation(api.courses.switchToCatalog, {
+				courseId,
+				catalogId: other,
+			}),
+		).rejects.toThrow("not this club's catalog version");
+		await alice.mutation(api.courses.switchToCatalog, {
+			courseId,
+			catalogId: catalog._id,
+		});
+		expect(await t.run((ctx) => ctx.db.get(courseId))).toBeNull();
+		expect((await alice.query(api.settings.get, {})).homeCourseId).toBe(
+			catalog._id,
+		);
+	});
+
+	it("is in the data export, and goes with the account", async () => {
+		const { t, alice, bob, courseId } = await scorecardCourse(18, true);
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...card() });
+		const bobs = await bob.mutation(api.courses.create, {
+			...details,
+			holeCount: 9,
+			suggest: true,
+		});
+
+		const data = await collectExport((step) =>
+			alice.query(api.account.exportPage, { step }),
+		);
+		expect(data.tables.courses).toEqual([
+			expect.objectContaining({ _id: courseId, club: details.club }),
+		]);
+		expect(data.tables.courseSuggestions).toEqual([
+			expect.objectContaining({ courseId, kind: "new-course" }),
+		]);
+		expect(data.tables.tees).toHaveLength(2);
+		expect(data.tables.holes).toHaveLength(18);
+
+		await alice.mutation(api.account.deleteMyData, {});
+		const left = await t.run(async (ctx) => ({
+			courses: await ctx.db.query("courses").collect(),
+			suggestions: await ctx.db.query("courseSuggestions").collect(),
+			rows: (
+				await Promise.all(
+					(["tees", "holes"] as const).map((table) =>
+						ctx.db
+							.query(table)
+							.withIndex("by_course", (q) => q.eq("courseId", courseId))
+							.collect(),
+					),
+				)
+			).flat(),
+		}));
+		expect(left.courses.map((c) => c._id)).not.toContain(courseId);
+		expect(left.courses.map((c) => c._id)).toContain(bobs);
+		expect(left.rows).toHaveLength(0);
+		expect(left.suggestions.map((s) => s.courseId)).toEqual([bobs]);
+	});
+
+	it("caps how many scorecard courses one golfer keeps", async () => {
+		const { t, alice } = await setup();
+		await t.run(async (ctx) => {
+			for (let i = 0; i < MAX_SCORECARD_COURSES; i++) {
+				await ctx.db.insert("courses", {
+					name: `c${i}`,
+					ownerId: "user_alice",
+				});
+			}
+		});
+		const data = await refusal(
+			alice.mutation(api.courses.create, {
+				...details,
+				holeCount: 9,
+				suggest: false,
+			}),
+		);
+		expect(data.code).toBe("tooManyCourses");
 	});
 });
 
