@@ -61,6 +61,25 @@ as cancelled:
 Recover with a new run on `main`, not "Re-run jobs" on the replaced run: that
 deploys its older commit, over a newer `main` if one has shipped.
 
+## Re-runs and rollback
+
+"Re-run jobs" (and "Re-run failed jobs") keeps the run's own commit. On a
+re-run, the first step of each staging and production job, `Guard stale
+re-run`, fails before anything installs or ships when a newer commit on `main`
+has its own Deploy push run, and names both runs. Re-run that newer run
+instead, or **Run workflow** on `main`. A re-run of the newest run passes, also
+after docs-only pushes, which start no Deploy run.
+
+- **Never re-run a Deploy run from before APP-1851.** A re-run uses the
+  workflow file of its own commit, so an older run has no guard and still
+  deploys its older commit over production.
+- **Roll back by reverting on `main`**, never by re-running an older run: the
+  revert's own run takes it through staging and production, and Convex schema
+  and data may already have moved on.
+- The `mobile` job is not guarded yet (APP-1913): don't "Re-run failed jobs" on
+  an older run whose `mobile` job failed; run **Mobile Update** on `main`
+  instead.
+
 ## Convex dev
 
 **Convex dev** (`.github/workflows/convex-dev.yml`) keeps the shared dev
