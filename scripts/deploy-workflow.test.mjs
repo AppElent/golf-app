@@ -124,7 +124,7 @@ cat "${join(dir, "runs.json")}"
 		expect(oldest.stdout).toContain("with its own run #278.");
 	});
 
-	it("passes a re-run of the newest run, also after docs-only pushes that start no run", () => {
+	it("passes a re-run of the newest push run (docs-only pushes start none, so they never count)", () => {
 		const result = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha });
 		expect(result.status, result.stdout + result.stderr).toBe(0);
 		expect(result.stdout).not.toContain("::error::");

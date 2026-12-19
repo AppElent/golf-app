@@ -66,9 +66,12 @@ deploys its older commit, over a newer `main` if one has shipped.
 "Re-run jobs" (and "Re-run failed jobs") keeps the run's own commit. On a
 re-run, the first step of each staging and production job, `Guard stale
 re-run`, fails before anything installs or ships when a newer commit on `main`
-has its own Deploy push run, and names both runs. Re-run that newer run
-instead, or **Run workflow** on `main`. A re-run of the newest run passes, also
-after docs-only pushes, which start no Deploy run.
+has its own Deploy push run, and names the newer commit and its run. Re-run
+that newer run instead, or **Run workflow** on `main`. A re-run of the newest
+run passes, also after docs-only pushes, which start no Deploy run.
+
+A re-run joins the `deploy` queue like any run, so it can still replace a
+waiting newer run before its guard fails. Re-run the run the guard names.
 
 - **Never re-run a Deploy run from before APP-1851.** A re-run uses the
   workflow file of its own commit, so an older run has no guard and still
@@ -78,7 +81,8 @@ after docs-only pushes, which start no Deploy run.
   and data may already have moved on.
 - The `mobile` job is not guarded yet (APP-1913): don't "Re-run failed jobs" on
   an older run whose `mobile` job failed; run **Mobile Update** on `main`
-  instead.
+  instead. A stale re-run publishes older JavaScript to `preview`, and the
+  daily promotion can then carry it to the store `production` channel.
 
 ## Convex dev
 
