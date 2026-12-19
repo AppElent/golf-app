@@ -40,6 +40,11 @@ jobs:
       environment: staging
       worker: golf-app-staging
       url: https://fairway-stg.appelent.nl
+    # A called workflow gets no more than its caller grants; actions: read is
+    # for its Guard stale re-run step.
+    permissions:
+      contents: read
+      actions: read
     secrets: inherit
 
   production:
@@ -51,6 +56,9 @@ jobs:
       environment: production
       worker: golf-app
       url: https://fairway.appelent.nl
+    permissions:
+      contents: read
+      actions: read
     secrets: inherit
 
   mobile:
