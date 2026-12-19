@@ -147,3 +147,64 @@ cat "${join(dir, "runs.json")}"
 		expect(garbled.stdout).toMatch(/^::error::Could not read the runs of deploy\.yml/m);
 	});
 });
+
+// APP-1863: a secret on a workflow or job env reaches checkout, setup actions
+// and every install script. Each one sits only on the steps that use it.
+const stepSecrets = (name) => {
+	const lines = read(name).split("\n");
+	const found = [];
+	lines.forEach((line, index) => {
+		const secret = line.match(/secrets\.([A-Z_]+)/)?.[1];
+		if (!secret) return;
+		const indent = line.match(/^ */)[0].length;
+		let parent = index - 1;
+		while (parent >= 0 && (lines[parent].trim() === "" || lines[parent].match(/^ */)[0].length >= indent)) parent--;
+		let step = parent - 1;
+		while (step >= 0 && !/^ {6}- /.test(lines[step])) step--;
+		found.push({
+			secret,
+			parent: lines[parent],
+			step: lines[step]?.match(/^ {6}- (?:name|uses): (.+)$/)?.[1],
+		});
+	});
+	return found;
+};
+
+describe("secrets per step", () => {
+	it.each([
+		[
+			"deploy-web.yml",
+			[
+				["CONVEX_DEPLOY_KEY", "Check environment"],
+				["CLOUDFLARE_API_TOKEN", "Check environment"],
+				["SENTRY_AUTH_TOKEN", "Check environment"],
+				["CONVEX_DEPLOY_KEY", "Convex deploy + build"],
+				["SENTRY_AUTH_TOKEN", "Convex deploy + build"],
+				["CONVEX_DEPLOY_KEY", "Sync course catalog"],
+				["SENTRY_AUTH_TOKEN", "Build staging"],
+				["CLOUDFLARE_API_TOKEN", "Deploy Worker"],
+			],
+		],
+		[
+			"preview.yml",
+			[
+				["PREVIEW_CONVEX_DEPLOY_KEY", "Convex preview deploy + build + seed"],
+				["PREVIEW_SENTRY_AUTH_TOKEN", "Convex preview deploy + build + seed"],
+				["PREVIEW_CLOUDFLARE_API_TOKEN", "Deploy Worker (per-PR)"],
+				["PREVIEW_CONVEX_DEPLOY_KEY", "Delete Convex preview"],
+				["PREVIEW_CLOUDFLARE_API_TOKEN", "Delete Worker"],
+			],
+		],
+		[
+			"eas-local-build.yml",
+			[
+				["PREVIEW_EXPO_TOKEN", "Check Expo token"],
+				["PREVIEW_EXPO_TOKEN", "eas build --local"],
+			],
+		],
+	])("%s sets each secret only on the steps that use it", (name, expected) => {
+		const found = stepSecrets(name);
+		for (const { secret, parent } of found) expect(parent, `${name}: ${secret}`).toBe("        env:");
+		expect(found.map(({ secret, step }) => [secret, step])).toEqual(expected);
+	});
+});
