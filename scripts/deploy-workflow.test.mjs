@@ -207,4 +207,18 @@ describe("secrets per step", () => {
 		for (const { secret, parent } of found) expect(parent, `${name}: ${secret}`).toBe("        env:");
 		expect(found.map(({ secret, step }) => [secret, step])).toEqual(expected);
 	});
+
+	// Staging shares the production backend: a merge must not hold its key.
+	it("gives staging no Convex deploy key", () => {
+		const web = read("deploy-web.yml");
+		const keys = web.match(/^ {10}CONVEX_DEPLOY_KEY: .+$/gm);
+		expect(keys).toEqual([
+			"          CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}",
+			"          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}",
+			"          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}",
+		]);
+		for (const step of ["Convex deploy + build", "Sync course catalog"]) {
+			expect(web).toContain(`- name: ${step}\n        if: inputs.environment == 'production'\n`);
+		}
+	});
 });
