@@ -29,14 +29,10 @@ jobs:
     env:
       # Every value is scoped to the GitHub Environment, written by
       # `pnpm env:apply <environment> --only github` (env.manifest.ts).
+      # Secrets never go here: each step that uses one sets it in its own env,
+      # so install scripts and third-party actions never see them.
       ENVIRONMENT_NAME: ${{ inputs.environment }}
-      # The deploy key alone picks the Convex deployment. Production only: a
-      # staging job would also inherit any repository secret of this name, so
-      # withholding it here is what stops a merge changing the backend.
-      CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
       # Staging only: the production deployment's URL. Production gets it from
       # convex deploy below.
@@ -82,8 +78,16 @@ jobs:
 
       # Fails before anything ships rather than deploying half a target. An
       # Environment without its own CONVEX_DEPLOY_KEY would inherit a
-      # repository one, so production checks the prefix too.
+      # repository one, so production checks the prefix too. `check --ci`
+      # verifies every GitHub-routed name, so this step holds every secret.
+      # The deploy key alone picks the Convex deployment. Production only: a
+      # staging job would also inherit any repository secret of this name, so
+      # withholding it on staging is what stops a merge changing the backend.
       - name: Check environment
+        env:
+          CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           if [ "$ENVIRONMENT_NAME" = production ]; then
             case "$CONVEX_DEPLOY_KEY" in
@@ -99,6 +103,9 @@ jobs:
       # source maps upload when SENTRY_AUTH_TOKEN is set (docs/runbooks/sentry.md).
       - name: Convex deploy + build
         if: inputs.environment == 'production'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           # shellcheck disable=SC2016 # $CONVEX_URL expands inside convex deploy
           pnpm exec convex deploy \
@@ -107,11 +114,15 @@ jobs:
 
       - name: Sync course catalog
         if: inputs.environment == 'production'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: pnpm exec convex run courseCatalog:sync
 
       # VITE_CONVEX_URL comes from the staging Environment, as the production URL.
       - name: Build staging
         if: inputs.environment != 'production'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: pnpm build
 
       # A build for the wrong env would replace another environment's Worker.
@@ -125,6 +136,8 @@ jobs:
 
       - name: Deploy Worker
         id: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -o pipefail
           pnpm exec wrangler deploy 2>&1 | tee "$RUNNER_TEMP/wrangler.log"
