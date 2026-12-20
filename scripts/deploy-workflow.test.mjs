@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 const read = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
 const deploy = read("deploy.yml");
 const deployWeb = read("deploy-web.yml");
+const mobileUpdate = read("mobile-update.yml");
 // Without comment lines, so the checks read only what runs.
 const code = (text) =>
 	text
@@ -44,49 +45,53 @@ describe("deploy.yml queue", () => {
 	});
 });
 
+const repo = "AppElent/golf-app";
+// Shape of a real `deploy.yml` push-run listing on main (19 Dec 2026).
+const runs = {
+	total_count: 3,
+	workflow_runs: [
+		{ run_number: 278, head_sha: "5cc34e55914974a0f288d3b61d773668009cdf73" },
+		{ run_number: 277, head_sha: "20dc249711b463245f673b349acc30126d157814" },
+		{ run_number: 276, head_sha: "d6b7852c5d68471cd29e0d46a1df7acc6ba49855" },
+	],
+};
+
+// Runs a Guard stale re-run script against a fake gh. `workflow` is the file
+// GITHUB_WORKFLOW_REF names: the caller, deploy.yml, in a called workflow.
+function runGuard(script, { runNumber, sha, listing = runs, ghFails = false, workflow = "deploy.yml", env = {} }) {
+	const dir = mkdtempSync(join(tmpdir(), "deploy-rerun-"));
+	writeFileSync(join(dir, "runs.json"), JSON.stringify(listing));
+	// A fake gh that answers only the runs listing of `workflow`.
+	writeFileSync(
+		join(dir, "gh"),
+		`#!/usr/bin/env bash
+[ "$GH_FAILS" = 1 ] && { echo "HTTP 403" >&2; exit 1; }
+[ "$*" = "api repos/${repo}/actions/workflows/${workflow}/runs?branch=main&event=push&per_page=100" ] || { echo "unexpected: $*" >&2; exit 9; }
+cat "${join(dir, "runs.json")}"
+`,
+	);
+	chmodSync(join(dir, "gh"), 0o755);
+	return spawnSync("bash", ["-e", "-c", script], {
+		env: {
+			PATH: `${dir}:${process.env.PATH}`,
+			GH_FAILS: ghFails ? "1" : "0",
+			GITHUB_REPOSITORY: repo,
+			// In a called workflow this names the caller.
+			GITHUB_WORKFLOW_REF: `${repo}/.github/workflows/${workflow}@refs/heads/main`,
+			GITHUB_RUN_NUMBER: String(runNumber),
+			GITHUB_SHA: sha,
+			...env,
+		},
+		encoding: "utf8",
+	});
+}
+
 // APP-1851 (deployments 3.2.0 migration): "Re-run jobs" on an older Deploy run
 // keeps its older commit; the guard stops it before anything ships.
 describe("deploy-web.yml stale re-run guard", () => {
 	const web = code(deployWeb);
 	const script = stepScript(deployWeb, "Guard stale re-run");
-	const repo = "AppElent/golf-app";
-	// Shape of a real `deploy.yml` push-run listing on main (19 Dec 2026).
-	const runs = {
-		total_count: 3,
-		workflow_runs: [
-			{ run_number: 278, head_sha: "5cc34e55914974a0f288d3b61d773668009cdf73" },
-			{ run_number: 277, head_sha: "20dc249711b463245f673b349acc30126d157814" },
-			{ run_number: 276, head_sha: "d6b7852c5d68471cd29e0d46a1df7acc6ba49855" },
-		],
-	};
-
-	function guard({ runNumber, sha, listing = runs, ghFails = false }) {
-		const dir = mkdtempSync(join(tmpdir(), "deploy-rerun-"));
-		writeFileSync(join(dir, "runs.json"), JSON.stringify(listing));
-		// A fake gh that answers only the runs listing of deploy.yml.
-		writeFileSync(
-			join(dir, "gh"),
-			`#!/usr/bin/env bash
-[ "$GH_FAILS" = 1 ] && { echo "HTTP 403" >&2; exit 1; }
-[ "$*" = "api repos/${repo}/actions/workflows/deploy.yml/runs?branch=main&event=push&per_page=100" ] || { echo "unexpected: $*" >&2; exit 9; }
-cat "${join(dir, "runs.json")}"
-`,
-		);
-		chmodSync(join(dir, "gh"), 0o755);
-		return spawnSync("bash", ["-e", "-c", script], {
-			env: {
-				PATH: `${dir}:${process.env.PATH}`,
-				GH_FAILS: ghFails ? "1" : "0",
-				GITHUB_REPOSITORY: repo,
-				// In a called workflow this names the caller.
-				GITHUB_WORKFLOW_REF: `${repo}/.github/workflows/deploy.yml@refs/heads/main`,
-				GITHUB_RUN_NUMBER: String(runNumber),
-				GITHUB_SHA: sha,
-				ENVIRONMENT_NAME: "production",
-			},
-			encoding: "utf8",
-		});
-	}
+	const guard = (options) => runGuard(script, { ...options, env: { ENVIRONMENT_NAME: "production" } });
 
 	it("runs on re-runs only, first in the job, before anything installs or ships", () => {
 		expect(web).toMatch(/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
@@ -145,6 +150,69 @@ cat "${join(dir, "runs.json")}"
 		const garbled = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, listing: { message: "x" } });
 		expect(garbled.status).toBe(1);
 		expect(garbled.stdout).toMatch(/^::error::Could not read the runs of deploy\.yml/m);
+	});
+});
+
+// APP-1913: "Re-run failed jobs" on an older Deploy run can re-run `mobile`
+// alone; with its older commit it would publish older JavaScript to `preview`,
+// which the daily promotion can carry to the store `production` channel.
+describe("mobile-update.yml stale re-run guard", () => {
+	const mobile = code(mobileUpdate);
+	const script = stepScript(mobileUpdate, "Guard stale re-run");
+	const guard = (options) => runGuard(script, { ...options, env: { CHANNEL: "preview" } });
+
+	it("runs on re-runs only, first in the job, before checkout, the token check or a publish", () => {
+		expect(mobile).toMatch(
+			/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n {8}working-directory: \.\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/,
+		);
+		const steps = [...mobile.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+		expect(steps[0]).toBe("Guard stale re-run");
+		const guardAt = mobile.indexOf("- name: Guard stale re-run");
+		for (const later of ["- name: Check Expo token", "actions/checkout@", "uses: ./.github/actions/setup", "pnpm exec eas update", "git push -f"]) {
+			expect(mobile.indexOf(later), later).toBeGreaterThan(guardAt);
+		}
+	});
+
+	it("runs the same check as deploy-web.yml", () => {
+		const logic = (text) => text.split("\n").filter((line) => !line.includes("::error::This run"));
+		expect(logic(script)).toEqual(logic(stepScript(deployWeb, "Guard stale re-run")));
+	});
+
+	it("can list runs and still move the tag: publish and its caller have actions: read and contents: write", () => {
+		expect(mobile).toMatch(/^ {4}permissions:\n {6}contents: write\n {6}actions: read\n {4}env:/m);
+		const deployCode = code(deploy);
+		const block = deployCode.slice(deployCode.indexOf("  mobile:\n"));
+		expect(block).toMatch(/\n {4}permissions:\n {6}contents: write\n {6}actions: read\n/);
+	});
+
+	it("fails a re-run of an older Deploy run's mobile job once a newer commit has its own run", () => {
+		const result = guard({ runNumber: 277, sha: runs.workflow_runs[1].head_sha });
+		expect(result.status).toBe(1);
+		expect(result.stdout).toContain(
+			"::error::This run publishes 20dc249711b463245f673b349acc30126d157814, but main has the newer commit 5cc34e55914974a0f288d3b61d773668009cdf73 with its own run #278. Re-running this one would put older JavaScript on the preview update channel; re-run run #278 instead, or run Mobile Update on main.",
+		);
+	});
+
+	it("passes a re-run of the newest Deploy run's mobile job", () => {
+		const result = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha });
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+		expect(result.stdout).not.toContain("::error::");
+	});
+
+	it("passes a manual Mobile Update run: the workflow has no push runs", () => {
+		const result = guard({
+			runNumber: 12,
+			sha: runs.workflow_runs[2].head_sha,
+			workflow: "mobile-update.yml",
+			listing: { total_count: 0, workflow_runs: [] },
+		});
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+	});
+
+	it("fails closed when the runs cannot be listed", () => {
+		const denied = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, ghFails: true });
+		expect(denied.status).toBe(1);
+		expect(denied.stdout).toMatch(/^::error::Could not list the runs of deploy\.yml .*actions: read/m);
 	});
 });
 

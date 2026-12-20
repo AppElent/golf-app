@@ -64,6 +64,9 @@ jobs:
   mobile:
     needs: production
     uses: ./.github/workflows/mobile-update.yml
+    # contents: write moves the ota-preview tag; actions: read is for its
+    # Guard stale re-run step.
     permissions:
       contents: write
+      actions: read
     secrets: inherit
