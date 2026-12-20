@@ -87,7 +87,7 @@ jobs:
           fi
           read -r sha number <<< "$newer" || true
           if [ -n "$sha" ]; then
-            echo "::error::This run publishes $GITHUB_SHA, but main has the newer commit $sha with its own run #$number. Re-running this one would put older JavaScript on the $CHANNEL update channel; re-run run #$number instead, or run Mobile Update on main."
+            echo "::error::This run publishes $GITHUB_SHA, but main has the newer commit $sha with its own run #$number. Re-running this one would put older JavaScript on the $CHANNEL update channel. Run Mobile Update on main instead, or re-run run #$number."
             exit 1
           fi
 

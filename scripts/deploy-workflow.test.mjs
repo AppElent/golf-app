@@ -189,7 +189,7 @@ describe("mobile-update.yml stale re-run guard", () => {
 		const result = guard({ runNumber: 277, sha: runs.workflow_runs[1].head_sha });
 		expect(result.status).toBe(1);
 		expect(result.stdout).toContain(
-			"::error::This run publishes 20dc249711b463245f673b349acc30126d157814, but main has the newer commit 5cc34e55914974a0f288d3b61d773668009cdf73 with its own run #278. Re-running this one would put older JavaScript on the preview update channel; re-run run #278 instead, or run Mobile Update on main.",
+			"::error::This run publishes 20dc249711b463245f673b349acc30126d157814, but main has the newer commit 5cc34e55914974a0f288d3b61d773668009cdf73 with its own run #278. Re-running this one would put older JavaScript on the preview update channel. Run Mobile Update on main instead, or re-run run #278.",
 		);
 	});
 

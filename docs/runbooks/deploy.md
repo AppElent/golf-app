@@ -66,9 +66,9 @@ deploys its older commit, over a newer `main` if one has shipped.
 "Re-run jobs" (and "Re-run failed jobs") keeps the run's own commit. On a
 re-run, the first step of each staging, production and mobile job, `Guard
 stale re-run`, fails before anything installs or ships when a newer commit on
-`main` has its own Deploy push run, and names the newer commit and its run. Re-run
-that newer run instead, or **Run workflow** on `main`. A re-run of the newest
-run passes, also after docs-only pushes, which start no Deploy run.
+`main` has its own Deploy push run, and names the newer commit and its run.
+Re-run that newer run instead, or **Run workflow** on `main`. A re-run of the
+newest run passes, also after docs-only pushes, which start no Deploy run.
 
 A re-run joins the `deploy` queue like any run, so it can still replace a
 waiting newer run before its guard fails. Re-run the run the guard names.
