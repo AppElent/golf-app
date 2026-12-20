@@ -1,9 +1,34 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const read = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
 const deploy = read("deploy.yml");
+const deployWeb = read("deploy-web.yml");
+// Without comment lines, so the checks read only what runs.
+const code = (text) =>
+	text
+		.split("\n")
+		.filter((line) => !/^\s*#/.test(line))
+		.join("\n");
+
+// The `run: |` block of the step with this name, dedented.
+function stepScript(workflow, name) {
+	const lines = workflow.split("\n");
+	const at = lines.findIndex((line) => line.trim() === `- name: ${name}`);
+	expect(at, `workflow has a "${name}" step`).not.toBe(-1);
+	const start = lines.findIndex((line, i) => i > at && /^\s+run: \|$/.test(line));
+	const indent = lines[start + 1].match(/^\s*/)[0].length;
+	const body = [];
+	for (const line of lines.slice(start + 1)) {
+		if (line.trim() && line.match(/^\s*/)[0].length < indent) break;
+		body.push(line.slice(indent));
+	}
+	return body.join("\n");
+}
 
 // APP-1750: staging and production share a Convex backend.
 describe("deploy.yml queue", () => {
@@ -16,5 +41,109 @@ describe("deploy.yml queue", () => {
 		const called = [...deploy.matchAll(/uses: \.\/\.github\/workflows\/(\S+)/g)].map((match) => match[1]);
 		expect(new Set(called)).toEqual(new Set(["ci.yml", "deploy-web.yml", "mobile-update.yml"]));
 		for (const name of called) expect(read(name), name).not.toMatch(/^\s*group: deploy$/m);
+	});
+});
+
+// APP-1851 (deployments 3.2.0 migration): "Re-run jobs" on an older Deploy run
+// keeps its older commit; the guard stops it before anything ships.
+describe("deploy-web.yml stale re-run guard", () => {
+	const web = code(deployWeb);
+	const script = stepScript(deployWeb, "Guard stale re-run");
+	const repo = "AppElent/golf-app";
+	// Shape of a real `deploy.yml` push-run listing on main (19 Dec 2026).
+	const runs = {
+		total_count: 3,
+		workflow_runs: [
+			{ run_number: 278, head_sha: "5cc34e55914974a0f288d3b61d773668009cdf73" },
+			{ run_number: 277, head_sha: "20dc249711b463245f673b349acc30126d157814" },
+			{ run_number: 276, head_sha: "d6b7852c5d68471cd29e0d46a1df7acc6ba49855" },
+		],
+	};
+
+	function guard({ runNumber, sha, listing = runs, ghFails = false }) {
+		const dir = mkdtempSync(join(tmpdir(), "deploy-rerun-"));
+		writeFileSync(join(dir, "runs.json"), JSON.stringify(listing));
+		// A fake gh that answers only the runs listing of deploy.yml.
+		writeFileSync(
+			join(dir, "gh"),
+			`#!/usr/bin/env bash
+[ "$GH_FAILS" = 1 ] && { echo "HTTP 403" >&2; exit 1; }
+[ "$*" = "api repos/${repo}/actions/workflows/deploy.yml/runs?branch=main&event=push&per_page=100" ] || { echo "unexpected: $*" >&2; exit 9; }
+cat "${join(dir, "runs.json")}"
+`,
+		);
+		chmodSync(join(dir, "gh"), 0o755);
+		return spawnSync("bash", ["-e", "-c", script], {
+			env: {
+				PATH: `${dir}:${process.env.PATH}`,
+				GH_FAILS: ghFails ? "1" : "0",
+				GITHUB_REPOSITORY: repo,
+				// In a called workflow this names the caller.
+				GITHUB_WORKFLOW_REF: `${repo}/.github/workflows/deploy.yml@refs/heads/main`,
+				GITHUB_RUN_NUMBER: String(runNumber),
+				GITHUB_SHA: sha,
+				ENVIRONMENT_NAME: "production",
+			},
+			encoding: "utf8",
+		});
+	}
+
+	it("runs on re-runs only, first in the job, before anything installs or ships", () => {
+		expect(web).toMatch(/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
+		const steps = [...web.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+		expect(steps[0]).toBe("Guard stale re-run");
+		const guardAt = web.indexOf("- name: Guard stale re-run");
+		for (const later of [
+			"actions/checkout@",
+			"uses: ./.github/actions/setup",
+			"pnpm exec convex deploy",
+			"convex run courseCatalog:sync",
+			"pnpm exec wrangler deploy",
+		]) {
+			expect(web.indexOf(later), later).toBeGreaterThan(guardAt);
+		}
+	});
+
+	it("can list runs: the deploy job and both callers have actions: read", () => {
+		expect(web).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {4}env:/m);
+		const deployCode = code(deploy);
+		for (const job of ["staging", "production"]) {
+			const block = deployCode.slice(deployCode.indexOf(`  ${job}:\n`)).split(/\n {2}\w+:\n/)[0];
+			expect(block, job).toMatch(/\n {4}permissions:\n {6}contents: read\n {6}actions: read\n/);
+		}
+	});
+
+	it("fails a re-run of an older run once a newer commit has its own run", () => {
+		const result = guard({ runNumber: 277, sha: runs.workflow_runs[1].head_sha });
+		expect(result.status).toBe(1);
+		expect(result.stdout).toContain(
+			"::error::This run deploys 20dc249711b463245f673b349acc30126d157814, but main has the newer commit 5cc34e55914974a0f288d3b61d773668009cdf73 with its own run #278. Re-running this one would roll production back; re-run run #278 instead, or run this workflow on main. To roll back, revert on main.",
+		);
+		const oldest = guard({ runNumber: 276, sha: runs.workflow_runs[2].head_sha });
+		expect(oldest.status).toBe(1);
+		expect(oldest.stdout).toContain("with its own run #278.");
+	});
+
+	it("passes a re-run of the newest push run (docs-only pushes start none, so they never count)", () => {
+		const result = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha });
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+		expect(result.stdout).not.toContain("::error::");
+	});
+
+	it("passes when the only newer run deploys the same commit", () => {
+		const listing = {
+			workflow_runs: [{ run_number: 279, head_sha: runs.workflow_runs[0].head_sha }, ...runs.workflow_runs],
+		};
+		const result = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, listing });
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+	});
+
+	it("fails closed when the runs cannot be listed or read", () => {
+		const denied = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, ghFails: true });
+		expect(denied.status).toBe(1);
+		expect(denied.stdout).toMatch(/^::error::Could not list the runs of deploy\.yml .*actions: read/m);
+		const garbled = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, listing: { message: "x" } });
+		expect(garbled.status).toBe(1);
+		expect(garbled.stdout).toMatch(/^::error::Could not read the runs of deploy\.yml/m);
 	});
 });
