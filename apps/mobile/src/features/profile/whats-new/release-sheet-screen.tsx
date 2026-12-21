@@ -1,10 +1,11 @@
 import { runningRelease } from "@fairway/core/whats-new";
-import { Stack, useRouter } from "expo-router";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { useRouter } from "expo-router";
+import { ScrollView, StyleSheet } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
 import { metrics, spacing, type Tokens, useThemedStyles } from "../../../theme";
-import { GhostButton, PrimaryButton } from "../../../ui/button";
+import { GhostButton } from "../../../ui/button";
 import { InsetSection } from "../../../ui/inset-section";
+import { NavHeader } from "../../../ui/nav-header";
 import { ReleaseBody } from "./release-view";
 import { phoneReader, useWhatsNew } from "./use-whats-new";
 
@@ -20,12 +21,13 @@ export function ReleaseSheetScreen() {
 
 	return (
 		<>
-			<Stack.Screen
-				options={{
-					title: release?.version
+			<NavHeader
+				title={
+					release?.version
 						? fmt(t.whatsNew.noticeTitle, { version: release.version })
-						: t.whatsNew.title,
-				}}
+						: t.whatsNew.title
+				}
+				right={{ label: t.common.done, onPress: close }}
 			/>
 			<ScrollView
 				style={styles.scroll}
@@ -37,16 +39,13 @@ export function ReleaseSheetScreen() {
 						<ReleaseBody release={release} />
 					</InsetSection>
 				) : null}
-				<View style={styles.actions}>
-					<PrimaryButton label={t.whatsNew.noticeDone} onPress={close} />
-					<GhostButton
-						label={t.whatsNew.title}
-						onPress={() => {
-							close();
-							router.push("/profile/whats-new");
-						}}
-					/>
-				</View>
+				<GhostButton
+					label={t.whatsNew.allReleases}
+					onPress={() => {
+						close();
+						router.push("/profile/whats-new");
+					}}
+				/>
 			</ScrollView>
 		</>
 	);
@@ -61,5 +60,4 @@ const createStyles = (colors: Tokens) =>
 			paddingBottom: spacing.xxl,
 			gap: spacing.lg,
 		},
-		actions: { gap: spacing.sm },
 	});

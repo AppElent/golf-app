@@ -35,7 +35,10 @@ export function WhatsNewNotice() {
 
 	useEffect(() => {
 		const el = dialog.current;
-		if (release && el && !el.open) el.showModal?.();
+		if (!release || !el || el.open) return;
+		el.showModal?.();
+		// showModal focuses "Got it" at the bottom; start reading at the top.
+		el.scrollTop = 0;
 	}, [release]);
 
 	if (!release) return null;

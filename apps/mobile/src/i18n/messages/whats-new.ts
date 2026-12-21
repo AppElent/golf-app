@@ -15,7 +15,7 @@ export const whatsNewEn = {
 	empty: "Nothing to show for this version yet.",
 	/** The sheet after an update. */
 	noticeTitle: "New in Fairway {version}",
-	noticeDone: "Got it",
+	allReleases: "All versions",
 };
 
 export const whatsNewNl: typeof whatsNewEn = {
@@ -30,5 +30,5 @@ export const whatsNewNl: typeof whatsNewEn = {
 	open: "Open appelent.nl",
 	empty: "Nog niets te tonen voor deze versie.",
 	noticeTitle: "Nieuw in Fairway {version}",
-	noticeDone: "Begrepen",
+	allReleases: "Alle versies",
 };
