@@ -10,6 +10,7 @@ import BottomNav from "../components/BottomNav";
 import { useLargeScreenRoute } from "../components/large-screen";
 import { isPublicPath } from "../components/public-paths";
 import { ServiceWorker } from "../components/ServiceWorker";
+import { WhatsNewNotice } from "../components/whats-new/WhatsNewNotice";
 import { AuthGate } from "../integrations/clerk/auth-gate";
 import ClerkProvider from "../integrations/clerk/provider";
 import ConvexProvider from "../integrations/convex/provider";
@@ -67,7 +68,14 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 									: "relative mx-auto min-h-dvh w-full max-w-[430px] bg-canvas shadow-2xl"
 							}
 						>
-							{isPublic ? children : <AuthGate>{children}</AuthGate>}
+							{isPublic ? (
+								children
+							) : (
+								<AuthGate>
+									{children}
+									<WhatsNewNotice />
+								</AuthGate>
+							)}
 						</div>
 						{isPublic ? null : <BottomNav wide={largeScreen} />}
 						<ServiceWorker />

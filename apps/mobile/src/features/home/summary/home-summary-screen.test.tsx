@@ -64,6 +64,10 @@ jest.mock("../../../ui/confirm-dialog", () => ({
 jest.mock("../../../ui/toast", () => ({
 	useToast: () => ({ error: mockToastError }),
 }));
+// The sheet after an update has its own tests.
+jest.mock("../../profile/whats-new/use-announce-release", () => ({
+	useAnnounceRelease: () => {},
+}));
 jest.mock("../../../updates/use-app-update", () => ({
 	useAppUpdate: () => ({ ready: false, restart: jest.fn() }),
 }));

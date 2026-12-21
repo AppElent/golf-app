@@ -312,6 +312,20 @@ export const FEATURES = defineFeatures([
 
 	// Product: help.
 	{
+		id: "whats-new",
+		kind: "product",
+		status: "parity",
+		platforms: ["web", "mobile"],
+		// The release notes from appelent.nl's feed (@fairway/core/whats-new,
+		// APP-1955): the list (phone: Profile → What's new; web: /whats-new,
+		// linked from Account) and the release shown once after an update
+		// (phone: a sheet over Home; web: a notice in the app shell).
+		routes: {
+			web: ["whats-new"],
+			mobile: ["(app)/(tabs)/profile/whats-new", "(app)/whats-new-release"],
+		},
+	},
+	{
 		id: "open-the-app",
 		kind: "product",
 		status: "exclusive",

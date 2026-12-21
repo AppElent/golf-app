@@ -13,6 +13,7 @@ import { leakEn } from "./leak";
 import { playEn } from "./play";
 import { handicapTableEn, scorecardEn, scoreEn } from "./score";
 import { coursesEn, homeEn, setupEn, simulatorEn, suggestEn } from "./start";
+import { whatsNewEn } from "./whats-new";
 
 export const en = {
 	common: commonEn,
@@ -39,6 +40,7 @@ export const en = {
 	account: accountEn,
 	clubs: clubsEn,
 	feedback: feedbackEn,
+	whatsNew: whatsNewEn,
 };
 
 export type Messages = typeof en;
