@@ -38,13 +38,15 @@ virtualStoreDirMaxLength: 60
 # Install before `pnpm run <script>` when node_modules is stale.
 verifyDepsBeforeRun: install
 
-# APP-1652 / APP-1303: Apple Targets imports this at config load but lists it
-# only for development. Reuse Expo's copy even when pnpm doesn't hoist it.
-# 2026-12-15: Remove when Apple Targets declares @expo/image-utils at runtime.
+# APP-1652 / APP-1303 / APP-1963: Apple Targets imports these at config load
+# but does not list them as runtime dependencies. Pin Expo SDK 58's copies so
+# `expo config` never depends on what pnpm happens to hoist.
+# 2026-12-21: Remove each when Apple Targets declares it at runtime.
 packageExtensions:
   "@bacons/apple-targets@5.0.0":
     dependencies:
       "@expo/image-utils": "0.12.7"
+      "@expo/plist": "0.10.2"
 
 overrides:
 # APP-178 (2026-11-16): security floors for transitive packages flagged by
