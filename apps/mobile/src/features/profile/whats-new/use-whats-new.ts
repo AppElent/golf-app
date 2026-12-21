@@ -30,11 +30,14 @@ function fetchWithTimeout(url: string) {
 }
 
 let pending: Promise<WhatsNewFeed | null> | null = null;
+/** The feed once it has loaded, so a screen opened later renders it at once. */
+let loaded: WhatsNewFeed | null = null;
 
 export function loadWhatsNew(): Promise<WhatsNewFeed | null> {
 	if (!pending) {
 		pending = fetchWhatsNewFeed(fetchWithTimeout).then((feed) => {
-			if (!feed) pending = null;
+			if (feed) loaded = feed;
+			else pending = null;
 			return feed;
 		});
 	}
@@ -44,6 +47,7 @@ export function loadWhatsNew(): Promise<WhatsNewFeed | null> {
 /** Test seam: forget the loaded feed. */
 export function resetWhatsNewForTests() {
 	pending = null;
+	loaded = null;
 }
 
 export type WhatsNewState =
@@ -52,7 +56,9 @@ export type WhatsNewState =
 	| { status: "ready"; feed: WhatsNewFeed };
 
 export function useWhatsNew(): WhatsNewState {
-	const [state, setState] = useState<WhatsNewState>({ status: "loading" });
+	const [state, setState] = useState<WhatsNewState>(() =>
+		loaded ? { status: "ready", feed: loaded } : { status: "loading" },
+	);
 	useEffect(() => {
 		let live = true;
 		void loadWhatsNew().then((feed) => {

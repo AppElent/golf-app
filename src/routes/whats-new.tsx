@@ -6,7 +6,7 @@ import {
 } from "@fairway/core/whats-new";
 import { createFileRoute } from "@tanstack/react-router";
 import { SURFACE } from "../components/classes";
-import { Page, PageTitle } from "../components/Page";
+import { Page, PageTitle, SectionTitle } from "../components/Page";
 import {
 	ReleaseUpdates,
 	releaseName,
@@ -50,10 +50,10 @@ function Releases({ feed }: { feed: WhatsNewFeed }) {
 			) : null}
 			{releases.map((release) => (
 				<section key={release.id} className="mt-6">
-					<h2 className="font-display text-sm font-semibold uppercase tracking-wide text-moss">
+					<SectionTitle>
 						{releaseName(release)}
 						{release === running ? " · On the web now" : ""}
-					</h2>
+					</SectionTitle>
 					<div className={`mt-3 rounded-2xl border p-4 ${SURFACE}`}>
 						<ReleaseUpdates release={release} />
 					</div>

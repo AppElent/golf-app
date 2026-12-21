@@ -53,20 +53,23 @@ export function ReleaseBody({ release }: { release: WhatsNewRelease }) {
 		<View style={styles.updates}>
 			{release.updates.map((update, i) => (
 				<View
-					key={update.date}
+					// biome-ignore lint/suspicious/noArrayIndexKey: feed entries are positional and never reorder; text may repeat
+					key={i}
 					style={[styles.update, i > 0 && styles.divided]}
 				>
 					<AppText variant="label" accessibilityRole="header">
 						{releaseDate(update.date, locale)}
 					</AppText>
-					{update.new.map((item) => (
-						<NewItem key={item.title.en} item={item} locale={locale} />
+					{update.new.map((item, j) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: feed entries are positional and never reorder; text may repeat
+						<NewItem key={j} item={item} locale={locale} />
 					))}
 					{update.fixed.length > 0 ? (
 						<View style={styles.fixed}>
 							<AppText variant="label">{t.whatsNew.fixedHeading}</AppText>
-							{update.fixed.map((line) => (
-								<View key={line.en} style={styles.bullet}>
+							{update.fixed.map((line, k) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: feed entries are positional and never reorder; text may repeat
+								<View key={k} style={styles.bullet}>
 									<AppText variant="secondary" importantForAccessibility="no">
 										•
 									</AppText>

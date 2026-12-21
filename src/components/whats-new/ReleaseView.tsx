@@ -24,13 +24,18 @@ export function releaseName(release: WhatsNewRelease): string {
 export function ReleaseUpdates({ release }: { release: WhatsNewRelease }) {
 	return (
 		<div className="divide-y divide-card-line">
-			{release.updates.map((update) => (
-				<div key={update.date} className="space-y-4 py-4 first:pt-0 last:pb-0">
+			{release.updates.map((update, i) => (
+				<div
+					// biome-ignore lint/suspicious/noArrayIndexKey: feed entries are positional and never reorder; text may repeat
+					key={i}
+					className="space-y-4 py-4 first:pt-0 last:pb-0"
+				>
 					<h3 className="text-label font-semibold text-moss">
 						{releaseDate(update.date)}
 					</h3>
-					{update.new.map((item) => (
-						<div key={item.title.en}>
+					{update.new.map((item, j) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: feed entries are positional and never reorder; text may repeat
+						<div key={j}>
 							<h4 className="font-display text-body font-semibold text-ink">
 								{item.title[LOCALE]}
 							</h4>
@@ -50,8 +55,9 @@ export function ReleaseUpdates({ release }: { release: WhatsNewRelease }) {
 								Fixed
 							</h4>
 							<ul className="mt-1 list-disc space-y-1 pl-5 text-callout text-moss">
-								{update.fixed.map((line) => (
-									<li key={line.en}>{line[LOCALE]}</li>
+								{update.fixed.map((line, k) => (
+									// biome-ignore lint/suspicious/noArrayIndexKey: feed entries are positional and never reorder; text may repeat
+									<li key={k}>{line[LOCALE]}</li>
 								))}
 							</ul>
 						</div>
