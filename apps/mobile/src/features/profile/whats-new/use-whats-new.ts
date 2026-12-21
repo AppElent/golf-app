@@ -19,14 +19,24 @@ export function phoneReader(): WhatsNewReader {
 	return { platform: "mobile", version: Constants.expoConfig?.version };
 }
 
-/** Gives up after ten seconds: a slow network on the course shows nothing. */
-function fetchWithTimeout(url: string) {
+/**
+ * Gives up after ten seconds: a slow network on the course shows nothing. The
+ * body is read inside the same window, so a stalled body is cut off too.
+ */
+async function fetchWithTimeout(url: string) {
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), 10_000);
-	return fetch(url, {
-		signal: controller.signal,
-		headers: { accept: "application/json" },
-	}).finally(() => clearTimeout(timer));
+	try {
+		const response = await fetch(url, {
+			signal: controller.signal,
+			headers: { accept: "application/json" },
+		});
+		if (!response.ok) return { ok: false, json: async () => null };
+		const body: unknown = await response.json();
+		return { ok: true, json: async () => body };
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 let pending: Promise<WhatsNewFeed | null> | null = null;
