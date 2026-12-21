@@ -145,6 +145,10 @@ export default function AppLayout() {
 											name="suggest/[courseId]"
 											options={{ presentation: "modal" }}
 										/>
+										<Stack.Screen
+											name="whats-new-release"
+											options={{ presentation: "modal" }}
+										/>
 									</Stack>
 									<ResumePlayAfterOffline />
 									<KeepOfflineRound />

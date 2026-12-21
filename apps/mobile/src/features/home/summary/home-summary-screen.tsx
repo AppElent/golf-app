@@ -28,6 +28,7 @@ import { AppText } from "../../../ui/text";
 import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { useToast } from "../../../ui/toast";
 import { useAppUpdate } from "../../../updates/use-app-update";
+import { useAnnounceRelease } from "../../profile/whats-new/use-announce-release";
 import { RoundRow } from "../../rounds/components/round-row";
 import { teamRoundName } from "../../rounds/components/round-row-model";
 import { stopRoundQuestion } from "../../rounds/stop-round-question";
@@ -48,6 +49,7 @@ export function HomeSummaryScreen() {
 	const settings = useQuery(api.settings.get);
 	const history = useQuery(api.rounds.history, { teamRounds: true });
 	const update = useAppUpdate();
+	useAnnounceRelease();
 	const confirm = useConfirm();
 	const toast = useToast();
 	const abandon = useAbandonRound();

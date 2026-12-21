@@ -1,0 +1,177 @@
+{
+	"schemaVersion": 1,
+	"app": "fairway",
+	"name": "Fairway",
+	"page": {
+		"nl": "https://appelent.nl/apps/fairway/whats-new",
+		"en": "https://appelent.nl/en/apps/fairway/whats-new"
+	},
+	"releases": [
+		{
+			"id": "1.1.0",
+			"version": "1.1.0",
+			"stage": "web",
+			"unreleased": true,
+			"date": "2026-12-11",
+			"page": {
+				"nl": "https://appelent.nl/apps/fairway/whats-new#release-1.1.0",
+				"en": "https://appelent.nl/en/apps/fairway/whats-new#release-1.1.0"
+			},
+			"updates": [
+				{
+					"date": "2026-12-11",
+					"new": [
+						{
+							"title": {
+								"nl": "Richten met één ring",
+								"en": "Aim with one ring"
+							},
+							"body": {
+								"nl": "Tik op de kaart of sleep de ring naar de plek waar je heen wilt slaan. Je ziet meteen hoe ver dat is, met welke club, en wat er dan nog over is. Links staan de afstanden tot de green, bunkers en water; tik erop en de ring springt erheen.",
+								"en": "Tap the map or drag the ring to where you want to hit. You see right away how far that is, with which club, and what is left after it. On the left are the distances to the green, bunkers and water; tap one and the ring jumps there."
+							},
+							"screenshots": [
+								{
+									"url": "https://appelent.nl/assets/2026-w50-target-ring.4eed28a5b3.webp",
+									"width": 402,
+									"height": 630,
+									"alt": {
+										"nl": "De ring op hole 8, met 256 meter met de driver en daarna nog 132 meter",
+										"en": "The ring on hole 8, with 256 metres with the driver and 132 metres left after it"
+									}
+								},
+								{
+									"url": "https://appelent.nl/assets/2026-w50-target-ring-green.acc3a32ec6.webp",
+									"width": 402,
+									"height": 630,
+									"alt": {
+										"nl": "De ring op de green van hole 8, van dichtbij",
+										"en": "The ring on the green of hole 8, up close"
+									}
+								}
+							]
+						},
+						{
+							"title": {
+								"nl": "Alle holes met je gemiddelden",
+								"en": "All holes with your averages"
+							},
+							"body": {
+								"nl": "Tik tijdens een ronde op de naam van de hole en je ziet alle holes van de baan, met je gemiddelde slagen, fairways, greens en putts uit eerdere rondes. Tik op een hole om erheen te gaan.",
+								"en": "During a round, tap the hole’s name to see every hole of the course, with your average strokes, fairways, greens and putts from earlier rounds. Tap a hole to go there."
+							},
+							"screenshots": [
+								{
+									"url": "https://appelent.nl/assets/2026-w50-hole-list.77b4a54be3.webp",
+									"width": 804,
+									"height": 1000,
+									"alt": {
+										"nl": "De lijst met holes, met per hole de gemiddelde score, fairways, greens en putts",
+										"en": "The list of holes, with the average score, fairways, greens and putts per hole"
+									}
+								}
+							]
+						}
+					],
+					"fixed": [
+						{
+							"nl": "Scores op je Apple Watch wachten na het uitloggen tot je volgende ronde, en een net opgeslagen score maakt niet meer plaats voor een oudere.",
+							"en": "Scores on your Apple Watch wait after you sign out until your next round, and a score you just saved no longer gives way to an older one."
+						},
+						{
+							"nl": "Loopt er nog een ronde als je een nieuwe wilt beginnen, dan kun je die daar nu ook stoppen, niet alleen hervatten.",
+							"en": "If a round is still open when you want to start a new one, you can now stop it right there, not only resume it."
+						}
+					]
+				},
+				{
+					"date": "2026-12-05",
+					"new": [
+						{
+							"title": {
+								"nl": "Je ronden in een AI-assistent",
+								"en": "Your rounds in an AI assistant"
+							},
+							"body": {
+								"nl": "Verbind een AI-assistent om je banen, ronden en statistieken te bekijken. Met jouw toestemming kan hij ook een eerdere ronde toevoegen of de scores en notities van een ronde aanpassen.",
+								"en": "Connect an AI assistant to look at your courses, rounds and stats. With your permission it can also add a past round or change its scores and notes."
+							},
+							"screenshots": []
+						},
+						{
+							"title": {
+								"nl": "Je hole op je Apple Watch",
+								"en": "Your hole on your Apple Watch"
+							},
+							"body": {
+								"nl": "Tijdens een ronde toont de Smart Stack op je Apple Watch nu een eigen kaart met de hole, de par, je score tot nu toe en de afstanden tot voor, midden en achter van de green.",
+								"en": "During a round, the Smart Stack on your Apple Watch now shows its own card with the hole, the par, your score so far and the distances to the front, centre and back of the green."
+							},
+							"screenshots": []
+						}
+					],
+					"fixed": [
+						{
+							"nl": "Voordat je gegevens worden verwijderd, controleert de app of je recent bent ingelogd.",
+							"en": "Before your data is deleted, the app checks that you signed in recently."
+						},
+						{
+							"nl": "Het rondeoverzicht noemt een hole-in-one en telt een albatros apart.",
+							"en": "The round recap names a hole-in-one and counts an albatross on its own."
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": "1.0.0",
+			"version": "1.0.0",
+			"stage": "testflight",
+			"unreleased": false,
+			"date": "2026-11-25",
+			"page": {
+				"nl": "https://appelent.nl/apps/fairway/whats-new#release-1.0.0",
+				"en": "https://appelent.nl/en/apps/fairway/whats-new#release-1.0.0"
+			},
+			"updates": [
+				{
+					"date": "2026-11-25",
+					"new": [
+						{
+							"title": {
+								"nl": "Matchplay, skins, zessen en Texas Scramble",
+								"en": "Match play, skins, sixes and Texas Scramble"
+							},
+							"body": {
+								"nl": "Naast Stableford en strokeplay speel je nu matchplay, skins, zessen en Texas Scramble. De stand, de winnaar en de totalen rekenen per spelvorm.",
+								"en": "Besides Stableford and stroke play you now play match play, skins, sixes and Texas Scramble. The standing, the winner and the totals count per format."
+							},
+							"screenshots": []
+						},
+						{
+							"title": {
+								"nl": "Een hele flight op één scherm",
+								"en": "A whole flight on one screen"
+							},
+							"body": {
+								"nl": "Vul de scores van iedereen in je flight in op één scherm, met je eigen afslag, putts, bunker en strafslagen erbij.",
+								"en": "Enter everyone's score in your flight on one screen, with your own tee shot, putts, bunker and penalties."
+							},
+							"screenshots": []
+						}
+					],
+					"fixed": [
+						{
+							"nl": "Opent een pagina in je profiel niet, dan zegt de app dat.",
+							"en": "When a page in your profile cannot open, the app says so."
+						},
+						{
+							"nl": "\"Nog geen rondes\" staat onder de titel in plaats van onder de klok.",
+							"en": "\"No rounds yet\" shows below the title instead of under the clock."
+						}
+					]
+				}
+			]
+		}
+	]
+}

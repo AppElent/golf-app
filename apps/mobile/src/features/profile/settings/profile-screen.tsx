@@ -216,6 +216,12 @@ export function ProfileScreen() {
 				/>
 				<AccountPortalRow />
 				<InsetRow
+					leading={{ symbol: "sparkles" }}
+					title={t.whatsNew.title}
+					chevron
+					onPress={() => router.push("/profile/whats-new")}
+				/>
+				<InsetRow
 					leading={{ symbol: "exclamationmark.bubble" }}
 					title={t.profile.report}
 					onPress={() => {

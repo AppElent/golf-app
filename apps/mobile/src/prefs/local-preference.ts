@@ -27,6 +27,8 @@ export const PREFERENCE_KEYS = {
 	alwaysLocationAsked: "fairway:always-location-asked",
 	/** How much the target ring on Play magnifies the map. */
 	ringZoom: "fairway:ring-zoom",
+	/** The release "What's new" last showed after an update (`seenReleaseKey`). */
+	whatsNewSeen: "fairway:whats-new-seen",
 } as const;
 
 type PreferenceKey = (typeof PREFERENCE_KEYS)[keyof typeof PREFERENCE_KEYS];
