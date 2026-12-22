@@ -49,6 +49,7 @@ jobs:
       actions: read
     outputs:
       published: ${{ steps.publish.outputs.published }}
+      attempt: ${{ steps.publish.outputs.attempt }}
     # Secrets sit only on the steps that use them, so checkout, the setup
     # action and dependency install scripts cannot read them (APP-1986).
     # PREVIEW_EXPO_TOKEN has repository scope, written by
@@ -181,7 +182,10 @@ jobs:
             pnpm exec eas update --channel "$CHANNEL" --environment preview \
               --platform "$platform" --non-interactive --message "$message"
           done
-          echo "published=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "published=true"
+            echo "attempt=$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
 
   # Moves ota-preview to this run's commit in a job that installs and runs
   # nothing from the repository, so no install script ever shares a runner
@@ -193,33 +197,18 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
-      # Guard stale re-run lists deploy.yml's runs.
-      actions: read
     env:
-      CHANNEL: preview
       TAG: ota-preview
     steps:
-      # "Re-run failed jobs" after a failed push re-runs this job alone: the
-      # same guard keeps it from moving the tag back past a newer run.
-      - name: Guard stale re-run
-        if: github.run_attempt != '1'
+      # "Re-run failed jobs" after a failed push re-runs this job alone, with
+      # the publish job's outputs from the earlier attempt: it could move the
+      # tag back past a newer publish. Only this attempt's publish may move it.
+      - name: Check publish attempt
         env:
-          GH_TOKEN: ${{ github.token }}
+          PUBLISHED_ATTEMPT: ${{ needs.publish.outputs.attempt }}
         run: |
-          workflow=${GITHUB_WORKFLOW_REF%@*}
-          workflow=${workflow##*/}
-          if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&event=push&per_page=100"); then
-            echo "::error::Could not list the runs of $workflow to check for a newer commit. Check that the job has actions: read, then re-run."
-            exit 1
-          fi
-          if ! newer=$(jq -er --argjson n "$GITHUB_RUN_NUMBER" --arg sha "$GITHUB_SHA" \
-            '[.workflow_runs[] | select(.run_number > $n and .head_sha != $sha)] | max_by(.run_number) // {} | "\(.head_sha // "") \(.run_number // "")"' <<< "$runs"); then
-            echo "::error::Could not read the runs of $workflow to check for a newer commit."
-            exit 1
-          fi
-          read -r sha number <<< "$newer" || true
-          if [ -n "$sha" ]; then
-            echo "::error::This run publishes $GITHUB_SHA, but main has the newer commit $sha with its own run #$number. Re-running this one would put older JavaScript on the $CHANNEL update channel. Run Mobile Update on main instead, or re-run run #$number."
+          if [ "$PUBLISHED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::This attempt did not publish; ota-preview unchanged. Do not re-run the tag job alone: run Mobile Update on main instead."
             exit 1
           fi
 

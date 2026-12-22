@@ -178,8 +178,9 @@ describe("mobile-update.yml stale re-run guard", () => {
 		expect(logic(script)).toEqual(logic(stepScript(deployWeb, "Guard stale re-run")));
 	});
 
-	it("can list runs and still move the tag: publish and its caller have actions: read and contents: write", () => {
-		expect(mobile).toMatch(/^ {4}permissions:\n {6}contents: write\n {6}actions: read\n {4}env:/m);
+	it("can list runs and still move the tag: publish reads runs, tag writes, the caller grants both", () => {
+		expect(mobile).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {4}outputs:/m);
+		expect(mobile).toMatch(/^ {4}permissions:\n {6}contents: write\n {4}env:/m);
 		const deployCode = code(deploy);
 		const block = deployCode.slice(deployCode.indexOf("  mobile:\n"));
 		expect(block).toMatch(/\n {4}permissions:\n {6}contents: write\n {6}actions: read\n/);
@@ -339,7 +340,7 @@ describe("OTA tag isolation", () => {
 	});
 
 	it.each([
-		["mobile-update.yml", mobileUpdate, ["Guard stale re-run", "Guard stale re-run", "Move ota-preview tag"], ["Move ota-preview tag"]],
+		["mobile-update.yml", mobileUpdate, ["Guard stale re-run", "Move ota-preview tag"], ["Move ota-preview tag"]],
 		[
 			"mobile-update-production.yml",
 			production,
@@ -352,17 +353,28 @@ describe("OTA tag isolation", () => {
 		expect(stepsWith(run, /\bgit push\b/)).toEqual(pushes);
 	});
 
-	it("guards a re-run of the preview tag job alone, as the publish job does", () => {
+	it("refuses a re-run of the preview tag job alone", () => {
 		const tag = job(mobileUpdate, "tag");
-		expect(tag).toMatch(/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n/);
-		expect(stepScript(tag, "Guard stale re-run")).toBe(stepScript(mobileUpdate, "Guard stale re-run"));
-		expect(tag.indexOf("- name: Guard stale re-run")).toBeLessThan(tag.indexOf("git push"));
+		expect(tag).toContain("PUBLISHED_ATTEMPT: ${{ needs.publish.outputs.attempt }}");
+		expect(job(mobileUpdate, "publish")).toContain("attempt: ${{ steps.publish.outputs.attempt }}");
+		expect(stepScript(mobileUpdate, "eas update")).toContain('echo "attempt=$GITHUB_RUN_ATTEMPT"');
+		expect(tag.indexOf("- name: Check publish attempt")).toBeLessThan(tag.indexOf("git push"));
+		const check = (published, attempt) =>
+			spawnSync("bash", ["-e", "-c", stepScript(tag, "Check publish attempt")], {
+				encoding: "utf8",
+				env: { PATH: process.env.PATH, PUBLISHED_ATTEMPT: published, GITHUB_RUN_ATTEMPT: attempt },
+			});
+		expect(check("1", "1").status).toBe(0);
+		expect(check("2", "2").status).toBe(0);
+		const rerun = check("1", "2");
+		expect(rerun.status).toBe(1);
+		expect(rerun.stdout).toContain("::error::This attempt did not publish; ota-preview unchanged.");
 	});
 
 	it("tags preview only after a publish", () => {
 		expect(job(mobileUpdate, "publish")).toContain("published: ${{ steps.publish.outputs.published }}");
 		expect(job(mobileUpdate, "publish")).toMatch(/- name: eas update\n {8}id: publish\n/);
-		expect(stepScript(mobileUpdate, "eas update")).toMatch(/echo "published=true" >> "\$GITHUB_OUTPUT"\n?$/);
+		expect(stepScript(mobileUpdate, "eas update")).toContain('echo "published=true"');
 		expect(job(mobileUpdate, "tag")).toContain("if: needs.publish.outputs.published == 'true'");
 	});
 
