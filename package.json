@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "lint:fix": "biome check --write",
-    "check": "biome check && pnpm check:mobile-structure && pnpm check:repo-layout",
+    "check": "biome check && pnpm check:mobile-structure && pnpm check:repo-layout && node docs/standards/convex/check-convex-api.mjs",
     "cf-typegen": "wrangler types",
     "env:check": "node scripts/env.mjs check",
     "env:plan": "node scripts/env.mjs plan",
