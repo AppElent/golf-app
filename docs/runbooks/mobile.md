@@ -164,16 +164,19 @@ match the tag. Only an empty history with no tag permits a first publish.
 Each publish records the returned EAS group ID in an annotated
 `ota-runtime-<platform>-<runtime>` tag on the published commit. The publish
 job can only read the repository, since it runs dependency install scripts:
-it hands a record (commit, runtime, group, hotfix base) to a separate `tag`
-job, which installs nothing, checks the record's shape and updates both tags
-in one atomic push (APP-1999). Before daily publication, the newest group for the
+it hands a record (commit, runtime, EAS group, run attempt) to a separate
+`tag` job, which installs nothing. That job checks the record's shape, checks
+the commit is on `main` (daily) or the approved hotfix head, derives the
+hotfix base from Git as the gate does, and updates both tags in one atomic
+push (APP-1999). Before daily publication, the newest group for the
 candidate runtime must match its own tag, even after a hotfix on another
 runtime. Republishing the same commit creates a different group and blocks
 promotion. A new runtime can start with neither a tag nor any updates.
 A rollback, ambiguous rollout, unreadable state or mismatch stops promotion.
-If EAS published but the `tag` job failed, or its summary says there is no
-publish record, the tags did not move and the next daily run stops: [repair the tags](#repair-a-failed-tag-push)
-before retrying. Never re-run the tag job by hand to fix it.
+If EAS published but the `tag` job failed, the tags did not move and the
+next daily run stops: [repair the tags](#repair-a-failed-tag-push) before
+retrying. Re-running the tag job alone fails on purpose: its record belongs
+to the earlier attempt.
 For a missing runtime tag (including updates predating this workflow),
 verify the platform, runtime, live group ID and commit against the release
 record with Eric. Restore the runtime tag on that commit with the annotation
