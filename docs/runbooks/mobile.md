@@ -131,8 +131,10 @@ installed preview app) is written from `staging`: `pnpm env:apply staging --only
   an earlier update or a finished EAS build there has the same runtime
   fingerprint; otherwise the run summary says a `preview-internal` rebuild is
   due. A local build is not recorded on EAS: after installing one, run the
-  workflow by hand with `force` once. The publish job can only read the
-  repository; a separate `tag` job, which installs nothing, moves
+  workflow by hand with `force` once. The bundle is built in a job without
+  `EXPO_TOKEN` and published by another that never installs the workspace
+  ([export and publish](#export-and-publish), APP-2015). The publish job can
+  only read the repository; a separate `tag` job, which installs nothing, moves
   `ota-preview` (APP-1999). Before any hand-run publish, make sure
   production Convex has the same commit: the app relies on functions and
   fields the server fills in, such as `currentHoleIndex`.
@@ -301,6 +303,48 @@ build's fingerprint.
    the same live commit if it is already an ancestor of that candidate.
    Otherwise integrate the hotfix into main and verify the resulting soaked
    commit first. Leave the runtime tag intact.
+
+### Export and publish
+
+Both Mobile Update workflows keep `EXPO_TOKEN` away from code that
+`pnpm install` brings onto a runner (APP-2015). Each runs four jobs:
+
+1. **prepare** holds the token and installs nothing from the workspace. It
+   decides whether to publish (production: picks the soaked commit and runs
+   the gate) and reads the `EXPO_PUBLIC_` values from the EAS environment with
+   `eas env:exec`. Only those names pass on, as a job output: they end up in
+   the bundle anyway. Production records its decision in an
+   `ota-candidate-<platform>` artifact.
+2. **export** installs the workspace and holds no secret, with read-only
+   repository access. It runs the fingerprint check, then `expo config --type
+   public`, `expo-updates`' `runtimeversion:resolve` and `expo export` per
+   platform, with the public values and `EXPO_NO_DOTENV=1`, and uploads the
+   result as an artifact.
+3. **publish** holds the token and installs nothing from the workspace.
+   `.github/actions/eas-cli` installs the pinned eas-cli with
+   `npm ci --ignore-scripts` from its own lockfile in `$RUNNER_TEMP`.
+   `scripts/ota-publish.mjs project` (Node built-ins only) then writes
+   `.ota-publish/`, a project eas-cli can publish from without loading
+   anything from the export: `app.json` from the exported public config with
+   plugins dropped and the slug, owner, project ID and updates URL checked
+   against `apps/mobile/app.json`; `eas.json`; and an `expo-updates` stand-in
+   whose `runtimeversion:resolve` prints the runtime the export resolved. It
+   refuses symlinks, absolute paths and paths outside the export. The
+   fingerprint match and `eas update --skip-bundler --input-dir dist-<platform>`
+   run there.
+4. **tag** moves the tags, as before.
+
+The split protects the token, not the bundle: install-time code can still
+change what the export job builds, as it could before. Production's publish
+refuses a candidate from an earlier run attempt, so re-run the whole
+production workflow, not only its failed jobs.
+
+To change the eas-cli version, set it in both `apps/mobile/package.json` and
+`.github/actions/eas-cli/package.json` (a test keeps them equal), then run
+`npm install --package-lock-only --ignore-scripts` in `.github/actions/eas-cli`.
+Dependabot proposes bumps there weekly. `scripts/ota-publish.test.mjs` runs
+eas-cli's own config, runtime and commit checks against the generated
+project.
 
 ### Store builds
 

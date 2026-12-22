@@ -64,8 +64,19 @@ updates:
       - dependency-name: "@clerk/expo"
         update-types: ["version-update:semver-minor", "version-update:semver-patch"]
 
+  # The eas-cli the OTA publish jobs install apart from the workspace (APP-2015).
+  # Keep it equal to apps/mobile's eas-cli; a test fails until both match.
+  - package-ecosystem: npm
+    directory: "/.github/actions/eas-cli"
+    schedule: { interval: weekly, day: monday }
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    commit-message: { prefix: "chore(deps)" }
+    labels: [dependencies]
+
   - package-ecosystem: github-actions
-    directories: ["/", "/.github/actions/setup"]
+    directories: ["/", "/.github/actions/setup", "/.github/actions/eas-cli"]
     schedule: { interval: monthly }
     commit-message: { prefix: "chore(ci)" }
     labels: [dependencies]
