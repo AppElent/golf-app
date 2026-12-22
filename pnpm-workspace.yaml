@@ -38,13 +38,17 @@ virtualStoreDirMaxLength: 60
 # Install before `pnpm run <script>` when node_modules is stale.
 verifyDepsBeforeRun: install
 
-# APP-1652 / APP-1303: Apple Targets imports this at config load but lists it
-# only for development. Reuse Expo's copy even when pnpm doesn't hoist it.
-# 2026-12-15: Remove when Apple Targets declares @expo/image-utils at runtime.
+# APP-1652 / APP-1303 / APP-1963: Apple Targets imports these at config load
+# but lists them only for development. Pin the copies already in the tree
+# (Expo SDK 58's, and chalk 4, its CommonJS major) so `expo config` never
+# depends on what pnpm happens to hoist.
+# Review 2027-03-21: remove each when Apple Targets declares it at runtime.
 packageExtensions:
   "@bacons/apple-targets@5.0.0":
     dependencies:
       "@expo/image-utils": "0.12.7"
+      "@expo/plist": "0.10.2"
+      chalk: "4.1.2"
 
 overrides:
 # APP-178 (2026-11-16): security floors for transitive packages flagged by
@@ -100,3 +104,9 @@ overrides:
   # and isows asks for ws "*" while it resolves ws 8.
   "ws@>=8 <8.23.0": "^8.23.0"
   "ws@>=7 <7.5.14": "^7.5.14"
+
+# APP-1806 (2026-12-18): security floor for Dependabot alert 144
+# (GHSA-rfgr-cjwv-66j6, slow range parsing). eas-cli pins 7.5.4 and @expo/eas-json
+# 7.5.2 (build tooling); Reanimated asks for ^7.7.3 and Worklets for ^7.7.4.
+# Remove once no parent resolves below 7.8.6.
+  "semver@>=7 <7.8.6": "^7.8.6"

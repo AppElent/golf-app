@@ -54,6 +54,16 @@ final class PhoneStateTests: XCTestCase {
     XCTAssertNil(PhoneState.revision(c))
   }
 
+  func testKeepsTheNewestOfAContextAndATransfer() {
+    let c = context(round)
+    XCTAssertTrue(PhoneState.isNewer(c, than: nil))
+    XCTAssertTrue(PhoneState.isNewer(c, than: 1_733_299_999.999))
+    // The same send over the other channel, and an older one arriving late.
+    XCTAssertFalse(PhoneState.isNewer(c, than: 1_733_300_000))
+    XCTAssertFalse(PhoneState.isNewer(c, than: 1_733_300_001))
+    XCTAssertTrue(PhoneState.isNewer(["v": 1, "state": "none"], than: 1_733_300_001))
+  }
+
   func testNoneFinishedAndUnknown() {
     XCTAssertEqual(PhoneState.read(["v": 1, "state": "none"]), PhoneState.none)
     guard case .finished = PhoneState.read(context(round, state: "finished")) else { return XCTFail() }

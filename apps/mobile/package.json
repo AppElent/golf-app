@@ -7,8 +7,8 @@
     "@expo/ui": "~58.1.2",
     "@fairway/core": "workspace:*",
     "@sentry/react-native": "~8.28.1",
-    "convex": "^1.51.1",
-    "convex-helpers": "^0.1.138",
+    "convex": "^1.51.2",
+    "convex-helpers": "^0.1.140",
     "expo": "~58.1.3",
     "expo-apple-authentication": "~58.0.3",
     "expo-application": "~58.1.2",
@@ -68,7 +68,7 @@
     "test": "jest --passWithNoTests",
     "e2e:preview-sign-in": "maestro test .maestro/preview-sign-in.yaml",
     "eas-build-pre-install": "node ../../scripts/ci-skip-builds.mjs --file ../../pnpm-workspace.yaml --if-listed node-datachannel",
-    "watch:test": "swift test --package-path targets --scratch-path node_modules/.cache/watch-core"
+    "watch:test": "swift test --package-path targets --scratch-path node_modules/.cache/watch-core && swift test --package-path modules/watch-connectivity --scratch-path node_modules/.cache/watch-link"
   },
   "expo": {
     "autolinking": {

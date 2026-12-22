@@ -27,11 +27,12 @@ import {
 
 const BUTTON_HEIGHT = 50;
 
-export function SocialButtons() {
+export function SocialButtons({ disabled = false }: { disabled?: boolean }) {
 	const copy = useI18n().t.signIn.social;
 	const styles = useThemedStyles(createStyles);
 	const { scheme } = useAppearance();
 	const { start, pending, error } = useSocialSignIn();
+	const blocked = disabled || pending !== null;
 
 	return (
 		<View style={styles.root}>
@@ -44,8 +45,8 @@ export function SocialButtons() {
 				usesAppleSheet(provider) ? (
 					<View
 						key={provider}
-						pointerEvents={pending ? "none" : "auto"}
-						style={pending && styles.disabled}
+						pointerEvents={blocked ? "none" : "auto"}
+						style={blocked && styles.disabled}
 					>
 						<AppleAuthentication.AppleAuthenticationButton
 							buttonType={
@@ -66,7 +67,7 @@ export function SocialButtons() {
 						key={provider}
 						label={copy[provider]}
 						loading={pending === provider}
-						disabled={pending !== null && pending !== provider}
+						disabled={blocked && pending !== provider}
 						onPress={() => start(provider)}
 					/>
 				),

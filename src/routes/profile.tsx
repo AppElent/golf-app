@@ -19,6 +19,12 @@ function AccountScreen() {
 				.
 			</p>
 
+			<p className="mt-3 text-label">
+				<Link to="/whats-new" className="font-semibold underline">
+					What's new in Fairway
+				</Link>
+			</p>
+
 			<DataExportSection />
 
 			<AccountSection />

@@ -2,7 +2,7 @@
 type: standard
 kind: capability
 description: Read when deciding when a change ships where (web, preview app, production app, store build), or when versioning, tagging, or rolling back a release.
-version: 3.0.0
+version: 3.1.0
 applies_to: [web, backend, mobile]
 ---
 
@@ -25,17 +25,18 @@ From 2.x, use the [deployment trigger](deployments.md#implementation) to select 
 | Store build (App Store, Play or alternative marketplaces such as AltStore PAL) | Within a few days of a native change, from the app's [first App Store release](#store-builds) on | Owner's decision card before submission or publication, including marketplace updates |
 
 - **Do not batch web or backend deploys.** Small, single-change deploys are the lowest-risk unit: each one is easy to verify, attribute, and roll back. Batching hides which change broke production.
-- **Production follows staging automatically.** The deploy workflow chains a `production` job after the staging job (`needs`, `environment: production`, ref `main` only) for every app ([deployments](deployments.md)). The gate is the merge: a change that could block installed app builds, or is `high`, waits for the owner's decision card before merging.
+- **Production follows staging automatically.** The deploy workflow chains a `production` job after the staging job (`needs`, `environment: production`, ref `main` only) for every app ([deployments](deployments.md)). The gate is the merge: developer-home `RUNBOOK.md` § Policy lists which changes wait for the owner's decision card.
 - **Backend changes are backward compatible.** Installed builds call production Convex for weeks. Use expand/contract: add the new function, field, or argument first (optional, with defaults); ship the client; remove the old shape only once no supported build calls it. A change that cannot be split this way is mobile-breaking and waits for the owner.
 - **Keep `main` releasable.** There are no long-lived branches; the one exception is a short [hotfix branch](#hotfix-branch). Unfinished user-facing work merges behind a flag (off by default) or stays on its branch. A daily production update ships whatever is on `main`.
 
 ### Production app updates (daily)
 
-- A scheduled job (once a day, morning Europe/Amsterdam) publishes the `production` channel through the publish wrapper ([mobile distribution](mobile-distribution.md)). It publishes only when all of these hold, per platform:
+- A scheduled job (once a day) publishes the `production` channel through the publish wrapper ([mobile distribution](mobile-distribution.md)). It publishes only when all of these hold, per platform:
   - something the app bundles changed since the last production publish (diff against the `ota-production` tag);
   - the commit it publishes is at least 24 hours old on the `preview` channel, so it soaked on the owner's phone;
   - the production backend deploy for that commit succeeded;
   - an earlier update or a finished build on `production` has the same runtime fingerprint.
+- The scheduled time is the earliest start, not a promise. GitHub can start a scheduled run many hours later, and sometimes skips a day. To see whether today's update ran, find the latest scheduled run of the workflow in GitHub Actions instead of checking at a fixed time.
 - When the fingerprint differs, the job publishes nothing and reports "store build due" in the run summary. Production then gets no updates until the [store build](#store-builds) ships.
 - After a publish, the job moves the `ota-production` tag and the manager checks Sentry for the new release. A regression is rolled back with `eas update:rollback` (or a republish of the previous group) and fixed forward.
 - No decision card per daily update. Native changes, store submissions, and a forced publish on a fingerprint mismatch always wait for the owner.

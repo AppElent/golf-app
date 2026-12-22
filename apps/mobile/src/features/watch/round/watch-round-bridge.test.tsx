@@ -1,8 +1,9 @@
 /**
- * The bridge's hook wiring for a finished round (APP-1324, guarding APP-1200):
- * `contextFor` is tested on its own; this proves the bridge hands it the
- * revision of the round's last read, not the one taken when `active` turns
- * null.
+ * The bridge's wiring, which the tests of its parts do not cover:
+ * - a finished round goes out with the revision of its last read, not the one
+ *   taken when `active` turns null (APP-1324, guarding APP-1200);
+ * - a watch message reaches its mutation and is answered, also when the
+ *   native module gave up on the answer first (APP-1201).
  */
 import { act, render } from "@testing-library/react-native";
 import { Platform } from "react-native";
@@ -19,7 +20,8 @@ type Listener = (event: {
 const mockUpdate = jest.fn(async (_context: unknown) => "sent");
 const mockReply = jest.fn();
 const mockListeners: Listener[] = [];
-const mockSaveHole = jest.fn(async (_args: unknown) => null);
+const mockSaveHole = jest.fn(async (_args: unknown): Promise<unknown> => null);
+const mockSetCurrentHole = jest.fn(async (_args: unknown) => null);
 let mockRev = 100;
 const mockNextRev = jest.fn(() => ++mockRev);
 
@@ -34,7 +36,14 @@ jest.mock("../../../../modules/watch-connectivity", () => ({
 }));
 jest.mock("./watch-context-rev", () => ({ nextWatchRev: () => mockNextRev() }));
 jest.mock("convex/react", () => ({
-	useMutation: () => mockSaveHole,
+	useMutation: (mutation: never) => {
+		const { getFunctionName } =
+			jest.requireActual<typeof import("convex/server")>("convex/server");
+		const name = getFunctionName(mutation);
+		if (name === "rounds:saveHole") return mockSaveHole;
+		if (name === "rounds:setCurrentHole") return mockSetCurrentHole;
+		throw new Error(`Unexpected mutation ${name}`);
+	},
 	useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
 }));
 jest.mock("../../rounds/use-active-round", () => ({
@@ -66,8 +75,17 @@ const round = {
 
 const os = Platform.OS;
 
+const score = {
+	id: "e1",
+	kind: "score",
+	roundId: "r1",
+	holeIndex: 0,
+	strokes: 5,
+};
+
 beforeEach(() => {
 	Platform.OS = "ios";
+	jest.clearAllMocks();
 });
 
 afterAll(() => {
@@ -90,13 +108,7 @@ describe("WatchRoundBridge", () => {
 		await act(async () => {
 			await listener?.({
 				id: "m1",
-				message: {
-					id: "e1",
-					kind: "score",
-					roundId: "r1",
-					holeIndex: 0,
-					strokes: 5,
-				},
+				message: score,
 			});
 		});
 		expect(mockSaveHole).toHaveBeenCalledTimes(1);
@@ -119,5 +131,74 @@ describe("WatchRoundBridge", () => {
 			round: expect.objectContaining({ id: "r1" }),
 			rev: readRev,
 		});
+	});
+
+	it("saves a score from the watch and answers it", async () => {
+		jest.mocked(useActiveRound).mockReturnValue(round);
+		await render(<WatchRoundBridge />);
+		await act(async () => {
+			await mockListeners[0]?.({ id: "m1", message: score });
+		});
+		expect(mockSaveHole).toHaveBeenCalledTimes(1);
+		expect(mockSaveHole).toHaveBeenCalledWith({
+			roundId: "r1",
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 5, nr: false }],
+		});
+		expect(mockSetCurrentHole).not.toHaveBeenCalled();
+		expect(mockReply.mock.calls).toEqual([["m1", "saved", mockRev]]);
+	});
+
+	it("moves to the hole the watch shows and answers it", async () => {
+		jest.mocked(useActiveRound).mockReturnValue(round);
+		await render(<WatchRoundBridge />);
+		await act(async () => {
+			await mockListeners[0]?.({
+				id: "m1",
+				message: { id: "e2", kind: "hole", roundId: "r1", holeIndex: 2 },
+			});
+		});
+		expect(mockSetCurrentHole.mock.calls).toEqual([
+			[{ roundId: "r1", holeIndex: 2 }],
+		]);
+		expect(mockSaveHole).not.toHaveBeenCalled();
+		expect(mockReply.mock.calls).toEqual([["m1", "saved", mockRev]]);
+	});
+
+	it("answers a save that outlives the module's 20 s wait on the resend, saved once", async () => {
+		let settle: (value: null) => void = () => {};
+		mockSaveHole.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					settle = resolve;
+				}),
+		);
+		jest.mocked(useActiveRound).mockReturnValue(round);
+		await render(<WatchRoundBridge />);
+		const [listener] = mockListeners;
+
+		// The module answers m1 "retry" by itself after 20 s
+		// (`WatchLink.replyTimeout`), so the watch sends the entry again as m2
+		// while the first save still runs.
+		const first = listener?.({ id: "m1", message: score });
+		await act(async () => {
+			await listener?.({ id: "m2", message: score });
+		});
+		expect(mockReply.mock.calls).toEqual([["m2", "retry", undefined]]);
+
+		// The save resolves late: the module drops this answer to m1.
+		await act(async () => {
+			settle(null);
+			await first;
+		});
+		const rev = mockRev;
+		expect(mockReply).toHaveBeenLastCalledWith("m1", "saved", rev);
+
+		// The next resend learns that it was saved, and when.
+		await act(async () => {
+			await listener?.({ id: "m3", message: score });
+		});
+		expect(mockReply).toHaveBeenLastCalledWith("m3", "saved", rev);
+		expect(mockSaveHole).toHaveBeenCalledTimes(1);
 	});
 });

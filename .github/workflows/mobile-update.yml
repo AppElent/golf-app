@@ -14,9 +14,9 @@ name: Mobile Update
 # update, or a finished EAS build. A native change (new module, config
 # plugin, SDK bump) changes the fingerprint; the job then skips that platform
 # and says a rebuild is due. The job fails before publishing when a
-# fingerprint misses Expo's autolinked modules or a WATCHED package
-# (`fingerprint.mjs check`), since such a fingerprint would not change with
-# native code.
+# fingerprint misses the Expo config, Expo's autolinked modules or a WATCHED
+# package (`fingerprint.mjs check`), since such a fingerprint would not change
+# with native code or config.
 #
 # Local builds (`eas build --local`) are not recorded on EAS, so after
 # installing one, run this workflow by hand with `force` to seed the channel.
@@ -43,6 +43,8 @@ jobs:
     permissions:
       # Moves the ota-preview tag.
       contents: write
+      # Guard stale re-run lists deploy.yml's runs.
+      actions: read
     env:
       # Repository scope, written by `pnpm env:apply preview --only github`.
       EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
@@ -57,6 +59,38 @@ jobs:
       run:
         working-directory: apps/mobile
     steps:
+      # "Re-run failed jobs" on an older Deploy run can re-run this job alone,
+      # with that run's older commit: it would publish older JavaScript to
+      # `preview` and move `ota-preview` back, and the daily promotion can then
+      # carry it to the store `production` channel. Fail a re-run when a newer
+      # commit on main has its own push run of deploy.yml, as deploy-web.yml
+      # does (APP-1913). A first attempt is never blocked. Called from Deploy,
+      # GITHUB_WORKFLOW_REF names deploy.yml; on a manual run it names this
+      # workflow, which has no push runs, so the guard passes: a manual run on
+      # main is the recovery.
+      - name: Guard stale re-run
+        if: github.run_attempt != '1'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          workflow=${GITHUB_WORKFLOW_REF%@*}
+          workflow=${workflow##*/}
+          if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&event=push&per_page=100"); then
+            echo "::error::Could not list the runs of $workflow to check for a newer commit. Check that the job has actions: read, then re-run."
+            exit 1
+          fi
+          if ! newer=$(jq -er --argjson n "$GITHUB_RUN_NUMBER" --arg sha "$GITHUB_SHA" \
+            '[.workflow_runs[] | select(.run_number > $n and .head_sha != $sha)] | max_by(.run_number) // {} | "\(.head_sha // "") \(.run_number // "")"' <<< "$runs"); then
+            echo "::error::Could not read the runs of $workflow to check for a newer commit."
+            exit 1
+          fi
+          read -r sha number <<< "$newer" || true
+          if [ -n "$sha" ]; then
+            echo "::error::This run publishes $GITHUB_SHA, but main has the newer commit $sha with its own run #$number. Re-running this one would put older JavaScript on the $CHANNEL update channel. Run Mobile Update on main instead, or re-run run #$number."
+            exit 1
+          fi
+
       - name: Check Expo token
         working-directory: .
         run: |
@@ -65,7 +99,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -88,7 +122,8 @@ jobs:
       # The gate below trusts the fingerprint to change with native code. Stop,
       # even with `force`, when it can't: a fingerprint without Expo's
       # autolinked modules (as @expo/fingerprint 0.21.7 produced on Android,
-      # APP-71) matches builds that lack an added module's native code.
+      # APP-71) matches builds that lack an added module's native code, and one
+      # without the Expo config (APP-1303) ignores app.json and plugin changes.
       - name: Fingerprints cover native modules
         if: steps.changed.outputs.changed == 'true'
         run: node scripts/fingerprint.mjs check

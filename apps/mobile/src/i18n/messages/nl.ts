@@ -9,6 +9,7 @@ import { leakNl } from "./leak";
 import { playNl } from "./play";
 import { handicapTableNl, scorecardNl, scoreNl } from "./score";
 import { coursesNl, homeNl, setupNl, simulatorNl, suggestNl } from "./start";
+import { whatsNewNl } from "./whats-new";
 
 export const nl = {
 	common: commonNl,
@@ -35,4 +36,5 @@ export const nl = {
 	account: accountNl,
 	clubs: clubsNl,
 	feedback: feedbackNl,
+	whatsNew: whatsNewNl,
 } satisfies Messages;

@@ -1,4 +1,15 @@
 import { type MenuAction, MenuView } from "@expo/ui/community/menu";
+import {
+	Host,
+	RNHostView,
+	Section,
+	Menu as SwiftMenu,
+	Toggle,
+} from "@expo/ui/swift-ui";
+import {
+	accessibilityLabel,
+	accessibilityValue,
+} from "@expo/ui/swift-ui/modifiers";
 import { WHS_WINDOW } from "@fairway/core/handicap";
 import { filterRounds, periods, type StatsPeriod } from "@fairway/core/stats";
 import { useState } from "react";
@@ -110,20 +121,94 @@ export function useStatsFilters() {
 	};
 }
 
-function FilterMenu({
-	menu,
-}: {
-	menu: {
-		label: string;
-		value: string;
-		changed: boolean;
-		actions: MenuAction[];
-		choose: (id: string) => void;
-	};
-}) {
+type Filter = {
+	label: string;
+	value: string;
+	changed: boolean;
+	actions: MenuAction[];
+	choose: (id: string) => void;
+};
+
+/** Toggles and inline sections, the only kinds of item the filters use. */
+function menuItems(actions: MenuAction[], choose: (id: string) => void) {
+	return actions.map((action, i) => {
+		const id = action.id ?? action.title;
+		return action.subactions ? (
+			<Section key={id || i} title={action.title || undefined}>
+				{menuItems(action.subactions, choose)}
+			</Section>
+		) : (
+			<Toggle
+				key={id}
+				label={action.title}
+				isOn={action.state === "on"}
+				onIsOnChange={() => choose(id)}
+			/>
+		);
+	});
+}
+
+function FilterMenu({ menu }: { menu: Filter }) {
 	const colors = useTokens();
 	const [expanded, setExpanded] = useState(false);
 	const ink = menu.changed ? colors.accentInk : colors.text;
+	const ios = Platform.OS === "ios";
+	const pill = (
+		<View
+			// On iOS the SwiftUI menu is the button VoiceOver reads; this is only its look.
+			{...(ios
+				? {
+						accessibilityElementsHidden: true,
+						importantForAccessibility: "no-hide-descendants" as const,
+					}
+				: {
+						accessible: true,
+						accessibilityRole: "button" as const,
+						// Only Android reports menu open and close events.
+						accessibilityState: { expanded },
+						accessibilityLabel: `${menu.label}: ${menu.value}`,
+					})}
+			style={{
+				minHeight: 44,
+				backgroundColor: menu.changed ? colors.accentDim : colors.surface,
+				borderRadius: radius.pill,
+				paddingHorizontal: spacing.md,
+				flexDirection: "row",
+				alignItems: "center",
+				gap: spacing.xs,
+			}}
+		>
+			<AppText
+				variant="secondary"
+				numberOfLines={1}
+				style={{ color: ink, flexShrink: 1 }}
+			>
+				{menu.value}
+			</AppText>
+			<AppText style={{ color: ink }}>⌄</AppText>
+		</View>
+	);
+	if (ios)
+		// `MenuView` leaves the SwiftUI menu button without a name, so VoiceOver
+		// met an unnamed button around the pill (APP-1788). A menu of our own
+		// takes a label and value; iOS announces it as a pop-up button.
+		return (
+			<Host ignoreSafeArea="all">
+				<SwiftMenu
+					label={
+						<RNHostView matchContents boundedByHost>
+							{pill}
+						</RNHostView>
+					}
+					modifiers={[
+						accessibilityLabel(menu.label),
+						accessibilityValue(menu.value),
+					]}
+				>
+					{menuItems(menu.actions, menu.choose)}
+				</SwiftMenu>
+			</Host>
+		);
 	return (
 		<MenuView
 			actions={menu.actions}
@@ -131,33 +216,7 @@ function FilterMenu({
 			onCloseMenu={() => setExpanded(false)}
 			onPressAction={({ nativeEvent }) => menu.choose(nativeEvent.event)}
 		>
-			<View
-				accessible
-				accessibilityRole="button"
-				// Only Android reports menu open and close events.
-				accessibilityState={
-					Platform.OS === "android" ? { expanded } : undefined
-				}
-				accessibilityLabel={`${menu.label}: ${menu.value}`}
-				style={{
-					minHeight: 44,
-					backgroundColor: menu.changed ? colors.accentDim : colors.surface,
-					borderRadius: radius.pill,
-					paddingHorizontal: spacing.md,
-					flexDirection: "row",
-					alignItems: "center",
-					gap: spacing.xs,
-				}}
-			>
-				<AppText
-					variant="secondary"
-					numberOfLines={1}
-					style={{ color: ink, flexShrink: 1 }}
-				>
-					{menu.value}
-				</AppText>
-				<AppText style={{ color: ink }}>⌄</AppText>
-			</View>
+			{pill}
 		</MenuView>
 	);
 }

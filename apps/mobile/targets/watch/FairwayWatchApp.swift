@@ -42,5 +42,7 @@ struct FairwayWatchApp: App {
         .environmentObject(store)
         .preferredColorScheme(.dark)
     }
+    // A complication transfer from the phone woke the app (APP-1202).
+    .backgroundTask(.watchConnectivity) { [link] in await link.receivePending() }
   }
 }

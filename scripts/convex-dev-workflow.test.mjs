@@ -5,12 +5,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// APP-1119: the Convex dev push. Checks its triggers, its isolation from the
-// staging and production deploy, and runs its guard steps against sample keys.
+// APP-1119, APP-1770 (deployments 3.2.0): the Convex dev push. Checks its
+// triggers, its isolation from the staging and production deploy, and runs its
+// guard steps against sample keys.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const workflow = read(".github/workflows/convex-dev.yml");
 const deploy = read(".github/workflows/deploy.yml");
 const deployWeb = read(".github/workflows/deploy-web.yml");
+// The workflow without comment lines, so the checks read only what runs.
+const code = workflow
+	.split("\n")
+	.filter((line) => !/^\s*#/.test(line))
+	.join("\n");
 
 // The `run: |` block of the step with this name, dedented.
 function stepScript(name) {
@@ -48,10 +54,6 @@ describe("convex-dev.yml", () => {
 		expect(deploy).not.toMatch(/deploy-dev|convex-dev/);
 		expect(deployWeb).not.toMatch(/deploy-dev/);
 		expect(workflow).not.toMatch(/^\s+needs:/m);
-		const code = workflow
-			.split("\n")
-			.filter((line) => !/^\s*#/.test(line))
-			.join("\n");
 		expect(code).not.toMatch(/production|staging|preview|--prod|--cmd|--preview/);
 		expect(workflow).toMatch(/^ {4}environment: dev$/m);
 		expect(workflow).toMatch(/run: pnpm exec convex deploy$/m);
@@ -82,6 +84,43 @@ describe("convex-dev.yml", () => {
 		}
 	});
 
+	it("scopes the deploy key to the steps that use it and bounds the run", () => {
+		const job = workflow.slice(workflow.indexOf("  push-dev:"), workflow.indexOf("    steps:"));
+		expect(job).not.toMatch(/^ {4}env:/m);
+		expect(job).toMatch(/^ {4}timeout-minutes: 15$/m);
+		const keyed = [
+			...code.matchAll(
+				/\n {6}- name: ([^\n]+)\n(?:(?! {6}- )[^\n]*\n)*? {10}CONVEX_DEPLOY_KEY: \$\{\{ secrets\.CONVEX_DEPLOY_KEY \}\}/g,
+			),
+		].map((match) => match[1]);
+		expect(keyed).toEqual(["Check dev key", "Push functions to dev", "Function spec"]);
+		expect(workflow.match(/secrets\.CONVEX_DEPLOY_KEY/g)).toHaveLength(keyed.length);
+		expect(code).toMatch(/- name: Push functions to dev\n {8}timeout-minutes: 10\n/);
+	});
+
+	it("blocks a re-run of an older commit, after checkout and before install and push", () => {
+		const checkout = code.indexOf("actions/checkout@");
+		const guard = code.indexOf("- name: Guard stale re-run");
+		expect(checkout).toBeGreaterThan(-1);
+		expect(guard).toBeGreaterThan(checkout);
+		expect(guard).toBeLessThan(code.indexOf("uses: ./.github/actions/setup"));
+		expect(guard).toBeLessThan(code.indexOf("run: pnpm exec convex deploy"));
+		expect(code).toMatch(/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n/);
+		const script = stepScript("Guard stale re-run");
+		const dir = mkdtempSync(join(tmpdir(), "stale-rerun-"));
+		writeFileSync(
+			join(dir, "git"),
+			'#!/usr/bin/env bash\ncase "$*" in\n  "fetch -q origin main") ;;\n  "rev-parse FETCH_HEAD") echo "$MAIN_HEAD" ;;\n  *) exit 9 ;;\nesac\n',
+		);
+		chmodSync(join(dir, "git"), 0o755);
+		const path = `${dir}:${process.env.PATH}`;
+		const current = run(script, { PATH: path, MAIN_HEAD: "aaa", GITHUB_SHA: "aaa" });
+		expect(current.status, current.stdout + current.stderr).toBe(0);
+		const stale = run(script, { PATH: path, MAIN_HEAD: "bbb", GITHUB_SHA: "aaa" });
+		expect(stale.status).toBe(1);
+		expect(stale.stdout).toMatch(/^::error::This run pushes aaa but main is at bbb\./m);
+	});
+
 	it("allows only main", () => {
 		expect(workflow).toMatch(/- name: Guard ref\n\s+if: github\.ref != 'refs\/heads\/main'\n/);
 		const result = run(stepScript("Guard ref"), { GITHUB_REF: "refs/heads/feature" });
@@ -96,6 +135,7 @@ describe("convex-dev.yml", () => {
 			functions: [
 				{ identifier: "rounds.js:list", functionType: "Query" },
 				{ identifier: "auth.js:me", functionType: "Query" },
+				{ functionType: "HttpAction", method: "POST", path: "/clerk/webhook" },
 			],
 		};
 		writeFileSync(
@@ -111,7 +151,23 @@ describe("convex-dev.yml", () => {
 		});
 		expect(result.status, result.stderr).toBe(0);
 		expect(readFileSync(summary, "utf8")).toBe(
-			"### Functions on dev: 2\n```\nauth.js:me\nrounds.js:list\n```\n",
+			"### Functions on dev: 3\n```\nPOST /clerk/webhook\nauth.js:me\nrounds.js:list\n```\n",
 		);
 	});
+
+	it.each(["not-json", '{"functions":[{"functionType":"Query"}]}'])(
+		"fails the function summary on output it cannot read: %s",
+		(output) => {
+			expect(workflow).toMatch(/- name: Function spec\n {8}shell: bash\n/);
+			const dir = mkdtempSync(join(tmpdir(), "convex-dev-bad-"));
+			writeFileSync(join(dir, "pnpm"), `#!/usr/bin/env bash\necho '${output}'\n`);
+			chmodSync(join(dir, "pnpm"), 0o755);
+			// `shell: bash` runs the step with -eo pipefail.
+			const result = spawnSync("bash", ["-eo", "pipefail", "-c", stepScript("Function spec")], {
+				env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: join(dir, "summary.md") },
+				encoding: "utf8",
+			});
+			expect(result.status).not.toBe(0);
+		},
+	);
 });

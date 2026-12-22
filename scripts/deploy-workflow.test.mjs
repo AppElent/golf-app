@@ -1,0 +1,292 @@
+// @vitest-environment node
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const read = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+const deploy = read("deploy.yml");
+const deployWeb = read("deploy-web.yml");
+const mobileUpdate = read("mobile-update.yml");
+// Without comment lines, so the checks read only what runs.
+const code = (text) =>
+	text
+		.split("\n")
+		.filter((line) => !/^\s*#/.test(line))
+		.join("\n");
+
+// The `run: |` block of the step with this name, dedented.
+function stepScript(workflow, name) {
+	const lines = workflow.split("\n");
+	const at = lines.findIndex((line) => line.trim() === `- name: ${name}`);
+	expect(at, `workflow has a "${name}" step`).not.toBe(-1);
+	const start = lines.findIndex((line, i) => i > at && /^\s+run: \|$/.test(line));
+	const indent = lines[start + 1].match(/^\s*/)[0].length;
+	const body = [];
+	for (const line of lines.slice(start + 1)) {
+		if (line.trim() && line.match(/^\s*/)[0].length < indent) break;
+		body.push(line.slice(indent));
+	}
+	return body.join("\n");
+}
+
+// APP-1750: staging and production share a Convex backend.
+describe("deploy.yml queue", () => {
+	it("runs one whole Deploy at a time and cancels nothing in progress", () => {
+		expect(deploy).toMatch(/^concurrency:\n {2}group: deploy\n {2}cancel-in-progress: false$/m);
+		expect(deploy.match(/^\s*concurrency:/gm)).toHaveLength(1);
+	});
+
+	it("calls no workflow that waits on the same queue", () => {
+		const called = [...deploy.matchAll(/uses: \.\/\.github\/workflows\/(\S+)/g)].map((match) => match[1]);
+		expect(new Set(called)).toEqual(new Set(["ci.yml", "deploy-web.yml", "mobile-update.yml"]));
+		for (const name of called) expect(read(name), name).not.toMatch(/^\s*group: deploy$/m);
+	});
+});
+
+const repo = "AppElent/golf-app";
+// Shape of a real `deploy.yml` push-run listing on main (19 Dec 2026).
+const runs = {
+	total_count: 3,
+	workflow_runs: [
+		{ run_number: 278, head_sha: "5cc34e55914974a0f288d3b61d773668009cdf73" },
+		{ run_number: 277, head_sha: "20dc249711b463245f673b349acc30126d157814" },
+		{ run_number: 276, head_sha: "d6b7852c5d68471cd29e0d46a1df7acc6ba49855" },
+	],
+};
+
+// Runs a Guard stale re-run script against a fake gh. `workflow` is the file
+// GITHUB_WORKFLOW_REF names: the caller, deploy.yml, in a called workflow.
+function runGuard(script, { runNumber, sha, listing = runs, ghFails = false, workflow = "deploy.yml", env = {} }) {
+	const dir = mkdtempSync(join(tmpdir(), "deploy-rerun-"));
+	writeFileSync(join(dir, "runs.json"), JSON.stringify(listing));
+	// A fake gh that answers only the runs listing of `workflow`.
+	writeFileSync(
+		join(dir, "gh"),
+		`#!/usr/bin/env bash
+[ "$GH_FAILS" = 1 ] && { echo "HTTP 403" >&2; exit 1; }
+[ "$*" = "api repos/${repo}/actions/workflows/${workflow}/runs?branch=main&event=push&per_page=100" ] || { echo "unexpected: $*" >&2; exit 9; }
+cat "${join(dir, "runs.json")}"
+`,
+	);
+	chmodSync(join(dir, "gh"), 0o755);
+	return spawnSync("bash", ["-e", "-c", script], {
+		env: {
+			PATH: `${dir}:${process.env.PATH}`,
+			GH_FAILS: ghFails ? "1" : "0",
+			GITHUB_REPOSITORY: repo,
+			// In a called workflow this names the caller.
+			GITHUB_WORKFLOW_REF: `${repo}/.github/workflows/${workflow}@refs/heads/main`,
+			GITHUB_RUN_NUMBER: String(runNumber),
+			GITHUB_SHA: sha,
+			...env,
+		},
+		encoding: "utf8",
+	});
+}
+
+// APP-1851 (deployments 3.2.0 migration): "Re-run jobs" on an older Deploy run
+// keeps its older commit; the guard stops it before anything ships.
+describe("deploy-web.yml stale re-run guard", () => {
+	const web = code(deployWeb);
+	const script = stepScript(deployWeb, "Guard stale re-run");
+	const guard = (options) => runGuard(script, { ...options, env: { ENVIRONMENT_NAME: "production" } });
+
+	it("runs on re-runs only, first in the job, before anything installs or ships", () => {
+		expect(web).toMatch(/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
+		const steps = [...web.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+		expect(steps[0]).toBe("Guard stale re-run");
+		const guardAt = web.indexOf("- name: Guard stale re-run");
+		for (const later of [
+			"actions/checkout@",
+			"uses: ./.github/actions/setup",
+			"pnpm exec convex deploy",
+			"convex run courseCatalog:sync",
+			"pnpm exec wrangler deploy",
+		]) {
+			expect(web.indexOf(later), later).toBeGreaterThan(guardAt);
+		}
+	});
+
+	it("can list runs: the deploy job and both callers have actions: read", () => {
+		expect(web).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {4}env:/m);
+		const deployCode = code(deploy);
+		for (const job of ["staging", "production"]) {
+			const block = deployCode.slice(deployCode.indexOf(`  ${job}:\n`)).split(/\n {2}\w+:\n/)[0];
+			expect(block, job).toMatch(/\n {4}permissions:\n {6}contents: read\n {6}actions: read\n/);
+		}
+	});
+
+	it("fails a re-run of an older run once a newer commit has its own run", () => {
+		const result = guard({ runNumber: 277, sha: runs.workflow_runs[1].head_sha });
+		expect(result.status).toBe(1);
+		expect(result.stdout).toContain(
+			"::error::This run deploys 20dc249711b463245f673b349acc30126d157814, but main has the newer commit 5cc34e55914974a0f288d3b61d773668009cdf73 with its own run #278. Re-running this one would roll production back; re-run run #278 instead, or run this workflow on main. To roll back, revert on main.",
+		);
+		const oldest = guard({ runNumber: 276, sha: runs.workflow_runs[2].head_sha });
+		expect(oldest.status).toBe(1);
+		expect(oldest.stdout).toContain("with its own run #278.");
+	});
+
+	it("passes a re-run of the newest push run (docs-only pushes start none, so they never count)", () => {
+		const result = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha });
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+		expect(result.stdout).not.toContain("::error::");
+	});
+
+	it("passes when the only newer run deploys the same commit", () => {
+		const listing = {
+			workflow_runs: [{ run_number: 279, head_sha: runs.workflow_runs[0].head_sha }, ...runs.workflow_runs],
+		};
+		const result = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, listing });
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+	});
+
+	it("fails closed when the runs cannot be listed or read", () => {
+		const denied = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, ghFails: true });
+		expect(denied.status).toBe(1);
+		expect(denied.stdout).toMatch(/^::error::Could not list the runs of deploy\.yml .*actions: read/m);
+		const garbled = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, listing: { message: "x" } });
+		expect(garbled.status).toBe(1);
+		expect(garbled.stdout).toMatch(/^::error::Could not read the runs of deploy\.yml/m);
+	});
+});
+
+// APP-1913: "Re-run failed jobs" on an older Deploy run can re-run `mobile`
+// alone; with its older commit it would publish older JavaScript to `preview`,
+// which the daily promotion can carry to the store `production` channel.
+describe("mobile-update.yml stale re-run guard", () => {
+	const mobile = code(mobileUpdate);
+	const script = stepScript(mobileUpdate, "Guard stale re-run");
+	const guard = (options) => runGuard(script, { ...options, env: { CHANNEL: "preview" } });
+
+	it("runs on re-runs only, first in the job, before checkout, the token check or a publish", () => {
+		expect(mobile).toMatch(
+			/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n {8}working-directory: \.\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/,
+		);
+		const steps = [...mobile.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+		expect(steps[0]).toBe("Guard stale re-run");
+		const guardAt = mobile.indexOf("- name: Guard stale re-run");
+		for (const later of ["- name: Check Expo token", "actions/checkout@", "uses: ./.github/actions/setup", "pnpm exec eas update", "git push -f"]) {
+			expect(mobile.indexOf(later), later).toBeGreaterThan(guardAt);
+		}
+	});
+
+	it("runs the same check as deploy-web.yml", () => {
+		const logic = (text) => text.split("\n").filter((line) => !line.includes("::error::This run"));
+		expect(logic(script)).toEqual(logic(stepScript(deployWeb, "Guard stale re-run")));
+	});
+
+	it("can list runs and still move the tag: publish and its caller have actions: read and contents: write", () => {
+		expect(mobile).toMatch(/^ {4}permissions:\n {6}contents: write\n {6}actions: read\n {4}env:/m);
+		const deployCode = code(deploy);
+		const block = deployCode.slice(deployCode.indexOf("  mobile:\n"));
+		expect(block).toMatch(/\n {4}permissions:\n {6}contents: write\n {6}actions: read\n/);
+	});
+
+	it("fails a re-run of an older Deploy run's mobile job once a newer commit has its own run", () => {
+		const result = guard({ runNumber: 277, sha: runs.workflow_runs[1].head_sha });
+		expect(result.status).toBe(1);
+		expect(result.stdout).toContain(
+			"::error::This run publishes 20dc249711b463245f673b349acc30126d157814, but main has the newer commit 5cc34e55914974a0f288d3b61d773668009cdf73 with its own run #278. Re-running this one would put older JavaScript on the preview update channel. Run Mobile Update on main instead, or re-run run #278.",
+		);
+	});
+
+	it("passes a re-run of the newest Deploy run's mobile job", () => {
+		const result = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha });
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+		expect(result.stdout).not.toContain("::error::");
+	});
+
+	it("passes a manual Mobile Update run: the workflow has no push runs", () => {
+		const result = guard({
+			runNumber: 12,
+			sha: runs.workflow_runs[2].head_sha,
+			workflow: "mobile-update.yml",
+			listing: { total_count: 0, workflow_runs: [] },
+		});
+		expect(result.status, result.stdout + result.stderr).toBe(0);
+	});
+
+	it("fails closed when the runs cannot be listed", () => {
+		const denied = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, ghFails: true });
+		expect(denied.status).toBe(1);
+		expect(denied.stdout).toMatch(/^::error::Could not list the runs of deploy\.yml .*actions: read/m);
+	});
+});
+
+// APP-1863: a secret on a workflow or job env reaches checkout, setup actions
+// and every install script. Each one sits only on the steps that use it.
+const stepSecrets = (name) => {
+	const lines = read(name).split("\n");
+	const found = [];
+	lines.forEach((line, index) => {
+		const secret = line.match(/secrets\.([A-Z_]+)/)?.[1];
+		if (!secret) return;
+		const indent = line.match(/^ */)[0].length;
+		let parent = index - 1;
+		while (parent >= 0 && (lines[parent].trim() === "" || lines[parent].match(/^ */)[0].length >= indent)) parent--;
+		let step = parent - 1;
+		while (step >= 0 && !/^ {6}- /.test(lines[step])) step--;
+		found.push({
+			secret,
+			parent: lines[parent],
+			step: lines[step]?.match(/^ {6}- (?:name|uses): (.+)$/)?.[1],
+		});
+	});
+	return found;
+};
+
+describe("secrets per step", () => {
+	it.each([
+		[
+			"deploy-web.yml",
+			[
+				["CONVEX_DEPLOY_KEY", "Check environment"],
+				["CLOUDFLARE_API_TOKEN", "Check environment"],
+				["SENTRY_AUTH_TOKEN", "Check environment"],
+				["CONVEX_DEPLOY_KEY", "Convex deploy + build"],
+				["SENTRY_AUTH_TOKEN", "Convex deploy + build"],
+				["CONVEX_DEPLOY_KEY", "Sync course catalog"],
+				["SENTRY_AUTH_TOKEN", "Build staging"],
+				["CLOUDFLARE_API_TOKEN", "Deploy Worker"],
+			],
+		],
+		[
+			"preview.yml",
+			[
+				["PREVIEW_CONVEX_DEPLOY_KEY", "Convex preview deploy + build + seed"],
+				["PREVIEW_SENTRY_AUTH_TOKEN", "Convex preview deploy + build + seed"],
+				["PREVIEW_CLOUDFLARE_API_TOKEN", "Deploy Worker (per-PR)"],
+				["PREVIEW_CONVEX_DEPLOY_KEY", "Delete Convex preview"],
+				["PREVIEW_CLOUDFLARE_API_TOKEN", "Delete Worker"],
+			],
+		],
+		[
+			"eas-local-build.yml",
+			[
+				["PREVIEW_EXPO_TOKEN", "Check Expo token"],
+				["PREVIEW_EXPO_TOKEN", "eas build --local"],
+			],
+		],
+	])("%s sets each secret only on the steps that use it", (name, expected) => {
+		const found = stepSecrets(name);
+		for (const { secret, parent } of found) expect(parent, `${name}: ${secret}`).toBe("        env:");
+		expect(found.map(({ secret, step }) => [secret, step])).toEqual(expected);
+	});
+
+	// Staging shares the production backend: a merge must not hold its key.
+	it("gives staging no Convex deploy key", () => {
+		const web = read("deploy-web.yml");
+		const keys = web.match(/^ {10}CONVEX_DEPLOY_KEY: .+$/gm);
+		expect(keys).toEqual([
+			"          CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}",
+			"          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}",
+			"          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}",
+		]);
+		for (const step of ["Convex deploy + build", "Sync course catalog"]) {
+			expect(web).toContain(`- name: ${step}\n        if: inputs.environment == 'production'\n`);
+		}
+	});
+});

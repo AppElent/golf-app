@@ -37,7 +37,8 @@
 		"./sixes": "./src/sixes.ts",
 		"./skins": "./src/skins.ts",
 		"./stats": "./src/stats.ts",
-		"./tee-colors": "./src/tee-colors.ts"
+		"./tee-colors": "./src/tee-colors.ts",
+		"./whats-new": "./src/whats-new.ts"
 	},
 	"dependencies": {},
 	"scripts": {

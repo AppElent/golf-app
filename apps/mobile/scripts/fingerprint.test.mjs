@@ -26,18 +26,29 @@ function moduleSource(name, platform, reason, hash = "abc") {
 	};
 }
 
+/** The source @expo/fingerprint adds when the app config loads. */
+const EXPO_CONFIG = {
+	type: "contents",
+	id: "expoConfig",
+	contents: "{}",
+	reasons: ["expoConfig"],
+	hash: "c",
+};
+
+/** The error for a fingerprint without the Expo config. */
+function noConfig(variant, platform) {
+	return `${variant} ${platform}: the Expo config is not in the fingerprint, most likely because the app config failed to load. See why, from the repo root: cd apps/mobile && APP_VARIANT=${variant} pnpm exec expo config --type public`;
+}
+
 /** A fingerprint holding every WATCHED package except `without`. */
-function print(platform, { without = [], autolinking = true } = {}) {
+function print(
+	platform,
+	{ without = [], autolinking = true, config = true } = {},
+) {
 	const reason = autolinking ? REASON[platform] : "expoConfigPlugins";
 	return {
 		sources: [
-			{
-				type: "contents",
-				id: "expoConfig",
-				contents: "{}",
-				reasons: ["expoConfig"],
-				hash: "c",
-			},
+			...(config ? [EXPO_CONFIG] : []),
 			...Object.keys(WATCHED)
 				.filter((name) => !without.includes(name))
 				.map((name) => moduleSource(name, platform, reason)),
@@ -145,6 +156,29 @@ describe("fingerprintErrors", () => {
 			...Object.keys(WATCHED).map(
 				(name) => `preview android: ${name} is not in the fingerprint`,
 			),
+		]);
+	});
+
+	it.each(PLATFORMS)(
+		"fails on %s when the Expo config did not load (APP-1303)",
+		(platform) => {
+			expect(
+				fingerprintErrors(
+					"production",
+					platform,
+					print(platform, { config: false }),
+				),
+			).toEqual([noConfig("production", platform)]);
+		},
+	);
+
+	it("does not count an Expo config source without a hash", () => {
+		const unhashed = print("ios");
+		unhashed.sources = unhashed.sources.map((s) =>
+			s.id === "expoConfig" ? { ...s, hash: null } : s,
+		);
+		expect(fingerprintErrors("preview", "ios", unhashed)).toEqual([
+			noConfig("preview", "ios"),
 		]);
 	});
 
@@ -269,6 +303,7 @@ process.stdout.write(readFileSync(join(process.env.FINGERPRINT_FIXTURES, file), 
 		return {
 			hash: `hash-${platform}`,
 			sources: [
+				EXPO_CONFIG,
 				{
 					type: "contents",
 					id: `expoAutolinkingConfig:${platform}`,
@@ -347,7 +382,33 @@ process.stdout.write(readFileSync(join(process.env.FINGERPRINT_FIXTURES, file), 
 		expect(result.status).toBe(0);
 		expect(result.stdout).not.toContain("::error::");
 		expect(result.stdout).toContain(
-			"Every fingerprint has every Expo-autolinked module",
+			"Every fingerprint has the Expo config, every Expo-autolinked module",
+		);
+	});
+
+	it("exits 1 when one variant's app config failed to load (APP-1303)", () => {
+		// @expo/fingerprint drops the config and its plugin sources without an
+		// error; autolinking still resolves, so only the config is missing.
+		const result = runCheck(modules, (variant, platform) => {
+			const real = healthy(variant, platform);
+			if (variant !== "production") return real;
+			return {
+				...real,
+				sources: real.sources
+					.filter((s) => s.id !== "expoConfig")
+					.map((s) => ({
+						...s,
+						reasons: s.reasons.filter((r) => r !== "expoConfigPlugins"),
+					})),
+			};
+		});
+		expect(result.status).toBe(1);
+		expect(
+			result.stdout.split("\n").filter((line) => line.startsWith("::error::")),
+		).toEqual(
+			PLATFORMS.map(
+				(platform) => `::error::${noConfig("production", platform)}`,
+			),
 		);
 	});
 
@@ -387,10 +448,15 @@ process.stdout.write(readFileSync(join(process.env.FINGERPRINT_FIXTURES, file), 
 				sources: real.sources
 					.filter(
 						(s) =>
-							s.type !== "contents" &&
-							!s.filePath.includes("/expo-application/"),
+							s.id === "expoConfig" ||
+							(s.type !== "contents" &&
+								!s.filePath.includes("/expo-application/")),
 					)
-					.map((s) => ({ ...s, reasons: ["expoConfigPlugins"] })),
+					.map((s) =>
+						s.id === "expoConfig"
+							? s
+							: { ...s, reasons: ["expoConfigPlugins"] },
+					),
 			};
 		});
 		expect(result.status).toBe(1);

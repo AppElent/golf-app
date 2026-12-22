@@ -2,7 +2,7 @@
 type: standard
 kind: platform
 description: Read when setting up or changing repository, package-manager, formatter, type, test, or CI configuration, or when installing or updating the toolkit.
-version: 2.6.0
+version: 2.10.0
 applies_to: [all]
 ---
 
@@ -43,9 +43,11 @@ Use the [compatibility workflow](baseline/templates/breaking.yml) for advisory e
 | `no_api_removal` | Public Convex module exports and registered MCP tools retain their names and argument keys. New required arguments fail. Review argument types, returns and behavior separately. |
 | `no_required_env_added` | New entries must be optional. Existing entries cannot become required or acquire destinations. |
 | `no_native_change` | The mobile fingerprint matches per variant and platform. |
-| `migration_present` | Schema is additive or `convex/migrations.ts` changed, including component migrations. Verify the migration covers the change in review. |
+| `migration_present` | Schema is additive or `convex/migrations.ts` changed, including component migrations. Without a migration change, a failed schema fails and an unknown schema, such as a wider union, is unknown: decide in review whether existing data needs a migration. Verify the migration covers the change in review. |
 
 Missing components pass with evidence. Read failures and unsupported layouts give unknown. Editing the checker, its workflow or the fingerprint helper invalidates the report. Forks and Dependabot get no write job.
+
+The comment names the head and base commits it compared. If either moved during the run it reports unknown; re-run the latest run that was not skipped to compare with the current base. A later change on the base branch does not update the comment, so check the base it names.
 
 For each code review, report `breaking` as `none` or name the affected client and what breaks. Include `quotes` with exact changed lines including their leading `+` or `-`. Missing or unmatched lines give unknown. With two reviewers both must clear the same head. Without review, compatibility cannot pass.
 
@@ -90,6 +92,16 @@ Run from the repository root.
 - Install, check, typecheck, test, and build pass for every target.
 
 ## Migration
+
+From 2.9: in `.github/workflows/ci.yml` and `.github/workflows/breaking.yml`, move the action pins to the templates' current majors: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`, `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0`, `pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1` and `actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0`. Keep `cache: pnpm`, and `package-manager-cache: false` where no install runs: since v6, `actions/setup-node` turns on caching by itself only for npm, so a pnpm job caches only through `cache: pnpm`. If an app-owned `github-script` step calls `require('@actions/github')` or declares `const getOctokit`, use the injected `getOctokit` instead: v9 ships `@actions/github` as ESM only. `actions/checkout` v7 refuses to check out fork code in `pull_request_target` and `workflow_run` workflows; the templates use neither. Keep app-owned pins and steps. `scripts/baseline.mjs` writes the same pins into a new `ci.yml`.
+
+From 2.8: in `.github/workflows/ci.yml` and `.github/workflows/breaking.yml`, replace the Node 20 action pins (`actions/checkout` v4, `actions/setup-node` v4, `pnpm/action-setup` v4, `actions/github-script` v7) with the templates' Node 24 pins: `actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0`, `actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0`, `pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0` and `actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0`. Add `package-manager-cache: false` to the `setup-node` step in `breaking.yml`'s `compare` job: `actions/setup-node` v5 turns on dependency caching when `package.json` has a `packageManager` field, and that job checks out into `base/` and `head/`, so the root has no lockfile to cache. Keep app-owned pins and steps. `scripts/baseline.mjs` now writes the same pins into a new `ci.yml`.
+
+From 2.7: sync the toolkit. `migration_present` now reports unknown instead of fail when the schema result is unknown and no migration changed. Update project notes that describe the old result. The PR that syncs the checker reports its own comparison as unavailable.
+
+From 2.6.1: sync the toolkit first, so `scripts/breaking.mjs` on the base exports `reported`. Then, in a separate PR, update an existing `.github/workflows/breaking.yml` from the [template](baseline/templates/breaking.yml): the `edited` trigger, the concurrency group, both job conditions, the `base` output, the two checkouts in `compare`, the `merge` step that replaces `parents`, and the `BASE` variable and script in `comment`. Change `steps.parents.outputs.match` to `steps.merge.outputs.clean` in every step, including steps the app added. Pin each action to a commit with a version comment, with `pnpm/action-setup` at v5.0.0 or newer. Keep app-owned pins and build steps.
+
+From 2.6.0: in an existing `.github/workflows/breaking.yml`, add the template's `if: steps.parents.outputs.match == 'true'` to every step between the `parents` and `compare` steps, including steps the app added, and read `c.user?.login` in the comment script. The sync updates only the copy under `docs/standards/`.
 
 From 2.5: sync the toolkit first so `scripts/breaking.mjs` exists on the base. Copy [breaking.yml](baseline/templates/breaking.yml) to `.github/workflows/breaking.yml` in a separate PR. Keep the mobile runtime report for its detailed source list. Use Node 24, the root TypeScript dependency, `convex/schema.ts`, the exported `*_MCP_TOOLS` array of imported tool lists in `src/lib/mcp/server.ts`, `ENTRIES` in `env.manifest.ts` and the [mobile fingerprint helper](mobile-baseline/templates/fingerprint.mjs) in `apps/mobile/scripts/` with exported `VARIANTS` and `PLATFORMS`. Run `node base/scripts/breaking.mjs base head` from the directory containing both installed checkouts.
 
