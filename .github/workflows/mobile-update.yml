@@ -40,11 +40,15 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Read-only: this job runs dependency install scripts, which could leave
+    # a git hook or edit the checkout, so it never holds a token that can
+    # push. The tag job below moves ota-preview (APP-1999).
     permissions:
-      # Moves the ota-preview tag.
-      contents: write
+      contents: read
       # Guard stale re-run lists deploy.yml's runs.
       actions: read
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     # Secrets sit only on the steps that use them, so checkout, the setup
     # action and dependency install scripts cannot read them (APP-1986).
     # PREVIEW_EXPO_TOKEN has repository scope, written by
@@ -103,8 +107,7 @@ jobs:
             exit 1
           fi
 
-      # No token stays in .git/config, so the install below cannot push
-      # (APP-1999). "Push ota-preview tag" sets GH_TOKEN for its push only.
+      # No token stays in .git/config (APP-1999).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -160,6 +163,7 @@ jobs:
           echo "platforms=${publish[*]}" >> "$GITHUB_OUTPUT"
 
       - name: eas update
+        id: publish
         if: steps.match.outputs.platforms != ''
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
@@ -177,16 +181,57 @@ jobs:
             pnpm exec eas update --channel "$CHANNEL" --environment preview \
               --platform "$platform" --non-interactive --message "$message"
           done
-          git tag -f "$TAG"
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
-      # Its own step, so the job token is in no process that installs or
-      # bundles: it authenticates this one push only (APP-1999).
-      - name: Push ota-preview tag
-        if: steps.match.outputs.platforms != ''
-        working-directory: .
+  # Moves ota-preview to this run's commit in a job that installs and runs
+  # nothing from the repository, so no install script ever shares a runner
+  # with the write token (APP-1999).
+  tag:
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      # Guard stale re-run lists deploy.yml's runs.
+      actions: read
+    env:
+      CHANNEL: preview
+      TAG: ota-preview
+    steps:
+      # "Re-run failed jobs" after a failed push re-runs this job alone: the
+      # same guard keeps it from moving the tag back past a newer run.
+      - name: Guard stale re-run
+        if: github.run_attempt != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          workflow=${GITHUB_WORKFLOW_REF%@*}
+          workflow=${workflow##*/}
+          if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&event=push&per_page=100"); then
+            echo "::error::Could not list the runs of $workflow to check for a newer commit. Check that the job has actions: read, then re-run."
+            exit 1
+          fi
+          if ! newer=$(jq -er --argjson n "$GITHUB_RUN_NUMBER" --arg sha "$GITHUB_SHA" \
+            '[.workflow_runs[] | select(.run_number > $n and .head_sha != $sha)] | max_by(.run_number) // {} | "\(.head_sha // "") \(.run_number // "")"' <<< "$runs"); then
+            echo "::error::Could not read the runs of $workflow to check for a newer commit."
+            exit 1
+          fi
+          read -r sha number <<< "$newer" || true
+          if [ -n "$sha" ]; then
+            echo "::error::This run publishes $GITHUB_SHA, but main has the newer commit $sha with its own run #$number. Re-running this one would put older JavaScript on the $CHANNEL update channel. Run Mobile Update on main instead, or re-run run #$number."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Move ota-preview tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f "$TAG" "$GITHUB_SHA"
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
           echo "::add-mask::$auth"
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \

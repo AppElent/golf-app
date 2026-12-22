@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,10 +14,26 @@ import {
 	reconcileProduction,
 	resolveHotfixBranch,
 	validateHotfixRef,
+	withoutGitHubToken,
 } from "./mobile-update-production.mjs";
 
 const scriptPath = fileURLToPath(new URL("./mobile-update-production.mjs", import.meta.url));
 const workflow = readFileSync(new URL("../.github/workflows/mobile-update-production.yml", import.meta.url), "utf8");
+
+// The `run: |` block of the step with this name, dedented.
+function stepScript(text, name) {
+	const lines = text.split("\n");
+	const at = lines.findIndex((line) => line.trim() === `- name: ${name}`);
+	expect(at, `workflow has a "${name}" step`).not.toBe(-1);
+	const start = lines.findIndex((line, i) => i > at && /^\s+run: \|$/.test(line));
+	const indent = lines[start + 1].match(/^\s*/)[0].length;
+	const body = [];
+	for (const line of lines.slice(start + 1)) {
+		if (line.trim() && line.match(/^\s*/)[0].length < indent) break;
+		body.push(line.slice(indent));
+	}
+	return body.join("\n");
+}
 
 const tempDirs = [];
 function makeTempDir(prefix) {
@@ -93,6 +109,15 @@ describe("gitAuthEnv", () => {
 		const value = createGitRunner(work, { token: "abc" })(["config", "http.https://github.com/.extraheader"]);
 		expect(value.stdout.trim()).toBe(gitAuthEnv("abc").GIT_CONFIG_VALUE_0);
 		expect(createGitRunner(work, { token: "" })(["config", "http.https://github.com/.extraheader"]).ok).toBe(false);
+	});
+});
+
+describe("withoutGitHubToken", () => {
+	it("keeps the GitHub token from installed CLIs such as eas", () => {
+		expect(withoutGitHubToken({ GH_TOKEN: "a", GITHUB_TOKEN: "b", EXPO_TOKEN: "c", PATH: "/bin" })).toEqual({
+			EXPO_TOKEN: "c",
+			PATH: "/bin",
+		});
 	});
 });
 
@@ -540,28 +565,49 @@ describe("CLI and workflow wiring", () => {
 		const base = commitFile(work, "apps/mobile/a.ts", "1", "release");
 		const tag = "ota-production-ios";
 		const runtimeTag = "ota-runtime-ios-R2";
-		// Run only the post-publish tag commands, with a fixture file and local origin.
-		// The tags are made in "eas update" and pushed by "Push OTA tags" (APP-1999).
-		const pushAt = workflow.indexOf("      - name: Push OTA tags");
-		const push = workflow.slice(workflow.indexOf("        run: |\n", pushAt) + "        run: |\n".length)
-			.split("\n");
-		const end = push.findIndex((line) => line.trim() && !line.startsWith(" ".repeat(10)));
-		const pushScript = push.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
-		const commands = `${workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"))}\n${pushScript}`;
-		expect(commands).toContain("git push --atomic");
-		expect(commands).not.toContain("pnpm");
+		// Run the post-publish commands of "eas update", then the tag job's "Read
+		// publish record" and "Move OTA tags" (APP-1999), with a fixture file
+		// and local origin. The record file and step outputs are the real handoff.
+		const publishCommands = workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"));
+		const readRecord = stepScript(workflow, "Read publish record");
+		const moveTags = stepScript(workflow, "Move OTA tags");
+		const moveAt = workflow.indexOf("      - name: Move OTA tags\n");
+		const moveEnv = workflow.slice(moveAt, workflow.indexOf("        run: |\n", moveAt));
+		expect(moveEnv).toContain("HOTFIX_REF: ${{ inputs.ref }}");
+		expect(moveTags).toContain("git push --atomic");
+		for (const script of [publishCommands, readRecord, moveTags]) expect(script).not.toContain("pnpm");
 		const summary = join(work, "summary");
+		const output = join(work, "output");
+		const run = (script, env) => spawnSync("bash", ["-e", "-c", script], {
+			cwd: work, encoding: "utf8", env: {
+				PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output,
+				PLATFORM: "ios", TAG: tag, ...env,
+			},
+		});
 		const record = (commit, response, hotfix = {}) => {
 			writeFileSync(summary, "");
+			writeFileSync(output, "");
+			rmSync(join(work, "ota-tags"), { recursive: true, force: true });
 			writeFileSync(join(work, "published.json"), response);
-			return spawnSync("bash", ["-e", "-c", commands], {
-				cwd: work, encoding: "utf8", env: {
-					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: summary,
-					COMMIT: commit, PLATFORM: "ios", TAG: tag, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag,
-					RUNTIME_TAG: runtimeTag, GH_TOKEN: "test-token",
-					...hotfix,
-				},
+			const published = run(publishCommands, {
+				COMMIT: commit, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag, ...hotfix,
 			});
+			if (published.status !== 0) return published;
+			const read = run(readRecord, { DOWNLOAD: "success" });
+			if (read.status !== 0) return read;
+			const outputs = Object.fromEntries(
+				readFileSync(output, "utf8").trim().split("\n").map((line) => line.split(/=(.*)/s).slice(0, 2)),
+			);
+			// Every output "Move OTA tags" reads is one "Read publish record" writes.
+			// Map them as the step's env block does.
+			const env = Object.fromEntries(
+				[...moveEnv.matchAll(/^ {10}(\w+): \$\{\{ steps\.record\.outputs\.(\w+) \}\}$/gm)].map(([, name, key]) => {
+					expect(outputs, key).toHaveProperty(key);
+					return [name, outputs[key]];
+				}),
+			);
+			expect(Object.keys(env).sort()).toEqual(["COMMIT", "GROUP", "HOTFIX_BASE", "RUNTIME_TAG"]);
+			return run(moveTags, { GH_TOKEN: "test-token", HOTFIX_REF: hotfix.HOTFIX_REF ?? "", ...env });
 		};
 		const group = "a41e5287-504b-4aa3-8530-57c165411a42";
 		const update = { platform: "ios", branch: "production", gitCommitHash: base, group, runtimeVersion: "R2" };
@@ -584,6 +630,7 @@ describe("CLI and workflow wiring", () => {
 			);
 			expect(git(work, ["tag", "--list"])).toBe("");
 			expect(git(bare, ["tag", "--list"])).toBe("");
+			expect(existsSync(join(work, "ota-tags", "record.json"))).toBe(false);
 		}
 		const publish = (commit, group, hotfix) =>
 			record(commit, JSON.stringify([{ ...update, gitCommitHash: commit, group }]), hotfix);
@@ -824,5 +871,68 @@ esac
 
 		// Exact publish step name stays `eas update` for developer-home/tools/changelog.mjs
 		expect(workflow).toMatch(/^\s+- name: eas update$/m);
+	});
+});
+
+// APP-1999: the publish job is read-only; the tag job trusts only the record's shape.
+describe("publish record handoff", () => {
+	it("uploads and downloads the same artifact at the path the scripts use", () => {
+		expect(workflow).toContain(
+			"          name: ota-tags-${{ matrix.platform }}\n          path: ${{ runner.temp }}/ota-tags/record.json\n",
+		);
+		expect(workflow).toContain(
+			"          name: ota-tags-${{ matrix.platform }}\n          path: ${{ runner.temp }}/ota-tags\n",
+		);
+		expect(workflow).toContain('> "$RUNNER_TEMP/ota-tags/record.json"');
+		expect(stepScript(workflow, "Read publish record")).toContain('file="$RUNNER_TEMP/ota-tags/record.json"');
+	});
+
+	const readRecord = (record, download = "success") => {
+		const dir = makeTempDir("fairway-ota-record-");
+		if (record !== undefined) {
+			mkdirSync(join(dir, "ota-tags"));
+			writeFileSync(join(dir, "ota-tags", "record.json"), typeof record === "string" ? record : JSON.stringify(record));
+		}
+		for (const name of ["output", "summary"]) writeFileSync(join(dir, name), "");
+		const result = spawnSync("bash", ["-e", "-c", stepScript(workflow, "Read publish record")], {
+			cwd: dir, encoding: "utf8", env: {
+				PATH: process.env.PATH, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "output"),
+				GITHUB_STEP_SUMMARY: join(dir, "summary"), PLATFORM: "ios", DOWNLOAD: download,
+			},
+		});
+		return { ...result, output: readFileSync(join(dir, "output"), "utf8"), summary: readFileSync(join(dir, "summary"), "utf8") };
+	};
+	const sha = "a".repeat(40);
+	const good = { commit: sha, runtime: "R1.2_x-3", group: "a41e5287-504b-4aa3-8530-57c165411a42", hotfixBase: "" };
+
+	it("passes a well-formed record on as outputs", () => {
+		const result = readRecord(good);
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.output).toBe(`commit=${sha}\nruntime_tag=ota-runtime-ios-R1.2_x-3\ngroup=${good.group}\nbase=\n`);
+	});
+
+	it("moves nothing, and says so, when the platform has no record", () => {
+		for (const result of [readRecord(undefined, "failure"), readRecord(undefined)]) {
+			expect(result.status).toBe(0);
+			expect(result.output).toBe("");
+			expect(result.summary).toContain("ios: no publish record, tags unchanged");
+		}
+	});
+
+	it.each([
+		["a short commit", { ...good, commit: "abc1234" }],
+		["a branch name as commit", { ...good, commit: "main" }],
+		["a runtime that escapes the tag", { ...good, runtime: "R1\nrefs/heads/main" }],
+		["a runtime with a slash", { ...good, runtime: "../main" }],
+		["a group with spaces", { ...good, group: "eas group" }],
+		["a hotfix base that is not a commit", { ...good, hotfixBase: "HEAD" }],
+		["a missing field", { commit: sha, runtime: "R1", hotfixBase: "" }],
+		["a field of the wrong type", { ...good, commit: 1 }],
+		["invalid JSON", "{"],
+	])("fails without outputs on %s", (_label, record) => {
+		const result = readRecord(record);
+		expect(result.status).toBe(1);
+		expect(result.output).toBe("");
+		expect(result.stdout).toContain("::error::The publish record for ios is malformed; tags unchanged.");
 	});
 });

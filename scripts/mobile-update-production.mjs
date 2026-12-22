@@ -41,8 +41,8 @@ export function validateHotfixRef(raw) {
 /**
  * Git config that authenticates github.com with `token` for one git process,
  * as actions/checkout would have persisted it. The OTA workflows check out
- * without persisted credentials so install scripts cannot push (APP-1999);
- * only steps that set GH_TOKEN get it. Empty when there is no token.
+ * without persisted credentials (APP-1999); only steps that set GH_TOKEN
+ * get it. Empty when there is no token.
  */
 export function gitAuthEnv(token) {
 	if (!token) return {};
@@ -304,10 +304,17 @@ export function evaluateCandidate({
 	return { ok: true, mode, commit, ref: null };
 }
 
+/** The environment for installed CLIs such as eas: without the GitHub token, which only `gh` and git need. */
+export function withoutGitHubToken(env = process.env) {
+	const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...rest } = env;
+	return rest;
+}
+
 function easJson(args, missingMessage) {
 	const result = spawnSync("pnpm", ["exec", "eas", ...args, "--json"], {
 		cwd: "apps/mobile",
 		encoding: "utf8",
+		env: withoutGitHubToken(),
 	});
 	if (result.error) throw result.error;
 	if (result.status !== 0) {

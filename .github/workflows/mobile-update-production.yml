@@ -66,9 +66,11 @@ jobs:
         platform: ${{ fromJSON(vars.ANDROID_ENABLED == 'true' && '["ios","android"]' || '["ios"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Read-only: this job runs dependency install scripts, which could leave
+    # a git hook or edit the checkout, so it never holds a token that can
+    # push. The tag job below moves the tags (APP-1999).
     permissions:
-      # Moves the ota-production-<platform> tag.
-      contents: write
+      contents: read
       # Reads Deploy runs for the backend gate.
       actions: read
     # Tokens sit only on the steps that use them, so checkout, the setup
@@ -97,8 +99,8 @@ jobs:
             exit 1
           fi
 
-      # No token stays in .git/config, so the installs below cannot push
-      # (APP-1999). The steps that fetch or push set GH_TOKEN themselves.
+      # No token stays in .git/config (APP-1999). The steps that fetch set
+      # GH_TOKEN themselves; in this job it can only read.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -240,7 +242,6 @@ jobs:
           fi
 
       - name: eas update
-        id: publish
         if: steps.match.outputs.publish == 'true'
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
@@ -258,7 +259,6 @@ jobs:
           message=$(node scripts/ota-label.mjs "$COMMIT")
           runtime_tag="ota-runtime-$PLATFORM-$CANDIDATE_RUNTIME"
           git check-ref-format "refs/tags/$runtime_tag"
-          echo "runtime_tag=$runtime_tag" >> "$GITHUB_OUTPUT"
           # A rollback may have landed during install or fingerprint checks.
           # Recheck daily state or the hotfix route with main's script.
           (cd "$GITHUB_WORKSPACE" && node "$RUNNER_TEMP/mobile-update-production.mjs" reconcile)
@@ -280,15 +280,13 @@ jobs:
             exit 1
           }
           echo "- $runtime_tag: eas-group $group" >> "$GITHUB_STEP_SUMMARY"
-          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
-            tag -fa "$runtime_tag" "$COMMIT" -m "eas-group $group"
           if [ -n "$HOTFIX_REF" ]; then
             echo "- Hotfix tag annotation: hotfix-base $HOTFIX_BASE" >> "$GITHUB_STEP_SUMMARY"
-            git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
-              tag -fa "$TAG" "$COMMIT" -m "hotfix-base $HOTFIX_BASE"
-          else
-            git tag -f "$TAG" "$COMMIT"
           fi
+          # The tag job moves both tags from this record (APP-1999).
+          mkdir -p "$RUNNER_TEMP/ota-tags"
+          jq -n --arg commit "$COMMIT" --arg runtime "$CANDIDATE_RUNTIME" --arg group "$group" --arg base "$HOTFIX_BASE" \
+            '{commit: $commit, runtime: $runtime, group: $group, hotfixBase: $base}' > "$RUNNER_TEMP/ota-tags/record.json"
           version=$(jq -r .expo.version app.json)
           if [ -n "$HOTFIX_REF" ]; then
             echo "- $PLATFORM: published hotfix \`$HOTFIX_REF\` (\`fairway@$version+${COMMIT:0:7}\`) to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
@@ -296,16 +294,101 @@ jobs:
             echo "- $PLATFORM: published \`fairway@$version+${COMMIT:0:7}\` to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # Its own step, so the job token is in no process that installs or
-      # bundles: it authenticates this one push only (APP-1999).
-      - name: Push OTA tags
+      - name: Upload publish record
         if: steps.match.outputs.publish == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ota-tags-${{ matrix.platform }}
+          path: ${{ runner.temp }}/ota-tags/record.json
+          retention-days: 1
+          if-no-files-found: error
+
+  # Moves ota-production-<platform> and ota-runtime-<platform>-<runtime> in a
+  # job that installs and runs nothing from the repository, so no install
+  # script ever shares a runner with the write token (APP-1999). It trusts
+  # only the shape of the publish job's record; HOTFIX_REF comes from the
+  # workflow input. A platform with no record published nothing.
+  tag:
+    needs: publish
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(vars.ANDROID_ENABLED == 'true' && '["ios","android"]' || '["ios"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      TAG: ota-production-${{ matrix.platform }}
+    steps:
+      - name: Download publish record
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ota-tags-${{ matrix.platform }}
+          path: ${{ runner.temp }}/ota-tags
+
+      - name: Read publish record
+        id: record
+        env:
+          DOWNLOAD: ${{ steps.download.outcome }}
+        run: |
+          file="$RUNNER_TEMP/ota-tags/record.json"
+          if [ "$DOWNLOAD" != success ] || [ ! -f "$file" ]; then
+            echo "- $PLATFORM: no publish record, tags unchanged. If the publish job published, repair the tags (docs/runbooks/mobile.md, \"Repair a failed tag push\")." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          read_field() { jq -er --arg k "$1" --arg re "$2" '.[$k] | strings | select(test($re))' "$file"; }
+          if ! commit=$(read_field commit '\A[0-9a-f]{40}\z') ||
+            ! runtime=$(read_field runtime '\A[A-Za-z0-9_.-]+\z') ||
+            ! group=$(read_field group '\A[A-Za-z0-9-]+\z') ||
+            ! base=$(read_field hotfixBase '\A([0-9a-f]{40})?\z'); then
+            echo "::error::The publish record for $PLATFORM is malformed; tags unchanged. Repair them by hand (docs/runbooks/mobile.md, \"Repair a failed tag push\")."
+            exit 1
+          fi
+          runtime_tag="ota-runtime-$PLATFORM-$runtime"
+          git check-ref-format "refs/tags/$runtime_tag"
+          {
+            echo "commit=$commit"
+            echo "runtime_tag=$runtime_tag"
+            echo "group=$group"
+            echo "base=$base"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.record.outputs.commit != ''
+        with:
+          ref: ${{ steps.record.outputs.commit }}
+          persist-credentials: false
+
+      - name: Move OTA tags
+        if: steps.record.outputs.commit != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          RUNTIME_TAG: ${{ steps.publish.outputs.runtime_tag }}
+          HOTFIX_REF: ${{ inputs.ref }}
+          COMMIT: ${{ steps.record.outputs.commit }}
+          RUNTIME_TAG: ${{ steps.record.outputs.runtime_tag }}
+          GROUP: ${{ steps.record.outputs.group }}
+          HOTFIX_BASE: ${{ steps.record.outputs.base }}
         run: |
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            tag -fa "$RUNTIME_TAG" "$COMMIT" -m "eas-group $GROUP"
+          if [ -n "$HOTFIX_REF" ]; then
+            if [ -z "$HOTFIX_BASE" ]; then
+              echo "::error::The hotfix publish record has no hotfix-base; tags unchanged."
+              exit 1
+            fi
+            git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+              tag -fa "$TAG" "$COMMIT" -m "hotfix-base $HOTFIX_BASE"
+          else
+            git tag -f "$TAG" "$COMMIT"
+          fi
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
           echo "::add-mask::$auth"
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
             GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
             git push --atomic -f origin "refs/tags/$TAG" "refs/tags/$RUNTIME_TAG"
+          echo "- $PLATFORM: moved \`$TAG\` and \`$RUNTIME_TAG\` to \`${COMMIT:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
