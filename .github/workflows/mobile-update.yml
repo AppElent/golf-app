@@ -103,9 +103,12 @@ jobs:
             exit 1
           fi
 
+      # No token stays in .git/config, so the install below cannot push
+      # (APP-1999). "Push ota-preview tag" sets GH_TOKEN for its push only.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Changed since last publish
         id: changed
@@ -175,4 +178,17 @@ jobs:
               --platform "$platform" --non-interactive --message "$message"
           done
           git tag -f "$TAG"
-          git push -f origin "refs/tags/$TAG"
+
+      # Its own step, so the job token is in no process that installs or
+      # bundles: it authenticates this one push only (APP-1999).
+      - name: Push ota-preview tag
+        if: steps.match.outputs.platforms != ''
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git push -f origin "refs/tags/$TAG"

@@ -290,3 +290,79 @@ describe("secrets per step", () => {
 		}
 	});
 });
+
+// APP-1999: actions/checkout leaves the job token in .git/config unless told
+// not to, and the OTA jobs have contents: write, so any install script could
+// push. Both check out without it; only the steps named here get GH_TOKEN.
+describe("OTA checkout credentials", () => {
+	const production = read("mobile-update-production.yml");
+	const stepsWith = (workflow, pattern) => {
+		const names = [];
+		let step;
+		for (const line of workflow.split("\n")) {
+			const start = line.match(/^ {6}- (?:name|uses): (.+)$/);
+			if (start) step = start[1];
+			else if (pattern.test(line)) names.push(step);
+		}
+		return names;
+	};
+
+	it.each([
+		["mobile-update.yml", mobileUpdate],
+		["mobile-update-production.yml", production],
+	])("%s checks out without persisted credentials", (_name, workflow) => {
+		const checkout = code(workflow).match(/- uses: actions\/checkout@.+\n {8}with:\n((?: {10}.+\n)+)/);
+		expect(checkout?.[1]).toContain("persist-credentials: false");
+	});
+
+	it.each([
+		["mobile-update.yml", mobileUpdate, ["Guard stale re-run", "Push ota-preview tag"], ["Push ota-preview tag"]],
+		[
+			"mobile-update-production.yml",
+			production,
+			["Resolve hotfix ref", "Changed and deployed", "Push OTA tags"],
+			["Push OTA tags"],
+		],
+	])("%s gives the job token and pushes only to the steps that need them", (_name, workflow, tokens, pushes) => {
+		const run = code(workflow);
+		expect(stepsWith(run, /^ {10}GH_TOKEN: /)).toEqual(tokens);
+		expect(stepsWith(run, /\bgit push\b/)).toEqual(pushes);
+	});
+
+	it.each([
+		["mobile-update.yml", mobileUpdate, "Push ota-preview tag", ["push", "-f", "origin", "refs/tags/ota-preview"]],
+		[
+			"mobile-update-production.yml",
+			production,
+			"Push OTA tags",
+			["push", "--atomic", "-f", "origin", "refs/tags/ota-production-ios", "refs/tags/ota-runtime-ios-R1"],
+		],
+	])("%s authenticates its push with the job token", (_name, workflow, step, args) => {
+		const dir = mkdtempSync(join(tmpdir(), "fairway-ota-push-"));
+		const log = join(dir, "git.json");
+		writeFileSync(
+			join(dir, "git"),
+			`#!/usr/bin/env node\nrequire("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), count: process.env.GIT_CONFIG_COUNT, key: process.env.GIT_CONFIG_KEY_0, value: process.env.GIT_CONFIG_VALUE_0 }));\n`,
+		);
+		chmodSync(join(dir, "git"), 0o755);
+		const result = spawnSync("bash", ["-e", "-c", stepScript(workflow, step)], {
+			cwd: dir,
+			encoding: "utf8",
+			env: {
+				PATH: `${dir}:${process.env.PATH}`,
+				GH_TOKEN: "test-token",
+				TAG: args[args.length - (args.includes("--atomic") ? 2 : 1)].replace("refs/tags/", ""),
+				RUNTIME_TAG: "ota-runtime-ios-R1",
+			},
+		});
+		expect(result.status, result.stderr).toBe(0);
+		const auth = Buffer.from("x-access-token:test-token").toString("base64");
+		expect(result.stdout).toBe(`::add-mask::${auth}\n`);
+		expect(JSON.parse(readFileSync(log, "utf8"))).toEqual({
+			args,
+			count: "1",
+			key: "http.https://github.com/.extraheader",
+			value: `AUTHORIZATION: basic ${auth}`,
+		});
+	});
+});

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	createGitRunner,
 	evaluateCandidate,
+	gitAuthEnv,
 	findLatestProductionDeploy,
 	HOTFIX_REF_RE,
 	reconcileProduction,
@@ -71,6 +72,29 @@ function createRepoFixture() {
 	git(work, ["checkout", "-q", "-b", "main"]);
 	return { root, bare, work };
 }
+
+// APP-1999: checkout keeps no credentials; a step with GH_TOKEN authenticates its own git calls.
+describe("gitAuthEnv", () => {
+	it("adds no config without a token", () => {
+		expect(gitAuthEnv("")).toEqual({});
+		expect(gitAuthEnv(undefined)).toEqual({});
+	});
+
+	it("sets the header actions/checkout would have persisted, for github.com only", () => {
+		expect(gitAuthEnv("abc")).toEqual({
+			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+			GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from("x-access-token:abc").toString("base64")}`,
+		});
+	});
+
+	it("reaches git through createGitRunner", () => {
+		const { work } = createRepoFixture();
+		const value = createGitRunner(work, { token: "abc" })(["config", "http.https://github.com/.extraheader"]);
+		expect(value.stdout.trim()).toBe(gitAuthEnv("abc").GIT_CONFIG_VALUE_0);
+		expect(createGitRunner(work, { token: "" })(["config", "http.https://github.com/.extraheader"]).ok).toBe(false);
+	});
+});
 
 describe("validateHotfixRef", () => {
 	it("treats empty or unset ref as daily mode", () => {
@@ -517,7 +541,13 @@ describe("CLI and workflow wiring", () => {
 		const tag = "ota-production-ios";
 		const runtimeTag = "ota-runtime-ios-R2";
 		// Run only the post-publish tag commands, with a fixture file and local origin.
-		const commands = workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"));
+		// The tags are made in "eas update" and pushed by "Push OTA tags" (APP-1999).
+		const pushAt = workflow.indexOf("      - name: Push OTA tags");
+		const push = workflow.slice(workflow.indexOf("        run: |\n", pushAt) + "        run: |\n".length)
+			.split("\n");
+		const end = push.findIndex((line) => line.trim() && !line.startsWith(" ".repeat(10)));
+		const pushScript = push.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
+		const commands = `${workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"))}\n${pushScript}`;
 		expect(commands).toContain("git push --atomic");
 		expect(commands).not.toContain("pnpm");
 		const summary = join(work, "summary");
@@ -528,6 +558,7 @@ describe("CLI and workflow wiring", () => {
 				cwd: work, encoding: "utf8", env: {
 					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: summary,
 					COMMIT: commit, PLATFORM: "ios", TAG: tag, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag,
+					RUNTIME_TAG: runtimeTag, GH_TOKEN: "test-token",
 					...hotfix,
 				},
 			});

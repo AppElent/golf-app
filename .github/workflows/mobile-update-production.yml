@@ -97,9 +97,12 @@ jobs:
             exit 1
           fi
 
+      # No token stays in .git/config, so the installs below cannot push
+      # (APP-1999). The steps that fetch or push set GH_TOKEN themselves.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Validate and fetch `release/<MAJOR>.<MINOR>.<PATCH>` before installing
       # dependencies so an invalid ref or missing remote branch fails at once.
@@ -108,6 +111,8 @@ jobs:
         if: inputs.ref != '' || inputs.approved_sha != ''
         working-directory: .
         env:
+          # Authenticates the hotfix branch fetch; nothing is installed yet.
+          GH_TOKEN: ${{ github.token }}
           HOTFIX_REF: ${{ inputs.ref }}
           APPROVED_SHA: ${{ inputs.approved_sha }}
         run: node scripts/mobile-update-production.mjs resolve-ref
@@ -235,6 +240,7 @@ jobs:
           fi
 
       - name: eas update
+        id: publish
         if: steps.match.outputs.publish == 'true'
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
@@ -252,6 +258,7 @@ jobs:
           message=$(node scripts/ota-label.mjs "$COMMIT")
           runtime_tag="ota-runtime-$PLATFORM-$CANDIDATE_RUNTIME"
           git check-ref-format "refs/tags/$runtime_tag"
+          echo "runtime_tag=$runtime_tag" >> "$GITHUB_OUTPUT"
           # A rollback may have landed during install or fingerprint checks.
           # Recheck daily state or the hotfix route with main's script.
           (cd "$GITHUB_WORKSPACE" && node "$RUNNER_TEMP/mobile-update-production.mjs" reconcile)
@@ -282,10 +289,23 @@ jobs:
           else
             git tag -f "$TAG" "$COMMIT"
           fi
-          git push --atomic -f origin "refs/tags/$TAG" "refs/tags/$runtime_tag"
           version=$(jq -r .expo.version app.json)
           if [ -n "$HOTFIX_REF" ]; then
             echo "- $PLATFORM: published hotfix \`$HOTFIX_REF\` (\`fairway@$version+${COMMIT:0:7}\`) to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "- $PLATFORM: published \`fairway@$version+${COMMIT:0:7}\` to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # Its own step, so the job token is in no process that installs or
+      # bundles: it authenticates this one push only (APP-1999).
+      - name: Push OTA tags
+        if: steps.match.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNTIME_TAG: ${{ steps.publish.outputs.runtime_tag }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git push --atomic -f origin "refs/tags/$TAG" "refs/tags/$RUNTIME_TAG"
