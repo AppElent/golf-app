@@ -27,7 +27,7 @@
     "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm test:mobile"
   },
   "dependencies": {
-    "@clerk/react": "^6.22.1",
+    "@clerk/react": "^6.22.2",
     "@cloudflare/vite-plugin": "^1.72.2",
     "@fairway/core": "workspace:*",
     "@modelcontextprotocol/server": "2.5.0",
