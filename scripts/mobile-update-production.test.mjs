@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,15 +8,32 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	createGitRunner,
 	evaluateCandidate,
+	gitAuthEnv,
 	findLatestProductionDeploy,
 	HOTFIX_REF_RE,
 	reconcileProduction,
 	resolveHotfixBranch,
 	validateHotfixRef,
+	withoutGitHubToken,
 } from "./mobile-update-production.mjs";
 
 const scriptPath = fileURLToPath(new URL("./mobile-update-production.mjs", import.meta.url));
 const workflow = readFileSync(new URL("../.github/workflows/mobile-update-production.yml", import.meta.url), "utf8");
+
+// The `run: |` block of the step with this name, dedented.
+function stepScript(text, name) {
+	const lines = text.split("\n");
+	const at = lines.findIndex((line) => line.trim() === `- name: ${name}`);
+	expect(at, `workflow has a "${name}" step`).not.toBe(-1);
+	const start = lines.findIndex((line, i) => i > at && /^\s+run: \|$/.test(line));
+	const indent = lines[start + 1].match(/^\s*/)[0].length;
+	const body = [];
+	for (const line of lines.slice(start + 1)) {
+		if (line.trim() && line.match(/^\s*/)[0].length < indent) break;
+		body.push(line.slice(indent));
+	}
+	return body.join("\n");
+}
 
 const tempDirs = [];
 function makeTempDir(prefix) {
@@ -71,6 +88,38 @@ function createRepoFixture() {
 	git(work, ["checkout", "-q", "-b", "main"]);
 	return { root, bare, work };
 }
+
+// APP-1999: checkout keeps no credentials; a step with GH_TOKEN authenticates its own git calls.
+describe("gitAuthEnv", () => {
+	it("adds no config without a token", () => {
+		expect(gitAuthEnv("")).toEqual({});
+		expect(gitAuthEnv(undefined)).toEqual({});
+	});
+
+	it("sets the header actions/checkout would have persisted, for github.com only", () => {
+		expect(gitAuthEnv("abc")).toEqual({
+			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+			GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from("x-access-token:abc").toString("base64")}`,
+		});
+	});
+
+	it("reaches git through createGitRunner", () => {
+		const { work } = createRepoFixture();
+		const value = createGitRunner(work, { token: "abc" })(["config", "http.https://github.com/.extraheader"]);
+		expect(value.stdout.trim()).toBe(gitAuthEnv("abc").GIT_CONFIG_VALUE_0);
+		expect(createGitRunner(work, { token: "" })(["config", "http.https://github.com/.extraheader"]).ok).toBe(false);
+	});
+});
+
+describe("withoutGitHubToken", () => {
+	it("keeps the GitHub token from installed CLIs such as eas", () => {
+		expect(withoutGitHubToken({ GH_TOKEN: "a", GITHUB_TOKEN: "b", EXPO_TOKEN: "c", PATH: "/bin" })).toEqual({
+			EXPO_TOKEN: "c",
+			PATH: "/bin",
+		});
+	});
+});
 
 describe("validateHotfixRef", () => {
 	it("treats empty or unset ref as daily mode", () => {
@@ -516,21 +565,61 @@ describe("CLI and workflow wiring", () => {
 		const base = commitFile(work, "apps/mobile/a.ts", "1", "release");
 		const tag = "ota-production-ios";
 		const runtimeTag = "ota-runtime-ios-R2";
-		// Run only the post-publish tag commands, with a fixture file and local origin.
-		const commands = workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"));
-		expect(commands).toContain("git push --atomic");
-		expect(commands).not.toContain("pnpm");
+		// Run the post-publish commands of "eas update", then the tag job's "Read
+		// publish record" and "Move OTA tags" (APP-1999), with a fixture file
+		// and local origin. The record file and step outputs are the real handoff.
+		const publishCommands = workflow.slice(workflow.indexOf("group=$(jq -er"), workflow.indexOf("version=$(jq -r .expo.version"));
+		const readRecord = stepScript(workflow, "Read publish record");
+		const moveTags = stepScript(workflow, "Move OTA tags");
+		const checkCommit = stepScript(workflow, "Check commit");
+		const moveAt = workflow.indexOf("      - name: Move OTA tags\n");
+		const moveEnv = workflow.slice(moveAt, workflow.indexOf("        run: |\n", moveAt));
+		expect(moveEnv).toContain("HOTFIX_REF: ${{ inputs.ref }}");
+		expect(moveTags).toContain("git push --atomic");
+		for (const script of [publishCommands, readRecord, checkCommit, moveTags]) expect(script).not.toContain("pnpm");
 		const summary = join(work, "summary");
+		const output = join(work, "output");
+		const run = (script, env) => spawnSync("bash", ["-e", "-c", script], {
+			cwd: work, encoding: "utf8", env: {
+				PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output,
+				GITHUB_RUN_ATTEMPT: "1", PLATFORM: "ios", TAG: tag, ...env,
+			},
+		});
 		const record = (commit, response, hotfix = {}) => {
 			writeFileSync(summary, "");
+			writeFileSync(output, "");
+			rmSync(join(work, "ota-tags"), { recursive: true, force: true });
 			writeFileSync(join(work, "published.json"), response);
-			return spawnSync("bash", ["-e", "-c", commands], {
-				cwd: work, encoding: "utf8", env: {
-					PATH: process.env.PATH, RUNNER_TEMP: work, GITHUB_STEP_SUMMARY: summary,
-					COMMIT: commit, PLATFORM: "ios", TAG: tag, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag,
-					...hotfix,
-				},
+			const published = run(publishCommands, {
+				COMMIT: commit, CANDIDATE_RUNTIME: "R2", runtime_tag: runtimeTag, ...hotfix,
 			});
+			if (published.status !== 0) return published;
+			const read = run(readRecord, { DOWNLOAD: "success" });
+			if (read.status !== 0) return read;
+			const parse = () => Object.fromEntries(
+				readFileSync(output, "utf8").trim().split("\n").map((line) => line.split(/=(.*)/s).slice(0, 2)),
+			);
+			const outputs = { record: parse() };
+			writeFileSync(output, "");
+			// The tag job checks the commit itself; the hotfix base never comes from the record.
+			const checked = run(checkCommit, {
+				COMMIT: outputs.record.commit, HOTFIX_REF: hotfix.HOTFIX_REF ?? "",
+				APPROVED_SHA: hotfix.APPROVED_SHA ?? "", MAIN_SHA: git(work, ["rev-parse", "main"]),
+			});
+			if (checked.status !== 0) return checked;
+			outputs.commit = parse();
+			// Every output "Move OTA tags" reads is one an earlier step writes.
+			// Map them as the step's env block does.
+			const env = Object.fromEntries(
+				[...moveEnv.matchAll(/^ {10}(\w+): \$\{\{ steps\.(record|commit)\.outputs\.(\w+) \}\}$/gm)].map(
+					([, name, step, key]) => {
+						expect(outputs[step], `${step}.${key}`).toHaveProperty(key);
+						return [name, outputs[step][key]];
+					},
+				),
+			);
+			expect(Object.keys(env).sort()).toEqual(["COMMIT", "GROUP", "HOTFIX_BASE", "RUNTIME_TAG"]);
+			return run(moveTags, { GH_TOKEN: "test-token", HOTFIX_REF: hotfix.HOTFIX_REF ?? "", ...env });
 		};
 		const group = "a41e5287-504b-4aa3-8530-57c165411a42";
 		const update = { platform: "ios", branch: "production", gitCommitHash: base, group, runtimeVersion: "R2" };
@@ -553,6 +642,7 @@ describe("CLI and workflow wiring", () => {
 			);
 			expect(git(work, ["tag", "--list"])).toBe("");
 			expect(git(bare, ["tag", "--list"])).toBe("");
+			expect(existsSync(join(work, "ota-tags", "record.json"))).toBe(false);
 		}
 		const publish = (commit, group, hotfix) =>
 			record(commit, JSON.stringify([{ ...update, gitCommitHash: commit, group }]), hotfix);
@@ -562,9 +652,10 @@ describe("CLI and workflow wiring", () => {
 		expect(git(bare, ["for-each-ref", "--format=%(subject)", `refs/tags/${runtimeTag}`])).toBe("eas-group group-2");
 
 		const hotfix = { HOTFIX_REF: "release/1.0.0", HOTFIX_BASE: base };
+		const approved = (sha) => ({ ...hotfix, APPROVED_SHA: sha });
 		git(work, ["checkout", "-qb", hotfix.HOTFIX_REF]);
 		const fix = commitFile(work, "apps/mobile/a.ts", "2", "hotfix");
-		const published = publish(fix, "group-3", hotfix);
+		const published = publish(fix, "group-3", approved(fix));
 		expect(published.status, published.stderr).toBe(0);
 		const annotation = (name) => git(bare, [
 			"for-each-ref", "--format=%(objecttype) %(*objectname) %(subject)", `refs/tags/${name}`,
@@ -579,7 +670,7 @@ describe("CLI and workflow wiring", () => {
 		writeFileSync(hook, `#!/bin/sh\nif [ "$1" = "refs/tags/${runtimeTag}" ]; then echo "reject runtime" >&2; exit 1; fi\n`);
 		chmodSync(hook, 0o755);
 		const next = commitFile(work, "apps/mobile/a.ts", "3", "second hotfix");
-		const rejected = publish(next, "group-4", hotfix);
+		const rejected = publish(next, "group-4", approved(next));
 		expect(rejected.status).not.toBe(0);
 		expect(rejected.stderr).toContain("reject runtime");
 		expect(remoteTags()).toBe(before);
@@ -793,5 +884,148 @@ esac
 
 		// Exact publish step name stays `eas update` for developer-home/tools/changelog.mjs
 		expect(workflow).toMatch(/^\s+- name: eas update$/m);
+	});
+});
+
+// APP-1999: the publish job is read-only; the tag job takes only the commit,
+// runtime and group from its record and checks the commit against history.
+describe("publish record handoff", () => {
+	it("uploads and downloads this attempt's artifact at the path the scripts use", () => {
+		const name = "          name: ota-tags-${{ matrix.platform }}-${{ github.run_attempt }}\n";
+		expect(workflow).toContain(`${name}          path: \${{ runner.temp }}/ota-tags/record.json\n`);
+		expect(workflow).toContain(`${name}          path: \${{ runner.temp }}/ota-tags\n`);
+		expect(workflow.match(/> "\$RUNNER_TEMP\/ota-tags\/record\.json"/g)).toHaveLength(2);
+		expect(stepScript(workflow, "Read publish record")).toContain('file="$RUNNER_TEMP/ota-tags/record.json"');
+		// Every leg that reaches the end leaves a record, published or not.
+		expect(workflow).toContain("      - name: Record no publish\n        if: steps.match.outputs.publish != 'true'\n");
+		expect(workflow).toMatch(/- name: Upload publish record\n {8}uses: /);
+	});
+
+	const readRecord = (record, download = "success", attempt = "1") => {
+		const dir = makeTempDir("fairway-ota-record-");
+		if (record !== undefined) {
+			mkdirSync(join(dir, "ota-tags"));
+			writeFileSync(join(dir, "ota-tags", "record.json"), typeof record === "string" ? record : JSON.stringify(record));
+		}
+		for (const name of ["output", "summary"]) writeFileSync(join(dir, name), "");
+		const result = spawnSync("bash", ["-e", "-c", stepScript(workflow, "Read publish record")], {
+			cwd: dir, encoding: "utf8", env: {
+				PATH: process.env.PATH, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "output"),
+				GITHUB_STEP_SUMMARY: join(dir, "summary"), PLATFORM: "ios", DOWNLOAD: download, GITHUB_RUN_ATTEMPT: attempt,
+			},
+		});
+		return { ...result, output: readFileSync(join(dir, "output"), "utf8"), summary: readFileSync(join(dir, "summary"), "utf8") };
+	};
+	const sha = "a".repeat(40);
+	const good = { published: true, commit: sha, runtime: "R1.2_x-3", group: "a41e5287-504b-4aa3-8530-57c165411a42", attempt: "1" };
+
+	it("passes a well-formed record on as outputs", () => {
+		const result = readRecord(good);
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.output).toBe(`commit=${sha}\nruntime_tag=ota-runtime-ios-R1.2_x-3\ngroup=${good.group}\n`);
+	});
+
+	it("moves nothing, and says so, when the platform published nothing", () => {
+		const result = readRecord({ published: false, attempt: "1" });
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.output).toBe("");
+		expect(result.summary).toBe("- ios: published nothing, tags unchanged\n");
+	});
+
+	it("fails when the record could not be downloaded", () => {
+		for (const result of [readRecord(undefined, "failure"), readRecord(undefined)]) {
+			expect(result.status).toBe(1);
+			expect(result.output).toBe("");
+			expect(result.stdout).toContain("::error::No publish record for ios in this attempt; tags unchanged.");
+		}
+	});
+
+	it("refuses a record from another attempt: a re-run of the tag job alone", () => {
+		for (const result of [readRecord(good, "success", "2"), readRecord({ ...good, attempt: undefined }), readRecord("{")]) {
+			expect(result.status).toBe(1);
+			expect(result.output).toBe("");
+			expect(result.stdout).toContain("::error::The publish record for ios is from another attempt; tags unchanged.");
+		}
+		const rerun = readRecord({ ...good, attempt: "2" }, "success", "2");
+		expect(rerun.status, rerun.stderr).toBe(0);
+	});
+
+	it.each([
+		["a short commit", { ...good, commit: "abc1234" }],
+		["a branch name as commit", { ...good, commit: "main" }],
+		["a runtime that escapes the tag", { ...good, runtime: "R1\nrefs/heads/main" }],
+		["a runtime with a slash", { ...good, runtime: "../main" }],
+		["a group with spaces", { ...good, group: "eas group" }],
+		["a missing field", { published: true, commit: sha, runtime: "R1", attempt: "1" }],
+		["a field of the wrong type", { ...good, commit: 1 }],
+		["no published flag", { ...good, published: undefined }],
+	])("fails without outputs on %s", (_label, record) => {
+		const result = readRecord(record);
+		expect(result.status).toBe(1);
+		expect(result.output).toBe("");
+		expect(result.stdout).toContain("::error::The publish record for ios is malformed; tags unchanged.");
+	});
+
+	describe("Check commit", () => {
+		const fixture = () => {
+			const { work } = createRepoFixture();
+			const main1 = commitFile(work, "apps/mobile/a.ts", "1", "one");
+			git(work, ["tag", "v1.0.0", main1]);
+			const main2 = commitFile(work, "apps/mobile/a.ts", "2", "two");
+			git(work, ["checkout", "-qb", "release/1.0.0", main1]);
+			const fix = commitFile(work, "apps/mobile/a.ts", "fix", "fix");
+			git(work, ["checkout", "-qb", "other", main1]);
+			const offMain = commitFile(work, "apps/mobile/a.ts", "x", "off main");
+			return { work, main1, main2, fix, offMain };
+		};
+		const check = (cwd, env) => {
+			const output = join(cwd, "check-output");
+			writeFileSync(output, "");
+			const result = spawnSync("bash", ["-e", "-c", stepScript(workflow, "Check commit")], {
+				cwd, encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, HOTFIX_REF: "", APPROVED_SHA: "", ...env },
+			});
+			return { ...result, output: readFileSync(output, "utf8") };
+		};
+
+		it("accepts a daily commit on main and gives no base", () => {
+			const { work, main1, main2 } = fixture();
+			const result = check(work, { COMMIT: main1, MAIN_SHA: main2 });
+			expect(result.status, result.stdout + result.stderr).toBe(0);
+			expect(result.output).toBe("base=\n");
+		});
+
+		it("rejects a daily commit off main", () => {
+			const { work, main2, offMain } = fixture();
+			const result = check(work, { COMMIT: offMain, MAIN_SHA: main2 });
+			expect(result.status).toBe(1);
+			expect(result.stdout).toContain(`::error::Published commit ${offMain} is not in main's history; tags unchanged.`);
+		});
+
+		it("derives a hotfix base from the store tag, ignoring anything the publish job says", () => {
+			const { work, main1, main2, fix } = fixture();
+			const result = check(work, { COMMIT: fix, MAIN_SHA: main2, HOTFIX_REF: "release/1.0.0", APPROVED_SHA: fix });
+			expect(result.status, result.stdout + result.stderr).toBe(0);
+			expect(result.output).toBe(`base=${main1}\n`);
+		});
+
+		it("falls back to the fork point from main without a store tag", () => {
+			const { work, main1, main2, fix } = fixture();
+			git(work, ["tag", "-d", "v1.0.0"]);
+			const result = check(work, { COMMIT: fix, MAIN_SHA: main2, HOTFIX_REF: "release/1.0.0", APPROVED_SHA: fix });
+			expect(result.status, result.stdout + result.stderr).toBe(0);
+			expect(result.output).toBe(`base=${main1}\n`);
+		});
+
+		it.each([
+			["a commit that is not the approved head", (f) => ({ COMMIT: f.offMain, APPROVED_SHA: f.fix }), "is not the approved hotfix head"],
+			["the store build itself", (f) => ({ COMMIT: f.main1, APPROVED_SHA: f.main1 }), "Cannot establish a hotfix delta"],
+			["an invalid ref", (f) => ({ COMMIT: f.fix, APPROVED_SHA: f.fix, HOTFIX_REF: "release/1.0.0;x" }), "Invalid hotfix ref"],
+		])("rejects a hotfix with %s", (_label, env, message) => {
+			const f = fixture();
+			const result = check(f.work, { MAIN_SHA: f.main2, HOTFIX_REF: "release/1.0.0", ...env(f) });
+			expect(result.status).toBe(1);
+			expect(result.output).toBe("");
+			expect(result.stdout).toContain(message);
+		});
 	});
 });

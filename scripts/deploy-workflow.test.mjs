@@ -178,8 +178,9 @@ describe("mobile-update.yml stale re-run guard", () => {
 		expect(logic(script)).toEqual(logic(stepScript(deployWeb, "Guard stale re-run")));
 	});
 
-	it("can list runs and still move the tag: publish and its caller have actions: read and contents: write", () => {
-		expect(mobile).toMatch(/^ {4}permissions:\n {6}contents: write\n {6}actions: read\n {4}env:/m);
+	it("can list runs and still move the tag: publish reads runs, tag writes, the caller grants both", () => {
+		expect(mobile).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {4}outputs:/m);
+		expect(mobile).toMatch(/^ {4}permissions:\n {6}contents: write\n {4}env:/m);
 		const deployCode = code(deploy);
 		const block = deployCode.slice(deployCode.indexOf("  mobile:\n"));
 		expect(block).toMatch(/\n {4}permissions:\n {6}contents: write\n {6}actions: read\n/);
@@ -288,5 +289,139 @@ describe("secrets per step", () => {
 		for (const step of ["Convex deploy + build", "Sync course catalog"]) {
 			expect(web).toContain(`- name: ${step}\n        if: inputs.environment == 'production'\n`);
 		}
+	});
+});
+
+// APP-1999: install scripts share a runner with every later step of their
+// job, and could leave a git hook or edit the checkout. So the publish jobs,
+// which install, are read-only and check out without persisted credentials;
+// a tag job that installs and runs nothing from the repository moves the tags.
+describe("OTA tag isolation", () => {
+	const production = read("mobile-update-production.yml");
+	const job = (workflow, name) => {
+		const from = workflow.indexOf(`\n  ${name}:\n`);
+		expect(from, `workflow has a ${name} job`).not.toBe(-1);
+		const rest = workflow.slice(from + 1);
+		const next = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+		return next === -1 ? rest : rest.slice(0, next + 1);
+	};
+	const stepsWith = (workflow, pattern) => {
+		const names = [];
+		let step;
+		for (const line of workflow.split("\n")) {
+			const start = line.match(/^ {6}- (?:name|uses): (.+)$/);
+			if (start) step = start[1];
+			if (pattern.test(line)) names.push(step);
+		}
+		return names;
+	};
+	const workflows = [
+		["mobile-update.yml", mobileUpdate],
+		["mobile-update-production.yml", production],
+	];
+
+	it.each(workflows)("%s checks out without persisted credentials everywhere", (_name, workflow) => {
+		const checkouts = [...code(workflow).matchAll(/- uses: actions\/checkout@.+\n((?: {8}.+\n)+)/g)];
+		expect(checkouts.length).toBeGreaterThan(0);
+		for (const [, block] of checkouts) expect(block).toContain("persist-credentials: false");
+	});
+
+	it.each(workflows)("%s: publish can only read; tag can write and runs nothing from the repository", (_name, workflow) => {
+		const run = code(workflow);
+		expect(job(run, "publish")).toMatch(/\n {4}permissions:\n {6}contents: read\n/);
+		expect(job(run, "publish")).not.toContain("contents: write");
+		const tag = job(run, "tag");
+		expect(tag).toMatch(/\n {4}needs: publish\n/);
+		expect(tag).toMatch(/\n {4}permissions:\n {6}contents: write\n/);
+		for (const forbidden of ["./.github/actions/", "pnpm", "node ", "npx", "secrets.", "working-directory"]) {
+			expect(tag, forbidden).not.toContain(forbidden);
+		}
+		expect(run.match(/contents: write/g)).toHaveLength(1);
+	});
+
+	it.each([
+		["mobile-update.yml", mobileUpdate, ["Guard stale re-run", "Move ota-preview tag"], ["Move ota-preview tag"]],
+		[
+			"mobile-update-production.yml",
+			production,
+			["Resolve hotfix ref", "Changed and deployed", "Move OTA tags"],
+			["Move OTA tags"],
+		],
+	])("%s gives GH_TOKEN and pushes only to the steps that need them", (_name, workflow, tokens, pushes) => {
+		const run = code(workflow);
+		expect(stepsWith(run, /^ {10}GH_TOKEN: /)).toEqual(tokens);
+		expect(stepsWith(run, /\bgit push\b/)).toEqual(pushes);
+	});
+
+	it("refuses a re-run of the preview tag job alone", () => {
+		const tag = job(mobileUpdate, "tag");
+		expect(tag).toContain("PUBLISHED_ATTEMPT: ${{ needs.publish.outputs.attempt }}");
+		expect(job(mobileUpdate, "publish")).toContain("attempt: ${{ steps.publish.outputs.attempt }}");
+		expect(stepScript(mobileUpdate, "eas update")).toContain('echo "attempt=$GITHUB_RUN_ATTEMPT"');
+		expect(tag.indexOf("- name: Check publish attempt")).toBeLessThan(tag.indexOf("git push"));
+		const check = (published, attempt) =>
+			spawnSync("bash", ["-e", "-c", stepScript(tag, "Check publish attempt")], {
+				encoding: "utf8",
+				env: { PATH: process.env.PATH, PUBLISHED_ATTEMPT: published, GITHUB_RUN_ATTEMPT: attempt },
+			});
+		expect(check("1", "1").status).toBe(0);
+		expect(check("2", "2").status).toBe(0);
+		const rerun = check("1", "2");
+		expect(rerun.status).toBe(1);
+		expect(rerun.stdout).toContain("::error::This attempt did not publish; ota-preview unchanged.");
+	});
+
+	it("tags preview only after a publish", () => {
+		expect(job(mobileUpdate, "publish")).toContain("published: ${{ steps.publish.outputs.published }}");
+		expect(job(mobileUpdate, "publish")).toMatch(/- name: eas update\n {8}id: publish\n/);
+		expect(stepScript(mobileUpdate, "eas update")).toContain(
+			'{\n  echo "published=true"\n  echo "attempt=$GITHUB_RUN_ATTEMPT"\n} >> "$GITHUB_OUTPUT"',
+		);
+		expect(job(mobileUpdate, "tag")).toContain("if: needs.publish.outputs.published == 'true'");
+	});
+
+	it.each([
+		["mobile-update.yml", mobileUpdate, "Move ota-preview tag", {}, [
+			["tag", "-f", "ota-preview", "c".repeat(40)],
+			["push", "-f", "origin", "refs/tags/ota-preview"],
+		]],
+		["mobile-update-production.yml", production, "Move OTA tags", { HOTFIX_REF: "" }, [
+			["-c", "user.name=github-actions", "-c", "user.email=github-actions@users.noreply.github.com", "tag", "-fa", "ota-runtime-ios-R1", "c".repeat(40), "-m", "eas-group g1"],
+			["tag", "-f", "ota-production-ios", "c".repeat(40)],
+			["push", "--atomic", "-f", "origin", "refs/tags/ota-production-ios", "refs/tags/ota-runtime-ios-R1"],
+		]],
+	])("%s authenticates only its push with the job token", (_name, workflow, step, env, calls) => {
+		const dir = mkdtempSync(join(tmpdir(), "fairway-ota-push-"));
+		const log = join(dir, "git.jsonl");
+		writeFileSync(
+			join(dir, "git"),
+			`#!/usr/bin/env node\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), count: process.env.GIT_CONFIG_COUNT, key: process.env.GIT_CONFIG_KEY_0, value: process.env.GIT_CONFIG_VALUE_0 }) + "\\n");\n`,
+		);
+		chmodSync(join(dir, "git"), 0o755);
+		const result = spawnSync("bash", ["-e", "-c", stepScript(workflow, step)], {
+			cwd: dir,
+			encoding: "utf8",
+			env: {
+				PATH: `${dir}:${process.env.PATH}`,
+				GH_TOKEN: "test-token",
+				GITHUB_SHA: "c".repeat(40),
+				GITHUB_STEP_SUMMARY: join(dir, "summary"),
+				TAG: workflow === production ? "ota-production-ios" : "ota-preview",
+				PLATFORM: "ios",
+				COMMIT: "c".repeat(40),
+				RUNTIME_TAG: "ota-runtime-ios-R1",
+				GROUP: "g1",
+				HOTFIX_BASE: "",
+				...env,
+			},
+		});
+		expect(result.status, result.stderr).toBe(0);
+		const auth = Buffer.from("x-access-token:test-token").toString("base64");
+		expect(result.stdout).toBe(`::add-mask::${auth}\n`);
+		const logged = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+		expect(logged.map(({ args }) => args)).toEqual(calls);
+		const header = { count: "1", key: "http.https://github.com/.extraheader", value: `AUTHORIZATION: basic ${auth}` };
+		for (const call of logged.slice(0, -1)) expect(call.value, call.args.join(" ")).toBeUndefined();
+		expect(logged.at(-1)).toMatchObject(header);
 	});
 });

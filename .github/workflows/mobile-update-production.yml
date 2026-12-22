@@ -66,9 +66,11 @@ jobs:
         platform: ${{ fromJSON(vars.ANDROID_ENABLED == 'true' && '["ios","android"]' || '["ios"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Read-only: this job runs dependency install scripts, which could leave
+    # a git hook or edit the checkout, so it never holds a token that can
+    # push. The tag job below moves the tags (APP-1999).
     permissions:
-      # Moves the ota-production-<platform> tag.
-      contents: write
+      contents: read
       # Reads Deploy runs for the backend gate.
       actions: read
     # Tokens sit only on the steps that use them, so checkout, the setup
@@ -97,9 +99,12 @@ jobs:
             exit 1
           fi
 
+      # No token stays in .git/config (APP-1999). The steps that fetch set
+      # GH_TOKEN themselves; in this job it can only read.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Validate and fetch `release/<MAJOR>.<MINOR>.<PATCH>` before installing
       # dependencies so an invalid ref or missing remote branch fails at once.
@@ -108,6 +113,8 @@ jobs:
         if: inputs.ref != '' || inputs.approved_sha != ''
         working-directory: .
         env:
+          # Authenticates the hotfix branch fetch; nothing is installed yet.
+          GH_TOKEN: ${{ github.token }}
           HOTFIX_REF: ${{ inputs.ref }}
           APPROVED_SHA: ${{ inputs.approved_sha }}
         run: node scripts/mobile-update-production.mjs resolve-ref
@@ -273,19 +280,159 @@ jobs:
             exit 1
           }
           echo "- $runtime_tag: eas-group $group" >> "$GITHUB_STEP_SUMMARY"
-          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
-            tag -fa "$runtime_tag" "$COMMIT" -m "eas-group $group"
           if [ -n "$HOTFIX_REF" ]; then
             echo "- Hotfix tag annotation: hotfix-base $HOTFIX_BASE" >> "$GITHUB_STEP_SUMMARY"
-            git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
-              tag -fa "$TAG" "$COMMIT" -m "hotfix-base $HOTFIX_BASE"
-          else
-            git tag -f "$TAG" "$COMMIT"
           fi
-          git push --atomic -f origin "refs/tags/$TAG" "refs/tags/$runtime_tag"
+          # The tag job moves both tags from this record (APP-1999).
+          mkdir -p "$RUNNER_TEMP/ota-tags"
+          # The attempt (also in the artifact name) stops a later re-run of the
+          # tag job alone from moving the tags back past a newer publish.
+          jq -n --arg commit "$COMMIT" --arg runtime "$CANDIDATE_RUNTIME" --arg group "$group" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '{published: true, commit: $commit, runtime: $runtime, group: $group, attempt: $attempt}' > "$RUNNER_TEMP/ota-tags/record.json"
           version=$(jq -r .expo.version app.json)
           if [ -n "$HOTFIX_REF" ]; then
             echo "- $PLATFORM: published hotfix \`$HOTFIX_REF\` (\`fairway@$version+${COMMIT:0:7}\`) to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "- $PLATFORM: published \`fairway@$version+${COMMIT:0:7}\` to \`$CHANNEL\`. Check Sentry for this release." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # Every leg that gets here leaves a record, so the tag job can tell
+      # "published nothing" from a record it failed to download.
+      - name: Record no publish
+        if: steps.match.outputs.publish != 'true'
+        working-directory: .
+        run: |
+          mkdir -p "$RUNNER_TEMP/ota-tags"
+          jq -n --arg attempt "$GITHUB_RUN_ATTEMPT" '{published: false, attempt: $attempt}' > "$RUNNER_TEMP/ota-tags/record.json"
+
+      - name: Upload publish record
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ota-tags-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ota-tags/record.json
+          retention-days: 1
+          if-no-files-found: error
+
+  # Moves ota-production-<platform> and ota-runtime-<platform>-<runtime> in a
+  # job that installs and runs nothing from the repository, so no install
+  # script ever shares a runner with the write token (APP-1999). It takes only
+  # the commit, runtime and EAS group from the publish job's record, checks
+  # their shape, and checks the commit against trusted history itself: on
+  # main for a daily publish, the approved head for a hotfix, whose base it
+  # derives as the gate does. HOTFIX_REF and APPROVED_SHA are workflow inputs.
+  tag:
+    needs: publish
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(vars.ANDROID_ENABLED == 'true' && '["ios","android"]' || '["ios"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      TAG: ota-production-${{ matrix.platform }}
+    steps:
+      - name: Download publish record
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ota-tags-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ota-tags
+
+      - name: Read publish record
+        id: record
+        env:
+          DOWNLOAD: ${{ steps.download.outcome }}
+        run: |
+          file="$RUNNER_TEMP/ota-tags/record.json"
+          repair='repair the tags by hand if it published (docs/runbooks/mobile.md, "Repair a failed tag push")'
+          if [ "$DOWNLOAD" != success ] || [ ! -f "$file" ]; then
+            echo "::error::No publish record for $PLATFORM in this attempt; tags unchanged. Check the publish job, and $repair. Do not re-run the tag job alone."
+            exit 1
+          fi
+          if [ "$(jq -r '.attempt | strings' "$file" 2>/dev/null)" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::The publish record for $PLATFORM is from another attempt; tags unchanged. Do not re-run the tag job alone: $repair."
+            exit 1
+          fi
+          if [ "$(jq -r '.published' "$file")" = false ]; then
+            echo "- $PLATFORM: published nothing, tags unchanged" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          read_field() { jq -er --arg k "$1" --arg re "$2" '.[$k] | strings | select(test($re))' "$file"; }
+          if [ "$(jq -r '.published' "$file")" != true ] ||
+            ! commit=$(read_field commit '\A[0-9a-f]{40}\z') ||
+            ! runtime=$(read_field runtime '\A[A-Za-z0-9_.-]+\z') ||
+            ! group=$(read_field group '\A[A-Za-z0-9-]+\z'); then
+            echo "::error::The publish record for $PLATFORM is malformed; tags unchanged. Check the publish job, and $repair."
+            exit 1
+          fi
+          runtime_tag="ota-runtime-$PLATFORM-$runtime"
+          git check-ref-format "refs/tags/$runtime_tag"
+          {
+            echo "commit=$commit"
+            echo "runtime_tag=$runtime_tag"
+            echo "group=$group"
+          } >> "$GITHUB_OUTPUT"
+
+      # Full history and tags, to check the commit and derive a hotfix base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.record.outputs.commit != ''
+        with:
+          ref: ${{ steps.record.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check commit
+        id: commit
+        if: steps.record.outputs.commit != ''
+        env:
+          COMMIT: ${{ steps.record.outputs.commit }}
+          HOTFIX_REF: ${{ inputs.ref }}
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          MAIN_SHA: ${{ github.sha }}
+        run: |
+          fail() { echo "::error::$1; tags unchanged. Check the publish job, and repair the tags by hand if it published (docs/runbooks/mobile.md, \"Repair a failed tag push\")."; exit 1; }
+          if [ -z "$HOTFIX_REF" ]; then
+            git merge-base --is-ancestor "$COMMIT" "$MAIN_SHA" || fail "Published commit $COMMIT is not in main's history"
+            echo "base=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$HOTFIX_REF" =~ ^release/(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "Invalid hotfix ref"
+          [ "$COMMIT" = "$APPROVED_SHA" ] || fail "Published commit $COMMIT is not the approved hotfix head"
+          # As the gate: the store build's v<version> tag, else the fork point from main.
+          if ! base=$(git rev-parse -q --verify "refs/tags/v${HOTFIX_REF#release/}^{commit}"); then
+            base=$(git merge-base "$COMMIT" "$MAIN_SHA") || fail "Hotfix $COMMIT shares no history with main"
+          fi
+          if [ "$base" = "$COMMIT" ] || ! git merge-base --is-ancestor "$base" "$COMMIT"; then
+            fail "Cannot establish a hotfix delta from the store build"
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Move OTA tags
+        if: steps.record.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOTFIX_REF: ${{ inputs.ref }}
+          COMMIT: ${{ steps.record.outputs.commit }}
+          RUNTIME_TAG: ${{ steps.record.outputs.runtime_tag }}
+          GROUP: ${{ steps.record.outputs.group }}
+          HOTFIX_BASE: ${{ steps.commit.outputs.base }}
+        run: |
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            tag -fa "$RUNTIME_TAG" "$COMMIT" -m "eas-group $GROUP"
+          if [ -n "$HOTFIX_REF" ]; then
+            git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+              tag -fa "$TAG" "$COMMIT" -m "hotfix-base $HOTFIX_BASE"
+          else
+            git tag -f "$TAG" "$COMMIT"
+          fi
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git push --atomic -f origin "refs/tags/$TAG" "refs/tags/$RUNTIME_TAG"
+          echo "- $PLATFORM: moved \`$TAG\` and \`$RUNTIME_TAG\` to \`${COMMIT:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
