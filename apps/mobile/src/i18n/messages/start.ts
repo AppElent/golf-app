@@ -76,6 +76,10 @@ export const coursesEn = {
 	noMatch: "No courses match “{query}”.",
 	empty: "No courses yet",
 	emptyHint: "Import a course on the web app first.",
+	yours: "Your courses",
+	notListed: "Course not listed?",
+	newFromCard: "New course from a scorecard",
+	newFromCardHint: "Type in the card on the web",
 };
 
 export const coursesNl: typeof coursesEn = {
@@ -91,6 +95,10 @@ export const coursesNl: typeof coursesEn = {
 	noMatch: "Geen banen gevonden voor “{query}”.",
 	empty: "Nog geen banen",
 	emptyHint: "Importeer eerst een baan via de webapp.",
+	yours: "Jouw banen",
+	notListed: "Staat je baan er niet bij?",
+	newFromCard: "Nieuwe baan van scorekaart",
+	newFromCardHint: "Typ de kaart over op het web",
 };
 
 export const setupEn = {
@@ -177,7 +185,17 @@ export const setupEn = {
 	notFound: "Course not found.",
 	noTees: "This course has no tees yet. Add one on the web first.",
 	myCopy: "My copy",
+	myCourse: "My course · No map",
 	suggest: "Suggest a correction",
+	mapVersionTitle: "This club is now in Fairway",
+	mapVersionBody: "{course}, with a map and distances to the green.",
+	mapVersionSwitch: "Switch to the map version",
+	mapVersionConfirmTitle: "Switch to the map version?",
+	mapVersionConfirm:
+		"You play new rounds on {course}. Your own course leaves your list. Rounds you played stay as they are.",
+	mapVersionConfirmButton: "Switch",
+	mapVersionError: "Could not switch. Try again in a moment.",
+	mapVersionInRound: "Finish the round on this course first.",
 };
 
 export const suggestEn = {
@@ -280,7 +298,17 @@ export const setupNl: typeof setupEn = {
 	notFound: "Baan niet gevonden.",
 	noTees: "Deze baan heeft nog geen tees. Voeg er eerst een toe op het web.",
 	myCopy: "Mijn kopie",
+	myCourse: "Mijn baan · Geen kaart",
 	suggest: "Correctie voorstellen",
+	mapVersionTitle: "Deze club staat nu in Fairway",
+	mapVersionBody: "{course}, met kaart en afstanden tot de green.",
+	mapVersionSwitch: "Overstappen naar de kaartversie",
+	mapVersionConfirmTitle: "Overstappen naar de kaartversie?",
+	mapVersionConfirm:
+		"Nieuwe rondes speel je op {course}. Je eigen baan verdwijnt uit je lijst. Gespeelde rondes blijven zoals ze zijn.",
+	mapVersionConfirmButton: "Overstappen",
+	mapVersionError: "Overstappen lukte niet. Probeer het zo opnieuw.",
+	mapVersionInRound: "Rond eerst de ronde op deze baan af.",
 };
 
 export const suggestNl: typeof suggestEn = {

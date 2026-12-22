@@ -30,8 +30,15 @@ export function PlayHoleView({
 	);
 }
 
-/** The hole has no geometry: scoring still works. */
-export function PlayNoMap({ top }: { top: number }) {
+/** The hole has no geometry: scoring still works. A course typed in from a
+ *  scorecard (APP-1251) has no map at all, and says so for the course. */
+export function PlayNoMap({
+	top,
+	scorecard = false,
+}: {
+	top: number;
+	scorecard?: boolean;
+}) {
 	const { t } = useI18n();
 	return (
 		<View style={[styles.noMap, { paddingTop: top }]}>
@@ -41,13 +48,13 @@ export function PlayNoMap({ top }: { top: number }) {
 				tintColor={course.hudTextMuted}
 			/>
 			<AppText variant="row" style={[hudStyles.onHud, styles.noMapTitle]}>
-				{t.play.noMap}
+				{scorecard ? t.play.noMapCourse : t.play.noMap}
 			</AppText>
 			<AppText
 				variant="footnote"
 				style={[hudStyles.onHudMuted, styles.noMapHint]}
 			>
-				{t.play.noMapHint}
+				{scorecard ? t.play.noMapCourseHint : t.play.noMapHint}
 			</AppText>
 		</View>
 	);
