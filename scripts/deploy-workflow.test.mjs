@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -442,6 +443,60 @@ describe("OTA token isolation", () => {
 		["mobile-update.yml", mobileUpdate, ["prepare", "export", "publish", "tag"]],
 		["mobile-update-production.yml", production, ["prepare", "export", "publish", "tag"]],
 	];
+
+	// The export job can replace any artifact of the run (review of #337).
+	describe("production candidate handoff", () => {
+		const job = (name) => jobs(production).find(([n]) => n === name)[1];
+		const readCandidate = (want, contents, attempt = "1") => {
+			const dir = mkdtempSync(join(tmpdir(), "fairway-ota-candidate-"));
+			mkdirSync(join(dir, "ota-candidate"));
+			writeFileSync(join(dir, "ota-candidate", "candidate.json"), contents);
+			const out = join(dir, "out");
+			writeFileSync(out, "");
+			const result = spawnSync("bash", ["-euo", "pipefail", "-c", stepScript(job("publish"), "Read candidate")], {
+				encoding: "utf8",
+				env: { PATH: process.env.PATH, RUNNER_TEMP: dir, GITHUB_RUN_ATTEMPT: attempt, GITHUB_OUTPUT: out, PLATFORM: "ios", WANT: want },
+			});
+			return { status: result.status, stdout: result.stdout, output: readFileSync(out, "utf8") };
+		};
+		const sha = (text) => createHash("sha256").update(text).digest("hex");
+		const recorded = `${JSON.stringify({ ok: true, commit: "a".repeat(40), ref: "", base: "", attempt: "1", publicEnv: {} })}\n`;
+		const swapped = recorded.replace("a".repeat(40), "b".repeat(40));
+
+		it("passes each platform's candidate digest as its own prepare output", () => {
+			expect(job("prepare")).toContain("candidate_ios: ${{ steps.record.outputs.candidate_ios }}");
+			expect(job("prepare")).toContain("candidate_android: ${{ steps.record.outputs.candidate_android }}");
+			expect(stepScript(job("prepare"), "Record candidate")).toContain('echo "candidate_$PLATFORM=$sum" >> "$GITHUB_OUTPUT"');
+			expect(job("publish")).toContain("needs: [prepare, export]");
+			expect(job("publish")).toContain("WANT: ${{ needs.prepare.outputs[format('candidate_{0}', matrix.platform)] }}");
+		});
+
+		it("reads the candidate prepare recorded", () => {
+			const result = readCandidate(sha(recorded), recorded);
+			expect(result.status).toBe(0);
+			expect(result.output).toContain(`commit=${"a".repeat(40)}`);
+		});
+
+		it("refuses a substituted or unrecorded candidate before checkout", () => {
+			for (const [want, contents] of [
+				[sha(recorded), swapped],
+				["", recorded],
+			]) {
+				const result = readCandidate(want, contents);
+				expect(result.status).toBe(1);
+				expect(result.stdout).toContain("is not the one prepare recorded");
+				expect(result.output).toBe("");
+			}
+			const checkout = job("publish").indexOf("actions/checkout@");
+			expect(job("publish").indexOf("- name: Read candidate")).toBeLessThan(checkout);
+		});
+
+		it("keeps each platform's chain and attempt apart", () => {
+			for (const name of ["export", "publish"]) expect(job(name)).toContain("if: ${{ !cancelled() && ");
+			expect(production.match(/name: ota-candidate-\$\{\{ matrix\.platform \}\}-\$\{\{ github\.run_attempt \}\}\n/g)).toHaveLength(3);
+			expect(production.match(/name: ota-export-\$\{\{ matrix\.platform \}\}-\$\{\{ github\.run_attempt \}\}\n/g)).toHaveLength(2);
+		});
+	});
 
 	it.each(workflows)("%s splits prepare, export, publish and tag", (_name, workflow, names) => {
 		expect(jobs(workflow).map(([name]) => name)).toEqual(names);

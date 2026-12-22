@@ -60,7 +60,11 @@ jobs:
   # without the token, and `publish` uploads that bundle with eas-cli from
   # .github/actions/eas-cli (docs/runbooks/mobile.md, "Export and publish").
   # They hand over per-platform artifacts, since a matrix job's outputs keep
-  # only one leg's values.
+  # only one leg's values. Export can replace any artifact of the run, so
+  # prepare also passes each candidate's SHA-256 to publish as a job output
+  # named per platform, and publish refuses a candidate that differs.
+  # Export and publish run for every leg whose own chain succeeded, so one
+  # platform's failure does not hold back the other.
   prepare:
     # Runs only on the main repository's default branch, so the workflow and
     # gate scripts always come from main even when `ref` names a hotfix branch.
@@ -77,6 +81,10 @@ jobs:
       contents: read
       # Reads Deploy runs for the backend gate.
       actions: read
+    # One output per platform: legs that set the same name overwrite each other.
+    outputs:
+      candidate_ios: ${{ steps.record.outputs.candidate_ios }}
+      candidate_android: ${{ steps.record.outputs.candidate_android }}
     # Tokens sit only on the steps that use them (APP-1986). EXPO_TOKEN is the
     # Expo account token (repository scope). GH_TOKEN is for the hotfix fetch
     # and the backend gate's `gh api` calls.
@@ -191,6 +199,7 @@ jobs:
       # Every leg leaves a candidate, so export and publish can tell "nothing
       # to publish" from a missing handoff.
       - name: Record candidate
+        id: record
         env:
           OK: ${{ steps.gate.outputs.ok }}
           COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
@@ -205,11 +214,13 @@ jobs:
           else
             jq -n --arg attempt "$GITHUB_RUN_ATTEMPT" '{ok: false, attempt: $attempt}'
           fi > "$RUNNER_TEMP/ota-candidate/candidate.json"
+          sum=$(sha256sum "$RUNNER_TEMP/ota-candidate/candidate.json" | cut -d' ' -f1)
+          echo "candidate_$PLATFORM=$sum" >> "$GITHUB_OUTPUT"
 
       - name: Upload candidate
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: ota-candidate-${{ matrix.platform }}
+          name: ota-candidate-${{ matrix.platform }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ota-candidate/candidate.json
           retention-days: 1
           if-no-files-found: error
@@ -220,6 +231,7 @@ jobs:
   # the bundle; the candidate already soaked on `preview` for a day.
   export:
     needs: prepare
+    if: ${{ !cancelled() && needs.prepare.result != 'skipped' }}
     strategy:
       fail-fast: false
       matrix:
@@ -238,7 +250,7 @@ jobs:
       - name: Download candidate
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: ota-candidate-${{ matrix.platform }}
+          name: ota-candidate-${{ matrix.platform }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ota-candidate
 
       - name: Read candidate
@@ -313,7 +325,7 @@ jobs:
         if: steps.candidate.outputs.commit != ''
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: ota-export-${{ matrix.platform }}
+          name: ota-export-${{ matrix.platform }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ota-export
           retention-days: 1
           if-no-files-found: error
@@ -323,7 +335,8 @@ jobs:
   # from .github/actions/eas-cli, and the project it publishes from has no
   # app.config.ts, config plugins or workspace node_modules.
   publish:
-    needs: export
+    needs: [prepare, export]
+    if: ${{ !cancelled() && needs.export.result != 'skipped' }}
     strategy:
       fail-fast: false
       matrix:
@@ -347,17 +360,26 @@ jobs:
       - name: Download candidate
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: ota-candidate-${{ matrix.platform }}
+          name: ota-candidate-${{ matrix.platform }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ota-candidate
 
-      # "Re-run failed jobs" can re-run this job alone, with a candidate an
-      # earlier attempt picked and gated: production may have moved since, and
-      # a hotfix needs a fresh dispatch. Only this attempt's candidate counts.
+      # Only the candidate prepare recorded counts: the export job could have
+      # replaced the artifact. "Re-run failed jobs" can re-run this job alone,
+      # with a candidate an earlier attempt picked and gated: production may
+      # have moved since, and a hotfix needs a fresh dispatch. Only this
+      # attempt's candidate counts.
       - name: Read candidate
         id: candidate
         working-directory: .
+        env:
+          WANT: ${{ needs.prepare.outputs[format('candidate_{0}', matrix.platform)] }}
         run: |
           file="$RUNNER_TEMP/ota-candidate/candidate.json"
+          got=$(sha256sum "$file" | cut -d' ' -f1)
+          if [ -z "$WANT" ] || [ "$got" != "$WANT" ]; then
+            echo "::error::The $PLATFORM candidate is not the one prepare recorded."
+            exit 1
+          fi
           if [ "$(jq -r '.attempt | strings' "$file")" != "$GITHUB_RUN_ATTEMPT" ]; then
             echo "::error::The $PLATFORM candidate is from another attempt. Re-run all jobs, not only the failed ones."
             exit 1
@@ -398,7 +420,7 @@ jobs:
         if: steps.candidate.outputs.commit != ''
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: ota-export-${{ matrix.platform }}
+          name: ota-export-${{ matrix.platform }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ota-export
 
       - name: EAS project

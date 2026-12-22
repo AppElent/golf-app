@@ -165,8 +165,8 @@ the production channel and the newest production update for that platform across
 match the tag. Only an empty history with no tag permits a first publish.
 Each publish records the returned EAS group ID in an annotated
 `ota-runtime-<platform>-<runtime>` tag on the published commit. The publish
-job can only read the repository, since it runs dependency install scripts:
-it hands a record (commit, runtime, EAS group, run attempt) to a separate
+job can only read the repository, and a job of the same run that installs
+dependencies could replace its artifacts: it hands a record (commit, runtime, EAS group, run attempt) to a separate
 `tag` job, which installs nothing. That job checks the record's shape, checks
 the commit is on `main` (daily) or the approved hotfix head, derives the
 hotfix base from Git as the gate does, and updates both tags in one atomic
@@ -335,16 +335,22 @@ Both Mobile Update workflows keep `EXPO_TOKEN` away from code that
 4. **tag** moves the tags, as before.
 
 The split protects the token, not the bundle: install-time code can still
-change what the export job builds, as it could before. Production's publish
-refuses a candidate from an earlier run attempt, so re-run the whole
-production workflow, not only its failed jobs.
+change what the export job builds, as it could before. Export can replace
+any artifact of its run, so production's publish checks the candidate
+against the SHA-256 prepare passed it as a job output. It also refuses a
+candidate from an earlier run attempt, so re-run the whole production
+workflow, not only its failed jobs. Each platform runs its own prepare,
+export and publish; one platform failing does not stop the other.
+
+CI runs `scripts/ota-publish.test.mjs` a second time against the eas-cli that
+`.github/actions/eas-cli` installs, so its lockfile is what the test covers.
 
 To change the eas-cli version, set it in both `apps/mobile/package.json` and
 `.github/actions/eas-cli/package.json` (a test keeps them equal), then run
 `npm install --package-lock-only --ignore-scripts` in `.github/actions/eas-cli`.
 Dependabot proposes bumps there weekly. `scripts/ota-publish.test.mjs` runs
 eas-cli's own config, runtime and commit checks against the generated
-project.
+project, with apps/mobile's eas-cli locally or the one in `EAS_CLI_DIR`.
 
 ### Store builds
 

@@ -165,7 +165,8 @@ describe("publish project", () => {
 	it("is what eas-cli publishes from without loading workspace code", async () => {
 		const { checkout, exported } = fixture();
 		const out = writeProject(checkout, ".ota-publish", exported, ["ios"]);
-		const require = createRequire(join(repoRoot, "apps/mobile/package.json"));
+		// CI sets EAS_CLI_DIR to the publish jobs' own install (.github/actions/eas-cli).
+		const require = createRequire(join(process.env.EAS_CLI_DIR ?? join(repoRoot, "apps/mobile"), "package.json"));
 		const build = join(dirname(require.resolve("eas-cli/package.json")), "build");
 		const load = (path) => require(join(build, path));
 		const { getPublicExpoConfigAsync } = load("project/expoConfig");

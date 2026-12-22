@@ -29,3 +29,10 @@ jobs:
       - run: pnpm build
         env:
           VITE_SENTRY_ENVIRONMENT: ci
+      # The OTA publish jobs' own eas-cli, installed apart from the workspace:
+      # the publish project must pass eas-cli's checks with that lockfile too
+      # (APP-2015).
+      - uses: ./.github/actions/eas-cli
+      - run: pnpm exec vitest run scripts/ota-publish.test.mjs
+        env:
+          EAS_CLI_DIR: ${{ runner.temp }}/eas-cli
