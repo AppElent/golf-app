@@ -322,7 +322,9 @@ Both Mobile Update workflows keep `EXPO_TOKEN` away from code that
    result as an artifact.
 3. **publish** holds the token and installs nothing from the workspace.
    `.github/actions/eas-cli` installs the pinned eas-cli with
-   `npm ci --ignore-scripts` from its own lockfile in `$RUNNER_TEMP`.
+   `pnpm install --frozen-lockfile --ignore-scripts` from its own lockfile in
+   `$RUNNER_TEMP`. Its `pnpm-workspace.yaml` makes that folder a workspace
+   root of its own, with the repository's release-age cooldown.
    `scripts/ota-publish.mjs project` (Node built-ins only) then writes
    `.ota-publish/`, a project eas-cli can publish from without loading
    anything from the export: `app.json` from the exported public config with
@@ -347,7 +349,7 @@ CI runs `scripts/ota-publish.test.mjs` a second time against the eas-cli that
 
 To change the eas-cli version, set it in both `apps/mobile/package.json` and
 `.github/actions/eas-cli/package.json` (a test keeps them equal), then run
-`npm install --package-lock-only --ignore-scripts` in `.github/actions/eas-cli`.
+`pnpm install --lockfile-only --ignore-scripts` in `.github/actions/eas-cli`.
 Dependabot proposes bumps there weekly. `scripts/ota-publish.test.mjs` runs
 eas-cli's own config, runtime and commit checks against the generated
 project, with apps/mobile's eas-cli locally or the one in `EAS_CLI_DIR`.

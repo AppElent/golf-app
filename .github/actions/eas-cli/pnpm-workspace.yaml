@@ -1,0 +1,7 @@
+# Its own workspace root, apart from the repository's (APP-2015). The publish
+# jobs install it with --frozen-lockfile --ignore-scripts.
+# Supply-chain cooldown, as in the repository's pnpm-workspace.yaml.
+minimumReleaseAge: 4320
+# pnpm 11 denies build scripts unless listed. None are needed.
+allowBuilds:
+  dtrace-provider: false # EAS CLI's optional tracing; JS fallback is enough

@@ -533,18 +533,22 @@ describe("OTA token isolation", () => {
 		const dir = new URL("../.github/actions/eas-cli/", import.meta.url);
 		const action = readFileSync(new URL("action.yml", dir), "utf8");
 		expect(action).toContain('dir="$RUNNER_TEMP/eas-cli"');
-		expect(action).toContain("npm ci --ignore-scripts --no-audit --no-fund");
+		expect(action).toContain("pnpm install --frozen-lockfile --ignore-scripts");
+		expect(action).not.toMatch(/\bnpm (?:ci|install)\b/);
 		const pkg = JSON.parse(readFileSync(new URL("package.json", dir), "utf8"));
 		expect(pkg.dependencies["eas-cli"]).toMatch(/^\d+\.\d+\.\d+$/);
 		// ota-publish.test.mjs checks the publish project against apps/mobile's eas-cli.
 		const mobile = JSON.parse(readFileSync(new URL("../apps/mobile/package.json", import.meta.url), "utf8"));
 		expect(pkg.dependencies["eas-cli"]).toBe(mobile.devDependencies?.["eas-cli"] ?? mobile.dependencies["eas-cli"]);
-		const lock = JSON.parse(readFileSync(new URL("package-lock.json", dir), "utf8"));
-		expect(lock.packages["node_modules/eas-cli"].version).toBe(pkg.dependencies["eas-cli"]);
-		for (const [path, entry] of Object.entries(lock.packages)) {
-			if (!path) continue;
-			expect(entry.resolved, path).toMatch(/^https:\/\/registry\.npmjs\.org\//);
-			expect(entry.integrity, path).toMatch(/^sha512-/);
-		}
+		// Its own workspace root, with the repository's cooldown.
+		const workspace = readFileSync(new URL("pnpm-workspace.yaml", dir), "utf8");
+		expect(workspace).toMatch(/^minimumReleaseAge: 4320$/m);
+		expect(workspace).not.toMatch(/^packages:/m);
+		const lock = readFileSync(new URL("pnpm-lock.yaml", dir), "utf8");
+		expect(lock).toMatch(new RegExp(`\\n {6}eas-cli:\\n {8}specifier: ${pkg.dependencies["eas-cli"]}\\n {8}version: ${pkg.dependencies["eas-cli"]}[(\\n]`));
+		// Registry packages only, each pinned by a sha512 integrity hash.
+		const resolutions = lock.match(/^ {4}resolution: .*$/gm);
+		expect(resolutions.length).toBeGreaterThan(100);
+		for (const line of resolutions) expect(line).toMatch(/^ {4}resolution: \{integrity: sha512-[A-Za-z0-9+/=]+\}$/);
 	});
 });

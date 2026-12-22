@@ -1,20 +1,24 @@
 name: EAS CLI
 description: >-
-  Puts `eas` on PATH from this folder's lockfile, installed in RUNNER_TEMP
+  Puts `eas` on PATH from this folder's pnpm lockfile, installed in RUNNER_TEMP
   without install scripts. For the OTA jobs that hold EXPO_TOKEN, which never
-  install the workspace (APP-2015).
+  install the workspace (APP-2015). Run after actions/checkout.
 runs:
   using: composite
   steps:
+    # pnpm's version comes from the repository's package.json packageManager.
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with: { node-version: 22 }
+    # A copy outside the checkout: its own pnpm-workspace.yaml makes it a
+    # workspace root, so pnpm never reads the repository's.
     - shell: bash
       env:
         ACTION_DIR: ${{ github.action_path }}
       run: |
         dir="$RUNNER_TEMP/eas-cli"
         mkdir -p "$dir"
-        cp "$ACTION_DIR/package.json" "$ACTION_DIR/package-lock.json" "$dir/"
+        cp "$ACTION_DIR/package.json" "$ACTION_DIR/pnpm-lock.yaml" "$ACTION_DIR/pnpm-workspace.yaml" "$dir/"
         cd "$dir"
-        npm ci --ignore-scripts --no-audit --no-fund
+        pnpm install --frozen-lockfile --ignore-scripts
         echo "$dir/node_modules/.bin" >> "$GITHUB_PATH"
