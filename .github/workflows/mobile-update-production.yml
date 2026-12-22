@@ -54,7 +54,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # Three jobs per platform, so EXPO_TOKEN never shares a runner with code
+  # from the workspace's dependencies (APP-2015): `prepare` picks and gates the
+  # candidate before anything is installed, `export` installs and bundles it
+  # without the token, and `publish` uploads that bundle with eas-cli from
+  # .github/actions/eas-cli (docs/runbooks/mobile.md, "Export and publish").
+  # They hand over per-platform artifacts, since a matrix job's outputs keep
+  # only one leg's values. Export can replace any artifact of the run, so
+  # prepare also passes each candidate's SHA-256 to publish as a job output
+  # named per platform, and publish refuses a candidate that differs.
+  # Export and publish run for every leg whose own chain succeeded, so one
+  # platform's failure does not hold back the other.
+  prepare:
     # Runs only on the main repository's default branch, so the workflow and
     # gate scripts always come from main even when `ref` names a hotfix branch.
     if: github.ref == 'refs/heads/main'
@@ -65,32 +76,26 @@ jobs:
         # `true` (developer-home standards/releases.md, "Android pause").
         platform: ${{ fromJSON(vars.ANDROID_ENABLED == 'true' && '["ios","android"]' || '["ios"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # Read-only: this job runs dependency install scripts, which could leave
-    # a git hook or edit the checkout, so it never holds a token that can
-    # push. The tag job below moves the tags (APP-1999).
+    timeout-minutes: 15
     permissions:
       contents: read
       # Reads Deploy runs for the backend gate.
       actions: read
-    # Tokens sit only on the steps that use them, so checkout, the setup
-    # action and the candidate's install cannot read them (APP-1986).
-    # EXPO_TOKEN is the Expo account token (repository scope); the EAS
-    # `production` environment supplies the app's values, as for a production
-    # build. GH_TOKEN is for the backend gate's `gh api` calls.
+    # One output per platform: legs that set the same name overwrite each other.
+    outputs:
+      candidate_ios: ${{ steps.record.outputs.candidate_ios }}
+      candidate_android: ${{ steps.record.outputs.candidate_android }}
+    # Tokens sit only on the steps that use them (APP-1986). EXPO_TOKEN is the
+    # Expo account token (repository scope). GH_TOKEN is for the hotfix fetch
+    # and the backend gate's `gh api` calls.
     env:
-      APP_VARIANT: production
-      CHANNEL: production
       SOURCE_CHANNEL: preview
       PLATFORM: ${{ matrix.platform }}
       TAG: ota-production-${{ matrix.platform }}
       SOAK_HOURS: "24"
-    defaults:
-      run:
-        working-directory: apps/mobile
+      EAS_PROJECT_DIR: ${{ github.workspace }}/.ota-publish
     steps:
       - name: Check Expo token
-        working-directory: .
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
         run: |
@@ -106,20 +111,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Validate and fetch `release/<MAJOR>.<MINOR>.<PATCH>` before installing
-      # dependencies so an invalid ref or missing remote branch fails at once.
+      # Validate and fetch `release/<MAJOR>.<MINOR>.<PATCH>` first, so an
+      # invalid ref or missing remote branch fails at once.
       - name: Resolve hotfix ref
         id: hotfix
         if: inputs.ref != '' || inputs.approved_sha != ''
-        working-directory: .
         env:
-          # Authenticates the hotfix branch fetch; nothing is installed yet.
           GH_TOKEN: ${{ github.token }}
           HOTFIX_REF: ${{ inputs.ref }}
           APPROVED_SHA: ${{ inputs.approved_sha }}
         run: node scripts/mobile-update-production.mjs resolve-ref
 
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/eas-cli
+
+      - name: EAS project
+        run: node scripts/ota-publish.mjs project .ota-publish
 
       # This platform's newest preview update older than the soak window,
       # read from EAS: `update:list` gives groups newest first (paged),
@@ -127,6 +133,7 @@ jobs:
       - name: Pick soaked commit
         id: soaked
         if: inputs.ref == ''
+        working-directory: .ota-publish
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
         run: |
@@ -134,7 +141,7 @@ jobs:
           set -o pipefail
           cutoff=$(date -u -d "-$SOAK_HOURS hours" +%s)
           for offset in 0 50 100 150; do
-            page=$(pnpm exec eas update:list --branch "$SOURCE_CHANNEL" --platform "$PLATFORM" \
+            page=$(eas update:list --branch "$SOURCE_CHANNEL" --platform "$PLATFORM" \
               --limit 50 --offset "$offset" --json --non-interactive)
             count=$(jq '[.currentPage[]?] | length' <<<"$page")
             # Newest first. A rollback to the embedded bundle is a barrier: the
@@ -146,7 +153,7 @@ jobs:
                 echo "- $PLATFORM: skipped, \`$SOURCE_CHANNEL\` was rolled back to the embedded bundle; waiting for a newer update to soak" >> "$GITHUB_STEP_SUMMARY"
                 exit 0
               fi
-              view=$(pnpm exec eas update:view "$group" --json)
+              view=$(eas update:view "$group" --json)
               created=$(jq -r --arg p "$PLATFORM" '[.[] | select((.platform | ascii_downcase) == $p) | .createdAt][0] // empty' <<<"$view")
               [ -n "$created" ] || continue
               if [ "$(date -u -d "$created" +%s)" -le "$cutoff" ]; then
@@ -168,7 +175,6 @@ jobs:
       - name: Changed and deployed
         id: gate
         if: steps.hotfix.outputs.commit != '' || steps.soaked.outputs.commit != ''
-        working-directory: .
         env:
           # The gate reads Deploy runs with `gh api` and, on a daily run,
           # reconciles the production tag against EAS.
@@ -178,20 +184,112 @@ jobs:
           COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
         run: node scripts/mobile-update-production.mjs gate
 
+      # The values `eas update --environment production` used to inline into
+      # the bundle. Only EXPO_PUBLIC_ names leave this job; they are in every
+      # published bundle anyway.
+      - name: Read EXPO_PUBLIC_ values
+        if: steps.gate.outputs.ok == 'true'
+        working-directory: .ota-publish
+        env:
+          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
+        run: |
+          eas env:exec production --non-interactive \
+            "node $GITHUB_WORKSPACE/scripts/ota-publish.mjs public-env $RUNNER_TEMP/public-env.json"
+
+      # Every leg leaves a candidate, so export and publish can tell "nothing
+      # to publish" from a missing handoff.
+      - name: Record candidate
+        id: record
+        env:
+          OK: ${{ steps.gate.outputs.ok }}
+          COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
+          HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
+          HOTFIX_BASE: ${{ steps.gate.outputs.base }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ota-candidate"
+          if [ "$OK" = true ]; then
+            jq -n --arg commit "$COMMIT" --arg ref "$HOTFIX_REF" --arg base "$HOTFIX_BASE" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+              --slurpfile env "$RUNNER_TEMP/public-env.json" \
+              '{ok: true, commit: $commit, ref: $ref, base: $base, attempt: $attempt, publicEnv: $env[0]}'
+          else
+            jq -n --arg attempt "$GITHUB_RUN_ATTEMPT" '{ok: false, attempt: $attempt}'
+          fi > "$RUNNER_TEMP/ota-candidate/candidate.json"
+          sum=$(sha256sum "$RUNNER_TEMP/ota-candidate/candidate.json" | cut -d' ' -f1)
+          echo "candidate_$PLATFORM=$sum" >> "$GITHUB_OUTPUT"
+
+      - name: Upload candidate
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ota-candidate-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ota-candidate/candidate.json
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  # Installs the candidate and runs Metro, so it holds no EAS token and no
+  # GitHub token that can write. A compromised dependency here can still change
+  # the bundle; the candidate already soaked on `preview` for a day.
+  export:
+    needs: prepare
+    if: ${{ !cancelled() && needs.prepare.result != 'skipped' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(vars.ANDROID_ENABLED == 'true' && '["ios","android"]' || '["ios"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      APP_VARIANT: production
+      PLATFORM: ${{ matrix.platform }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Download candidate
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ota-candidate-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ota-candidate
+
+      - name: Read candidate
+        id: candidate
+        working-directory: .
+        run: |
+          file="$RUNNER_TEMP/ota-candidate/candidate.json"
+          [ "$(jq -r .ok "$file")" = true ] || { echo "- $PLATFORM: nothing to export" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          commit=$(jq -er '.commit | strings | select(test("\\A[0-9a-f]{40}\\z"))' "$file")
+          {
+            echo "commit=$commit"
+            echo "public_env=$(jq -c .publicEnv "$file")"
+          } >> "$GITHUB_OUTPUT"
+
+      # Full history: the candidate can be any soaked commit on main or a
+      # hotfix branch head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.candidate.outputs.commit != ''
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        if: steps.candidate.outputs.commit != ''
+
       # Fingerprint and bundle come from the candidate commit, not main;
       # gate scripts stay pinned to main.
       - name: Check out candidate commit
-        if: steps.gate.outputs.ok == 'true'
+        if: steps.candidate.outputs.commit != ''
         working-directory: .
         env:
-          COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
+          COMMIT: ${{ steps.candidate.outputs.commit }}
           MAIN_SHA: ${{ github.sha }}
         run: |
           # APP-1088: the setup action edited pnpm-workspace.yaml, which would
           # block the checkout. Drop the edit, then apply it to the candidate
           # commit's ledger with main's script (older commits lack it).
           cp scripts/ci-skip-builds.mjs "$RUNNER_TEMP/"
-          cp scripts/mobile-update-production.mjs "$RUNNER_TEMP/"
+          cp scripts/ota-publish.mjs "$RUNNER_TEMP/"
           git checkout --quiet -- pnpm-workspace.yaml
           git checkout --quiet --detach "$COMMIT"
           # Keep main's gate script so older commits (for example a hotfix
@@ -201,22 +299,148 @@ jobs:
           pnpm install --frozen-lockfile --prefer-offline
 
       - name: Fingerprints cover native modules
-        if: steps.gate.outputs.ok == 'true'
+        if: steps.candidate.outputs.commit != ''
         run: node scripts/fingerprint.mjs check
+
+      # What `eas update` did before publishing: the public config, the
+      # runtime and its fingerprint sources, and the bundle.
+      - name: Export
+        if: steps.candidate.outputs.commit != ''
+        env:
+          PUBLIC_ENV: ${{ steps.candidate.outputs.public_env }}
+          # Source maps for updates are not uploaded yet (as on preview).
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+          # Inlined by Metro: fairway@<version>+<short sha> in Sentry.
+          EXPO_PUBLIC_COMMIT_SHA: ${{ steps.candidate.outputs.commit }}
+        run: |
+          out="$RUNNER_TEMP/ota-export"
+          mkdir -p "$out"
+          with_env() { node "$RUNNER_TEMP/ota-publish.mjs" with-public-env "$@"; }
+          with_env pnpm exec expo config --type public --json > "$out/config.json"
+          with_env pnpm exec expo-updates runtimeversion:resolve --platform "$PLATFORM" > "$out/runtime-$PLATFORM.json"
+          with_env pnpm exec expo export --platform "$PLATFORM" --output-dir "$out/dist-$PLATFORM" \
+            --dump-sourcemap --dump-assetmap --clear
+
+      - name: Upload export
+        if: steps.candidate.outputs.commit != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ota-export-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ota-export
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  # Holds EXPO_TOKEN and installs nothing from the workspace: eas-cli comes
+  # from .github/actions/eas-cli, and the project it publishes from has no
+  # app.config.ts, config plugins or workspace node_modules.
+  publish:
+    needs: [prepare, export]
+    if: ${{ !cancelled() && needs.export.result != 'skipped' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(vars.ANDROID_ENABLED == 'true' && '["ios","android"]' || '["ios"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Read-only: the tag job below moves the tags (APP-1999).
+    permissions:
+      contents: read
+    # The EAS `production` environment supplies the app's values, as for a
+    # production build.
+    env:
+      CHANNEL: production
+      PLATFORM: ${{ matrix.platform }}
+      TAG: ota-production-${{ matrix.platform }}
+      EAS_PROJECT_DIR: ${{ github.workspace }}/.ota-publish
+    defaults:
+      run:
+        working-directory: .ota-publish
+    steps:
+      - name: Download candidate
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ota-candidate-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ota-candidate
+
+      # Only the candidate prepare recorded counts: the export job could have
+      # replaced the artifact. "Re-run failed jobs" can re-run this job alone,
+      # with a candidate an earlier attempt picked and gated: production may
+      # have moved since, and a hotfix needs a fresh dispatch. Only this
+      # attempt's candidate counts.
+      - name: Read candidate
+        id: candidate
+        working-directory: .
+        env:
+          WANT: ${{ needs.prepare.outputs[format('candidate_{0}', matrix.platform)] }}
+        run: |
+          file="$RUNNER_TEMP/ota-candidate/candidate.json"
+          got=$(sha256sum "$file" | cut -d' ' -f1)
+          if [ -z "$WANT" ] || [ "$got" != "$WANT" ]; then
+            echo "::error::The $PLATFORM candidate is not the one prepare recorded."
+            exit 1
+          fi
+          if [ "$(jq -r '.attempt | strings' "$file")" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::The $PLATFORM candidate is from another attempt. Re-run all jobs, not only the failed ones."
+            exit 1
+          fi
+          [ "$(jq -r .ok "$file")" = true ] || exit 0
+          commit=$(jq -er '.commit | strings | select(test("\\A[0-9a-f]{40}\\z"))' "$file")
+          ref=$(jq -er '.ref | strings' "$file")
+          base=$(jq -er '.base | strings' "$file")
+          {
+            echo "commit=$commit"
+            echo "ref=$ref"
+            echo "base=$base"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.candidate.outputs.commit != ''
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # From main, before the candidate is checked out: an older candidate
+      # may lack the action.
+      - uses: ./.github/actions/eas-cli
+        if: steps.candidate.outputs.commit != ''
+
+      # eas-cli records the checkout's commit on the update. Main's scripts
+      # build the project and recheck production.
+      - name: Check out candidate commit
+        if: steps.candidate.outputs.commit != ''
+        working-directory: .
+        env:
+          COMMIT: ${{ steps.candidate.outputs.commit }}
+        run: |
+          cp scripts/mobile-update-production.mjs scripts/ota-publish.mjs "$RUNNER_TEMP/"
+          git checkout --quiet --detach "$COMMIT"
+
+      - name: Download export
+        if: steps.candidate.outputs.commit != ''
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ota-export-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ota-export
+
+      - name: EAS project
+        if: steps.candidate.outputs.commit != ''
+        working-directory: .
+        run: node "$RUNNER_TEMP/ota-publish.mjs" project .ota-publish "$RUNNER_TEMP/ota-export" "$PLATFORM"
 
       - name: Match fingerprint
         id: match
-        if: steps.gate.outputs.ok == 'true'
+        if: steps.candidate.outputs.commit != ''
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
-          HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
+          HOTFIX_REF: ${{ steps.candidate.outputs.ref }}
         run: |
           set -o pipefail
-          runtime=$(pnpm exec expo-updates runtimeversion:resolve --platform "$PLATFORM" | jq -r .runtimeVersion)
+          runtime=$(jq -r .runtimeVersion "node_modules/expo-updates/runtime-$PLATFORM.json")
           # EAS errors fail the step: "store build due" must mean no match,
           # not an API hiccup. Only a missing `production` branch (no update
           # ever published there) counts as "no update".
-          if list=$(pnpm exec eas update:list --branch "$CHANNEL" --platform "$PLATFORM" --runtime-version "$runtime" \
+          if list=$(eas update:list --branch "$CHANNEL" --platform "$PLATFORM" --runtime-version "$runtime" \
             --limit 1 --json --non-interactive 2>"$RUNNER_TEMP/update-list.err"); then
             updates=$(jq '[.currentPage[]?] | length' <<<"$list")
           elif grep -q "Could not find branch" "$RUNNER_TEMP/update-list.err"; then
@@ -225,7 +449,7 @@ jobs:
             cat "$RUNNER_TEMP/update-list.err"
             exit 1
           fi
-          builds=$(pnpm exec eas build:list --platform "$PLATFORM" --channel "$CHANNEL" \
+          builds=$(eas build:list --platform "$PLATFORM" --channel "$CHANNEL" \
             --runtime-version "$runtime" --status finished --limit 1 --json --non-interactive \
             | jq length)
           if [ "${updates:-0}" -gt 0 ] || [ "${builds:-0}" -gt 0 ]; then
@@ -246,23 +470,19 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
           CANDIDATE_RUNTIME: ${{ steps.match.outputs.runtime }}
-          HOTFIX_BASE: ${{ steps.gate.outputs.base }}
-          # Source maps for updates are not uploaded yet (as on preview).
-          SENTRY_DISABLE_AUTO_UPLOAD: "true"
-          # Inlined by Metro: fairway@<version>+<short sha> in Sentry.
-          EXPO_PUBLIC_COMMIT_SHA: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
-          COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
-          HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
+          HOTFIX_BASE: ${{ steps.candidate.outputs.base }}
+          COMMIT: ${{ steps.candidate.outputs.commit }}
+          HOTFIX_REF: ${{ steps.candidate.outputs.ref }}
         run: |
           # The OTA label (developer-home standards/releases.md, "OTA label"); the
-          # app shows the same one, from EXPO_PUBLIC_COMMIT_SHA above.
-          message=$(node scripts/ota-label.mjs "$COMMIT")
+          # app shows the same one, from EXPO_PUBLIC_COMMIT_SHA in the export.
+          message=$(node "$GITHUB_WORKSPACE/apps/mobile/scripts/ota-label.mjs" "$COMMIT")
           runtime_tag="ota-runtime-$PLATFORM-$CANDIDATE_RUNTIME"
           git check-ref-format "refs/tags/$runtime_tag"
-          # A rollback may have landed during install or fingerprint checks.
-          # Recheck daily state or the hotfix route with main's script.
+          # A rollback may have landed since the gate. Recheck daily state or
+          # the hotfix route with main's script.
           (cd "$GITHUB_WORKSPACE" && node "$RUNNER_TEMP/mobile-update-production.mjs" reconcile)
-          pnpm exec eas update --channel "$CHANNEL" --environment production \
+          eas update --skip-bundler --input-dir "dist-$PLATFORM" --channel "$CHANNEL" --environment production \
             --platform "$PLATFORM" --non-interactive --message "$message" --json > "$RUNNER_TEMP/published.json"
           # Record the group from this publish, never a later channel read.
           group=$(jq -ers --arg p "$PLATFORM" --arg r "$CANDIDATE_RUNTIME" --arg sha "$COMMIT" '

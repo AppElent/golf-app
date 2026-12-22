@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -161,16 +162,19 @@ describe("mobile-update.yml stale re-run guard", () => {
 	const script = stepScript(mobileUpdate, "Guard stale re-run");
 	const guard = (options) => runGuard(script, { ...options, env: { CHANNEL: "preview" } });
 
-	it("runs on re-runs only, first in the job, before checkout, the token check or a publish", () => {
+	// APP-2015: the publish job, which holds the token, is the one that publishes.
+	it("runs on re-runs only, first in the publish job, before its checkout or a publish", () => {
 		expect(mobile).toMatch(
 			/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n {8}working-directory: \.\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/,
 		);
-		const steps = [...mobile.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+		const publish = mobile.slice(mobile.indexOf("\n  publish:\n"), mobile.indexOf("\n  tag:\n"));
+		const steps = [...publish.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
 		expect(steps[0]).toBe("Guard stale re-run");
-		const guardAt = mobile.indexOf("- name: Guard stale re-run");
-		for (const later of ["- name: Check Expo token", "actions/checkout@", "uses: ./.github/actions/setup", "pnpm exec eas update", "git push -f"]) {
-			expect(mobile.indexOf(later), later).toBeGreaterThan(guardAt);
+		const guardAt = publish.indexOf("- name: Guard stale re-run");
+		for (const later of ["actions/checkout@", "eas update --skip-bundler"]) {
+			expect(publish.indexOf(later), later).toBeGreaterThan(guardAt);
 		}
+		expect(mobile.indexOf("git push -f")).toBeGreaterThan(mobile.indexOf("\n  publish:\n"));
 	});
 
 	it("runs the same check as deploy-web.yml", () => {
@@ -423,5 +427,128 @@ describe("OTA tag isolation", () => {
 		const header = { count: "1", key: "http.https://github.com/.extraheader", value: `AUTHORIZATION: basic ${auth}` };
 		for (const call of logged.slice(0, -1)) expect(call.value, call.args.join(" ")).toBeUndefined();
 		expect(logged.at(-1)).toMatchObject(header);
+	});
+});
+
+// APP-2015: the workspace install and Metro run dependency code, so no job
+// that installs holds EXPO_TOKEN. The token jobs run eas-cli from
+// .github/actions/eas-cli, installed apart from the workspace.
+describe("OTA token isolation", () => {
+	const production = read("mobile-update-production.yml");
+	const jobs = (workflow) => {
+		const body = code(workflow).slice(code(workflow).indexOf("\njobs:\n") + 7);
+		return body.split(/\n(?= {2}[a-z][\w-]*:\n)/).map((block) => [block.match(/^ {2}([a-z][\w-]*):/)[1], block]);
+	};
+	const workflows = [
+		["mobile-update.yml", mobileUpdate, ["prepare", "export", "publish", "tag"]],
+		["mobile-update-production.yml", production, ["prepare", "export", "publish", "tag"]],
+	];
+
+	// The export job can replace any artifact of the run (review of #337).
+	describe("production candidate handoff", () => {
+		const job = (name) => jobs(production).find(([n]) => n === name)[1];
+		const readCandidate = (want, contents, attempt = "1") => {
+			const dir = mkdtempSync(join(tmpdir(), "fairway-ota-candidate-"));
+			mkdirSync(join(dir, "ota-candidate"));
+			writeFileSync(join(dir, "ota-candidate", "candidate.json"), contents);
+			const out = join(dir, "out");
+			writeFileSync(out, "");
+			const result = spawnSync("bash", ["-euo", "pipefail", "-c", stepScript(job("publish"), "Read candidate")], {
+				encoding: "utf8",
+				env: { PATH: process.env.PATH, RUNNER_TEMP: dir, GITHUB_RUN_ATTEMPT: attempt, GITHUB_OUTPUT: out, PLATFORM: "ios", WANT: want },
+			});
+			return { status: result.status, stdout: result.stdout, output: readFileSync(out, "utf8") };
+		};
+		const sha = (text) => createHash("sha256").update(text).digest("hex");
+		const recorded = `${JSON.stringify({ ok: true, commit: "a".repeat(40), ref: "", base: "", attempt: "1", publicEnv: {} })}\n`;
+		const swapped = recorded.replace("a".repeat(40), "b".repeat(40));
+
+		it("passes each platform's candidate digest as its own prepare output", () => {
+			expect(job("prepare")).toContain("candidate_ios: ${{ steps.record.outputs.candidate_ios }}");
+			expect(job("prepare")).toContain("candidate_android: ${{ steps.record.outputs.candidate_android }}");
+			expect(stepScript(job("prepare"), "Record candidate")).toContain('echo "candidate_$PLATFORM=$sum" >> "$GITHUB_OUTPUT"');
+			expect(job("publish")).toContain("needs: [prepare, export]");
+			expect(job("publish")).toContain("WANT: ${{ needs.prepare.outputs[format('candidate_{0}', matrix.platform)] }}");
+		});
+
+		it("reads the candidate prepare recorded", () => {
+			const result = readCandidate(sha(recorded), recorded);
+			expect(result.status).toBe(0);
+			expect(result.output).toContain(`commit=${"a".repeat(40)}`);
+		});
+
+		it("refuses a substituted or unrecorded candidate before checkout", () => {
+			for (const [want, contents] of [
+				[sha(recorded), swapped],
+				["", recorded],
+			]) {
+				const result = readCandidate(want, contents);
+				expect(result.status).toBe(1);
+				expect(result.stdout).toContain("is not the one prepare recorded");
+				expect(result.output).toBe("");
+			}
+			const checkout = job("publish").indexOf("actions/checkout@");
+			expect(job("publish").indexOf("- name: Read candidate")).toBeLessThan(checkout);
+		});
+
+		it("keeps each platform's chain and attempt apart", () => {
+			for (const name of ["export", "publish"]) expect(job(name)).toContain("if: ${{ !cancelled() && ");
+			expect(production.match(/name: ota-candidate-\$\{\{ matrix\.platform \}\}-\$\{\{ github\.run_attempt \}\}\n/g)).toHaveLength(3);
+			expect(production.match(/name: ota-export-\$\{\{ matrix\.platform \}\}-\$\{\{ github\.run_attempt \}\}\n/g)).toHaveLength(2);
+		});
+	});
+
+	it.each(workflows)("%s splits prepare, export, publish and tag", (_name, workflow, names) => {
+		expect(jobs(workflow).map(([name]) => name)).toEqual(names);
+	});
+
+	it.each(workflows)("%s: no job that holds EXPO_TOKEN installs or runs the workspace", (_name, workflow) => {
+		const holders = jobs(workflow).filter(([, block]) => block.includes("EXPO_TOKEN"));
+		expect(holders.map(([name]) => name)).toEqual(["prepare", "publish"]);
+		for (const [name, block] of holders) {
+			expect(block, name).not.toContain("./.github/actions/setup");
+			// The token-check message names a pnpm env script for the owner's Mac.
+			expect(block, name).not.toMatch(/\b(?:pnpm|npm|npx|yarn) (?!env:apply)/);
+			expect(block, name).toContain("- uses: ./.github/actions/eas-cli\n");
+			expect(block.indexOf("- uses: ./.github/actions/eas-cli"), name).toBeLessThan(block.indexOf("eas "));
+		}
+	});
+
+	it.each(workflows)("%s: the export job installs and holds no secret", (_name, workflow) => {
+		const [, exportJob] = jobs(workflow).find(([name]) => name === "export");
+		expect(exportJob).toContain("- uses: ./.github/actions/setup\n");
+		expect(exportJob).not.toContain("secrets.");
+		expect(exportJob).not.toContain("GH_TOKEN");
+		expect(exportJob).toMatch(/\n {4}permissions:\n {6}contents: read\n {4}[a-z]/);
+		expect(exportJob).toContain("with-public-env");
+	});
+
+	it.each(workflows)("%s publishes the export without bundling", (_name, workflow) => {
+		const update = stepScript(workflow, "eas update");
+		expect(update).toMatch(/eas update --skip-bundler --input-dir "dist-\$(?:platform|PLATFORM)" --channel "\$CHANNEL" --environment (?:preview|production)/);
+		expect(code(workflow)).not.toContain("pnpm exec eas");
+	});
+
+	it("installs eas-cli from its lockfile, without install scripts, outside the workspace", () => {
+		const dir = new URL("../.github/actions/eas-cli/", import.meta.url);
+		const action = readFileSync(new URL("action.yml", dir), "utf8");
+		expect(action).toContain('dir="$RUNNER_TEMP/eas-cli"');
+		expect(action).toContain("pnpm install --frozen-lockfile --ignore-scripts");
+		expect(action).not.toMatch(/\bnpm (?:ci|install)\b/);
+		const pkg = JSON.parse(readFileSync(new URL("package.json", dir), "utf8"));
+		expect(pkg.dependencies["eas-cli"]).toMatch(/^\d+\.\d+\.\d+$/);
+		// ota-publish.test.mjs checks the publish project against apps/mobile's eas-cli.
+		const mobile = JSON.parse(readFileSync(new URL("../apps/mobile/package.json", import.meta.url), "utf8"));
+		expect(pkg.dependencies["eas-cli"]).toBe(mobile.devDependencies?.["eas-cli"] ?? mobile.dependencies["eas-cli"]);
+		// Its own workspace root, with the repository's cooldown.
+		const workspace = readFileSync(new URL("pnpm-workspace.yaml", dir), "utf8");
+		expect(workspace).toMatch(/^minimumReleaseAge: 4320$/m);
+		expect(workspace).not.toMatch(/^packages:/m);
+		const lock = readFileSync(new URL("pnpm-lock.yaml", dir), "utf8");
+		expect(lock).toMatch(new RegExp(`\\n {6}eas-cli:\\n {8}specifier: ${pkg.dependencies["eas-cli"]}\\n {8}version: ${pkg.dependencies["eas-cli"]}[(\\n]`));
+		// Registry packages only, each pinned by a sha512 integrity hash.
+		const resolutions = lock.match(/^ {4}resolution: .*$/gm);
+		expect(resolutions.length).toBeGreaterThan(100);
+		for (const line of resolutions) expect(line).toMatch(/^ {4}resolution: \{integrity: sha512-[A-Za-z0-9+/=]+\}$/);
 	});
 });

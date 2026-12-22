@@ -1,0 +1,8 @@
+{
+	"name": "fairway-eas-cli",
+	"private": true,
+	"description": "eas-cli for the jobs that hold EXPO_TOKEN, installed apart from the workspace (APP-2015).",
+	"dependencies": {
+		"eas-cli": "18.13.1"
+	}
+}

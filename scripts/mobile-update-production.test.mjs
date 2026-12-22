@@ -785,27 +785,30 @@ fi
 		// EAS accepted the hotfix, but the tag push failed. A fresh runner
 		// still sees v1, and mainTip otherwise passes the daily gates.
 		git(work, ["tag", "ota-production-ios", v1]);
-		const pnpm = join(binDir, "pnpm");
-		writeFileSync(pnpm, `#!/usr/bin/env bash
+		// APP-2015: the pinned eas-cli on PATH, run in the publish project.
+		const eas = join(binDir, "eas");
+		writeFileSync(eas, `#!/usr/bin/env bash
+[ "$(pwd -P)" = "$(cd "$EAS_PROJECT_DIR" && pwd -P)" ] || exit 8
 case "$*" in
-  "exec eas channel:view production --non-interactive --json")
+  "channel:view production --non-interactive --json")
     echo '{"currentPage":{"name":"production","isPaused":false,"updateBranches":[{"name":"production","id":"p"}]}}' ;;
-  "exec eas update:list --branch production --platform ios --limit 1 --non-interactive --json")
+  "update:list --branch production --platform ios --limit 1 --non-interactive --json")
     printf '{"name":"production","id":"p","currentPage":[{"group":"g","branch":"production","isRollBackToEmbedded":%s}]}' "\${ROLLBACK:-false}" ;;
-  "exec eas update:list --branch production --platform ios --runtime-version R2 --limit 1 --non-interactive --json")
+  "update:list --branch production --platform ios --runtime-version R2 --limit 1 --non-interactive --json")
     echo '{"name":"production","id":"p","currentPage":[]}' ;;
-  "exec eas update:view g --json")
+  "update:view g --json")
     printf '[{"group":"g","branch":"production","platform":"ios","isRollBackToEmbedded":false,"gitCommitHash":"%s"}]' "$LIVE_SHA" ;;
   *) exit 9 ;;
 esac
 `);
-		chmodSync(pnpm, 0o755);
+		chmodSync(eas, 0o755);
+		const easProject = makeTempDir("fairway-eas-project-");
 		const dailyOut = join(work, "daily.out");
 		writeFileSync(dailyOut, "");
 		const daily = (live) => spawnSync("node", [scriptPath, "gate"], {
 			cwd: work, encoding: "utf8",
 			env: {
-				...process.env, PATH: `${binDir}:${process.env.PATH}`, MOCK_DEPLOY_OK: "true",
+				...process.env, PATH: `${binDir}:${process.env.PATH}`, EAS_PROJECT_DIR: easProject, MOCK_DEPLOY_OK: "true",
 				MOCK_DEPLOY_SHA: mainTip, GITHUB_REPOSITORY: "AppElent/golf-app", HOTFIX_REF: "",
 				COMMIT: mainTip, PLATFORM: "ios", TAG: "ota-production-ios", LIVE_SHA: live,
 				GITHUB_OUTPUT: dailyOut, GITHUB_STEP_SUMMARY: passSummary,
@@ -825,7 +828,7 @@ esac
 		const recheck = (rollback) => spawnSync("node", [pinned, "reconcile"], {
 			cwd: work, encoding: "utf8",
 			env: {
-				...process.env, PATH: `${binDir}:${process.env.PATH}`, LIVE_SHA: v1,
+				...process.env, PATH: `${binDir}:${process.env.PATH}`, EAS_PROJECT_DIR: easProject, LIVE_SHA: v1,
 				PLATFORM: "ios", TAG: "ota-production-ios", ROLLBACK: String(rollback), CANDIDATE_RUNTIME: "R2", HOTFIX_REF: "",
 				GITHUB_STEP_SUMMARY: passSummary,
 			},
@@ -879,8 +882,8 @@ esac
 
 		expect(workflow).toContain("CANDIDATE_RUNTIME: ${{ steps.match.outputs.runtime }}");
 		expect(workflow).toContain('tag -fa "$TAG" "$COMMIT" -m "hotfix-base $HOTFIX_BASE"');
-		expect(workflow).toContain('cp scripts/mobile-update-production.mjs "$RUNNER_TEMP/"');
-		expect(workflow).toMatch(/\(cd "\$GITHUB_WORKSPACE" && node "\$RUNNER_TEMP\/mobile-update-production.mjs" reconcile\)\s+pnpm exec eas update --channel/);
+		expect(workflow).toContain('cp scripts/mobile-update-production.mjs scripts/ota-publish.mjs "$RUNNER_TEMP/"');
+		expect(workflow).toMatch(/\(cd "\$GITHUB_WORKSPACE" && node "\$RUNNER_TEMP\/mobile-update-production.mjs" reconcile\)\s+eas update --skip-bundler --input-dir "dist-\$PLATFORM" --channel/);
 
 		// Exact publish step name stays `eas update` for developer-home/tools/changelog.mjs
 		expect(workflow).toMatch(/^\s+- name: eas update$/m);

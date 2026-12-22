@@ -36,13 +36,144 @@ concurrency:
   group: mobile-update
   cancel-in-progress: false
 
+# Three jobs, so EXPO_TOKEN never shares a runner with code from the
+# workspace's dependencies (APP-2015): `prepare` reads the EAS environment
+# before anything is installed, `export` installs and bundles without the
+# token, and `publish` uploads that bundle with eas-cli from
+# .github/actions/eas-cli, from a project scripts/ota-publish.mjs writes
+# (docs/runbooks/mobile.md, "Export and publish").
 jobs:
-  publish:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.changed.outputs.changed }}
+      public_env: ${{ steps.env.outputs.public_env }}
+    # Secrets sit only on the steps that use them (APP-1986). PREVIEW_EXPO_TOKEN
+    # has repository scope, written by `pnpm env:apply preview --only github`.
+    env:
+      TAG: ota-preview
+      FORCE: ${{ inputs.force && 'true' || 'false' }}
+    steps:
+      - name: Check Expo token
+        env:
+          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::PREVIEW_EXPO_TOKEN is not set. Store expo-token in Infisical and run pnpm env:apply preview --only github."
+            exit 1
+          fi
+
+      # No token stays in .git/config (APP-1999).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Changed since last publish
+        id: changed
+        run: |
+          base=$TAG
+          if [ "$FORCE" != true ] && git rev-parse -q --verify "refs/tags/$base" >/dev/null &&
+            git diff --quiet "$base" HEAD -- apps/mobile packages/core pnpm-lock.yaml; then
+            echo "Nothing the app bundles changed since \`$base\`; no update published." >> "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: ./.github/actions/eas-cli
+        if: steps.changed.outputs.changed == 'true'
+
+      # The values `eas update --environment preview` used to inline into the
+      # bundle. Only EXPO_PUBLIC_ names leave this job; they are in every
+      # published bundle anyway.
+      - name: Read EXPO_PUBLIC_ values
+        id: env
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
+        run: |
+          node scripts/ota-publish.mjs project .ota-publish
+          (cd .ota-publish && eas env:exec preview --non-interactive \
+            "node $GITHUB_WORKSPACE/scripts/ota-publish.mjs public-env $RUNNER_TEMP/public-env.json")
+          echo "public_env=$(jq -c . "$RUNNER_TEMP/public-env.json")" >> "$GITHUB_OUTPUT"
+
+  # Installs the workspace and runs Metro, so it holds no EAS token and no
+  # GitHub token that can write. A compromised dependency here can still change
+  # the bundle, which then soaks on `preview` before the daily promotion.
+  export:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Read-only: this job runs dependency install scripts, which could leave
-    # a git hook or edit the checkout, so it never holds a token that can
-    # push. The tag job below moves ota-preview (APP-1999).
+    permissions:
+      contents: read
+    env:
+      APP_VARIANT: preview
+      # Android is paused until the repository variable ANDROID_ENABLED is
+      # `true` (developer-home standards/releases.md, "Android pause").
+      PLATFORMS: ${{ vars.ANDROID_ENABLED == 'true' && 'ios android' || 'ios' }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      # The gate in `publish` trusts the fingerprint to change with native code.
+      # Stop, even with `force`, when it can't: a fingerprint without Expo's
+      # autolinked modules (as @expo/fingerprint 0.21.7 produced on Android,
+      # APP-71) matches builds that lack an added module's native code, and one
+      # without the Expo config (APP-1303) ignores app.json and plugin changes.
+      - name: Fingerprints cover native modules
+        run: node scripts/fingerprint.mjs check
+
+      # What `eas update` did before publishing: the public config, each
+      # platform's runtime and fingerprint sources, and the bundle.
+      - name: Export
+        env:
+          PUBLIC_ENV: ${{ needs.prepare.outputs.public_env }}
+          # The preview environment's Sentry token is for builds; source maps
+          # for updates are not uploaded yet.
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+          # Inlined by Metro: the update reports to Sentry as
+          # fairway@<version>+<short sha> (src/monitoring/release.ts).
+          EXPO_PUBLIC_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          out="$RUNNER_TEMP/ota-export"
+          mkdir -p "$out"
+          with_env() { node ../../scripts/ota-publish.mjs with-public-env "$@"; }
+          with_env pnpm exec expo config --type public --json > "$out/config.json"
+          for platform in $PLATFORMS; do
+            with_env pnpm exec expo-updates runtimeversion:resolve --platform "$platform" > "$out/runtime-$platform.json"
+            with_env pnpm exec expo export --platform "$platform" --output-dir "$out/dist-$platform" \
+              --dump-sourcemap --dump-assetmap --clear
+          done
+
+      - name: Upload export
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ota-export
+          path: ${{ runner.temp }}/ota-export
+          retention-days: 1
+          if-no-files-found: error
+          # A re-run of this job replaces the earlier attempt's export.
+          overwrite: true
+
+  # Holds EXPO_TOKEN and installs nothing from the workspace: eas-cli comes
+  # from .github/actions/eas-cli, and the project it publishes from has no
+  # app.config.ts, config plugins or workspace node_modules.
+  publish:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Read-only: the tag job below moves ota-preview (APP-1999).
     permissions:
       contents: read
       # Guard stale re-run lists deploy.yml's runs.
@@ -50,21 +181,13 @@ jobs:
     outputs:
       published: ${{ steps.publish.outputs.published }}
       attempt: ${{ steps.publish.outputs.attempt }}
-    # Secrets sit only on the steps that use them, so checkout, the setup
-    # action and dependency install scripts cannot read them (APP-1986).
-    # PREVIEW_EXPO_TOKEN has repository scope, written by
-    # `pnpm env:apply preview --only github`.
     env:
-      APP_VARIANT: preview
       CHANNEL: preview
-      TAG: ota-preview
       FORCE: ${{ inputs.force && 'true' || 'false' }}
-      # Android is paused until the repository variable ANDROID_ENABLED is
-      # `true` (developer-home standards/releases.md, "Android pause").
       PLATFORMS: ${{ vars.ANDROID_ENABLED == 'true' && 'ios android' || 'ios' }}
     defaults:
       run:
-        working-directory: apps/mobile
+        working-directory: .ota-publish
     steps:
       # "Re-run failed jobs" on an older Deploy run can re-run this job alone,
       # with that run's older commit: it would publish older JavaScript to
@@ -98,60 +221,38 @@ jobs:
             exit 1
           fi
 
-      - name: Check Expo token
-        working-directory: .
-        env:
-          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
-        run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::error::PREVIEW_EXPO_TOKEN is not set. Store expo-token in Infisical and run pnpm env:apply preview --only github."
-            exit 1
-          fi
-
-      # No token stays in .git/config (APP-1999).
+      # eas-cli records this checkout's commit on the update.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
-      - name: Changed since last publish
-        id: changed
+      - uses: ./.github/actions/eas-cli
+
+      - name: Download export
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ota-export
+          path: ${{ runner.temp }}/ota-export
+
+      - name: EAS project
         working-directory: .
         run: |
-          base=$TAG
-          if [ "$FORCE" != true ] && git rev-parse -q --verify "refs/tags/$base" >/dev/null &&
-            git diff --quiet "$base" HEAD -- apps/mobile packages/core pnpm-lock.yaml; then
-            echo "Nothing the app bundles changed since \`$base\`; no update published." >> "$GITHUB_STEP_SUMMARY"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
+          read -ra platforms <<< "$PLATFORMS"
+          node scripts/ota-publish.mjs project .ota-publish "$RUNNER_TEMP/ota-export" "${platforms[@]}"
 
-      - uses: ./.github/actions/setup
-        if: steps.changed.outputs.changed == 'true'
-
-      # The gate below trusts the fingerprint to change with native code. Stop,
-      # even with `force`, when it can't: a fingerprint without Expo's
-      # autolinked modules (as @expo/fingerprint 0.21.7 produced on Android,
-      # APP-71) matches builds that lack an added module's native code, and one
-      # without the Expo config (APP-1303) ignores app.json and plugin changes.
-      - name: Fingerprints cover native modules
-        if: steps.changed.outputs.changed == 'true'
-        run: node scripts/fingerprint.mjs check
-
+      # Gated by the runtime fingerprint, per platform: see the header.
       - name: Match fingerprints
         id: match
-        if: steps.changed.outputs.changed == 'true'
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
         run: |
           publish=()
           for platform in $PLATFORMS; do
-            runtime=$(pnpm exec expo-updates runtimeversion:resolve --platform "$platform" | jq -r .runtimeVersion)
-            updates=$(pnpm exec eas update:list --branch "$CHANNEL" --runtime-version "$runtime" \
+            runtime=$(jq -r .runtimeVersion "node_modules/expo-updates/runtime-$platform.json")
+            updates=$(eas update:list --branch "$CHANNEL" --runtime-version "$runtime" \
               --limit 50 --json --non-interactive 2>/dev/null \
               | jq --arg p "$platform" '[.currentPage[]? | select(.platforms | contains($p))] | length' || echo 0)
-            builds=$(pnpm exec eas build:list --platform "$platform" --channel "$CHANNEL" \
+            builds=$(eas build:list --platform "$platform" --channel "$CHANNEL" \
               --runtime-version "$runtime" --status finished --limit 1 --json --non-interactive 2>/dev/null \
               | jq length || echo 0)
             if [ "${updates:-0}" -gt 0 ] || [ "${builds:-0}" -gt 0 ] || [ "$FORCE" = true ]; then
@@ -168,18 +269,12 @@ jobs:
         if: steps.match.outputs.platforms != ''
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
-          # The preview environment's Sentry token is for builds; source maps
-          # for updates are not uploaded yet.
-          SENTRY_DISABLE_AUTO_UPLOAD: "true"
-          # Inlined by Metro: the update reports to Sentry as
-          # fairway@<version>+<short sha> (src/monitoring/release.ts).
-          EXPO_PUBLIC_COMMIT_SHA: ${{ github.sha }}
         run: |
           # The OTA label (developer-home standards/releases.md, "OTA label"); the
-          # app shows the same one, from EXPO_PUBLIC_COMMIT_SHA above.
-          message=$(node scripts/ota-label.mjs "$GITHUB_SHA")
+          # app shows the same one, from EXPO_PUBLIC_COMMIT_SHA in the export.
+          message=$(node "$GITHUB_WORKSPACE/apps/mobile/scripts/ota-label.mjs" "$GITHUB_SHA")
           for platform in ${{ steps.match.outputs.platforms }}; do
-            pnpm exec eas update --channel "$CHANNEL" --environment preview \
+            eas update --skip-bundler --input-dir "dist-$platform" --channel "$CHANNEL" --environment preview \
               --platform "$platform" --non-interactive --message "$message"
           done
           {

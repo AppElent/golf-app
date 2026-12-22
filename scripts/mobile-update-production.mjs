@@ -5,8 +5,8 @@
 //   node scripts/mobile-update-production.mjs gate
 //   node scripts/mobile-update-production.mjs reconcile
 //
-// Only Node built-ins: `resolve-ref` runs before `pnpm install` so an invalid
-// `ref` input fails immediately without installing dependencies.
+// Only Node built-ins: it runs in jobs that never install the workspace, which
+// hold EXPO_TOKEN (APP-2015).
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -310,9 +310,13 @@ export function withoutGitHubToken(env = process.env) {
 	return rest;
 }
 
+// `eas` from .github/actions/eas-cli, in the project scripts/ota-publish.mjs
+// writes: the jobs that hold EXPO_TOKEN never install the workspace (APP-2015).
 function easJson(args, missingMessage) {
-	const result = spawnSync("pnpm", ["exec", "eas", ...args, "--json"], {
-		cwd: "apps/mobile",
+	const cwd = process.env.EAS_PROJECT_DIR;
+	if (!cwd) throw new Error("EAS_PROJECT_DIR is not set.");
+	const result = spawnSync("eas", [...args, "--json"], {
+		cwd,
 		encoding: "utf8",
 		env: withoutGitHubToken(),
 	});
