@@ -374,7 +374,9 @@ describe("OTA tag isolation", () => {
 	it("tags preview only after a publish", () => {
 		expect(job(mobileUpdate, "publish")).toContain("published: ${{ steps.publish.outputs.published }}");
 		expect(job(mobileUpdate, "publish")).toMatch(/- name: eas update\n {8}id: publish\n/);
-		expect(stepScript(mobileUpdate, "eas update")).toContain('echo "published=true"');
+		expect(stepScript(mobileUpdate, "eas update")).toContain(
+			'{\n  echo "published=true"\n  echo "attempt=$GITHUB_RUN_ATTEMPT"\n} >> "$GITHUB_OUTPUT"',
+		);
 		expect(job(mobileUpdate, "tag")).toContain("if: needs.publish.outputs.published == 'true'");
 	});
 

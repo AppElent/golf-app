@@ -173,10 +173,9 @@ candidate runtime must match its own tag, even after a hotfix on another
 runtime. Republishing the same commit creates a different group and blocks
 promotion. A new runtime can start with neither a tag nor any updates.
 A rollback, ambiguous rollout, unreadable state or mismatch stops promotion.
-If EAS published but the `tag` job failed, the tags may not have moved (a
-push can land just before a runner fails, so check the remote) and the next
-daily run stops: [repair the tags](#repair-a-failed-tag-push) before
-retrying. Re-running the tag job alone fails on purpose: its record belongs
+If EAS published but the `tag` job failed, check the remote: a push can land
+just before a runner fails. If the tags did not move, the next daily run
+stops: [repair the tags](#repair-a-failed-tag-push) before retrying. Re-running the tag job alone fails on purpose: its record belongs
 to the earlier attempt.
 For a missing runtime tag (including updates predating this workflow),
 verify the platform, runtime, live group ID and commit against the release
