@@ -71,11 +71,12 @@ jobs:
       contents: write
       # Reads Deploy runs for the backend gate.
       actions: read
+    # Tokens sit only on the steps that use them, so checkout, the setup
+    # action and the candidate's install cannot read them (APP-1986).
+    # EXPO_TOKEN is the Expo account token (repository scope); the EAS
+    # `production` environment supplies the app's values, as for a production
+    # build. GH_TOKEN is for the backend gate's `gh api` calls.
     env:
-      # The Expo account token (repository scope); the EAS `production`
-      # environment supplies the app's values, as for a production build.
-      EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
-      GH_TOKEN: ${{ github.token }}
       APP_VARIANT: production
       CHANNEL: production
       SOURCE_CHANNEL: preview
@@ -88,6 +89,8 @@ jobs:
     steps:
       - name: Check Expo token
         working-directory: .
+        env:
+          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::PREVIEW_EXPO_TOKEN is not set. Store expo-token in Infisical and run pnpm env:apply preview --only github."
@@ -117,6 +120,8 @@ jobs:
       - name: Pick soaked commit
         id: soaked
         if: inputs.ref == ''
+        env:
+          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
         run: |
           # A failed EAS call must fail the run, not read as "nothing soaked".
           set -o pipefail
@@ -158,6 +163,10 @@ jobs:
         if: steps.hotfix.outputs.commit != '' || steps.soaked.outputs.commit != ''
         working-directory: .
         env:
+          # The gate reads Deploy runs with `gh api` and, on a daily run,
+          # reconciles the production tag against EAS.
+          GH_TOKEN: ${{ github.token }}
+          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
           HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
           COMMIT: ${{ steps.hotfix.outputs.commit || steps.soaked.outputs.commit }}
         run: node scripts/mobile-update-production.mjs gate
@@ -192,6 +201,7 @@ jobs:
         id: match
         if: steps.gate.outputs.ok == 'true'
         env:
+          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
           HOTFIX_REF: ${{ steps.hotfix.outputs.ref }}
         run: |
           set -o pipefail
@@ -227,6 +237,7 @@ jobs:
       - name: eas update
         if: steps.match.outputs.publish == 'true'
         env:
+          EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
           CANDIDATE_RUNTIME: ${{ steps.match.outputs.runtime }}
           HOTFIX_BASE: ${{ steps.gate.outputs.base }}
           # Source maps for updates are not uploaded yet (as on preview).

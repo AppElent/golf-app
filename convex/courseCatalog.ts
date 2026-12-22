@@ -1,8 +1,8 @@
 import { type LatLng, polygonCentroid } from "@fairway/core/geo";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { CATALOG, type CatalogCourse, geometryFor } from "./catalog";
-import { roundsOnCourse } from "./courses";
+import { retireOrDeleteTee, roundsOnCourse } from "./courses";
 
 /**
  * Write the committed course catalog (convex/catalog) into the database.
@@ -43,6 +43,7 @@ async function upsertCourse(
 ): Promise<{ courseId: Id<"courses">; created: boolean }> {
 	const fields = {
 		name: entry.name,
+		club: entry.club,
 		city: entry.city,
 		osmRelationId: entry.osmRelationId,
 		catalogKey: entry.key,
@@ -95,15 +96,6 @@ async function syncTees(
 		if (wanted.has(tee.name)) continue;
 		await retireOrDeleteTee(ctx, tee);
 	}
-}
-
-async function retireOrDeleteTee(ctx: MutationCtx, tee: Doc<"tees">) {
-	const used = await ctx.db
-		.query("rounds")
-		.withIndex("by_tee", (q) => q.eq("teeId", tee._id))
-		.first();
-	if (used) await ctx.db.patch(tee._id, { retired: true });
-	else await ctx.db.delete(tee._id);
 }
 
 async function syncHoles(

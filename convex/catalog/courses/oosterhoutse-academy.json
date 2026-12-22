@@ -1,6 +1,7 @@
 {
 	"key": "oosterhoutse-academy",
 	"name": "De Oosterhoutse Golf Club · Academy (par 3)",
+	"club": "De Oosterhoutse Golf Club",
 	"city": "Oosterhout",
 	"osmRelationId": 4458605,
 	"notes": "9 holes, all par 3. Stroke index: first-loop value from the card. Ratings are 9-hole values (2021); the oranje tee has no rating.",

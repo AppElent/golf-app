@@ -1,4 +1,5 @@
 import { formatTravelDistance } from "@fairway/core/format";
+import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -13,9 +14,10 @@ import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { useCurrentPosition } from "../../location/position/use-current-position";
+import { openInBrowser } from "../../profile/open-in-browser";
 import { useUnits } from "../../profile/use-units";
 import { RoundInProgress } from "../../rounds/components/round-in-progress";
-import { pickerCourses } from "./course-picker-model";
+import { pickerGroups } from "./course-picker-model";
 
 export function CoursePickerScreen() {
 	const router = useRouter();
@@ -30,9 +32,29 @@ export function CoursePickerScreen() {
 	const position = state.status === "ready" ? state.position : null;
 	const units = useUnits();
 	const homeCourseId = settings?.homeCourseId ?? null;
-	const rows = courses
-		? pickerCourses(courses, { query, position, homeCourseId })
+	const groups = courses
+		? pickerGroups(courses, { query, position, homeCourseId })
 		: undefined;
+
+	// "Course not listed?": type its scorecard in on the web (APP-1251).
+	const newFromCard = (
+		<InsetList header={t.courses.notListed}>
+			<InsetRow
+				leading={{ symbol: "plus" }}
+				title={t.courses.newFromCard}
+				secondary={t.courses.newFromCardHint}
+				accent
+				external
+				accessibilityHint={t.profile.opensInBrowser}
+				onPress={() => {
+					void openInBrowser(NEW_SCORECARD_COURSE_URL, {
+						title: t.courses.newFromCard,
+						message: t.profile.browserFailed,
+					});
+				}}
+			/>
+		</InsetList>
+	);
 
 	if (active) {
 		return (
@@ -83,42 +105,76 @@ export function CoursePickerScreen() {
 				<AppText variant="footnote">{t.courses.locating}</AppText>
 			) : null}
 
-			{rows === undefined ? (
+			{groups === undefined ? (
 				<SkeletonList rows={4} />
 			) : courses?.length === 0 ? (
-				<EmptyState title={t.courses.empty} body={t.courses.emptyHint} />
-			) : rows.length === 0 ? (
-				<EmptyState
-					appearance="search"
-					body={fmt(t.courses.noMatch, { query })}
-				/>
+				<>
+					<EmptyState title={t.courses.empty} body={t.courses.emptyHint} />
+					{newFromCard}
+				</>
+			) : groups.yours.length + groups.others.length === 0 ? (
+				<>
+					<EmptyState
+						appearance="search"
+						body={fmt(t.courses.noMatch, { query })}
+					/>
+					{newFromCard}
+				</>
 			) : (
-				<InsetList header={position ? t.courses.nearby : t.courses.all}>
-					{rows.map((course) => (
-						<InsetRow
-							key={course._id}
-							leading={{
-								symbol:
-									course._id === homeCourseId ? "house.fill" : "flag.fill",
-							}}
-							title={course.name}
-							secondary={[
-								course._id === homeCourseId ? t.courses.home : null,
-								course.ownerId ? t.setup.myCopy : null,
-								course.city,
-							]
-								.filter(Boolean)
-								.join(" · ")}
-							value={
-								course.distanceMeters === null
-									? undefined
-									: formatTravelDistance(course.distanceMeters, units)
-							}
-							chevron
-							onPress={() => router.push(`/setup/${course._id}`)}
-						/>
-					))}
-				</InsetList>
+				<>
+					{groups.yours.length > 0 ? (
+						<InsetList header={t.courses.yours}>
+							{groups.yours.map((course) => (
+								<InsetRow
+									key={course._id}
+									leading={{
+										symbol:
+											course._id === homeCourseId ? "house.fill" : "flag.fill",
+									}}
+									title={course.name}
+									secondary={[
+										course._id === homeCourseId ? t.courses.home : null,
+										t.setup.myCourse,
+										course.city,
+									]
+										.filter(Boolean)
+										.join(" · ")}
+									chevron
+									onPress={() => router.push(`/setup/${course._id}`)}
+								/>
+							))}
+						</InsetList>
+					) : null}
+					{groups.others.length > 0 ? (
+						<InsetList header={position ? t.courses.nearby : t.courses.all}>
+							{groups.others.map((course) => (
+								<InsetRow
+									key={course._id}
+									leading={{
+										symbol:
+											course._id === homeCourseId ? "house.fill" : "flag.fill",
+									}}
+									title={course.name}
+									secondary={[
+										course._id === homeCourseId ? t.courses.home : null,
+										course.ownerId ? t.setup.myCopy : null,
+										course.city,
+									]
+										.filter(Boolean)
+										.join(" · ")}
+									value={
+										course.distanceMeters === null
+											? undefined
+											: formatTravelDistance(course.distanceMeters, units)
+									}
+									chevron
+									onPress={() => router.push(`/setup/${course._id}`)}
+								/>
+							))}
+						</InsetList>
+					) : null}
+					{newFromCard}
+				</>
 			)}
 		</ScrollView>
 	);

@@ -1,4 +1,15 @@
 import { MAX_SUGGESTION_LENGTH } from "@fairway/core/course-suggestion";
+import {
+	detailIssues,
+	isScorecardCourse,
+	MAX_SCORECARD_COURSES,
+	type Scorecard,
+	type ScorecardIssue,
+	sameClub,
+	scorecardIssues,
+	teeColor,
+	teeRowName,
+} from "@fairway/core/scorecard";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -12,8 +23,11 @@ import { deleteRoundData } from "./rounds";
 
 /**
  * Courses come from the catalog (convex/catalog, read-only, everyone sees
- * them) or are a user's own copy of one (`ownerId`, private, editable).
- * Corrections to the catalog go through `suggest`, not through edits.
+ * them), are a user's own copy of one (`ownerId` and `forkedFrom`, private,
+ * editable), or a course the user typed in from a scorecard (`ownerId`
+ * without `forkedFrom`, APP-1251). Corrections to the catalog go through
+ * `suggest`, not through edits; a scorecard course is offered for the catalog
+ * with a `new-course` suggestion.
  */
 
 /** The tables whose rows belong to one course: copied and deleted with it. */
@@ -39,6 +53,30 @@ async function requireOwnCourse(
 	}
 	if (course.ownerId !== userId) throw new Error("Course not found.");
 	return course;
+}
+
+/** A copy the per-field editor may change: never a scorecard course, which
+ *  saves its whole card at once through `saveScorecard`. */
+async function requireOwnCopy(
+	ctx: QueryCtx,
+	courseId: Id<"courses">,
+): Promise<Doc<"courses">> {
+	const course = await requireOwnCourse(ctx, courseId);
+	if (isScorecardCourse(course)) {
+		throw new Error("Save a scorecard course from its card.");
+	}
+	return course;
+}
+
+/** A tee no round uses is deleted; one a round uses is retired, kept for
+ *  that round's history. */
+export async function retireOrDeleteTee(ctx: MutationCtx, tee: Doc<"tees">) {
+	const used = await ctx.db
+		.query("rounds")
+		.withIndex("by_tee", (q) => q.eq("teeId", tee._id))
+		.first();
+	if (used) await ctx.db.patch(tee._id, { retired: true });
+	else await ctx.db.delete(tee._id);
 }
 
 /** Every round played on the course (rounds reach a course through its tees). */
@@ -117,8 +155,12 @@ export const get = query({
 				.withIndex("by_course", (q) => q.eq("courseId", courseId))
 				.collect(),
 		]);
+		const suggested = isScorecardCourse(course)
+			? (await openNewCourseSuggestion(ctx, course)) !== null
+			: undefined;
 		return {
 			course,
+			suggested,
 			tees: tees.filter((t) => !t.retired),
 			holes: holes
 				.filter((h) => !h.retired)
@@ -138,6 +180,7 @@ export const fork = mutation({
 			throw new Error("Course not found.");
 		const copyId = await ctx.db.insert("courses", {
 			name: name?.trim() || source.name,
+			club: source.club,
 			city: source.city,
 			location: source.location,
 			osmRelationId: source.osmRelationId,
@@ -165,7 +208,7 @@ export const updateMeta = mutation({
 		city: v.optional(v.string()),
 	},
 	handler: async (ctx, { courseId, name, city }) => {
-		await requireOwnCourse(ctx, courseId);
+		await requireOwnCopy(ctx, courseId);
 		const patch: { name?: string; city?: string } = {};
 		if (name !== undefined) patch.name = name;
 		if (city !== undefined) patch.city = city;
@@ -183,7 +226,7 @@ export const upsertTee = mutation({
 		slopeRating: v.number(),
 	},
 	handler: async (ctx, { teeId, ...fields }) => {
-		await requireOwnCourse(ctx, fields.courseId);
+		await requireOwnCopy(ctx, fields.courseId);
 		if (teeId) {
 			const tee = await ctx.db.get(teeId);
 			if (!tee || tee.courseId !== fields.courseId) {
@@ -209,7 +252,7 @@ export const upsertHole = mutation({
 	handler: async (ctx, { holeId, par, strokeIndex }) => {
 		const hole = await ctx.db.get(holeId);
 		if (!hole) throw new Error("Hole not found.");
-		await requireOwnCourse(ctx, hole.courseId);
+		await requireOwnCopy(ctx, hole.courseId);
 		await ctx.db.patch(holeId, {
 			...(par !== undefined && { par: par ?? undefined }),
 			...(strokeIndex !== undefined && {
@@ -220,28 +263,35 @@ export const upsertHole = mutation({
 });
 
 /**
- * Delete one of the user's own copies (never a catalog course). Refused while
- * an active round is on it. A copy finished rounds were played on is retired
- * instead: hidden from the list and new rounds, kept for their history.
+ * Delete one of the user's own courses (never a catalog course). Refused while
+ * an active round is on it. A course finished rounds were played on is retired
+ * instead: hidden from the list and new rounds, kept for their history. Its
+ * open new-course suggestion is withdrawn.
  */
 export const remove = mutation({
 	args: { courseId: v.id("courses") },
 	handler: async (ctx, { courseId }) => {
-		await requireOwnCourse(ctx, courseId);
-		const all = await roundsOnCourse(ctx, courseId);
-		// A simulation keeps nothing worth a course: it goes with the course.
-		await Promise.all(
-			all.filter((r) => r.simulated).map((r) => deleteRoundData(ctx, r._id)),
-		);
-		const rounds = all.filter((r) => !r.simulated);
-		if (rounds.some((r) => r.status === "active")) {
-			// Clients map the code to their own copy (web course editor).
-			throw new ConvexError({ code: "courseInActiveRound" });
-		}
-		if (rounds.length > 0) await ctx.db.patch(courseId, { retired: true });
-		else await deleteCourseData(ctx, courseId);
+		const course = await requireOwnCourse(ctx, courseId);
+		await removeOwnCourse(ctx, course);
 	},
 });
+
+async function removeOwnCourse(ctx: MutationCtx, course: Doc<"courses">) {
+	const all = await roundsOnCourse(ctx, course._id);
+	const rounds = all.filter((r) => !r.simulated);
+	if (rounds.some((r) => r.status === "active")) {
+		// Clients map the code to their own copy (web course editor).
+		throw new ConvexError({ code: "courseInActiveRound" });
+	}
+	// A simulation keeps nothing worth a course: it goes with the course.
+	await Promise.all(
+		all.filter((r) => r.simulated).map((r) => deleteRoundData(ctx, r._id)),
+	);
+	const suggestion = await openNewCourseSuggestion(ctx, course);
+	if (suggestion) await ctx.db.delete(suggestion._id);
+	if (rounds.length > 0) await ctx.db.patch(course._id, { retired: true });
+	else await deleteCourseData(ctx, course._id);
+}
 
 /**
  * Suggest a correction to a catalog course ("hole 7 is par 4", "the yellow
@@ -261,7 +311,9 @@ export const suggest = mutation({
 		// Suggestions on a copy are about the catalog course it came from.
 		const isCopy = course.ownerId !== undefined;
 		const catalogId = isCopy ? course.forkedFrom : course._id;
-		if (!catalogId) {
+		// A copy of a user's own course has no catalog course behind it.
+		const catalog = catalogId ? await ctx.db.get(catalogId) : null;
+		if (!catalogId || !catalog || catalog.ownerId !== undefined) {
 			throw new Error("Only catalog courses take suggestions.");
 		}
 		const text = message.trim();
@@ -273,11 +325,307 @@ export const suggest = mutation({
 		}
 		return await ctx.db.insert("courseSuggestions", {
 			courseId: catalogId,
+			kind: "correction",
 			userId,
 			message: text,
 			forkId: isCopy ? course._id : undefined,
 			status: "open",
 			createdAt: Date.now(),
 		});
+	},
+});
+
+// --- Scorecard courses (APP-1251) ---------------------------------------
+
+const rating = v.object({ courseRating: v.number(), slopeRating: v.number() });
+// SCORECARD_TEES' markers.
+const teeMarker = v.union(
+	v.literal("white"),
+	v.literal("yellow"),
+	v.literal("blue"),
+	v.literal("red"),
+	v.literal("orange"),
+);
+const scorecardTee = v.object({
+	marker: teeMarker,
+	men: v.optional(rating),
+	women: v.optional(rating),
+});
+const scorecardHole = v.object({
+	number: v.number(),
+	par: v.optional(v.number()),
+	strokeIndex: v.optional(v.number()),
+	lengths: v.record(v.string(), v.number()),
+});
+
+/** The card breaks a rule: the client shows each issue at its field. */
+function refuse(issues: ScorecardIssue[]): never {
+	throw new ConvexError({
+		code: "invalidScorecard",
+		issues,
+	});
+}
+
+/** The user's scorecard course, if the signed-in user owns it. */
+async function requireOwnScorecardCourse(
+	ctx: QueryCtx,
+	courseId: Id<"courses">,
+): Promise<Doc<"courses">> {
+	const course = await requireOwnCourse(ctx, courseId);
+	if (!isScorecardCourse(course)) {
+		throw new Error("This is not a course typed in from a scorecard.");
+	}
+	if (course.retired) throw new Error("This course was deleted.");
+	return course;
+}
+
+async function openNewCourseSuggestion(ctx: QueryCtx, course: Doc<"courses">) {
+	if (course.ownerId === undefined) return null;
+	const ownerId = course.ownerId;
+	const mine = await ctx.db
+		.query("courseSuggestions")
+		.withIndex("by_user", (q) => q.eq("userId", ownerId))
+		.collect();
+	return (
+		mine.find(
+			(s) =>
+				s.courseId === course._id &&
+				s.kind === "new-course" &&
+				s.status === "open",
+		) ?? null
+	);
+}
+
+function newCourseMessage(
+	course: Pick<Doc<"courses">, "club" | "name" | "city">,
+) {
+	return `New course from a scorecard: ${course.club ?? ""} · ${course.name}, ${course.city ?? ""}`;
+}
+
+async function fileNewCourseSuggestion(
+	ctx: MutationCtx,
+	course: Doc<"courses">,
+	userId: string,
+) {
+	if (await openNewCourseSuggestion(ctx, course)) return;
+	await ctx.db.insert("courseSuggestions", {
+		courseId: course._id,
+		kind: "new-course",
+		userId,
+		message: newCourseMessage(course),
+		status: "open",
+		createdAt: Date.now(),
+	});
+}
+
+/**
+ * Make a course from a club's scorecard: owner-only, with its numbered holes
+ * and no tees yet. `suggest` also offers it for the catalog.
+ */
+export const create = mutation({
+	args: {
+		name: v.string(),
+		club: v.string(),
+		city: v.string(),
+		holeCount: v.union(v.literal(9), v.literal(18)),
+		suggest: v.boolean(),
+	},
+	handler: async (ctx, { holeCount, suggest: suggestIt, ...text }) => {
+		const userId = await getUserId(ctx);
+		const issues = detailIssues(text);
+		if (issues.length > 0) refuse(issues);
+		const own = await ctx.db
+			.query("courses")
+			.withIndex("by_owner", (q) => q.eq("ownerId", userId))
+			.collect();
+		const kept = own.filter((c) => isScorecardCourse(c) && !c.retired);
+		if (kept.length >= MAX_SCORECARD_COURSES) {
+			throw new ConvexError({ code: "tooManyCourses" });
+		}
+		const courseId = await ctx.db.insert("courses", {
+			name: text.name.trim(),
+			club: text.club.trim(),
+			city: text.city.trim(),
+			ownerId: userId,
+		});
+		for (let number = 1; number <= holeCount; number++) {
+			await ctx.db.insert("holes", { courseId, number, ref: String(number) });
+		}
+		if (suggestIt) {
+			const course = await ctx.db.get(courseId);
+			if (course) await fileNewCourseSuggestion(ctx, course, userId);
+		}
+		return courseId;
+	},
+});
+
+/**
+ * Save a scorecard course's whole card: details, tees and holes in one
+ * transaction. An incomplete card saves; a card that breaks a rule is
+ * refused with every issue. A removed tee a round used is retired.
+ */
+export const saveScorecard = mutation({
+	args: {
+		courseId: v.id("courses"),
+		name: v.string(),
+		club: v.string(),
+		city: v.string(),
+		tees: v.array(scorecardTee),
+		holes: v.array(scorecardHole),
+	},
+	handler: async (ctx, { courseId, ...card }) => {
+		const course = await requireOwnScorecardCourse(ctx, courseId);
+		const [teeRows, holeRows] = await Promise.all([
+			ctx.db
+				.query("tees")
+				.withIndex("by_course", (q) => q.eq("courseId", courseId))
+				.collect(),
+			ctx.db
+				.query("holes")
+				.withIndex("by_course", (q) => q.eq("courseId", courseId))
+				.collect(),
+		]);
+		const current = holeRows.filter((h) => !h.retired);
+		const issues = scorecardIssues(card as Scorecard, current.length);
+		if (issues.length > 0) refuse(issues);
+
+		const details = {
+			name: card.name.trim(),
+			club: card.club.trim(),
+			city: card.city.trim(),
+		};
+		await ctx.db.patch(course._id, details);
+		// An open suggestion names the course as it is now.
+		const suggestion = await openNewCourseSuggestion(ctx, course);
+		if (suggestion) {
+			await ctx.db.patch(suggestion._id, {
+				message: newCourseMessage(details),
+			});
+		}
+
+		const wanted = card.tees.flatMap((tee) =>
+			(["men", "women"] as const).flatMap((gender) => {
+				const r = tee[gender];
+				return r
+					? [
+							{
+								name: teeRowName(tee.marker, gender),
+								color: teeColor(tee.marker),
+								marker: tee.marker,
+								courseRating: r.courseRating,
+								slopeRating: r.slopeRating,
+							},
+						]
+					: [];
+			}),
+		);
+		for (const tee of wanted) {
+			const match = teeRows.find((t) => t.name === tee.name);
+			if (match) await ctx.db.patch(match._id, { ...tee, retired: undefined });
+			else await ctx.db.insert("tees", { courseId, ...tee });
+		}
+		const names = new Set(wanted.map((t) => t.name));
+		for (const tee of teeRows) {
+			if (!names.has(tee.name) && !tee.retired) {
+				await retireOrDeleteTee(ctx, tee);
+			}
+		}
+
+		const first = card.tees[0]?.marker;
+		for (const hole of card.holes) {
+			const row = current.find((h) => h.number === hole.number);
+			if (!row) continue;
+			const lengths = Object.keys(hole.lengths).length
+				? hole.lengths
+				: undefined;
+			await ctx.db.patch(row._id, {
+				par: hole.par,
+				strokeIndex: hole.strokeIndex,
+				lengths,
+				lengthMeters: first ? hole.lengths[first] : undefined,
+			});
+		}
+	},
+});
+
+/** Offer, or withdraw, the user's scorecard course for the catalog. */
+export const setSuggested = mutation({
+	args: { courseId: v.id("courses"), suggested: v.boolean() },
+	handler: async (ctx, { courseId, suggested }) => {
+		const course = await requireOwnScorecardCourse(ctx, courseId);
+		if (suggested) {
+			await fileNewCourseSuggestion(ctx, course, course.ownerId as string);
+			return;
+		}
+		const open = await openNewCourseSuggestion(ctx, course);
+		if (open) await ctx.db.delete(open._id);
+	},
+});
+
+/** Catalog courses that are the same club, with the same number of holes. */
+async function catalogVersions(ctx: QueryCtx, course: Doc<"courses">) {
+	const club = course.club ?? course.name;
+	const holes = await ctx.db
+		.query("holes")
+		.withIndex("by_course", (q) => q.eq("courseId", course._id))
+		.collect();
+	const holeCount = holes.filter((h) => !h.retired).length;
+	const catalog = await ctx.db
+		.query("courses")
+		.withIndex("by_owner", (q) => q.eq("ownerId", undefined))
+		.collect();
+	const sameNamed = catalog.filter((c) => sameClub(club, c.club ?? c.name));
+	const counted = await Promise.all(
+		sameNamed.map(async (c) => {
+			const rows = await ctx.db
+				.query("holes")
+				.withIndex("by_course", (q) => q.eq("courseId", c._id))
+				.collect();
+			return { c, count: rows.filter((h) => !h.retired).length };
+		}),
+	);
+	return counted.filter((x) => x.count === holeCount).map((x) => x.c);
+}
+
+/**
+ * The catalog version of the user's scorecard course, once the catalog has
+ * the same club: "Overstappen naar de kaartversie". Null when there is none,
+ * or for anyone but the owner.
+ */
+export const mapVersion = query({
+	args: { courseId: v.id("courses") },
+	handler: async (ctx, { courseId }) => {
+		const userId = await getOptionalUserId(ctx);
+		const course = await ctx.db.get(courseId);
+		if (!course || !userId || course.ownerId !== userId) return null;
+		if (!isScorecardCourse(course) || course.retired) return null;
+		const [first] = await catalogVersions(ctx, course);
+		return first
+			? { _id: first._id, name: first.name, city: first.city ?? null }
+			: null;
+	},
+});
+
+/**
+ * Play the catalog version from now on: the scorecard course leaves the list
+ * (deleted, or retired when finished rounds used it) and a home course on it
+ * moves along. Past rounds keep their course. Refused during a round on it.
+ */
+export const switchToCatalog = mutation({
+	args: { courseId: v.id("courses"), catalogId: v.id("courses") },
+	handler: async (ctx, { courseId, catalogId }) => {
+		const course = await requireOwnScorecardCourse(ctx, courseId);
+		const versions = await catalogVersions(ctx, course);
+		if (!versions.some((c) => c._id === catalogId)) {
+			throw new Error("That course is not this club's catalog version.");
+		}
+		await removeOwnCourse(ctx, course);
+		const settings = await ctx.db
+			.query("userSettings")
+			.withIndex("by_user", (q) => q.eq("userId", course.ownerId as string))
+			.first();
+		if (settings?.homeCourseId === courseId) {
+			await ctx.db.patch(settings._id, { homeCourseId: catalogId });
+		}
 	},
 });

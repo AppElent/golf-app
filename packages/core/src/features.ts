@@ -292,11 +292,11 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["web"],
 		reason:
-			"Authoring courses (copies of catalog courses, tees, holes) is the web's job (ADR 0001); the phone only picks a course to play.",
+			"Authoring courses (copies of catalog courses, scorecard courses, tees, holes) is the web's job (ADR 0001); the phone only picks a course to play and links here to add one.",
 		layout: "large-screen",
 		layoutReason:
 			"Editing a course's tees and holes, and later its geometry on a map, needs a large screen and a keyboard.",
-		routes: { web: ["courses.index", "courses.$courseId.edit"] },
+		routes: { web: ["courses.index", "courses.new", "courses.$courseId.edit"] },
 	},
 	{
 		id: "course-suggestion",

@@ -1,13 +1,16 @@
 import { MAX_SUGGESTION_LENGTH } from "@fairway/core/course-suggestion";
+import { isScorecardCourse } from "@fairway/core/scorecard";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { ConfirmPanel } from "../components/ConfirmPanel";
 import { FIELD, SURFACE } from "../components/classes";
 import { Page, PageNote, PageTitle, SectionTitle } from "../components/Page";
+import { ScorecardEditor } from "../components/ScorecardEditor";
 
 export const Route = createFileRoute("/courses/$courseId/edit")({
 	component: CourseEditor,
@@ -28,7 +31,7 @@ function CourseEditor() {
 	if (data === undefined) {
 		return <PageNote>Loading…</PageNote>;
 	}
-	if (data === null) {
+	if (data === null || data.course.retired) {
 		return <PageNote>Course not found.</PageNote>;
 	}
 
@@ -45,9 +48,26 @@ function CourseEditor() {
 		navigate({ to: "/courses/$courseId/edit", params: { courseId: copyId } });
 	};
 
+	const trail = (
+		<Breadcrumbs
+			trail={[{ label: "Courses", link: { to: "/courses" } }]}
+			current={course.name}
+		/>
+	);
+
+	if (isScorecardCourse(course)) {
+		return (
+			<Page>
+				{trail}
+				<ScorecardEditor key={course._id} data={data} />
+			</Page>
+		);
+	}
+
 	if (isCatalog) {
 		return (
 			<Page>
+				{trail}
 				<PageTitle>{course.name}</PageTitle>
 				<p className="mt-1 max-w-prose text-label text-moss">
 					Catalog course — checked against the club's scorecard and kept the
@@ -96,6 +116,7 @@ function CourseEditor() {
 
 	return (
 		<Page>
+			{trail}
 			<PageTitle>Edit my copy</PageTitle>
 			<p className="mt-1 max-w-prose text-label text-moss">
 				Only you see this copy. Changes here don't touch the catalog — suggest

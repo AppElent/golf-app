@@ -1,6 +1,7 @@
 {
 	"key": "welderen-par3",
 	"name": "Golfbaan Landgoed Welderen · Par 3-4 baan",
+	"club": "Golfbaan Landgoed Welderen",
 	"city": "Elst",
 	"osmRelationId": 901850,
 	"notes": "9 holes. Stroke index: the first-loop value from the card (pairs like 17/18). Ratings are 9-hole values (2023). Hole data from the 2016 card, its M and L columns as the geel and rood tees.",

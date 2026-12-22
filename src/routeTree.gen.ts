@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as WhatsNewRouteImport } from './routes/whats-new'
 import { Route as CoursesIndexRouteImport } from './routes/courses.index'
+import { Route as CoursesNewRouteImport } from './routes/courses.new'
 import { Route as CoursesCourseIdEditRouteImport } from './routes/courses.$courseId.edit'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const CoursesIndexRoute = CoursesIndexRouteImport.update({
   path: '/courses/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CoursesNewRoute = CoursesNewRouteImport.update({
+  id: '/courses/new',
+  path: '/courses/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CoursesCourseIdEditRoute = CoursesCourseIdEditRouteImport.update({
   id: '/courses/$courseId/edit',
   path: '/courses/$courseId/edit',
@@ -45,6 +51,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/profile': typeof ProfileRoute
   '/whats-new': typeof WhatsNewRoute
+  '/courses/new': typeof CoursesNewRoute
   '/courses/': typeof CoursesIndexRoute
   '/courses/$courseId/edit': typeof CoursesCourseIdEditRoute
 }
@@ -52,6 +59,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/profile': typeof ProfileRoute
   '/whats-new': typeof WhatsNewRoute
+  '/courses/new': typeof CoursesNewRoute
   '/courses': typeof CoursesIndexRoute
   '/courses/$courseId/edit': typeof CoursesCourseIdEditRoute
 }
@@ -60,20 +68,33 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/profile': typeof ProfileRoute
   '/whats-new': typeof WhatsNewRoute
+  '/courses/new': typeof CoursesNewRoute
   '/courses/': typeof CoursesIndexRoute
   '/courses/$courseId/edit': typeof CoursesCourseIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/profile' | '/whats-new' | '/courses/' | '/courses/$courseId/edit'
+    | '/'
+    | '/profile'
+    | '/whats-new'
+    | '/courses/new'
+    | '/courses/'
+    | '/courses/$courseId/edit'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/profile' | '/whats-new' | '/courses' | '/courses/$courseId/edit'
+  to:
+    | '/'
+    | '/profile'
+    | '/whats-new'
+    | '/courses/new'
+    | '/courses'
+    | '/courses/$courseId/edit'
   id:
     | '__root__'
     | '/'
     | '/profile'
     | '/whats-new'
+    | '/courses/new'
     | '/courses/'
     | '/courses/$courseId/edit'
   fileRoutesById: FileRoutesById
@@ -82,6 +103,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ProfileRoute: typeof ProfileRoute
   WhatsNewRoute: typeof WhatsNewRoute
+  CoursesNewRoute: typeof CoursesNewRoute
   CoursesIndexRoute: typeof CoursesIndexRoute
   CoursesCourseIdEditRoute: typeof CoursesCourseIdEditRoute
 }
@@ -116,6 +138,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CoursesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/courses/new': {
+      id: '/courses/new'
+      path: '/courses/new'
+      fullPath: '/courses/new'
+      preLoaderRoute: typeof CoursesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/courses/$courseId/edit': {
       id: '/courses/$courseId/edit'
       path: '/courses/$courseId/edit'
@@ -130,6 +159,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ProfileRoute: ProfileRoute,
   WhatsNewRoute: WhatsNewRoute,
+  CoursesNewRoute: CoursesNewRoute,
   CoursesIndexRoute: CoursesIndexRoute,
   CoursesCourseIdEditRoute: CoursesCourseIdEditRoute,
 }

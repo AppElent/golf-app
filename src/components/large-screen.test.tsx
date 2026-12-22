@@ -40,6 +40,7 @@ describe("large-screen routes", () => {
 		expect([...LARGE_SCREEN_ROUTE_FILES].sort()).toEqual([
 			"courses.$courseId.edit",
 			"courses.index",
+			"courses.new",
 		]);
 	});
 
@@ -74,7 +75,11 @@ describe("large-screen routes", () => {
 		const wide = routeFiles
 			.filter(({ id }) => isLargeScreenRoute(id as string))
 			.map(({ id }) => id);
-		expect(wide.sort()).toEqual(["/courses/", "/courses/$courseId/edit"]);
+		expect(wide.sort()).toEqual([
+			"/courses/",
+			"/courses/$courseId/edit",
+			"/courses/new",
+		]);
 		expect(isLargeScreenRoute("__root__")).toBe(false);
 	});
 });
