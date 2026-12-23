@@ -9,18 +9,22 @@ approved: 2026-12-23
 
 Visual reference: [no-map-yet_final.html](no-map-yet_final.html) (screenshots
 in [`screens/`](screens/), `no-map-yet_*.png`). Data:
-`courses.greensMapped` ([datamodel.md § 1](datamodel.md#1-geometry-storage)).
+`courses.holesMapped` ([datamodel.md § 1](datamodel.md#1-geometry-storage)).
 
 ## Rule
 
-A **catalog** course (no `ownerId`) with `greensMapped === 0` has no map yet.
-`greensMapped` absent (a deployment before APP-2063) means unknown: no tag.
-A course with at least one mapped green has a map; holes without one keep the
-existing per-hole "No map for this hole". Scorecard courses keep their own
+A **catalog** course (no `ownerId`) with `holesMapped === 0` has no map yet.
+`holesMapped` counts holes whose geometry gives `holeAnchors` (a green polygon,
+or a hole line whose end stands in for the green): the same test Play uses to
+draw a hole, so a hole Play can draw never counts as unmapped. `holesMapped`
+absent (a deployment before APP-2063) means unknown: no tag. A course with at
+least one drawable hole has a map; holes without one keep the existing per-hole
+"No map for this hole". An intentionally unmapped catalog course (no
+`osmRelationId`) has `holesMapped: 0`. Scorecard courses keep their own
 "Mijn baan · Geen kaart" and "Baan zonder kaart", unchanged.
 
-The rule lives in `@fairway/core` as `hasNoMapYet(course)`, used by the picker,
-round setup and Play.
+The rule lives in `@fairway/core` as `hasNoMapYet(course)`, used by the picker
+and Play.
 
 ## States
 
@@ -48,9 +52,9 @@ it again on the first hole.
 
 - Picker: `course-picker-screen.tsx`, the `secondary` array of the "others"
   rows gains `hasNoMapYet(course) ? t.courses.noMapYet : null` after the home
-  label. `courses.list` returns `greensMapped`.
+  label. `courses.list` returns `holesMapped`.
 - Play: `PlayNoMap` gets a `variant: "hole" | "scorecard" | "noMapYet"` in place
   of the `scorecard` boolean; the round screen picks `noMapYet` from the
   round's course.
 - Tests: `course-picker-model.test.ts` (or a core test) for `hasNoMapYet`:
-  catalog with 0, catalog with 1+, catalog without the field, user course.
+  catalog with 0, catalog with 1+, catalog without the field, user course; and in core, a line-only hole counts as mapped.

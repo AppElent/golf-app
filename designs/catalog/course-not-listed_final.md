@@ -37,8 +37,8 @@ Platform: the phone app (iOS and Android). The web keeps its scorecard form
 | Form, prefilled | Club filled, map on the current location at ~1 km span, Send enabled (b1). |
 | Form, empty, location off or denied | Club empty, Send disabled, map on the Netherlands (whole country), hint names zooming in (b2). The locate button asks for permission when it is undetermined; when denied, it opens Settings. |
 | Form, with photo | Thumbnail, file name, "Remove" (b3). |
-| Sending | Send shows a spinner and is disabled; fields stay editable but a second send is blocked. The photo uploads first, then `suggestMissing`. |
-| Send failed | Inline error under the form, everything kept (b4). Retry is Send again; an uploaded photo is reused. |
+| Sending | Send shows a spinner and is disabled; fields stay editable but a second send is blocked. The photo uploads first (`POST /suggestions/photo`), then `suggestMissing` with the draft's `submissionKey`. |
+| Send failed | Inline error under the form, everything kept (b4). Retry is Send again with the same `submissionKey`; an uploaded photo is reused. If the first send did arrive, the retry returns that suggestion and shows Sent. |
 | Server refusal | `ConvexError` code shown at its field: club too long or empty, location outside the Netherlands, too many open suggestions, photo too large or not an image. |
 | Sent | Confirmation screen with Done; replaces the form in the stack, so Back returns to the picker (c1, c2). |
 | Cancel, clean | Closes at once. |
@@ -84,8 +84,9 @@ in, tot 80 tekens." / "Enter the club's name, up to 80 characters."),
 `suggestionLocation` ("Zet de speld op een club in Nederland." / "Put the pin on a
 club in the Netherlands."), `suggestionLimit` ("Je hebt al 5 clubs doorgegeven die
 we nog bekijken." / "You already have 5 clubs waiting for review."),
-`suggestionPhoto` ("Deze foto past niet. Kies een foto tot 10 MB." / "This photo
-doesn't fit. Choose a photo up to 10 MB.").
+`suggestionPhoto` ("Deze foto past niet. Kies een andere foto." / "This photo
+doesn't fit. Choose another photo."): wrong type or over 3 MB after resizing,
+which a normal phone photo never reaches.
 
 ## Bindings
 
@@ -100,12 +101,15 @@ doesn't fit. Choose a photo up to 10 MB.").
   stores the centre. Height 190 pt; 160 pt from `STACK_FONT_SCALE`. The map's own
   legal link stays visible.
 - Photo: `expo-image-picker` `launchCameraAsync` / `launchImageLibraryAsync`,
-  `quality: 0.7`, then resize to a long edge of 2048 px before upload; upload
-  with `fetch(uploadUrl, { method: "POST", body: blob })`.
-- Mutations: `courses.suggestionUploadUrl`, `courses.suggestMissing`
+  then resize with `expo-image-manipulator` to a long edge of 2048 px, JPEG
+  quality 0.7, before upload;
+  upload as a `POST` to `<CONVEX_SITE_URL>/suggestions/photo` with the Clerk
+  token as `Authorization: Bearer …` and `Content-Type: image/jpeg`, which returns the `suggestionPhotos` id.
+- Mutation: `courses.suggestMissing`
   ([datamodel.md § 3](datamodel.md#3-course-suggestions-without-a-course)).
-- Draft: local screen state only (no persistence across app restarts); the
-  discard prompt guards Cancel, Back and the swipe (`usePreventRemove`).
+- Draft: local screen state only (no persistence across app restarts), with a
+  `submissionKey` (`Crypto.randomUUID()`) made once per draft; the discard
+  prompt guards Cancel, Back and the swipe (`usePreventRemove`).
 
 ## Open runtime questions
 

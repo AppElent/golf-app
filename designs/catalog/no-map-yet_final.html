@@ -27,7 +27,7 @@ width:375px;height:667px;border-radius:30px;background:var(--bg);color:var(--t);
 </style>
 <body>
 <h1>Nog geen kaart · final</h1>
-<p>APP-2060, gebouwd in APP-2066. Klein scherm (375 × 667). Een catalogusbaan waarvan geen enkele hole een green op OpenStreetMap heeft (<code>courses.greensMapped === 0</code>, <a href="datamodel.md">datamodel.md § 1</a>) krijgt in de kiezer “Nog geen kaart” en speelt van de scorekaart. Teksten: <a href="no-map-yet_final.md">no-map-yet_final.md</a>. Golfclub Spaarnwoude is hier een voorbeeld; de dekking is niet gemeten.</p>
+<p>APP-2060, gebouwd in APP-2066. Klein scherm (375 × 667). Een catalogusbaan waarvan Play geen enkele hole kan tekenen (<code>courses.holesMapped === 0</code>, <a href="datamodel.md">datamodel.md § 1</a>) krijgt in de kiezer “Nog geen kaart” en speelt van de scorekaart. Teksten: <a href="no-map-yet_final.md">no-map-yet_final.md</a>. Golfclub Spaarnwoude is hier een voorbeeld; de dekking is niet gemeten.</p>
 <div id="app"></div>
 <script>
 const ph=(h,c='')=>`<div class="ph ${c}"><div class="st"><span>9:41</span><span>5G ▮</span></div>${h}</div>`
@@ -38,7 +38,7 @@ const playCourse=`${title('Hole 1','Par 4 · HCP 9 · 352 m')}<div class="nm"><i
 const playHole=`${title('Hole 7','Par 3 · HCP 17 · 148 m')}<div class="nm"><i>▱</i><b>Geen kaart voor deze hole</b>De geometrie van deze hole ontbreekt in OpenStreetMap.</div><div class="cr">© OpenStreetMap-bijdragers</div><div class="bot"><div>Score hole 7 invoeren</div><div class="hud">⌖</div></div>`
 const playMap=`${title('Hole 6','Par 4 · HCP 3 · 371 m')}<div class="sat"></div><div class="cr">© OpenStreetMap-bijdragers</div><div class="bot"><div>Score hole 6 invoeren</div><div class="hud">⌖</div></div>`
 const S=[
-['picker','Kiezer','Het label staat in de tweede regel, net als “Mijn baan · Geen kaart” voor een eigen baan (APP-1251): geen nieuw component, VoiceOver leest het mee, en de afstand blijft rechts. Alleen een baan zonder één enkele green krijgt het; een baan met een paar ontbrekende greens niet (dat ziet Play per hole).',
+['picker','Kiezer','Het label staat in de tweede regel, net als “Mijn baan · Geen kaart” voor een eigen baan (APP-1251): geen nieuw component, VoiceOver leest het mee, en de afstand blijft rechts. Alleen een baan zonder één tekenbare hole krijgt het; een baan waar een paar holes ontbreken niet (dat ziet Play per hole).',
  [['a1','Kiezer, licht',ph(picker)],['a2','Kiezer, donker',ph(picker,'dark')],['a3','Grote tekst',ph(picker,'lg')]]],
 ['play','Play','Play heeft één palet voor licht en donker (DESIGN_SYSTEM.md, course palette). Een baan zonder kaart toont de bestaande lege staat met de tekst voor de hele baan; scoren werkt zoals altijd. Geen kaart, dus ook geen OSM-vermelding. Ter vergelijking: een gedeeltelijk gekarteerde baan houdt de melding per hole.',
  [['b1','Baan zonder kaart',ph(playCourse,'play')],['b2','Ter vergelijking: één hole zonder kaart (bestaat al)',ph(playHole,'play')],['b3','Ter vergelijking: hole met kaart',ph(playMap,'play')]]],
