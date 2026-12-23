@@ -51,6 +51,7 @@ const queries = (): Record<string, unknown> => ({
 let mockQueries = queries();
 jest.mock("../../../convex/query-cache", () => ({
 	useQuery: (query: string) => mockQueries[query],
+	useLiveQuery: (query: string) => mockQueries[query],
 }));
 // Home never asks for location; the tests have none.
 jest.mock("../../location/position/use-current-position", () => ({
@@ -424,6 +425,16 @@ describe("Home without a round in progress (APP-1247)", () => {
 		expect(screen.getByText("Home course")).toBeTruthy();
 		await fireEvent.press(next);
 		expect(mockPush.mock.calls).toEqual([["/setup/b"]]);
+	});
+
+	it("lets the golfer pick another course than the offered one", async () => {
+		mockQueries.courses = [course("b", "Bernardus")];
+		mockQueries.settings = { handicapIndex: 11.5, homeCourseId: "b" };
+		await render(inApp());
+		await fireEvent.press(
+			screen.getByRole("button", { name: "Choose another course" }),
+		);
+		expect(mockPush.mock.calls).toEqual([["/courses"]]);
 	});
 
 	it("asks for a course when there is no home course", async () => {

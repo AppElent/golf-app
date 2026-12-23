@@ -59,6 +59,7 @@ export function FirstRunScreen() {
 
 	const parsed = parseHandicapIndex(joinHandicapText(handicap));
 
+	/** Seen once it is finished or skipped: a run cut short comes back. */
 	function close() {
 		writePreference(PREFERENCE_KEYS.firstRunSeen, String(Date.now()));
 		router.back();
@@ -69,24 +70,25 @@ export function FirstRunScreen() {
 		else close();
 	}
 
-	/** Saves this step, then goes on; a failed save stays here. */
+	const canSave =
+		step === 0
+			? parsed.valid && parsed.value !== null
+			: step === 1
+				? courseId !== null
+				: bag !== null;
+
+	/**
+	 * Saves this step, then goes on; a failed save stays here. Only Skip goes
+	 * on without saving: the keyboard's return key must not pass a bad index.
+	 */
 	async function save() {
-		const write =
-			step === 0
-				? parsed.value === null
-					? null
-					: () => updateSettings({ handicapIndex: parsed.value })
-				: step === 1
-					? courseId
-						? () => updateSettings({ homeCourseId: courseId })
-						: null
-					: bag
-						? () => createPreset({ size: bag })
-						: null;
-		if (!write) return advance();
+		if (!canSave || saving) return;
 		setSaving(true);
 		try {
-			await write();
+			if (step === 0) await updateSettings({ handicapIndex: parsed.value });
+			else if (step === 1 && courseId)
+				await updateSettings({ homeCourseId: courseId });
+			else if (bag) await createPreset({ size: bag });
 			advance();
 		} catch (e) {
 			toast.error(convexErrorMessage(e, t.firstRun.saveError));
@@ -94,13 +96,6 @@ export function FirstRunScreen() {
 			setSaving(false);
 		}
 	}
-
-	const canSave =
-		step === 0
-			? parsed.valid && parsed.value !== null
-			: step === 1
-				? courseId !== null
-				: bag !== null;
 
 	return (
 		<FormScreen
@@ -221,7 +216,7 @@ function CourseChoice({
 	const { t } = useI18n();
 	const courses = useQuery(api.courses.list);
 	// Nearest first only when location is already allowed; never asks.
-	const { state } = useCurrentPosition();
+	const { state } = useCurrentPosition({ passive: true });
 	const [query, setQuery] = useState("");
 	if (courses === undefined) return <SkeletonList rows={4} />;
 	const matching = pickerCourses(courses, {

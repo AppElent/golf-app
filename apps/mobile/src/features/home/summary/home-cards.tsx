@@ -260,6 +260,7 @@ export function HandicapCard({
 	const { t, numbers } = useI18n();
 	const router = useRouter();
 	const styles = useThemedStyles(createStyles);
+	const stacked = useWindowDimensions().fontScale >= STACK_FONT_SCALE;
 	const wouldBe = wouldBeFromHistory(history ?? []);
 	const trend = differentialTrend(history ?? []).map((p) => p.differential);
 	const value = index === null ? t.home.handicapUnset : numbers.handicap(index);
@@ -283,6 +284,7 @@ export function HandicapCard({
 				style={({ pressed }) => [
 					styles.card,
 					styles.handicap,
+					stacked && styles.handicapStacked,
 					pressed && styles.pressedCard,
 				]}
 			>
@@ -300,7 +302,7 @@ export function HandicapCard({
 						>
 							{value}
 						</AppText>
-						<View style={styles.grow}>
+						<View style={stacked ? styles.stackedText : styles.grow}>
 							{would?.map((line) => (
 								<AppText key={line} variant="footnote">
 									{line}
@@ -403,6 +405,8 @@ const createStyles = (colors: Tokens) =>
 			alignItems: "center",
 			justifyContent: "center",
 		},
+		handicapStacked: { flexDirection: "column", alignItems: "flex-start" },
+		stackedText: { gap: 2 },
 		handicap: {
 			flexDirection: "row",
 			alignItems: "center",

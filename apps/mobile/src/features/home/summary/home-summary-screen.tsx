@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { api } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
-import { useQuery } from "../../../convex/query-cache";
+import { useLiveQuery, useQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
 import {
 	metrics,
@@ -61,7 +61,7 @@ export function HomeSummaryScreen() {
 	const courses = useQuery(api.courses.list);
 	const history = useQuery(api.rounds.history, { teamRounds: true });
 	// Never asks: a fix only when location is already allowed.
-	const { state: position } = useCurrentPosition();
+	const { state: position } = useCurrentPosition({ passive: true });
 	const update = useAppUpdate();
 	const confirm = useConfirm();
 	const toast = useToast();
@@ -78,8 +78,19 @@ export function HomeSummaryScreen() {
 					clubCount: clubs.length,
 				}
 			: null;
+	// The first run decides on live values only: a copy on disk from before
+	// setup on another phone must not open it over a set-up account.
+	const liveSettings = useLiveQuery(api.settings.get);
+	const liveClubs = useLiveQuery(api.clubs.list, {});
 	const { state: firstRun, seen: firstRunSeen } = useOpenFirstRun({
-		account,
+		account:
+			liveSettings && liveClubs
+				? {
+						handicapIndex: liveSettings.handicapIndex,
+						homeCourseId: liveSettings.homeCourseId,
+						clubCount: liveClubs.length,
+					}
+				: null,
 		active: active === undefined ? undefined : active !== null,
 	});
 	// The release notes wait while the first run may open over Home.
@@ -229,6 +240,12 @@ export function HomeSummaryScreen() {
 						label={t.home.startNewRound}
 						onPress={() => void onStartNew()}
 						loading={stopping}
+					/>
+				) : next?.kind === "start" ? (
+					// The suggestion is a shortcut, not the only way to a course.
+					<GhostButton
+						label={t.home.otherCourse}
+						onPress={() => router.push("/courses")}
 					/>
 				) : null}
 			</View>

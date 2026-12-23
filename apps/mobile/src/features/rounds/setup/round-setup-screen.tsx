@@ -610,22 +610,25 @@ function RoundSetupForm({
 				{players.length < MAX_PLAYERS && offered.length > 0 ? (
 					<InsetList header={t.setup.recentGuests}>
 						{offered.map((guest) => {
+							// The stored index, not a playing handicap: the tee may change.
 							const index =
 								guest.handicapIndex === null
-									? ""
-									: numbers.handicap(guest.handicapIndex);
+									? t.setup.noIndex
+									: fmt(t.setup.index, {
+											index: numbers.handicap(guest.handicapIndex),
+										});
+							const lastUsed = fmt(t.setup.lastUsed, {
+								date: new Date(guest.lastUsed).toLocaleDateString(
+									dateLocale(locale),
+									{ day: "numeric", month: "short" },
+								),
+							});
 							return (
 								<InsetRow
 									key={guest.name}
 									leading={{ initial: playerInitial(guest.name) }}
 									title={guest.name}
-									secondary={fmt(t.setup.lastUsed, {
-										date: new Date(guest.lastUsed).toLocaleDateString(
-											dateLocale(locale),
-											{ day: "numeric", month: "short" },
-										),
-									})}
-									value={playerValue(index)}
+									secondary={`${index} · ${lastUsed}`}
 									accessibilityHint={fmt(t.setup.addRecentGuest, {
 										name: guest.name,
 									})}

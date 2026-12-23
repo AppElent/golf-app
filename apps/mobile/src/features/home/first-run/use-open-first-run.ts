@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import {
 	PREFERENCE_KEYS,
 	readPreference,
-	writePreference,
 } from "../../../prefs/local-preference";
 import { shouldOpenFirstRun } from "../summary/home-model";
 
@@ -47,10 +46,10 @@ export function useOpenFirstRun({
 	useEffect(() => {
 		if (state !== "open" || !focused || opened) return;
 		opened = true;
-		// Seen as it opens, not as it closes: Home then mounts its checklist
-		// while still on screen. Under a full-screen modal iOS takes Home out
-		// of the window, and a SwiftUI list mounted there measures 0 high.
-		writePreference(PREFERENCE_KEYS.firstRunSeen, String(Date.now()));
+		// The first run stores "seen" when it is finished or skipped, so a run
+		// cut short comes back. Home counts it as seen now: it then mounts its
+		// checklist while still on screen. Under a full-screen modal iOS takes
+		// Home out of the window, and a SwiftUI list mounted there measures 0.
 		setSeen(true);
 		router.push("/first-run");
 	}, [state, focused, router]);

@@ -36,13 +36,14 @@ jest.mock("../../../prefs/local-preference", () => {
 });
 
 describe("opening the first run (APP-1247)", () => {
-	it("opens once for a new account, and marks it seen as it opens", async () => {
+	it("opens once for a new account, and stores nothing until it closes", async () => {
 		const { result, rerender } = await renderHook(
 			(props: Parameters<typeof useOpenFirstRun>[0]) => useOpenFirstRun(props),
 			{ initialProps: { account: newAccount, active: false } },
 		);
 		expect(mockPush.mock.calls).toEqual([["/first-run"]]);
-		expect(readPreference(PREFERENCE_KEYS.firstRunSeen)).not.toBeNull();
+		// A run cut short (the app killed) opens again on the next launch.
+		expect(readPreference(PREFERENCE_KEYS.firstRunSeen)).toBeNull();
 		// Home renders again at once, so its checklist mounts on screen.
 		expect(result.current).toEqual({ state: "closed", seen: true });
 		await act(() => rerender({ account: newAccount, active: false }));
