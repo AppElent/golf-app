@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { ConvexError } from "convex/values";
 import { router, Stack } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
-import { Text } from "react-native";
+import { Linking, Text } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
 import { SuggestClubScreen } from "./suggest-club-screen";
@@ -11,6 +11,10 @@ const mocks = {
 	suggest: jest.fn(),
 	upload: jest.fn(),
 	pick: jest.fn(),
+	confirm: jest.fn(),
+	request: jest.fn(),
+	openSettings: jest.fn(),
+	connection: { hasEverConnected: true, isWebSocketConnected: true },
 };
 
 jest.mock("../../../convex/api", () => {
@@ -18,7 +22,10 @@ jest.mock("../../../convex/api", () => {
 		jest.requireActual<typeof import("convex/server")>("convex/server");
 	return { api: anyApi };
 });
-jest.mock("convex/react", () => ({ useMutation: () => mocks.suggest }));
+jest.mock("convex/react", () => ({
+	useMutation: () => mocks.suggest,
+	useConvexConnectionState: () => mocks.connection,
+}));
 jest.mock("../../../convex/http-actions", () => ({
 	CONVEX_SITE_URL: "https://x.convex.site",
 	useConvexToken: () => async () => "token",
@@ -27,12 +34,12 @@ jest.mock("../../../ui/toast", () => ({
 	useToast: () => ({ error: jest.fn(), success: jest.fn() }),
 }));
 jest.mock("../../../ui/confirm-dialog", () => ({
-	useConfirm: () => async () => true,
+	useConfirm: () => mocks.confirm,
 }));
 jest.mock("../../location/position/use-current-position", () => ({
 	useCurrentPosition: () => ({
 		state: { status: "denied" },
-		request: jest.fn(),
+		request: mocks.request,
 	}),
 }));
 jest.mock("./scorecard-photo", () => ({
@@ -74,6 +81,11 @@ beforeEach(() => {
 	mocks.suggest.mockReset();
 	mocks.upload.mockReset();
 	mocks.pick.mockReset();
+	mocks.confirm.mockReset();
+	mocks.request.mockReset();
+	mocks.openSettings.mockReset();
+	mocks.connection = { hasEverConnected: true, isWebSocketConnected: true };
+	jest.spyOn(Linking, "openSettings").mockImplementation(mocks.openSettings);
 });
 
 async function open(club = "") {
@@ -150,4 +162,44 @@ it("tells a location-off user how to place the pin", async () => {
 			"Location is off. Zoom in and move the map until the pin is on the club.",
 		),
 	).toBeTruthy();
+});
+
+it("says offline at once rather than holding the send", async () => {
+	mocks.connection = { hasEverConnected: true, isWebSocketConnected: false };
+	await open("GC");
+	await act(async () => fireEvent.press(sendButton()));
+	expect(mocks.suggest).not.toHaveBeenCalled();
+	expect(
+		screen.getByText("Not sent. Check your connection and try again."),
+	).toBeTruthy();
+});
+
+it("gives up on a send Convex holds, so the user can resend", async () => {
+	jest.useFakeTimers();
+	try {
+		await open("GC");
+		mocks.suggest.mockReturnValueOnce(new Promise(() => {}));
+		await act(async () => fireEvent.press(sendButton()));
+		await act(async () => jest.advanceTimersByTime(15_000));
+		expect(
+			screen.getByText("Not sent. Check your connection and try again."),
+		).toBeTruthy();
+	} finally {
+		jest.useRealTimers();
+	}
+});
+
+it("opens Settings once location was refused for good", async () => {
+	await open();
+	mocks.request.mockResolvedValueOnce({ granted: false, canAskAgain: false });
+	await act(async () =>
+		fireEvent.press(screen.getByLabelText("Show my location")),
+	);
+	expect(mocks.openSettings).toHaveBeenCalled();
+
+	mocks.request.mockResolvedValueOnce({ granted: false, canAskAgain: true });
+	await act(async () =>
+		fireEvent.press(screen.getByLabelText("Show my location")),
+	);
+	expect(mocks.openSettings).toHaveBeenCalledTimes(1);
 });

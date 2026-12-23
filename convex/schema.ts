@@ -230,6 +230,7 @@ export default defineSchema({
 		createdAt: v.number(),
 	})
 		.index("by_user", ["userId"])
+		.index("by_user_kind_and_status", ["userId", "kind", "status"])
 		.index("by_user_and_key", ["userId", "submissionKey"]),
 
 	// A scorecard photo a signed-in user uploaded for a "Course not listed?"

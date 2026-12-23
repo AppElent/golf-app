@@ -3,6 +3,7 @@ import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
+import { holdShakeToReport } from "../../../monitoring/shake-to-report";
 
 /**
  * A scorecard photo from the camera or the library, resized on the phone to a
@@ -22,10 +23,17 @@ export async function pickScorecardPhoto(
 		mediaTypes: ["images"],
 		quality: 1,
 	};
-	const result =
-		source === "camera"
-			? await ImagePicker.launchCameraAsync(options)
-			: await ImagePicker.launchImageLibraryAsync(options);
+	// A shake while the picker is up is the picker's, not a bug report.
+	const release = holdShakeToReport();
+	let result: ImagePicker.ImagePickerResult;
+	try {
+		result =
+			source === "camera"
+				? await ImagePicker.launchCameraAsync(options)
+				: await ImagePicker.launchImageLibraryAsync(options);
+	} finally {
+		release();
+	}
 	const asset = result.canceled ? null : result.assets[0];
 	if (!asset) return null;
 	const context = ImageManipulator.manipulate(asset.uri);

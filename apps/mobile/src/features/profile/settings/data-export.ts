@@ -7,8 +7,10 @@ import {
 	serializeExport,
 } from "@fairway/core/data-export";
 import { Directory, File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 import { share } from "../../../monitoring/native-presentation";
+import { holdShakeToReport } from "../../../monitoring/shake-to-report";
 
 /**
  * "Export my data" (features.ts `data-export`): builds the JSON file from
@@ -27,17 +29,26 @@ export async function shareDataExport(
 		await collectExport(fetchPage, now),
 		fetchPhoto,
 	);
-	const text = serializeExport(data);
-	// React Native's Android share takes text only, not a file.
-	if (Platform.OS === "android") {
-		await share({ message: text });
-		return;
-	}
 	const dir = new Directory(Paths.cache, "data-export");
 	if (dir.exists) dir.delete();
 	dir.create();
 	const file = new File(dir, exportFileName(now));
 	file.create();
-	file.write(text);
+	file.write(serializeExport(data));
+	if (Platform.OS === "android") {
+		// React Native's Android share takes text only, which photos make too
+		// big to pass; expo-sharing hands over the file itself.
+		await shareFileOnAndroid(file.uri);
+		return;
+	}
 	await share({ url: file.uri });
+}
+
+async function shareFileOnAndroid(uri: string) {
+	const release = holdShakeToReport();
+	try {
+		await Sharing.shareAsync(uri, { mimeType: "application/json" });
+	} finally {
+		release();
+	}
 }

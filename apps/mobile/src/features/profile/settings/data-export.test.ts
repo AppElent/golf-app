@@ -1,4 +1,5 @@
-import { Share } from "react-native";
+import * as Sharing from "expo-sharing";
+import { Platform, Share } from "react-native";
 import { shareDataExport } from "./data-export";
 
 const written: { uri: string; text: string }[] = [];
@@ -23,6 +24,13 @@ jest.mock("expo-file-system", () => {
 		}
 	}
 	return { Directory, File, Paths: { cache: { uri: "file:///cache" } } };
+});
+
+jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(async () => {}) }));
+
+const platform = Platform.OS;
+afterEach(() => {
+	Platform.OS = platform;
 });
 
 beforeEach(() => {
@@ -90,4 +98,21 @@ it("puts each scorecard photo in the file", async () => {
 	expect(data.tables.suggestionPhotos[0].photo).toBe(
 		"data:image/jpeg;base64,/9j/",
 	);
+});
+
+it("shares the file itself on Android, not its text", async () => {
+	Platform.OS = "android";
+	const fetchPage = jest.fn().mockResolvedValueOnce({
+		tables: { clubs: [{ _id: "c1" }] },
+		catalog: { courses: [], tees: [] },
+		next: null,
+	});
+
+	await shareDataExport(fetchPage, async () => null);
+
+	expect(written).toHaveLength(1);
+	expect(Sharing.shareAsync).toHaveBeenCalledWith(written[0].uri, {
+		mimeType: "application/json",
+	});
+	expect(Share.share).not.toHaveBeenCalled();
 });

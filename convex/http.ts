@@ -1,5 +1,6 @@
 import {
 	MAX_SUGGESTION_PHOTO_BYTES,
+	RETRY_KEY,
 	SUGGESTION_PHOTO_PATH,
 	sniffImageType,
 } from "@fairway/core/course-suggestion";
@@ -57,9 +58,6 @@ function deletedUserId(event: unknown): string | null {
 	return typeof id === "string" && id.length > 0 ? id : null;
 }
 
-/** A client UUID: what the phone sends as `uploadKey`. */
-const UPLOAD_KEY = /^[A-Za-z0-9-]{8,64}$/;
-
 function json(body: unknown, status: number, headers: HeadersInit = {}) {
 	return new Response(JSON.stringify(body), {
 		status,
@@ -116,7 +114,7 @@ const uploadSuggestionPhoto = httpAction(async (ctx, request) => {
 	}
 	if (!userId) return json({ code: "unauthenticated" }, 401);
 	const uploadKey = new URL(request.url).searchParams.get("key") ?? "";
-	if (!UPLOAD_KEY.test(uploadKey)) return json({ code: "invalidKey" }, 400);
+	if (!RETRY_KEY.test(uploadKey)) return json({ code: "invalidKey" }, 400);
 	const bytes = await readLimited(request, MAX_SUGGESTION_PHOTO_BYTES);
 	if (!bytes) return json({ code: "suggestionPhoto" }, 413);
 	const contentType = sniffImageType(bytes);

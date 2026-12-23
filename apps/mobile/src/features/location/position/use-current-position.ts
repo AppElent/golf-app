@@ -67,10 +67,13 @@ export function useCurrentPosition({
 		}
 	}, [passive]);
 
+	/** Asks for permission, then locates; says whether it may ask again. */
 	const request = useCallback(async () => {
-		const { granted } = await Location.requestForegroundPermissionsAsync();
+		const { granted, canAskAgain } =
+			await Location.requestForegroundPermissionsAsync();
 		if (granted) await locate();
 		else setState({ status: "denied" });
+		return { granted, canAskAgain };
 	}, [locate]);
 
 	/** Locates only when permission was already given; never asks. */
@@ -86,9 +89,17 @@ export function useCurrentPosition({
 		};
 	}, [locate, passive]);
 
+	// Back from Settings, a permission given there takes effect.
 	useEffect(() => {
 		if (passive) return;
-		return refresh();
+		const stop = refresh();
+		const listener = AppState.addEventListener("change", (next) => {
+			if (next === "active") refresh();
+		});
+		return () => {
+			stop();
+			listener.remove();
+		};
 	}, [passive, refresh]);
 
 	useFocusEffect(

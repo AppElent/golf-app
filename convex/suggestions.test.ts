@@ -155,7 +155,7 @@ describe("courses.suggestMissing", () => {
 			club: "  GC De Haar  ",
 			location: PIN,
 			photoId,
-			submissionKey: "draft-1",
+			submissionKey: "draft-0001",
 		});
 		const { suggestion, photo } = await t.run(async (ctx) => ({
 			suggestion: await ctx.db.get(id),
@@ -176,7 +176,7 @@ describe("courses.suggestMissing", () => {
 
 	it("returns the same suggestion for a retried draft", async () => {
 		const { t, alice } = setup();
-		const args = { club: "GC A", location: PIN, submissionKey: "draft-1" };
+		const args = { club: "GC A", location: PIN, submissionKey: "draft-0001" };
 		const first = await alice.mutation(api.courses.suggestMissing, args);
 		expect(
 			await alice.mutation(api.courses.suggestMissing, {
@@ -197,7 +197,7 @@ describe("courses.suggestMissing", () => {
 				alice.mutation(api.courses.suggestMissing, {
 					...base,
 					club: "   ",
-					submissionKey: "d1",
+					submissionKey: "draft-0001",
 				}),
 			),
 		).toBe("suggestionClub");
@@ -206,7 +206,7 @@ describe("courses.suggestMissing", () => {
 				alice.mutation(api.courses.suggestMissing, {
 					...base,
 					club: "x".repeat(81),
-					submissionKey: "d2",
+					submissionKey: "draft-0002",
 				}),
 			),
 		).toBe("suggestionClub");
@@ -215,7 +215,7 @@ describe("courses.suggestMissing", () => {
 				alice.mutation(api.courses.suggestMissing, {
 					...base,
 					location: { lat: 48.85, lng: 2.35 },
-					submissionKey: "d3",
+					submissionKey: "draft-0003",
 				}),
 			),
 		).toBe("suggestionLocation");
@@ -225,7 +225,7 @@ describe("courses.suggestMissing", () => {
 				alice.mutation(api.courses.suggestMissing, {
 					...base,
 					photoId: bobs,
-					submissionKey: "d4",
+					submissionKey: "draft-0004",
 				}),
 			),
 		).toBe("suggestionPhoto");
@@ -233,17 +233,28 @@ describe("courses.suggestMissing", () => {
 		await alice.mutation(api.courses.suggestMissing, {
 			...base,
 			photoId: mine,
-			submissionKey: "d5",
+			submissionKey: "draft-0005",
 		});
 		expect(
 			await refusal(
 				alice.mutation(api.courses.suggestMissing, {
 					...base,
 					photoId: mine,
-					submissionKey: "d6",
+					submissionKey: "draft-0006",
 				}),
 			),
 		).toBe("suggestionPhoto");
+	});
+
+	it("refuses a malformed retry key", async () => {
+		const { alice } = setup();
+		await expect(
+			alice.mutation(api.courses.suggestMissing, {
+				club: "GC A",
+				location: PIN,
+				submissionKey: "x".repeat(65),
+			}),
+		).rejects.toThrow("Invalid submission key.");
 	});
 
 	it("refuses a sixth open suggestion and needs a session", async () => {
@@ -252,7 +263,7 @@ describe("courses.suggestMissing", () => {
 			await alice.mutation(api.courses.suggestMissing, {
 				club: `GC ${i}`,
 				location: PIN,
-				submissionKey: `d${i}`,
+				submissionKey: `draft-000${i}`,
 			});
 		}
 		expect(
@@ -260,7 +271,7 @@ describe("courses.suggestMissing", () => {
 				alice.mutation(api.courses.suggestMissing, {
 					club: "GC 6",
 					location: PIN,
-					submissionKey: "d6",
+					submissionKey: "draft-0006",
 				}),
 			),
 		).toBe("suggestionLimit");
@@ -268,7 +279,7 @@ describe("courses.suggestMissing", () => {
 			t.mutation(api.courses.suggestMissing, {
 				club: "GC",
 				location: PIN,
-				submissionKey: "d7",
+				submissionKey: "draft-0007",
 			}),
 		).rejects.toThrow("Not signed in.");
 	});
@@ -285,7 +296,7 @@ describe("suggestion photo lifecycle", () => {
 			club: "GC A",
 			location: PIN,
 			photoId,
-			submissionKey: "d1",
+			submissionKey: "draft-0001",
 		});
 		await t.mutation(internal.courseCatalog.resolveSuggestion, {
 			id,
@@ -311,13 +322,13 @@ describe("suggestion photo lifecycle", () => {
 			club: "GC A",
 			location: PIN,
 			photoId: handled,
-			submissionKey: "d1",
+			submissionKey: "draft-0001",
 		});
 		await alice.mutation(api.courses.suggestMissing, {
 			club: "GC B",
 			location: PIN,
 			photoId: kept,
-			submissionKey: "d2",
+			submissionKey: "draft-0002",
 		});
 		await t.run(async (ctx) => {
 			await ctx.db.patch(stale, {
@@ -346,7 +357,7 @@ describe("suggestion photo lifecycle", () => {
 			club: "GC A",
 			location: PIN,
 			photoId: attached,
-			submissionKey: "d1",
+			submissionKey: "draft-0001",
 		});
 		const files = await t.run(async (ctx) =>
 			(await ctx.db.query("suggestionPhotos").collect()).map(
@@ -377,7 +388,7 @@ describe("suggestion photo lifecycle", () => {
 			club: "GC A",
 			location: PIN,
 			photoId,
-			submissionKey: "d1",
+			submissionKey: "draft-0001",
 		});
 		const data = await collectExport((step) =>
 			alice.query(api.account.exportPage, { step }),

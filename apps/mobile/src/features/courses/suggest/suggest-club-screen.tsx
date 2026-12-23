@@ -4,10 +4,10 @@ import {
 } from "@fairway/core/course-suggestion";
 import type { LatLng } from "@fairway/core/geo";
 import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
-import { useMutation } from "convex/react";
+import { useConvexConnectionState, useMutation } from "convex/react";
 import * as Crypto from "expo-crypto";
 import { Image } from "expo-image";
-import { Stack, useNavigation, usePreventRemove, useRouter } from "expo-router";
+import { Stack, usePreventRemove, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -54,6 +54,19 @@ import {
 
 /** About 1 km across around the phone's position. */
 const NEARBY_DELTA = 0.012;
+/**
+ * Convex holds a mutation until it reconnects; past this the user sees
+ * "Not sent" and may resend, which the retry key makes safe.
+ */
+const SEND_TIMEOUT_MS = 15_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error("Timed out.")), ms);
+	});
+	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 const toLatLng = (region: Pick<Region, "latitude" | "longitude">): LatLng => ({
 	lat: region.latitude,
@@ -69,7 +82,6 @@ const toLatLng = (region: Pick<Region, "latitude" | "longitude">): LatLng => ({
  */
 export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	const router = useRouter();
-	const navigation = useNavigation();
 	const { t } = useI18n();
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
@@ -77,6 +89,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	const confirm = useConfirm();
 	const getToken = useConvexToken();
 	const suggestMissing = useMutation(api.courses.suggestMissing);
+	const connection = useConvexConnectionState();
 	const { fontScale } = useWindowDimensions();
 	const { state: position, request: requestLocation } = useCurrentPosition();
 	const map = useRef<MapView>(null);
@@ -118,16 +131,26 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 		);
 	}, [here, draft.moved]);
 
-	const dirty = sentClub === null && isDirty(draft, initialClub);
-	usePreventRemove(dirty || sending, async ({ data }) => {
-		if (sending) return;
+	// Set by a touch on the map: Apple Maps never reports `isGesture`.
+	const touched = useRef(false);
+
+	// Leaving while a send is under way is allowed: the send goes on, and its
+	// retry key keeps a resend from filing it twice.
+	const [discarding, setDiscarding] = useState(false);
+	const dirty =
+		sentClub === null && !sending && !discarding && isDirty(draft, initialClub);
+	usePreventRemove(dirty, async ({ repeat }) => {
 		const discard = await confirm({
 			title: t.courses.suggestDiscardMessage,
 			confirmLabel: t.courses.suggestDiscard,
 			cancelLabel: t.courses.suggestKeepEditing,
 			destructive: true,
 		});
-		if (discard) navigation.dispatch(data.action);
+		if (!discard) return;
+		// `repeat` lifts the guard and replays the blocked action; the state
+		// keeps `preventRemove` in step with it.
+		setDiscarding(true);
+		repeat();
 	});
 
 	const update = (patch: Partial<ClubDraft>) => {
@@ -135,16 +158,19 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 		setFailed(false);
 	};
 
-	const locate = () => {
-		if (position.status === "denied") void Linking.openSettings();
-		else if (here) {
+	const locate = async () => {
+		if (here) {
 			map.current?.animateToRegion({
 				latitude: here.lat,
 				longitude: here.lng,
 				latitudeDelta: NEARBY_DELTA,
 				longitudeDelta: NEARBY_DELTA,
 			});
-		} else void requestLocation();
+			return;
+		}
+		// Asks when it still may; once refused for good, only Settings can.
+		const { granted, canAskAgain } = await requestLocation();
+		if (!granted && !canAskAgain) void Linking.openSettings();
 	};
 
 	const pick = async (source: "camera" | "library") => {
@@ -161,9 +187,14 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 
 	const send = async () => {
 		if (sending || !canSend(draft)) return;
-		setSending(true);
 		setFailed(false);
 		setRefusal(null);
+		// Offline: say so now rather than hold a send Convex would queue.
+		if (connection.hasEverConnected && !connection.isWebSocketConnected) {
+			setFailed(true);
+			return;
+		}
+		setSending(true);
 		try {
 			let photoId: Id<"suggestionPhotos"> | undefined;
 			if (draft.photo) {
@@ -183,12 +214,15 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 				}
 				photoId = uploaded.current?.id;
 			}
-			await suggestMissing({
-				club: draft.club,
-				location: draft.location,
-				photoId,
-				submissionKey,
-			});
+			await withTimeout(
+				suggestMissing({
+					club: draft.club,
+					location: draft.location,
+					photoId,
+					submissionKey,
+				}),
+				SEND_TIMEOUT_MS,
+			);
 			haptics.saveConfirmed();
 			setSentClub(draft.club.trim());
 		} catch (error) {
@@ -242,7 +276,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 				>
 					<View style={styles.check}>
 						<SymbolView
-							name="checkmark"
+							name={{ ios: "checkmark", android: "check" }}
 							size={28}
 							weight="semibold"
 							tintColor={colors.accent}
@@ -307,28 +341,36 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 				<View style={styles.block}>
 					<AppText variant="label">{t.courses.suggestWhere}</AppText>
 					<View style={[styles.map, { height: mapHeight }]}>
-						<MapView
-							ref={map}
+						<View
 							style={StyleSheet.absoluteFill}
-							mapType={Platform.OS === "ios" ? "hybrid" : "satellite"}
-							initialRegion={NETHERLANDS_REGION}
-							showsUserLocation={here !== null}
-							showsPointsOfInterests={false}
-							rotateEnabled={false}
-							pitchEnabled={false}
-							accessibilityLabel={t.courses.suggestMapLabel}
-							onRegionChangeComplete={(region, details) => {
-								setDraft((d) => ({
-									...d,
-									location: toLatLng(region),
-									moved: d.moved || details?.isGesture === true,
-								}));
-								if (refusal === "suggestionLocation") setRefusal(null);
+							onTouchStart={() => {
+								touched.current = true;
 							}}
-						/>
+						>
+							<MapView
+								ref={map}
+								style={StyleSheet.absoluteFill}
+								mapType={Platform.OS === "ios" ? "hybrid" : "satellite"}
+								initialRegion={NETHERLANDS_REGION}
+								showsUserLocation={here !== null}
+								showsPointsOfInterests={false}
+								rotateEnabled={false}
+								pitchEnabled={false}
+								accessibilityLabel={t.courses.suggestMapLabel}
+								onRegionChangeComplete={(region, details) => {
+									setDraft((d) => ({
+										...d,
+										location: toLatLng(region),
+										moved:
+											d.moved || touched.current || details?.isGesture === true,
+									}));
+									if (refusal === "suggestionLocation") setRefusal(null);
+								}}
+							/>
+						</View>
 						<View pointerEvents="none" style={styles.pin}>
 							<SymbolView
-								name="mappin"
+								name={{ ios: "mappin", android: "location_on" }}
 								size={34}
 								tintColor="#e5383b"
 								weight="bold"
@@ -337,12 +379,12 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel={t.courses.suggestLocate}
-							onPress={locate}
+							onPress={() => void locate()}
 							hitSlop={8}
 							style={styles.locate}
 						>
 							<SymbolView
-								name="location.fill"
+								name={{ ios: "location.fill", android: "my_location" }}
 								size={16}
 								tintColor={colors.accent}
 							/>
@@ -417,7 +459,10 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 				) : failed ? (
 					<View style={styles.failed} accessibilityRole="alert">
 						<SymbolView
-							name="exclamationmark.triangle.fill"
+							name={{
+								ios: "exclamationmark.triangle.fill",
+								android: "warning",
+							}}
 							size={14}
 							tintColor={colors.danger}
 						/>

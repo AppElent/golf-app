@@ -8,6 +8,9 @@ export const MAX_SUGGESTION_LENGTH = 2000;
 /** Open `missing-course` suggestions one user may have at a time. */
 export const MAX_OPEN_MISSING_COURSES = 5;
 
+/** A client retry key (a UUID): a photo's `uploadKey`, a draft's `submissionKey`. */
+export const RETRY_KEY = /^[A-Za-z0-9-]{8,64}$/;
+
 /** Unattached suggestion photos one user may hold at a time. */
 export const MAX_UNATTACHED_PHOTOS = 5;
 

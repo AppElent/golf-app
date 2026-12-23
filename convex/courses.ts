@@ -4,6 +4,7 @@ import {
 	MAX_OPEN_MISSING_COURSES,
 	MAX_SUGGESTION_LENGTH,
 	missingCourseMessage,
+	RETRY_KEY,
 } from "@fairway/core/course-suggestion";
 import {
 	detailIssues,
@@ -359,6 +360,9 @@ export const suggestMissing = mutation({
 	},
 	handler: async (ctx, { club, location, photoId, submissionKey }) => {
 		const userId = await getUserId(ctx);
+		if (!RETRY_KEY.test(submissionKey)) {
+			throw new Error("Invalid submission key.");
+		}
 		const sent = await ctx.db
 			.query("courseSuggestions")
 			.withIndex("by_user_and_key", (q) =>
@@ -378,13 +382,15 @@ export const suggestMissing = mutation({
 		) {
 			throw new ConvexError({ code: "suggestionPhoto" });
 		}
-		const mine = await ctx.db
+		const open = await ctx.db
 			.query("courseSuggestions")
-			.withIndex("by_user", (q) => q.eq("userId", userId))
-			.collect();
-		const open = mine.filter(
-			(s) => s.kind === "missing-course" && s.status === "open",
-		);
+			.withIndex("by_user_kind_and_status", (q) =>
+				q
+					.eq("userId", userId)
+					.eq("kind", "missing-course")
+					.eq("status", "open"),
+			)
+			.take(MAX_OPEN_MISSING_COURSES);
 		if (open.length >= MAX_OPEN_MISSING_COURSES) {
 			throw new ConvexError({ code: "suggestionLimit" });
 		}
