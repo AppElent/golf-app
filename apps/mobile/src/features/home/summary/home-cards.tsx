@@ -126,8 +126,10 @@ function LastRound({
 	if (detail === null) return null;
 
 	const { round, course, tee, holes, scores } = detail;
-	const rows = cardRows(holes, scores, game(round, holes, scores).received);
-	const owner = rows[OWNER_INDEX];
+	const text = game(round, holes, scores);
+	const rows = cardRows(holes, scores, text.received);
+	// Two scramble teams count only the holes both finished, like round detail.
+	const owner = { ...rows[OWNER_INDEX], ...text.comparedTotal(OWNER_INDEX) };
 	const recap = roundRecap(
 		holes,
 		owner.cells.map((c) => c.strokes),
