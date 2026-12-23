@@ -21,6 +21,8 @@ type PositionState =
 
 /** Older than this, a fix no longer says where the player is. */
 const FIX_MAX_AGE_MS = 10 * 60_000;
+/** How often a passive screen in focus checks again. */
+const REFRESH_MS = FIX_MAX_AGE_MS / 2;
 
 const readyState = (fix: Location.LocationObject): PositionState => ({
 	status: "ready",
@@ -35,7 +37,7 @@ const isFresh = (state: PositionState) =>
  * `passive`: for screens that only use a fix the player already allowed, such
  * as Home (APP-1247). It never shows Android's location settings dialog, and
  * it checks permission and the fix again when the screen comes back into
- * focus or the app to the foreground.
+ * focus or the app to the foreground, and every five minutes in between.
  */
 export function useCurrentPosition({
 	passive = false,
@@ -96,9 +98,13 @@ export function useCurrentPosition({
 			const listener = AppState.addEventListener("change", (next) => {
 				if (next === "active") refresh();
 			});
+			// A screen left open while the player travels: a new fix before the
+			// old one is too old to trust.
+			const timer = setInterval(refresh, REFRESH_MS);
 			return () => {
 				stop();
 				listener.remove();
+				clearInterval(timer);
 			};
 		}, [passive, refresh]),
 	);
