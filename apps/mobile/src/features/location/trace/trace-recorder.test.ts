@@ -120,6 +120,15 @@ it("writes nothing without a real round on Play", async () => {
 	expect(mockDisk.size).toBe(0);
 });
 
+it("drops a shot still saving when the golfer signs out", async () => {
+	setTraceRecording(true);
+	await renderHook(() => useTraceRound(ROUND));
+	const saved = traceShot({ lat: 52, lng: 5 }, 0);
+	forgetTraces();
+	saved?.();
+	expect(mockDisk.size).toBe(0);
+});
+
 it("records foreground and background samples and marked shots with their hole", async () => {
 	setTraceRecording(true);
 	const { rerender } = await renderHook(

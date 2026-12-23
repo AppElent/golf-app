@@ -35,6 +35,8 @@ const FOLDER = "gps-traces";
 
 let recording = readPreference(PREFERENCE_KEYS.traceRecording) === "on";
 const listeners = new Set<() => void>();
+/** Bumped by forgetTraces, so a shot still saving writes nothing after it. */
+let generation = 0;
 
 /** The real round open on Play, and the hole in play; null when none. */
 let round: {
@@ -123,11 +125,14 @@ export function traceShot(position: LatLng, hole: number): (() => void) | null {
 	const open = round;
 	if (!recording || !open) return null;
 	const at = Date.now();
-	return () =>
+	const taken = generation;
+	return () => {
+		if (taken !== generation) return;
 		append(
 			[{ type: "shot", at, lat: position.lat, lng: position.lng, hole }],
 			open,
 		);
+	};
 }
 
 export function fixLine(
@@ -243,10 +248,12 @@ export async function shareTrace(trace: RecordedTrace) {
 }
 
 /**
- * Confirmed sign-out or account deletion: the next account on this phone
- * neither inherits the switch nor sees these positions.
+ * Signed out, by any path, or account deleted: the next account on this
+ * phone neither inherits the switch nor sees these positions, and a shot
+ * still saving for the last one is dropped.
  */
 export function forgetTraces() {
+	generation += 1;
 	setTraceRecording(false);
 	if (round) round.file = null;
 	try {
