@@ -147,11 +147,40 @@ export function expectedNineHoleDifferential(handicapIndex: number): number {
 	return Math.round((0.52 * handicapIndex + 1.2) * 10) / 10;
 }
 
+/** WHS posts no score for fewer holes than this (APP-2061). */
+export const MIN_COUNTING_HOLES = 9;
+
+/** Why a finished round has no differential, where the player can act on it. */
+export type NoDifferentialReason = "tooFewHoles";
+
+/**
+ * Whether a round of `holeCount` holes with `played` of them played can count
+ * for a differential, as far as the number of holes goes.
+ */
+export function noDifferentialReason(
+	holeCount: number,
+	played: number,
+): NoDifferentialReason | null {
+	return (holeCount === 9 || holeCount === 18) && played < MIN_COUNTING_HOLES
+		? "tooFewHoles"
+		: null;
+}
+
+const tenths = (value: number) => Math.round(value * 10) / 10;
+
 /**
  * The 18-hole score differential a finished round counts for, or null when
- * it can't count: only 9 or 18 holes, every stroke entered. A 9-hole round
- * adds the expected differential for the index it was played off, so it
- * needs `handicapIndex`.
+ * it can't count. `played` are the hole indexes that were played (all of
+ * them by default); each needs strokes.
+ *
+ * - 18 holes: the plain differential.
+ * - 9 holes: plus the expected 9-hole differential for the index.
+ * - 10–17 of 18 holes (WHS 2024, APP-2061): the differential of the holes
+ *   played, on the course rating prorated to them, plus the expected
+ *   differential for the holes not played. Nine of 18 is the 9-hole rule.
+ * - Fewer than 9 holes: null.
+ *
+ * Every case but 18 holes needs `handicapIndex`.
  */
 export function roundDifferential(round: {
 	holes: ReadonlyArray<{ par: number; strokeIndex: number }>;
@@ -159,27 +188,44 @@ export function roundDifferential(round: {
 	playingHandicap: number;
 	handicapIndex?: number;
 	tee: { slopeRating: number; courseRating: number };
+	played?: ReadonlyArray<number>;
 }): number | null {
 	const count = round.holes.length;
 	if (count !== 9 && count !== 18) return null;
-	if (round.strokes.some((s) => s === null)) return null;
-	const gross = adjustedGrossScore(
-		round.holes,
-		round.strokes as number[],
-		round.playingHandicap,
-	);
-	const differential = scoreDifferential(
-		gross,
-		roundCourseRating(round.tee.courseRating, count),
-		round.tee.slopeRating,
-	);
-	if (count === 18) return differential;
-	if (round.handicapIndex === undefined) return null;
-	return (
-		Math.round(
-			(differential + expectedNineHoleDifferential(round.handicapIndex)) * 10,
-		) / 10
-	);
+	const played = round.played ?? round.holes.map((_, i) => i);
+	if (played.length < MIN_COUNTING_HOLES) return null;
+	if (played.some((i) => round.strokes[i] == null)) return null;
+	if (played.length === count) {
+		const gross = adjustedGrossScore(
+			round.holes,
+			round.strokes as number[],
+			round.playingHandicap,
+		);
+		const differential = scoreDifferential(
+			gross,
+			roundCourseRating(round.tee.courseRating, count),
+			round.tee.slopeRating,
+		);
+		if (count === 18) return differential;
+		if (round.handicapIndex === undefined) return null;
+		return tenths(
+			differential + expectedNineHoleDifferential(round.handicapIndex),
+		);
+	}
+	// A 9-hole round has to be played whole: 9 is the minimum.
+	if (count === 9 || round.handicapIndex === undefined) return null;
+	const received = strokesPerHole(round.holes, round.playingHandicap);
+	const gross = played.reduce((total, i) => {
+		const cap = round.holes[i].par + 2 + received[i];
+		return total + Math.min(round.strokes[i] as number, cap);
+	}, 0);
+	const rating =
+		(roundCourseRating(round.tee.courseRating, 18) * played.length) / 18;
+	const playedDifferential = (113 / round.tee.slopeRating) * (gross - rating);
+	const expected =
+		(expectedNineHoleDifferential(round.handicapIndex) * (18 - played.length)) /
+		9;
+	return tenths(playedDifferential + expected);
 }
 
 /** WHS small-sample table: how many differentials count + adjustment. */

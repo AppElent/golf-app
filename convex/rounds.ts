@@ -11,6 +11,7 @@ import {
 import { LEAK_WINDOW, type LeakRound } from "@fairway/core/leak";
 import { checkHoleRefs } from "@fairway/core/loops";
 import {
+	completedHoles,
 	countedStrokes,
 	derivedGir,
 	type FormatOptions,
@@ -625,8 +626,9 @@ export const abandon = mutation({
 });
 
 /**
- * The owner's WHS score differential for a round as it is stored now, or
- * null where the round cannot count for one.
+ * The owner's WHS score differential for a round as it is stored now, over
+ * the holes every player finished, or null where the round cannot count for
+ * one (fewer than 9 such holes, among others).
  */
 async function ownerDifferential(ctx: QueryCtx, round: Doc<"rounds">) {
 	const [tee, allHoles, scores] = await Promise.all([
@@ -645,12 +647,15 @@ async function ownerDifferential(ctx: QueryCtx, round: Doc<"rounds">) {
 				playingHandicap: owner.playingHandicap,
 				handicapIndex: owner.handicapIndex,
 				tee,
+				// A round finished early counts its complete holes (APP-2061).
+				played: completedHoles(holes.length, scores, sideCount(round)),
 			});
 }
 
 /**
- * Finish the round: stamp the owner's WHS score differential, where the round
- * can count for one. Totals are computed from holeScores when read. A simulated
+ * Finish the round, also early: stamp the owner's WHS score differential,
+ * where the round can count for one; holes not every player finished count
+ * as not played. Totals are computed from holeScores when read. A simulated
  * round is deleted instead, so it never reaches history or the handicap.
  */
 export const finish = mutation({

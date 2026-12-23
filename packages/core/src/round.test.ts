@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	completedHoles,
 	countedStrokes,
 	derivedGir,
 	type HoleScore,
@@ -37,6 +38,23 @@ describe("playedHoles", () => {
 				{ holeIndex: 3, playerIndex: 0, putts: 2 },
 			]),
 		).toEqual([0, 2]);
+	});
+});
+
+describe("completedHoles", () => {
+	it("lists the holes every side has a result on, in any order", () => {
+		const scores: HoleScore[] = [
+			{ holeIndex: 0, playerIndex: 0, strokes: 4 },
+			{ holeIndex: 0, playerIndex: 1, nr: true },
+			{ holeIndex: 1, playerIndex: 0, strokes: 5 },
+			{ holeIndex: 3, playerIndex: 1, strokes: 3 },
+			{ holeIndex: 3, playerIndex: 0, strokes: 4 },
+			{ holeIndex: 2, playerIndex: 1, putts: 2 },
+			{ holeIndex: 2, playerIndex: 0, strokes: 4 },
+		];
+		expect(completedHoles(4, scores, 2)).toEqual([0, 3]);
+		expect(completedHoles(4, scores, 1)).toEqual([0, 1, 2, 3]);
+		expect(completedHoles(4, scores, 0)).toEqual([]);
 	});
 });
 

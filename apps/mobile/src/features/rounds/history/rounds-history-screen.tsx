@@ -9,8 +9,11 @@ import { EmptyState } from "../../../ui/empty-state";
 import { InsetList } from "../../../ui/inset-list";
 import { SkeletonList } from "../../../ui/skeleton";
 import { useToast } from "../../../ui/toast";
+import { OpenRoundCard } from "../components/open-round-card";
 import { RoundRow } from "../components/round-row";
 import { teamRoundName } from "../components/round-row-model";
+import { useAbandoning } from "../use-abandon-round";
+import { useActiveRound } from "../use-active-round";
 import { groupByMonth } from "./history-model";
 import { useConfirmDeleteRound } from "./use-delete-round";
 
@@ -23,6 +26,12 @@ export function RoundsHistoryScreen() {
 	});
 	const confirmDelete = useConfirmDeleteRound();
 	const remove = useMutation(api.rounds.remove);
+	// The open round, above the finished ones (APP-2061).
+	const active = useActiveRound();
+	const discarding = useAbandoning(active?.round._id);
+	const open = active ? (
+		<OpenRoundCard active={active} disabled={discarding} />
+	) : null;
 
 	// Each row deletes on its own: one waiting for a connection blocks no other.
 	async function deleteRound(roundId: Id<"rounds">) {
@@ -52,6 +61,7 @@ export function RoundsHistoryScreen() {
 				contentInsetAdjustmentBehavior="automatic"
 				contentContainerStyle={styles.content}
 			>
+				{open}
 				<EmptyState title={t.rounds.empty} body={t.rounds.emptyHint} />
 			</ScrollView>
 		);
@@ -63,6 +73,7 @@ export function RoundsHistoryScreen() {
 			contentInsetAdjustmentBehavior="automatic"
 			contentContainerStyle={styles.content}
 		>
+			{open}
 			{groupByMonth(history, locale_).map((section) => (
 				<View key={section.key}>
 					<InsetList header={section.title}>

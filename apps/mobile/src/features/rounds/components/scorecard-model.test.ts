@@ -24,6 +24,20 @@ describe("cardRows", () => {
 		expect(row.points).toBe(3 + 0);
 	});
 
+	it("totals stroke play and Stableford over the 12 holes of a round finished early (APP-2061)", () => {
+		const scores = Array.from({ length: 12 }, (_, holeIndex) => ({
+			holeIndex,
+			playerIndex: 0,
+			strokes: 5,
+		}));
+		const [row] = cardRows(holes, scores, [holes.map(() => 1)]);
+		expect(row.total).toBe(60);
+		expect(row.toPar).toBe("+12");
+		expect(row.scored).toBe(12);
+		// Net par on each played hole: 2 points, none for the 6 not played.
+		expect(row.points).toBe(24);
+	});
+
 	it("shows a pick-up as no score", () => {
 		const [row] = cardRows(
 			holes.slice(0, 9),

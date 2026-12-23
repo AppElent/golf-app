@@ -1,14 +1,90 @@
-import { type HoleScore, playedHoles } from "@fairway/core/round";
+import { noDifferentialReason } from "@fairway/core/handicap";
+import { completedHoles, type HoleScore } from "@fairway/core/round";
+import { sideCount } from "@fairway/core/round-formats";
 import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { api } from "../../../convex/api";
 import { useSubmit } from "../../../convex/use-submit";
 import { haptics } from "../../../feedback/haptics";
-import { plural, useI18n } from "../../../i18n";
+import { fmt, plural, useI18n } from "../../../i18n";
+import type { Messages } from "../../../i18n/messages/en";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { noteRoundFinished } from "../../watch/round/watch-round-store";
 import type { ActiveRound } from "../use-active-round";
+
+type FinishRound = Pick<ActiveRound, "round" | "holes"> & {
+	scores: readonly HoleScore[];
+};
+
+/**
+ * How far a round is: the holes every player (or team) has a result on, in
+ * any order. A round finishes with those; the others count as not played
+ * (APP-2061).
+ */
+export function finishProgress({ round, holes, scores }: FinishRound) {
+	const complete = completedHoles(
+		holes.length,
+		scores,
+		sideCount(round),
+	).length;
+	return { complete, total: holes.length, early: complete < holes.length };
+}
+
+/** "Finish with 12 holes" once a round would finish early, else "Finish round". */
+export function finishLabel(
+	active: FinishRound,
+	t: Pick<Messages, "scorecard">,
+): string {
+	const { complete, early } = finishProgress(active);
+	return early && complete > 0 && !active.round.simulated
+		? fmt(t.scorecard.finishWith, { n: complete })
+		: t.scorecard.finish;
+}
+
+/** The confirmation before finishing: what is stored, and what counts. */
+export function finishQuestion(
+	active: FinishRound,
+	t: Pick<Messages, "scorecard">,
+	locale: string,
+) {
+	const { round } = active;
+	const { complete, total, early } = finishProgress(active);
+	const copy = t.scorecard;
+	if (round.simulated) {
+		return {
+			title: copy.finishTitle,
+			message: [
+				early
+					? plural(locale, total - complete, copy.finishSimulationMissing)
+					: null,
+				copy.finishSimulationMessage,
+			]
+				.filter(Boolean)
+				.join(" "),
+			confirmLabel: copy.finish,
+		};
+	}
+	const team = round.format === "scramble";
+	if (!early) {
+		return {
+			title: copy.finishTitle,
+			message: team ? copy.finishTeamMessage : copy.finishMessage,
+			confirmLabel: copy.finish,
+		};
+	}
+	return {
+		title: fmt(copy.finishEarlyTitle, { n: complete, total }),
+		message: team
+			? copy.finishEarlyTeamMessage
+			: noDifferentialReason(total, complete)
+				? copy.finishTooShort
+				: total === 18
+					? copy.finishEarlyMessage
+					: copy.finishEarlyPlain,
+		confirmLabel: finishLabel(active, t),
+	};
+}
 
 /** Confirm, finish the round, and show it. */
 export function useFinishRound() {
@@ -24,39 +100,10 @@ export function useFinishRound() {
 		{ round, holes }: Pick<ActiveRound, "round" | "holes">,
 		scores: readonly HoleScore[],
 	): Promise<boolean> {
-		const team = round.format === "scramble";
-		// Your own holes; in a scramble, those of the team furthest behind.
-		const sides = team ? (round.teams?.length ?? 1) : 1;
-		const missing = Math.max(
-			...Array.from(
-				{ length: sides },
-				(_, side) =>
-					holes.length - playedHoles(holes.length, scores, side).length,
-			),
-		);
 		const roundId = round._id;
-		const ok = await confirm({
-			title: t.scorecard.finishTitle,
-			message: round.simulated
-				? [
-						missing > 0
-							? plural(locale, missing, t.scorecard.finishSimulationMissing)
-							: null,
-						t.scorecard.finishSimulationMessage,
-					]
-						.filter(Boolean)
-						.join(" ")
-				: missing > 0
-					? plural(
-							locale,
-							missing,
-							team ? t.scorecard.finishTeamMissing : t.scorecard.finishMissing,
-						)
-					: team
-						? t.scorecard.finishTeamMessage
-						: t.scorecard.finishMessage,
-			confirmLabel: t.scorecard.finish,
-		});
+		const ok = await confirm(
+			finishQuestion({ round, holes, scores }, t, locale),
+		);
 		if (!ok) return false;
 		await submit.run(() => finish({ roundId }), {
 			errorFallback: t.scorecard.finishError,
@@ -78,5 +125,10 @@ export function useFinishRound() {
 		return true;
 	}
 
-	return { finishRound, pending: submit.pending, error: submit.error };
+	return {
+		finishRound,
+		label: (active: FinishRound) => finishLabel(active, t),
+		pending: submit.pending,
+		error: submit.error,
+	};
 }

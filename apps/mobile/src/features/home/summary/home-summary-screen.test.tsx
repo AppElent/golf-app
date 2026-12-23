@@ -128,9 +128,9 @@ describe("the round in progress on Home (APP-1474)", () => {
 			});
 			expect(textColumn()).not.toHaveStyle({ flex: 1 });
 			for (const text of [
-				"Round in progress",
+				"In progress · 1/3 · +1",
 				"De Oosterhoutse",
-				"Hole 2 · 1 of 3 played",
+				"On hole 2",
 				"Resume",
 			]) {
 				// No line limit: the text wraps instead of being cut off.
@@ -200,18 +200,22 @@ describe("the card's VoiceOver label (APP-1484)", () => {
 		[
 			"en",
 			"real",
-			"Round in progress. De Oosterhoutse. Hole 2 · 1 of 3 played",
+			"In progress, 1 of 3 holes scored, +1. De Oosterhoutse. On hole 2",
 		],
 		[
 			"en",
 			"simulated",
-			"Simulation — not saved. De Oosterhoutse. Hole 2 · 1 of 3 played",
+			"Simulation — not saved. In progress, 1 of 3 holes scored, +1. De Oosterhoutse. On hole 2",
 		],
-		["nl", "real", "Ronde bezig. De Oosterhoutse. Hole 2 · 1 van 3 gespeeld"],
+		[
+			"nl",
+			"real",
+			"Bezig, 1 van 3 holes gescoord, +1. De Oosterhoutse. Op hole 2",
+		],
 		[
 			"nl",
 			"simulated",
-			"Simulatie — niet opgeslagen. De Oosterhoutse. Hole 2 · 1 van 3 gespeeld",
+			"Simulatie — niet opgeslagen. Bezig, 1 van 3 holes gescoord, +1. De Oosterhoutse. Op hole 2",
 		],
 	])("reads the card in %s for a %s round", async (locale, kind, label) => {
 		writePreference(PREFERENCE_KEYS.locale, locale);
@@ -277,7 +281,9 @@ describe("stopping the round from Home (APP-1457)", () => {
 		);
 		await home(1);
 		await startNew();
-		expect(mockToastError.mock.calls).toEqual([["Could not stop the round."]]);
+		expect(mockToastError.mock.calls).toEqual([
+			["Could not discard the round."],
+		]);
 	});
 
 	it("resumes from the card when no stop is running", async () => {

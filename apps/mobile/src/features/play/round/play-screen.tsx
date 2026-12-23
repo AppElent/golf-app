@@ -48,6 +48,7 @@ import {
 	defaultTarget,
 	nextTeeAction,
 	nextTeeHole,
+	pillScore,
 	playerPosition,
 	playStatus,
 	scoreSoFar,
@@ -476,6 +477,7 @@ export function PlayHole({
 				bottom={layout.barBottom}
 				holeIndex={holeIndex}
 				holeNumber={holeNumber}
+				score={pillScore(active.scores, holeIndex)}
 				hasAnchors={!!anchors}
 				greenView={greenView}
 				onToggleGreenView={() => setGreenView((v) => !v)}

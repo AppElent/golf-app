@@ -44,6 +44,10 @@ export const playEn = {
 	back: "Back",
 	greenView: "Green view",
 	scoreHole: "Score hole {n}",
+	/** The pill on a hole the player already scored (APP-2061). */
+	editHole: "Edit hole {n} · {strokes}",
+	editHolePickedUp: "Edit hole {n} · picked up",
+	editHoleSpoken: "Edit hole {n}, {strokes} saved",
 	noGps: "No GPS — distances from the tee",
 	offHole: "Not on this hole — distances from the tee",
 	/** Looking at a hole other than the one in play. */
@@ -160,6 +164,9 @@ export const playNl: typeof playEn = {
 	back: "Achter",
 	greenView: "Greenweergave",
 	scoreHole: "Score hole {n} invoeren",
+	editHole: "Hole {n} wijzigen · {strokes}",
+	editHolePickedUp: "Hole {n} wijzigen · opgeraapt",
+	editHoleSpoken: "Hole {n} wijzigen, {strokes} opgeslagen",
 	noGps: "Geen GPS — afstanden vanaf de tee",
 	offHole: "Niet op deze hole — afstanden vanaf de tee",
 	preview: "Voorbeeld · afstanden vanaf de tee",

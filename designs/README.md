@@ -19,3 +19,4 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Courses | [Course from a scorecard](courses/scorecard-course_final.md) | APP-1251 | 18 Dec 2026 | Local HTML: [`scorecard-course_final.html`](courses/scorecard-course_final.html) |
 | Catalog | [Course not listed? (suggest a club)](catalog/course-not-listed_final.md) | APP-2060 (build APP-2064) | 23 Dec 2026 | Local HTML: [`course-not-listed_final.html`](catalog/course-not-listed_final.html) |
 | Catalog | [Nog geen kaart (No map yet)](catalog/no-map-yet_final.md) | APP-2060 (build APP-2066) | 23 Dec 2026 | Local HTML: [`no-map-yet_final.html`](catalog/no-map-yet_final.html) |
+| Rounds | [Finish early, discard, open round](rounds/finish-early_final.md) | APP-2061 | Owner, 23 Dec 2026 | Local HTML: [`finish-early_final.html`](rounds/finish-early_final.html) |

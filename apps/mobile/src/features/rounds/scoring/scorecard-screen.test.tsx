@@ -27,7 +27,11 @@ jest.mock("../../../monitoring/report", () => ({
 jest.mock("convex/react", () => ({ useMutation: () => mockAbandon }));
 jest.mock("../use-active-round", () => ({ useActiveRound: () => mockActive }));
 jest.mock("./use-finish-round", () => ({
-	useFinishRound: () => ({ pending: false, error: null }),
+	useFinishRound: () => ({
+		pending: false,
+		error: null,
+		label: () => "Finish round",
+	}),
 }));
 jest.mock("../../simulation/mode/use-end-simulation", () => ({
 	useEndSimulation: () => mockEndSimulation,
@@ -70,7 +74,7 @@ const round = (simulated: boolean) =>
 	}) as unknown as ActiveRound;
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
-const abandonButton = () => button("Abandon round");
+const abandonButton = () => button("Discard round");
 /** The score of hole 1, a way back to entering scores. */
 const score = () => button(/^Edit hole 1, /);
 
@@ -118,6 +122,21 @@ beforeEach(() => {
 });
 
 describe("ScorecardScreen while the round is being abandoned (APP-1489)", () => {
+	it("names the scored holes it deletes, with Resume as the way out (APP-2061)", async () => {
+		mockConfirm.mockResolvedValue(false);
+		await openScorecard();
+		await fireEvent.press(abandonButton());
+		expect(mockConfirm).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "Discard this round?",
+				message: "Deletes 1 scored hole.",
+				confirmLabel: "Discard round",
+				cancelLabel: "Resume",
+				destructive: true,
+			}),
+		);
+	});
+
 	it("leads nowhere until the abandon settles", async () => {
 		await openScorecard();
 		const { succeed } = await startAbandon();
@@ -168,7 +187,7 @@ describe("ScorecardScreen while the round is being abandoned (APP-1489)", () => 
 		const { fail } = await startAbandon();
 		await act(async () => fail());
 		expect(screen.getByRole("alert")).toHaveTextContent(
-			"Could not abandon the round. Check your connection.",
+			"Could not discard the round. Check your connection.",
 		);
 		await fireEvent.press(score());
 		expect(screen).toHavePathname("/score");

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useQuery } from "../../../convex/query-cache";
 import { LocaleProvider } from "../../../i18n";
 import {
@@ -10,6 +10,11 @@ import { RoundDetailScreen } from "./round-detail-screen";
 import { ShareCard } from "./share-card";
 
 jest.mock("../../../convex/query-cache", () => ({ useQuery: jest.fn() }));
+const mockAmend = jest.fn().mockResolvedValue(null);
+jest.mock("convex/react", () => ({ useMutation: () => mockAmend }));
+jest.mock("../../../ui/toast", () => ({
+	useToast: () => ({ error: jest.fn() }),
+}));
 jest.mock("expo-router", () => ({
 	useLocalSearchParams: () => ({ roundId: "round" }),
 	useRouter: () => ({ back: jest.fn() }),
@@ -86,6 +91,35 @@ async function open(round: object, scores: Score[]) {
 }
 
 describe("RoundDetailScreen", () => {
+	beforeEach(() => mockAmend.mockClear());
+
+	it("shows the notes and saves a change on blur (APP-2061)", async () => {
+		await open({ notes: "wind 5 bft" }, played(holes.map(() => 5)));
+		const field = screen.getByDisplayValue("wind 5 bft");
+		await fireEvent.changeText(field, "  wind 5 bft, nieuwe driver ");
+		await fireEvent(field, "blur");
+		expect(mockAmend).toHaveBeenCalledWith(
+			expect.objectContaining({
+				roundId: "round",
+				notes: "wind 5 bft, nieuwe driver",
+			}),
+		);
+	});
+
+	it("does not save notes that did not change", async () => {
+		await open({ notes: "wind" }, played(holes.map(() => 5)));
+		await fireEvent(screen.getByDisplayValue("wind"), "blur");
+		expect(mockAmend).not.toHaveBeenCalled();
+	});
+
+	it("says why a round under 9 holes does not count (APP-2061)", async () => {
+		await open(
+			{ scoreDifferential: null },
+			played(holes.slice(0, 8).map(() => 5)),
+		);
+		expect(screen.getByText(/minder dan 9 holes/)).toBeTruthy();
+	});
+
 	it("leads a stableford round with score and points", async () => {
 		await open({ scoreDifferential: 13.9 }, played(holes.map(() => 5)));
 		expect(screen.getByLabelText("Score, 90, +18")).toBeTruthy();

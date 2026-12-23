@@ -1,6 +1,16 @@
+import { noDifferentialReason } from "@fairway/core/handicap";
 import { roundRecap } from "@fairway/core/recap";
-import { OWNER_INDEX, ownerRoundStats } from "@fairway/core/round";
-import { isNet, sideHandicaps } from "@fairway/core/round-formats";
+import {
+	completedHoles,
+	OWNER_INDEX,
+	ownerRoundStats,
+} from "@fairway/core/round";
+import {
+	countsForPlayer,
+	isNet,
+	sideCount,
+	sideHandicaps,
+} from "@fairway/core/round-formats";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, useRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -28,6 +38,7 @@ import {
 	shareMessage,
 } from "./round-detail-model";
 import { RoundDetailSkeleton } from "./round-detail-skeleton";
+import { RoundNotes } from "./round-notes";
 import { RoundRecapCard } from "./round-recap-card";
 import { RoundScoreCard } from "./round-score-card";
 import { shareRound } from "./round-share";
@@ -93,6 +104,16 @@ export function RoundDetailScreen() {
 			? [t.scorecard.out, t.scorecard.in]
 			: [t.scorecard.total];
 
+	const complete = completedHoles(
+		holes.length,
+		scores,
+		sideCount(round),
+	).length;
+	// Finished with fewer than 9 holes: saved, but not for the handicap.
+	const notCounting =
+		round.status === "finished" &&
+		countsForPlayer(round.format) &&
+		noDifferentialReason(holes.length, complete) !== null;
 	const compared = text.comparedTotal(OWNER_INDEX);
 	const tiles = roundTiles({
 		owner: { ...owner, ...compared },
@@ -100,6 +121,7 @@ export function RoundDetailScreen() {
 		extra: ownerRoundStats(holes, scores),
 		format: round.format,
 		holeCount: round.holeRefs.length,
+		completedHoles: round.status === "finished" ? complete : undefined,
 		differential: round.scoreDifferential,
 		decimal: numbers.decimal,
 		vsPar: numbers.vsPar,
@@ -153,6 +175,9 @@ export function RoundDetailScreen() {
 		<ScrollView
 			contentInsetAdjustmentBehavior="automatic"
 			contentContainerStyle={styles.content}
+			// The notes field sits low: keep it above the keyboard.
+			automaticallyAdjustKeyboardInsets
+			keyboardShouldPersistTaps="handled"
 		>
 			<NavHeader
 				title={t.rounds.detailTitle}
@@ -178,6 +203,9 @@ export function RoundDetailScreen() {
 			</View>
 			{result ? <GameResultCard {...result} /> : null}
 			<RoundScoreCard {...figures} />
+			{notCounting ? (
+				<AppText variant="footnote">{t.rounds.notCounting}</AppText>
+			) : null}
 			<InsetSection header={t.scorecard.title}>
 				<RoundRecapCard
 					recap={recap}
@@ -199,6 +227,7 @@ export function RoundDetailScreen() {
 					}
 				/>
 			</InsetSection>
+			<RoundNotes key={round._id} roundId={round._id} notes={round.notes} />
 			{recap.scored > 0 ? (
 				<View
 					style={styles.offscreen}
