@@ -42,7 +42,13 @@ function bundledFiles(entry: string): string[] {
 			/(?:from|import)\s*\(?\s*["'](\.[^"']+)["']/g,
 		)) {
 			const target = join(dirname(file), spec);
-			const candidates = [target, `${target}.ts`, join(target, "index.ts")];
+			// TypeScript resolves `./x.js` to `./x.ts`, and so does the bundler.
+			const candidates = [
+				target,
+				`${target}.ts`,
+				target.replace(/\.js$/, ".ts"),
+				join(target, "index.ts"),
+			];
 			const found = candidates.find(
 				(c) => existsSync(c) && statSync(c).isFile(),
 			);

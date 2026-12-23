@@ -519,13 +519,13 @@ export function normalizeCourse(
  * card numbers survives normalization. Per-hole overrides then use card refs.
  * Throws when a renamed hole would share its ref with another hole.
  */
-export function withCardRefs<T extends OverpassElement>(
-	elements: readonly T[],
+export function withCardRefs(
+	elements: readonly OverpassElement[],
 	refs: Readonly<Record<string, string>> = {},
-): T[] {
+): OverpassElement[] {
 	const renamed = elements.map((el) => {
 		const ref = el.tags?.golf === "hole" ? el.tags.ref : undefined;
-		if (ref === undefined || refs[ref] === undefined) return el;
+		if (ref === undefined || !Object.hasOwn(refs, ref)) return el;
 		return { ...el, tags: { ...el.tags, ref: refs[ref] } };
 	});
 	const holeRefs = renamed.flatMap((el) =>

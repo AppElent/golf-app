@@ -405,6 +405,9 @@ describe("withCardRefs", () => {
 				.sort(),
 		).toEqual(["1", "2"]);
 		expect(withCardRefs(elements)).toEqual(elements);
+		// Only the override's own keys count, never inherited properties.
+		const odd = [hole(3, "constructor", 0.02)];
+		expect(withCardRefs(odd, { A: "1" })).toEqual(odd);
 	});
 
 	it("refuses two holes on one ref", () => {
