@@ -1,7 +1,7 @@
 import { holeLabel } from "@fairway/core/format";
 import { qualifyingLines } from "@fairway/core/round-complete";
 import { useMutation } from "convex/react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { api } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
 import { haptics } from "../../../feedback/haptics";
@@ -10,6 +10,7 @@ import { spacing, type Tokens, useThemedStyles } from "../../../theme";
 import { FormSection, FormSwitchRow } from "../../../ui/form";
 import { InsetSection } from "../../../ui/inset-section";
 import { AppText } from "../../../ui/text";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { useToast } from "../../../ui/toast";
 import type { RoundDetail } from "../history/use-round-summary";
 
@@ -29,6 +30,7 @@ export function QualifyingSection({
 }) {
 	const { t, locale } = useI18n();
 	const styles = useThemedStyles(createStyles);
+	const stacked = useWindowDimensions().fontScale >= STACK_FONT_SCALE;
 	const toast = useToast();
 	const setEntered = useMutation(
 		api.rounds.setQualifyingEntered,
@@ -114,7 +116,8 @@ export function QualifyingSection({
 						return (
 							<View
 								key={line.key}
-								style={styles.line}
+								// At large text sizes the label and strokes stack.
+								style={[styles.line, stacked && styles.lineStacked]}
 								accessible
 								accessibilityLabel={`${name}: ${value}`}
 							>
@@ -124,7 +127,10 @@ export function QualifyingSection({
 								{line.unplayed ? (
 									<AppText variant="secondary">{copy.unplayed}</AppText>
 								) : (
-									<AppText variant="metric" style={styles.strokes}>
+									<AppText
+										variant="metric"
+										style={[styles.strokes, stacked && styles.strokesStacked]}
+									>
 										{line.strokes ?? "–"}
 									</AppText>
 								)}
@@ -167,6 +173,8 @@ const createStyles = (colors: Tokens) =>
 			borderBottomWidth: StyleSheet.hairlineWidth,
 			borderBottomColor: colors.separator,
 		},
+		lineStacked: { flexDirection: "column", alignItems: "flex-start" },
+		strokesStacked: { textAlign: "left" },
 		hole: { flexShrink: 1 },
 		strokes: {
 			fontVariant: ["tabular-nums"],

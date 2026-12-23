@@ -19,7 +19,8 @@ import { useLeak } from "./use-leak";
  * against the best rounds, opening the leak detail. Nothing under 5 finished
  * rounds, nor for a round in play or a scramble. `card` draws it on a card of
  * its own (Round complete) instead of under a scorecard; `onBeforeOpen` runs
- * before the detail opens (Round complete closes itself first).
+ * before the detail opens (Round complete saves its note and closes itself
+ * first), and false from it keeps the detail closed.
  */
 export function RoundLeakLine({
 	roundId,
@@ -28,7 +29,7 @@ export function RoundLeakLine({
 }: {
 	roundId: Id<"rounds">;
 	card?: boolean;
-	onBeforeOpen?: () => void;
+	onBeforeOpen?: () => boolean | Promise<boolean>;
 }) {
 	const router = useRouter();
 	const { t, locale, numbers } = useI18n();
@@ -44,8 +45,8 @@ export function RoundLeakLine({
 	const base = leak ? numbers.decimal(leak.baseline) : null;
 	return (
 		<Pressable
-			onPress={() => {
-				onBeforeOpen?.();
+			onPress={async () => {
+				if (onBeforeOpen && !(await onBeforeOpen())) return;
 				router.push(
 					leak ? `/rounds/leak?category=${leak.category}` : "/rounds/leak",
 				);

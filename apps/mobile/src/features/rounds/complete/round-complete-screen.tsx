@@ -7,6 +7,7 @@ import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
 	AccessibilityInfo,
 	Animated,
+	BackHandler,
 	ScrollView,
 	StyleSheet,
 	View,
@@ -79,6 +80,7 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 	const notesRef = useRef<RoundNotesHandle>(null);
 	const [noting, setNoting] = useState(false);
 	const [closing, setClosing] = useState(false);
+	const closingRef = useRef(false);
 	const { round, course, tee, holes } = detail;
 	const bests = useQuery(api.rounds.personalBests, { roundId: round._id });
 	// One more than the window, so the index before this round is known too.
@@ -133,14 +135,29 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 		});
 	}
 
-	// Typed notes save on blur; closing first would drop them. A failed save
+	// Every way out (Klaar, the leak line, Android back) saves typed notes
+	// first: they save on blur, and closing would drop them. The field is
+	// locked meanwhile, so what is saved is what was typed. A failed save
 	// keeps the screen open with the text, and says so.
-	async function close() {
+	async function close(): Promise<boolean> {
+		if (closingRef.current) return false;
+		closingRef.current = true;
 		setClosing(true);
 		const saved = (await notesRef.current?.flush()) ?? true;
+		closingRef.current = false;
 		setClosing(false);
 		if (saved) router.back();
+		return saved;
 	}
+	const closeRef = useRef(close);
+	closeRef.current = close;
+	useEffect(() => {
+		const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+			void closeRef.current();
+			return true;
+		});
+		return () => sub.remove();
+	}, []);
 
 	return (
 		<View style={styles.screen}>
@@ -206,11 +223,7 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 					</InsetList>
 				) : null}
 				{result ? <GameResultCard {...result} /> : null}
-				<RoundLeakLine
-					roundId={round._id}
-					card
-					onBeforeOpen={() => router.back()}
-				/>
+				<RoundLeakLine roundId={round._id} card onBeforeOpen={close} />
 				{round.qualifying ? (
 					<QualifyingSection
 						detail={detail}
@@ -236,6 +249,7 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 							roundId={round._id}
 							notes={round.notes}
 							autoFocus={noting}
+							locked={closing}
 						/>
 					) : (
 						<GhostButton

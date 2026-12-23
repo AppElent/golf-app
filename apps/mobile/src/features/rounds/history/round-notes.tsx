@@ -36,12 +36,15 @@ export function RoundNotes({
 	roundId,
 	notes,
 	autoFocus,
+	locked = false,
 	ref,
 }: {
 	roundId: Id<"rounds">;
 	notes: string | undefined;
 	/** Opened by "Notitie toevoegen" (Round complete): type straight away. */
 	autoFocus?: boolean;
+	/** Read-only while the screen saves the notes on its way out. */
+	locked?: boolean;
 	ref?: Ref<RoundNotesHandle>;
 }) {
 	const { t } = useI18n();
@@ -120,6 +123,7 @@ export function RoundNotes({
 				placeholder={t.rounds.notesPlaceholder}
 				multiline
 				autoFocus={autoFocus}
+				editable={!locked}
 				maxLength={ROUND_NOTES_MAX}
 				textAlignVertical="top"
 				style={styles.input}

@@ -1,4 +1,5 @@
 import {
+	act,
 	fireEvent,
 	render,
 	screen,
@@ -44,10 +45,26 @@ jest.mock("../history/share-card", () => {
 		jest.requireActual<typeof import("react-native")>("react-native");
 	return { ShareCard: () => <Text>share card</Text> };
 });
+const mockLeakOpened = jest.fn();
 jest.mock("../../stats/leak/round-leak-line", () => {
-	const { Text } =
+	const { Pressable, Text } =
 		jest.requireActual<typeof import("react-native")>("react-native");
-	return { RoundLeakLine: () => <Text>leak line</Text> };
+	return {
+		RoundLeakLine: ({
+			onBeforeOpen,
+		}: {
+			onBeforeOpen: () => boolean | Promise<boolean>;
+		}) => (
+			<Pressable
+				accessibilityRole="button"
+				onPress={async () => {
+					if (await onBeforeOpen()) mockLeakOpened();
+				}}
+			>
+				<Text>leak line</Text>
+			</Pressable>
+		),
+	};
 });
 
 const holes = Array.from({ length: 9 }, (_, i) => ({
@@ -163,6 +180,42 @@ describe("RoundCompleteScreen", () => {
 		expect(mockSetEntered).toHaveBeenLastCalledWith(
 			expect.objectContaining({ roundId: "round", notes: "Wind op de 7" }),
 		);
+	});
+
+	it("locks the note while Klaar saves it, so what closes is what was typed", async () => {
+		await open({});
+		await fireEvent.press(
+			screen.getByRole("button", { name: "Notitie toevoegen" }),
+		);
+		await fireEvent.changeText(screen.getByLabelText("Notities"), "A");
+		let ack = () => {};
+		mockSetEntered.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					ack = () => resolve(null);
+				}),
+		);
+		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+		expect(screen.getByLabelText("Notities").props.editable).toBe(false);
+		await act(async () => ack());
+		await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+	});
+
+	it("saves a typed note before the leak line opens its detail", async () => {
+		mockLeakOpened.mockClear();
+		await open({});
+		await fireEvent.press(
+			screen.getByRole("button", { name: "Notitie toevoegen" }),
+		);
+		await fireEvent.changeText(screen.getByLabelText("Notities"), "Putten");
+		mockSetEntered.mockRejectedValueOnce(new Error("offline"));
+		await fireEvent.press(screen.getByRole("button", { name: "leak line" }));
+		await waitFor(() => expect(mockSetEntered).toHaveBeenCalledTimes(1));
+		expect(mockLeakOpened).not.toHaveBeenCalled();
+		expect(mockBack).not.toHaveBeenCalled();
+		await fireEvent.press(screen.getByRole("button", { name: "leak line" }));
+		await waitFor(() => expect(mockLeakOpened).toHaveBeenCalledTimes(1));
+		expect(mockBack).toHaveBeenCalledTimes(1);
 	});
 
 	it("says nothing about counting before there is an index", async () => {
