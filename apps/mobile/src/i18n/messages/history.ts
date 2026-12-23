@@ -406,6 +406,7 @@ export const profileEn = {
 		"One notification four hours after your last hole when a round is still open. Tap it to finish the round.",
 	roundReminderDenied:
 		"Allow notifications for Fairway in Settings to get this reminder.",
+	openSettings: "Settings",
 	locationLocked: "GPS while locked",
 	locationLockedHint:
 		"Keeps your position up to date during a round when the phone is locked. While you are on the hole, the Lock Screen and your Apple Watch show the hole and the distances to the green. Needs location access set to Always.",
@@ -496,6 +497,7 @@ export const profileNl: typeof profileEn = {
 		"Eén melding vier uur na je laatste hole als een ronde nog openstaat. Tik erop om de ronde af te ronden.",
 	roundReminderDenied:
 		"Sta meldingen voor Fairway toe in Instellingen om deze herinnering te krijgen.",
+	openSettings: "Instellingen",
 	locationLocked: "GPS bij vergrendeld scherm",
 	locationLockedHint:
 		"Houdt je positie bij tijdens een ronde als je telefoon vergrendeld is. Zolang je op de hole bent, tonen het toegangsscherm en je Apple Watch de hole en de afstanden tot de green. Vereist locatietoegang 'Altijd'.",
