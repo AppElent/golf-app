@@ -253,6 +253,46 @@ describe("rounds", () => {
 		expect(await alice.query(api.rounds.lastTee, { courseId })).toBeNull();
 	});
 
+	it("lists earlier guests once each, newest first (APP-1247)", async () => {
+		const { t, alice, bob, course } = await setup();
+		const courseId = course.course._id;
+		const holeRefs = course.holes
+			.slice(0, 9)
+			.flatMap((h) => (h.ref ? [h.ref] : []));
+		const play = async (
+			at: number,
+			players: { name: string; handicapIndex?: number }[],
+			simulated?: boolean,
+		) => {
+			const roundId = await alice.mutation(api.rounds.start, {
+				courseId,
+				teeId: course.tees[0]._id,
+				holeRefs,
+				format: "stroke",
+				players: [{ name: "Alice" }, ...players],
+				simulated,
+			});
+			await t.run((ctx) => ctx.db.patch(roundId, { startedAt: at }));
+			if (!simulated) await alice.mutation(api.rounds.finish, { roundId });
+		};
+		expect(await alice.query(api.rounds.recentGuests, {})).toEqual([]);
+		await play(1_000, [
+			{ name: "Jan", handicapIndex: 20.1 },
+			{ name: "Gast 3" },
+		]);
+		await play(2_000, [
+			{ name: " jan ", handicapIndex: 18.4 },
+			{ name: "Piet" },
+		]);
+		await play(3_000, [{ name: "Sim", handicapIndex: 5 }], true);
+
+		expect(await alice.query(api.rounds.recentGuests, {})).toEqual([
+			{ name: "jan", handicapIndex: 18.4, lastUsed: 2_000 },
+			{ name: "Piet", handicapIndex: null, lastUsed: 2_000 },
+		]);
+		expect(await bob.query(api.rounds.recentGuests, {})).toEqual([]);
+	});
+
 	describe("formats", () => {
 		const names = ["Alice", "Carol", "Dan", "Erin"];
 		type StartArgs = FunctionArgs<typeof api.rounds.start>;
@@ -1757,6 +1797,30 @@ describe("scorecard courses (APP-1251)", () => {
 });
 
 describe("clubs and shots", () => {
+	it("adds a starter bag once, skipping names already in it (APP-1247)", async () => {
+		const { alice, bob } = await setup();
+		await alice.mutation(api.clubs.create, {
+			name: "driver",
+			carryMeters: 250,
+		});
+		expect(await alice.mutation(api.clubs.createPreset, { size: 7 })).toBe(6);
+		const bag = await alice.query(api.clubs.list, {});
+		expect(bag.map((c) => c.name)).toEqual([
+			"driver",
+			"5w",
+			"5h",
+			"7i",
+			"9i",
+			"PW",
+			"SW",
+		]);
+		expect(bag[0].carryMeters).toBe(250);
+		expect(await alice.mutation(api.clubs.createPreset, { size: 14 })).toBe(8);
+		// The 14 has a 4h, not the 7's 5h: both stay.
+		expect(await alice.query(api.clubs.list, {})).toHaveLength(15);
+		await expect(bob.query(api.clubs.list, {})).resolves.toEqual([]);
+	});
+
 	it("protects a matching-name save from an old editor with a stale carry", async () => {
 		const { alice } = await setup();
 		const clubId = await alice.mutation(api.clubs.create, {

@@ -8,7 +8,14 @@ import { clubsNl, profileNl, roundsNl, statsNl } from "./history";
 import { leakNl } from "./leak";
 import { playNl } from "./play";
 import { handicapTableNl, scorecardNl, scoreNl } from "./score";
-import { coursesNl, homeNl, setupNl, simulatorNl, suggestNl } from "./start";
+import {
+	coursesNl,
+	firstRunNl,
+	homeNl,
+	setupNl,
+	simulatorNl,
+	suggestNl,
+} from "./start";
 import { whatsNewNl } from "./whats-new";
 
 export const nl = {
@@ -20,6 +27,7 @@ export const nl = {
 	resetPassword: resetPasswordNl,
 	authErrors: authErrorsNl,
 	home: homeNl,
+	firstRun: firstRunNl,
 	courses: coursesNl,
 	setup: setupNl,
 	suggest: suggestNl,

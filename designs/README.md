@@ -16,6 +16,7 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Watch | [Fairway Watch: play a round](watch/play_final.md) | APP-1106 | 4 Dec 2026 | Local HTML: [`play_final.html`](watch/play_final.html) |
 | Profile | [Club distances and history](profile/club-distances_final.md) | APP-1447 | 12 Dec 2026 | [Fairway — Profile & bag](https://claude.ai/artifact/LBTAbSuuJ8jnrau2dxCEq8#page-app1447) |
 | Profile | [Club pictures in Mijn tas](profile/club-pictures_final.md) | APP-1562 | 12 Dec 2026 | Local HTML: [Club pictures](profile/club-pictures_final.html) |
+| Home | [Home and first run](home/home_final.md) | APP-1247 | 23 Dec 2026 | Local HTML: [`home_final.html`](home/home_final.html) |
 | Courses | [Course from a scorecard](courses/scorecard-course_final.md) | APP-1251 | 18 Dec 2026 | Local HTML: [`scorecard-course_final.html`](courses/scorecard-course_final.html) |
 | Catalog | [Course not listed? (suggest a club)](catalog/course-not-listed_final.md) | APP-2060 (build APP-2064) | 23 Dec 2026 | Local HTML: [`course-not-listed_final.html`](catalog/course-not-listed_final.html) |
 | Catalog | [Nog geen kaart (No map yet)](catalog/no-map-yet_final.md) | APP-2060 (build APP-2066) | 23 Dec 2026 | Local HTML: [`no-map-yet_final.html`](catalog/no-map-yet_final.html) |
