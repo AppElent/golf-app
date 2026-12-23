@@ -54,18 +54,21 @@ export function canFinish(active: FinishRound): boolean {
 
 /**
  * Whether the owner gets a differential: the conditions `roundDifferential`
- * needs, a playing handicap, an index for a round finished early (to fill the
- * holes not played), and a score on every complete hole (a pick-up has none).
+ * checks, mirrored for the confirmation before the server computes it.
  */
 function storesDifferential({ round, holes, scores }: FinishRound): boolean {
 	const owner = round.players[OWNER_INDEX];
+	const count = holes.length;
 	if (owner?.playingHandicap === undefined) return false;
-	if (
-		finishProgress({ round, holes, scores }).early &&
-		owner.handicapIndex === undefined
-	)
+	if (count !== 9 && count !== 18) return false;
+	const played = completedHoles(count, scores, sideCount(round));
+	if (noDifferentialReason(count, played.length)) return false;
+	// A 9-hole round adds the expected nine, and a round finished early fills
+	// the holes not played: both need the index. A 9-hole round can't end early.
+	const whole = played.length === count;
+	if (!whole && count === 9) return false;
+	if ((count === 9 || !whole) && owner.handicapIndex === undefined)
 		return false;
-	const played = completedHoles(holes.length, scores, sideCount(round));
 	return played.every((holeIndex) =>
 		scores.some(
 			(s) =>

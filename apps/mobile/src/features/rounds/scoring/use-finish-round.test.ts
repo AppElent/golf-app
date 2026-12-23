@@ -79,6 +79,23 @@ describe("finishing a round early (APP-2061)", () => {
 		);
 	});
 
+	it("promises no differential on a 12-hole course or a 9-hole round without an index", () => {
+		const twelve = {
+			...active(played(12)),
+			holes: holes.slice(0, 12),
+		} as typeof active extends (...a: never[]) => infer R ? R : never;
+		expect(finishQuestion(twelve, en, "en").message).toBe(
+			en.scorecard.finishPlainMessage,
+		);
+		const nine = {
+			...active(played(9), [{ name: "Eric", playingHandicap: 7 }]),
+			holes: holes.slice(0, 9),
+		} as typeof twelve;
+		expect(finishQuestion(nine, en, "en").message).toBe(
+			en.scorecard.finishPlainMessage,
+		);
+	});
+
 	it("names one hole in the singular", () => {
 		expect(finishLabel(active(played(1)), en, "en")).toBe("Finish with 1 hole");
 	});
