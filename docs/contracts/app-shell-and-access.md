@@ -92,9 +92,13 @@ signing in with Clerk.
   only writes are logging a past round (`rounds.logPast`) and correcting a
   round's scores or notes (`rounds.amend`), each with `fairway:write` and at
   most once per idempotency key (`mcpReceipts`); every other mutation,
-  account deletion included, refuses it.
+  account deletion included, refuses it. A connected app corrects only the
+  golfer's own card; the app's own session may also fix the other players'
+  scores on a round the golfer owns (APP-2065), which stamps `amendedAt` on a
+  finished round.
   Round notes and receipts are the golfer's: account deletion and the Clerk
-  webhook purge both, the export carries the notes but not the receipts.
+  webhook purge both, the export carries the notes and `amendedAt` but not
+  the receipts.
 - **Admin-only functions:** seeds and the course catalog sync are internal
   functions, callable only with an admin key. Catalog courses are read-only to
   users ([course catalog](../runbooks/course-catalog.md#users)).

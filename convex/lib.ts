@@ -71,6 +71,13 @@ export async function rejectConnectedApps(ctx: { auth: Auth }) {
 	}
 }
 
+/** Whether the caller is a connected app (an OAuth token), not the app's own
+ *  session. */
+export async function isConnectedApp(ctx: { auth: Auth }): Promise<boolean> {
+	const identity = await ctx.auth.getUserIdentity();
+	return identity !== null && connectedAppScopes(identity) !== null;
+}
+
 /** Signed-in Clerk user id, or `null` without a session. For read queries a
  *  live screen subscribes to: Convex re-runs them without an identity when
  *  the Clerk token lapses, and they answer empty instead of throwing. */

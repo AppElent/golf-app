@@ -26,6 +26,7 @@ jest.mock("react-native-safe-area-context", () => ({
 	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock("../use-active-round", () => ({ useActiveRound: jest.fn() }));
+jest.mock("../../../convex/query-cache", () => ({ useLiveQuery: jest.fn() }));
 jest.mock("../../profile/use-units", () => ({ useUnits: () => "meters" }));
 jest.mock("./use-finish-round", () => ({
 	useFinishRound: () => ({ pending: false, error: null }),

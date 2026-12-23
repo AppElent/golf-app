@@ -15,9 +15,10 @@ jest.mock("convex/react", () => ({ useMutation: () => mockAmend }));
 jest.mock("../../../ui/toast", () => ({
 	useToast: () => ({ error: jest.fn() }),
 }));
+const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
 	useLocalSearchParams: () => ({ roundId: "round" }),
-	useRouter: () => ({ back: jest.fn() }),
+	useRouter: () => ({ back: jest.fn(), push: mockPush }),
 }));
 jest.mock("../../../ui/nav-header", () => {
 	const { Text } =
@@ -91,7 +92,53 @@ async function open(round: object, scores: Score[]) {
 }
 
 describe("RoundDetailScreen", () => {
-	beforeEach(() => mockAmend.mockClear());
+	beforeEach(() => {
+		mockAmend.mockClear();
+		mockPush.mockClear();
+	});
+
+	it("says when a finished round's scores were changed (APP-2065)", async () => {
+		await open({}, played(holes.map(() => 5)));
+		expect(screen.queryByText(/^Gewijzigd op/)).toBeNull();
+
+		await open(
+			{ amendedAt: new Date(2026, 11, 16, 20).getTime() },
+			played(holes.map(() => 5)),
+		);
+		expect(screen.getByText("Gewijzigd op 16 december 2026")).toBeTruthy();
+	});
+
+	it("opens a hole's score sheet after Scores wijzigen (APP-2065)", async () => {
+		await open({}, played(holes.map(() => 5)));
+		// Read-only first: one row per nine, no cell buttons.
+		expect(screen.getByLabelText(/^Eric, Uit 45: /)).toBeTruthy();
+		expect(
+			screen.queryByText("Tik op een hole om de scores te wijzigen."),
+		).toBeNull();
+
+		await fireEvent.press(
+			screen.getByRole("button", { name: "Scores wijzigen" }),
+		);
+		expect(
+			screen.getByText("Tik op een hole om de scores te wijzigen."),
+		).toBeTruthy();
+		await fireEvent.press(
+			screen.getByRole("button", { name: "Hole 7 bewerken, Eric, 5" }),
+		);
+		expect(mockPush).toHaveBeenCalledWith({
+			pathname: "/score",
+			params: { hole: "6", roundId: "round" },
+		});
+
+		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+		expect(screen.getByLabelText(/^Eric, Uit 45: /)).toBeTruthy();
+	});
+
+	it("offers no score fixing on a round in play", async () => {
+		await open({ status: "active", amendedAt: 1 }, played([4, 5, 3]));
+		expect(screen.queryByText("Scores wijzigen")).toBeNull();
+		expect(screen.queryByText(/^Gewijzigd op/)).toBeNull();
+	});
 
 	it("shows the notes and saves a change on blur (APP-2061)", async () => {
 		await open({ notes: "wind 5 bft" }, played(holes.map(() => 5)));

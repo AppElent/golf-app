@@ -168,8 +168,11 @@ export default defineSchema({
 		// the real active round, deleted when finished, and never in any stats.
 		simulated: v.optional(v.boolean()),
 		// The golfer's own words about the round, at most 500 characters.
-		// Written by connected apps (MCP) for now; the app does not show it yet.
+		// Written on round detail and by connected apps (MCP).
 		notes: v.optional(v.string()),
+		// When the owner last changed a finished round's scores (APP-2065);
+		// absent on rounds never changed after finishing.
+		amendedAt: v.optional(v.number()),
 	})
 		.index("by_user", ["userId"])
 		.index("by_tee", ["teeId"]),

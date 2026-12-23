@@ -283,6 +283,15 @@ describe("another device scoring while the sheet is open (APP-894)", () => {
 		]);
 	});
 
+	it("enters the par shown when the owner undoes a pick-up without strokes", () => {
+		const opened = [{ holeIndex: 0, playerIndex: 0, nr: true }];
+		const live = initialDrafts(opened, 0, 2, 4);
+		expect(live[0].strokes).toBe(4);
+		expect(sheetUpdates(live, { 0: { nr: false } }, opened, sheet)).toEqual([
+			expect.objectContaining({ playerIndex: 0, strokes: 4, nr: false }),
+		]);
+	});
+
 	it("marks the owner's untouched starting par (APP-925)", () => {
 		const live = initialDrafts([], 0, 2, 4);
 		expect(sheetUpdates(live, { 0: { putts: 2 } }, [], sheet)).toEqual([
