@@ -29,11 +29,11 @@ import { InsetSection } from "../../../ui/inset-section";
 import { useToast } from "../../../ui/toast";
 import { useLockedGps } from "../../location/background/use-locked-gps";
 import {
+	forgetRoundReminder,
 	requestReminderPermission,
 	setRemindersOn,
 	useRemindersOn,
 } from "../../rounds/reminder/round-reminder";
-import { forgetRoundReminder } from "../../rounds/reminder/round-reminder-bridge";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import { displayName } from "../account/account-model";
 import { AccountPortalRow } from "../account/account-portal-row";
@@ -66,7 +66,10 @@ export function ProfileScreen() {
 
 	async function setReminders(on: boolean) {
 		if (!setRemindersOn(on)) toast.error(t.profile.saveError);
-		if (on && (await requestReminderPermission()) === "denied") {
+		if (
+			on &&
+			(await requestReminderPermission(t.play.reminder.channel)) === "denied"
+		) {
 			showAlert(t.profile.roundReminder, t.profile.roundReminderDenied);
 		}
 	}

@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef } from "react";
+import { BackHandler, Platform } from "react-native";
 import { useI18n } from "../../../i18n";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import type { ActiveRound } from "../use-active-round";
@@ -11,9 +13,10 @@ import {
 
 /**
  * Play's side of the open-round reminder (APP-2062). Opening Play on the live
- * round resumes it, so the four hours start again. Closing it with holes
- * still to score asks once, with a one-line reason, for the notification
- * permission. Returns what to run after Play closes.
+ * round resumes it: no reminder until the next saved hole. Closing it with
+ * holes still to score, by its close button or Android's Back, asks once,
+ * with a one-line reason, for the notification permission. Returns what the
+ * close button runs after Play closes.
  */
 export function useRoundReminderOnPlay(
 	active: Pick<ActiveRound, "round" | "holes" | "scores">,
@@ -23,21 +26,39 @@ export function useRoundReminderOnPlay(
 	const confirm = useConfirm();
 	const roundId = active.round._id;
 	const practice = active.round.simulated === true;
+	const latest = useRef(active);
+	latest.current = active;
 
 	useEffect(() => {
 		if (live && !practice) noteRoundResumed(roundId);
 	}, [live, practice, roundId]);
 
-	return function onPlayClosed() {
-		if (!live || !leavesHolesOpen(active) || !remindersOn()) return;
+	const onPlayClosed = useCallback(() => {
+		if (!live || !leavesHolesOpen(latest.current) || !remindersOn()) return;
 		const copy = t.play.reminder;
-		void askReminderPermissionOnce(() =>
-			confirm({
-				title: copy.askTitle,
-				message: copy.askMessage,
-				confirmLabel: copy.askConfirm,
-				cancelLabel: copy.askCancel,
-			}),
+		void askReminderPermissionOnce(
+			() =>
+				confirm({
+					title: copy.askTitle,
+					message: copy.askMessage,
+					confirmLabel: copy.askConfirm,
+					cancelLabel: copy.askCancel,
+				}),
+			copy.channel,
 		).catch(() => {});
-	};
+	}, [live, t, confirm]);
+
+	// Android's Back closes Play too; it still goes back (`false`).
+	useFocusEffect(
+		useCallback(() => {
+			if (Platform.OS !== "android") return;
+			const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+				onPlayClosed();
+				return false;
+			});
+			return () => sub.remove();
+		}, [onPlayClosed]),
+	);
+
+	return onPlayClosed;
 }

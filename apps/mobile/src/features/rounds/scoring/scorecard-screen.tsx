@@ -44,17 +44,24 @@ export function ScorecardScreen() {
 	const endSimulation = useEndSimulation();
 	const finish = useFinishRound();
 	const game = useGame();
-	// The open-round reminder opens this screen to finish (APP-2062): the
-	// dialog shows once per opening, as soon as the live round is known.
-	const { finish: finishParam } = useLocalSearchParams<{ finish?: string }>();
+	// The open-round reminder opens this screen to finish its round
+	// (APP-2062): once per opening, as soon as the live round is known, and
+	// only when it is still that round. Another round, a practice round or
+	// none just shows the scorecard.
+	const { finish: finishRoundId } = useLocalSearchParams<{ finish?: string }>();
 	const asked = useRef(false);
 	useEffect(() => {
-		if (finishParam !== "1" || asked.current || !active) return;
+		if (!finishRoundId || asked.current || active === undefined) return;
 		asked.current = true;
-		if (finish.canFinish(active)) {
+		if (
+			active &&
+			!active.round.simulated &&
+			active.round._id === finishRoundId &&
+			finish.canFinish(active)
+		) {
 			void finish.finishRound(active, active.scores);
 		}
-	}, [finishParam, active, finish]);
+	}, [finishRoundId, active, finish]);
 	const abandon = useAbandonRound();
 	const submit = useSubmit();
 	// Discarding deletes the round with its scores, so until it settles nothing

@@ -127,8 +127,7 @@ beforeEach(() => {
 });
 
 describe("ScorecardScreen opened by the open-round reminder (APP-2062)", () => {
-	async function openFromReminder() {
-		mockActive = round(false);
+	async function openFromReminder(roundId = "round") {
 		await renderRouter(
 			{
 				_layout: () => (
@@ -141,11 +140,12 @@ describe("ScorecardScreen opened by the open-round reminder (APP-2062)", () => {
 				index: () => <Text>Home</Text>,
 				scorecard: ScorecardScreen,
 			},
-			{ initialUrl: "/scorecard?finish=1" },
+			{ initialUrl: `/scorecard?finish=${roundId}` },
 		);
 	}
 
-	it("opens the finish dialog once", async () => {
+	it("opens the finish dialog for that round once", async () => {
+		mockActive = round(false);
 		await openFromReminder();
 		expect(mockFinishRound).toHaveBeenCalledTimes(1);
 		expect(mockFinishRound).toHaveBeenCalledWith(
@@ -155,9 +155,14 @@ describe("ScorecardScreen opened by the open-round reminder (APP-2062)", () => {
 		expect(screen).toHavePathname("/scorecard");
 	});
 
-	it("shows the scorecard alone when the round has no hole to finish with", async () => {
-		mockCanFinish = false;
-		await openFromReminder();
+	it.each([
+		["another round is open", () => round(false), "round_old"],
+		["a practice round is open", () => round(true), "round"],
+		["no hole can be finished", () => round(false), "round"],
+	])("shows the scorecard alone when %s", async (what, make, roundId) => {
+		mockActive = make();
+		mockCanFinish = what !== "no hole can be finished";
+		await openFromReminder(roundId);
 		expect(mockFinishRound).not.toHaveBeenCalled();
 	});
 

@@ -1,7 +1,8 @@
 /**
  * Keeps the open-round reminder in step with the live round (APP-2062), and
- * opens the finish dialog when the golfer taps it. Mounted once in the
- * signed-in shell, below the session gate.
+ * opens that round's finish dialog when the golfer taps it. Mounted once in
+ * the signed-in shell, below the session gate, so it only runs for the
+ * account Convex confirmed.
  */
 import * as Notifications from "expo-notifications";
 import { type Href, useRouter } from "expo-router";
@@ -11,12 +12,13 @@ import { useLiveQuery } from "../../../convex/query-cache";
 import { useI18n } from "../../../i18n";
 import { reportError } from "../../../monitoring/report";
 import {
-	cancelReminder,
+	noteScoresChanged,
 	reminderTime,
-	reminderUrl,
 	syncReminder,
+	tappedReminderUrl,
+	useReminderPermission,
 	useRemindersOn,
-	useResumedAt,
+	useRoundMarks,
 } from "./round-reminder";
 
 // The reminder is for a phone in a pocket: with Fairway open, it shows nothing.
@@ -29,40 +31,60 @@ Notifications.setNotificationHandler({
 	}),
 });
 
+/** What a score change looks like to the reminder: any result, any hole. */
+function scoresKey(scores: readonly object[]): string {
+	return JSON.stringify(scores);
+}
+
 export function RoundReminderBridge() {
 	const { t } = useI18n();
 	const router = useRouter();
 	// The real round, also while a practice round is simulated.
 	const active = useLiveQuery(api.rounds.active, {});
 	const on = useRemindersOn();
-	const resumedAt = useResumedAt(active?.round._id);
-	const at = active && on ? reminderTime(active, resumedAt, Date.now()) : null;
+	const granted = useReminderPermission();
+	const marks = useRoundMarks();
+	const roundId = active?.round._id;
+
+	// An edit keeps a score's creation time: note the change itself. The first
+	// answer after a launch is where the app starts watching, not a change.
+	const key = active ? scoresKey(active.scores) : null;
+	const seen = useRef<{ roundId: string; key: string } | null>(null);
+	useEffect(() => {
+		if (!roundId || key === null) return;
+		const last = seen.current;
+		seen.current = { roundId, key };
+		if (last?.roundId === roundId && last.key !== key) {
+			noteScoresChanged(roundId);
+		}
+	}, [roundId, key]);
+
+	const at =
+		active && on && granted ? reminderTime(active, marks, Date.now()) : null;
 	const { title, body, channel } = t.play.reminder;
-	const loading = active === undefined;
+	// Loading the round or the permission: leave what is scheduled alone.
+	const loading = active === undefined || (on && granted === undefined);
 
 	useEffect(() => {
-		// Loading: leave whatever is scheduled until the round is known.
 		if (loading) return;
-		syncReminder(at, { title, body, channel }).catch(reportError);
-	}, [loading, at, title, body, channel]);
+		syncReminder(roundId && at !== null ? { roundId, at } : null, {
+			title,
+			body,
+			channel,
+		}).catch(reportError);
+	}, [loading, roundId, at, title, body, channel]);
 
 	const response = Notifications.useLastNotificationResponse();
 	const handled = useRef<string | null>(null);
 	useEffect(() => {
-		const url = reminderUrl(response);
+		const url = tappedReminderUrl(response);
 		if (!url || !response) return;
-		const id = response.notification.request.identifier;
-		const key = `${id}:${response.notification.date}`;
-		if (handled.current === key) return;
-		handled.current = key;
+		const id = `${response.notification.request.identifier}:${response.notification.date}`;
+		if (handled.current === id) return;
+		handled.current = id;
 		Notifications.clearLastNotificationResponse();
 		router.push(url as Href);
 	}, [response, router]);
 
 	return null;
-}
-
-/** Signing out: this phone no longer reminds anyone of that round. */
-export function forgetRoundReminder() {
-	cancelReminder().catch(() => {});
 }

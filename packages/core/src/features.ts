@@ -217,6 +217,15 @@ export const FEATURES = defineFeatures([
 		routes: {},
 	},
 	{
+		id: "open-round-reminder",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason:
+			"A local notification four hours after the last saved hole of a round left open (APP-2062) needs the native app.",
+		routes: {},
+	},
+	{
 		id: "watch-round",
 		kind: "product",
 		status: "exclusive",
