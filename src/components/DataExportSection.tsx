@@ -1,11 +1,16 @@
+import { useAuth } from "@clerk/react";
+import { convexSiteUrl } from "@fairway/core/course-suggestion";
 import {
+	attachSuggestionPhotos,
 	collectExport,
 	exportFileName,
 	serializeExport,
+	suggestionPhotoFetcher,
 } from "@fairway/core/data-export";
 import { useConvex } from "convex/react";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
+import { env } from "../env";
 import { CONTROL } from "./classes";
 import { Section } from "./Page";
 
@@ -13,6 +18,7 @@ import { Section } from "./Page";
  *  holds for the signed-in user as one JSON file. */
 export function DataExportSection() {
 	const convex = useConvex();
+	const { getToken, sessionClaims } = useAuth();
 	const [exporting, setExporting] = useState(false);
 	const [failed, setFailed] = useState(false);
 
@@ -25,6 +31,19 @@ export function DataExportSection() {
 				(step) => convex.query(api.account.exportPage, { step }),
 				now,
 			);
+			// Scorecard photos come from an owner-only route, with the same
+			// token Convex uses (`ConvexProviderWithClerk`).
+			await attachSuggestionPhotos(
+				data,
+				suggestionPhotoFetcher(
+					convexSiteUrl(env.VITE_CONVEX_URL),
+					() =>
+						sessionClaims?.aud === "convex"
+							? getToken()
+							: getToken({ template: "convex" }),
+					fetch,
+				),
+			);
 			download(serializeExport(data), exportFileName(now));
 		} catch {
 			setFailed(true);
@@ -36,7 +55,7 @@ export function DataExportSection() {
 	return (
 		<Section
 			title="Your data"
-			hint="One JSON file with your rounds, scores, shots, clubs, settings, course copies and suggestions."
+			hint="One JSON file with your rounds, scores, shots, clubs, settings, course copies and suggestions, including their scorecard photos."
 		>
 			<button
 				type="button"

@@ -1,4 +1,5 @@
 import {
+	attachSuggestionPhotos,
 	collectExport,
 	type ExportPage,
 	type ExportStep,
@@ -14,12 +15,19 @@ import { share } from "../../../monitoring/native-presentation";
  * Convex's pages and opens the share sheet on it, so the user can save it to
  * Files or send it on. The folder is emptied on the next export rather than
  * after this one: `Share.share` resolves before some targets have read the file.
+ * `fetchPhoto` reads each suggestion photo's owner-only download.
  */
 export async function shareDataExport(
 	fetchPage: (step: ExportStep | undefined) => Promise<ExportPage>,
+	fetchPhoto: Parameters<typeof attachSuggestionPhotos>[1],
 ) {
 	const now = new Date();
-	const text = serializeExport(await collectExport(fetchPage, now));
+	// Scorecard photos go in the file itself (APP-2064), so one file holds all.
+	const data = await attachSuggestionPhotos(
+		await collectExport(fetchPage, now),
+		fetchPhoto,
+	);
+	const text = serializeExport(data);
 	// React Native's Android share takes text only, not a file.
 	if (Platform.OS === "android") {
 		await share({ message: text });

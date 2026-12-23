@@ -7,9 +7,18 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ query: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	query: vi.fn(),
+	getToken: vi.fn(async () => "token"),
+}));
 vi.mock("convex/react", () => ({
 	useConvex: () => ({ query: mocks.query }),
+}));
+vi.mock("@clerk/react", () => ({
+	useAuth: () => ({ getToken: mocks.getToken, sessionClaims: {} }),
+}));
+vi.mock("../env", () => ({
+	env: { VITE_CONVEX_URL: "https://happy-otter-1.convex.cloud" },
 }));
 
 import { DataExportSection } from "./DataExportSection";
@@ -65,4 +74,36 @@ it("says so when the export fails", async () => {
 	await act(async () => fireEvent.click(button()));
 	expect(screen.getByRole("alert").textContent).toMatch(/couldn't export/i);
 	expect(createObjectURL).not.toHaveBeenCalled();
+});
+
+it("puts each suggestion photo in the file from its owner-only download", async () => {
+	mocks.query.mockResolvedValueOnce({
+		tables: {
+			suggestionPhotos: [{ _id: "p1", download: "/suggestions/photo/p1" }],
+		},
+		catalog: { courses: [], tees: [] },
+		next: null,
+	});
+	const fetchMock = vi.fn(
+		async () =>
+			new Response(new Uint8Array([0xff, 0xd8, 0xff]), {
+				headers: { "Content-Type": "image/jpeg" },
+			}),
+	);
+	vi.stubGlobal("fetch", fetchMock);
+	vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+	render(<DataExportSection />);
+	await act(async () => fireEvent.click(button()));
+
+	expect(fetchMock).toHaveBeenCalledWith(
+		"https://happy-otter-1.convex.site/suggestions/photo/p1",
+		{ headers: { Authorization: "Bearer token" } },
+	);
+	expect(mocks.getToken).toHaveBeenCalledWith({ template: "convex" });
+	const data = JSON.parse(await createObjectURL.mock.calls[0][0].text());
+	expect(data.tables.suggestionPhotos[0].photo).toBe(
+		"data:image/jpeg;base64,/9j/",
+	);
+	vi.unstubAllGlobals();
 });

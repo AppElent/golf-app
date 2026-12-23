@@ -1,4 +1,6 @@
 {
 	"NSLocationWhenInUseUsageDescription": "Fairway uses your location on the course to measure distances to the green, hazards and your target.",
-	"NSLocationAlwaysAndWhenInUseUsageDescription": "With 'Always', Fairway keeps your distances and hole ready while the phone is locked during a round. Only during an active round."
+	"NSLocationAlwaysAndWhenInUseUsageDescription": "With 'Always', Fairway keeps your distances and hole ready while the phone is locked during a round. Only during an active round.",
+	"NSPhotoLibraryUsageDescription": "Fairway uses a photo you choose of a club's scorecard when you suggest a course. Only the Fairway team sees it.",
+	"NSCameraUsageDescription": "Fairway uses the camera to photograph a club's scorecard when you suggest a course. Only the Fairway team sees it."
 }

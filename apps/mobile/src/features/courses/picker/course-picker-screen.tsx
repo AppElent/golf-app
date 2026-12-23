@@ -36,9 +36,29 @@ export function CoursePickerScreen() {
 		? pickerGroups(courses, { query, position, homeCourseId })
 		: undefined;
 
-	// "Course not listed?": type its scorecard in on the web (APP-1251).
-	const newFromCard = (
+	// "Course not listed?": ask Fairway to add the club (APP-2064), or type
+	// its scorecard in on the web to play today (APP-1251).
+	// With no results the first row names the query and prefills the club.
+	const notListed = (typed = "") => (
 		<InsetList header={t.courses.notListed}>
+			<InsetRow
+				leading={{ symbol: "envelope" }}
+				title={
+					typed
+						? fmt(t.courses.suggestClubQuery, { query: typed })
+						: t.courses.suggestClub
+				}
+				secondary={t.courses.suggestClubHint}
+				accent
+				chevron
+				onPress={() =>
+					router.push(
+						typed
+							? { pathname: "/suggest-club", params: { club: typed } }
+							: "/suggest-club",
+					)
+				}
+			/>
 			<InsetRow
 				leading={{ symbol: "plus" }}
 				title={t.courses.newFromCard}
@@ -55,6 +75,7 @@ export function CoursePickerScreen() {
 			/>
 		</InsetList>
 	);
+	const newFromCard = notListed();
 
 	if (active) {
 		return (
@@ -118,7 +139,7 @@ export function CoursePickerScreen() {
 						appearance="search"
 						body={fmt(t.courses.noMatch, { query })}
 					/>
-					{newFromCard}
+					{notListed(query.trim())}
 				</>
 			) : (
 				<>

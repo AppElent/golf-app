@@ -1,0 +1,499 @@
+import {
+	type MissingCourseError,
+	NETHERLANDS_REGION,
+} from "@fairway/core/course-suggestion";
+import type { LatLng } from "@fairway/core/geo";
+import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
+import { useMutation } from "convex/react";
+import * as Crypto from "expo-crypto";
+import { Image } from "expo-image";
+import { Stack, useNavigation, usePreventRemove, useRouter } from "expo-router";
+import { SymbolView } from "expo-symbols";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+	ActivityIndicator,
+	Linking,
+	Platform,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	useWindowDimensions,
+	View,
+} from "react-native";
+import MapView, { type Region } from "react-native-maps";
+import { api, type Id } from "../../../convex/api";
+import { CONVEX_SITE_URL, useConvexToken } from "../../../convex/http-actions";
+import { haptics } from "../../../feedback/haptics";
+import { fmt, useI18n } from "../../../i18n";
+import {
+	metrics,
+	radius,
+	spacing,
+	type Tokens,
+	useThemedStyles,
+	useTokens,
+} from "../../../theme";
+import { GhostButton } from "../../../ui/button";
+import { useConfirm } from "../../../ui/confirm-dialog";
+import { FormScreen, FormSection, FormTextField } from "../../../ui/form";
+import { InsetList, InsetRow } from "../../../ui/inset-list";
+import { NavHeader } from "../../../ui/nav-header";
+import { AppText } from "../../../ui/text";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
+import { useToast } from "../../../ui/toast";
+import { useCurrentPosition } from "../../location/position/use-current-position";
+import { openInBrowser } from "../../profile/open-in-browser";
+import { photoBytes, pickScorecardPhoto } from "./scorecard-photo";
+import {
+	type ClubDraft,
+	canSend,
+	isDirty,
+	refusalCode,
+	uploadPhoto,
+} from "./suggest-club-model";
+
+/** About 1 km across around the phone's position. */
+const NEARBY_DELTA = 0.012;
+
+const toLatLng = (region: Pick<Region, "latitude" | "longitude">): LatLng => ({
+	lat: region.latitude,
+	lng: region.longitude,
+});
+
+/**
+ * "Course not listed?" → "Suggest your club" (APP-2064,
+ * designs/catalog/course-not-listed_final.md): the club's name, a pin moved
+ * onto it on the map, and an optional scorecard photo. A pushed screen with
+ * Cancel and Send in the toolbar; after sending it shows the confirmation in
+ * place, so Back returns to the picker.
+ */
+export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
+	const router = useRouter();
+	const navigation = useNavigation();
+	const { t } = useI18n();
+	const colors = useTokens();
+	const styles = useThemedStyles(createStyles);
+	const toast = useToast();
+	const confirm = useConfirm();
+	const getToken = useConvexToken();
+	const suggestMissing = useMutation(api.courses.suggestMissing);
+	const { fontScale } = useWindowDimensions();
+	const { state: position, request: requestLocation } = useCurrentPosition();
+	const map = useRef<MapView>(null);
+
+	// One retry key per draft: a resend after a lost answer files nothing new.
+	const [submissionKey] = useState(() => Crypto.randomUUID());
+	const [draft, setDraft] = useState<ClubDraft>({
+		club: initialClub,
+		location: {
+			lat: NETHERLANDS_REGION.latitude,
+			lng: NETHERLANDS_REGION.longitude,
+		},
+		moved: false,
+		photo: null,
+	});
+	// The photo's id once it arrived, per upload key, so a resend skips it.
+	const uploaded = useRef<{ key: string; id: Id<"suggestionPhotos"> } | null>(
+		null,
+	);
+	const [sending, setSending] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const [refusal, setRefusal] = useState<MissingCourseError | null>(null);
+	const [sentClub, setSentClub] = useState<string | null>(null);
+
+	// The map follows the first fix until the user moves it.
+	const here = position.status === "ready" ? position.position : null;
+	const centred = useRef(false);
+	useEffect(() => {
+		if (!here || centred.current || draft.moved) return;
+		centred.current = true;
+		map.current?.animateToRegion(
+			{
+				latitude: here.lat,
+				longitude: here.lng,
+				latitudeDelta: NEARBY_DELTA,
+				longitudeDelta: NEARBY_DELTA,
+			},
+			0,
+		);
+	}, [here, draft.moved]);
+
+	const dirty = sentClub === null && isDirty(draft, initialClub);
+	usePreventRemove(dirty || sending, async ({ data }) => {
+		if (sending) return;
+		const discard = await confirm({
+			title: t.courses.suggestDiscardMessage,
+			confirmLabel: t.courses.suggestDiscard,
+			cancelLabel: t.courses.suggestKeepEditing,
+			destructive: true,
+		});
+		if (discard) navigation.dispatch(data.action);
+	});
+
+	const update = (patch: Partial<ClubDraft>) => {
+		setDraft((d) => ({ ...d, ...patch }));
+		setFailed(false);
+	};
+
+	const locate = () => {
+		if (position.status === "denied") void Linking.openSettings();
+		else if (here) {
+			map.current?.animateToRegion({
+				latitude: here.lat,
+				longitude: here.lng,
+				latitudeDelta: NEARBY_DELTA,
+				longitudeDelta: NEARBY_DELTA,
+			});
+		} else void requestLocation();
+	};
+
+	const pick = async (source: "camera" | "library") => {
+		try {
+			const photo = await pickScorecardPhoto(source);
+			if (photo) {
+				update({ photo });
+				if (refusal === "suggestionPhoto") setRefusal(null);
+			}
+		} catch {
+			toast.error(t.courses.suggestPhotoFailed);
+		}
+	};
+
+	const send = async () => {
+		if (sending || !canSend(draft)) return;
+		setSending(true);
+		setFailed(false);
+		setRefusal(null);
+		try {
+			let photoId: Id<"suggestionPhotos"> | undefined;
+			if (draft.photo) {
+				if (uploaded.current?.key !== draft.photo.uploadKey) {
+					const token = await getToken();
+					if (!token) throw new Error("Not signed in.");
+					const id = await uploadPhoto({
+						siteUrl: CONVEX_SITE_URL,
+						token,
+						uploadKey: draft.photo.uploadKey,
+						body: await photoBytes(draft.photo.uri),
+					});
+					uploaded.current = {
+						key: draft.photo.uploadKey,
+						id: id as Id<"suggestionPhotos">,
+					};
+				}
+				photoId = uploaded.current?.id;
+			}
+			await suggestMissing({
+				club: draft.club,
+				location: draft.location,
+				photoId,
+				submissionKey,
+			});
+			haptics.saveConfirmed();
+			setSentClub(draft.club.trim());
+		} catch (error) {
+			const code = refusalCode(error);
+			if (code) setRefusal(code);
+			else setFailed(true);
+		} finally {
+			setSending(false);
+		}
+	};
+
+	// Memoized: a new options object per render re-renders the header.
+	const headerOptions = useMemo(
+		() => ({
+			headerLargeTitle: false,
+			headerStyle: { backgroundColor: colors.bg },
+			headerTransparent: false,
+			headerShadowVisible: false,
+		}),
+		[colors.bg],
+	);
+
+	const playToday = (hint: string) => (
+		<InsetRow
+			leading={{ symbol: "plus" }}
+			title={t.courses.newFromCard}
+			secondary={hint}
+			accent
+			external
+			accessibilityHint={t.profile.opensInBrowser}
+			onPress={() => {
+				void openInBrowser(NEW_SCORECARD_COURSE_URL, {
+					title: t.courses.newFromCard,
+					message: t.profile.browserFailed,
+				});
+			}}
+		/>
+	);
+
+	if (sentClub !== null) {
+		return (
+			<>
+				<NavHeader
+					title=""
+					right={{ label: t.common.done, onPress: () => router.back() }}
+				/>
+				<Stack.Screen options={headerOptions} />
+				<ScrollView
+					contentInsetAdjustmentBehavior="automatic"
+					contentContainerStyle={styles.sent}
+				>
+					<View style={styles.check}>
+						<SymbolView
+							name="checkmark"
+							size={28}
+							weight="semibold"
+							tintColor={colors.accent}
+						/>
+					</View>
+					<AppText variant="title" accessibilityRole="header">
+						{t.courses.suggestSentTitle}
+					</AppText>
+					<AppText variant="secondary" style={styles.sentBody}>
+						{fmt(t.courses.suggestSentBody, { club: sentClub })}
+					</AppText>
+					<View style={styles.sentList}>
+						<InsetList header={t.courses.suggestPlayToday}>
+							{playToday(t.courses.suggestPlayTodayHint)}
+						</InsetList>
+					</View>
+				</ScrollView>
+			</>
+		);
+	}
+
+	const errorText = (code: MissingCourseError | null) =>
+		code ? t.courses.suggestErrors[code] : undefined;
+	const mapHeight = fontScale >= STACK_FONT_SCALE ? 160 : 190;
+	const locationOff =
+		position.status === "denied" ||
+		position.status === "unavailable" ||
+		position.status === "unknown";
+
+	return (
+		<>
+			<NavHeader
+				title={t.courses.suggestTitle}
+				left={{ label: t.common.cancel, onPress: () => router.back() }}
+				right={{
+					label: t.courses.suggestSend,
+					onPress: () => void send(),
+					disabled: sending || !canSend(draft),
+				}}
+			/>
+			<Stack.Screen options={headerOptions} />
+			<FormScreen>
+				<FormSection>
+					<FormTextField
+						label={t.courses.suggestClubLabel}
+						placeholder={t.courses.suggestClubPlaceholder}
+						value={draft.club}
+						onChangeText={(club) => {
+							update({ club });
+							if (refusal === "suggestionClub") setRefusal(null);
+						}}
+						autoCapitalize="words"
+						autoCorrect={false}
+						maxLength={80}
+						returnKeyType="done"
+						error={
+							refusal === "suggestionClub" ? errorText(refusal) : undefined
+						}
+					/>
+				</FormSection>
+
+				<View style={styles.block}>
+					<AppText variant="label">{t.courses.suggestWhere}</AppText>
+					<View style={[styles.map, { height: mapHeight }]}>
+						<MapView
+							ref={map}
+							style={StyleSheet.absoluteFill}
+							mapType={Platform.OS === "ios" ? "hybrid" : "satellite"}
+							initialRegion={NETHERLANDS_REGION}
+							showsUserLocation={here !== null}
+							showsPointsOfInterests={false}
+							rotateEnabled={false}
+							pitchEnabled={false}
+							accessibilityLabel={t.courses.suggestMapLabel}
+							onRegionChangeComplete={(region, details) => {
+								setDraft((d) => ({
+									...d,
+									location: toLatLng(region),
+									moved: d.moved || details?.isGesture === true,
+								}));
+								if (refusal === "suggestionLocation") setRefusal(null);
+							}}
+						/>
+						<View pointerEvents="none" style={styles.pin}>
+							<SymbolView
+								name="mappin"
+								size={34}
+								tintColor="#e5383b"
+								weight="bold"
+							/>
+						</View>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel={t.courses.suggestLocate}
+							onPress={locate}
+							hitSlop={8}
+							style={styles.locate}
+						>
+							<SymbolView
+								name="location.fill"
+								size={16}
+								tintColor={colors.accent}
+							/>
+						</Pressable>
+					</View>
+					<AppText variant="caption">
+						{locationOff
+							? t.courses.suggestWhereNoLocation
+							: t.courses.suggestWhereHint}
+					</AppText>
+					{refusal === "suggestionLocation" ? (
+						<AppText accessibilityRole="alert" style={styles.error}>
+							{errorText(refusal)}
+						</AppText>
+					) : null}
+				</View>
+
+				<View style={styles.block}>
+					<AppText variant="label">{t.courses.suggestPhoto}</AppText>
+					{draft.photo ? (
+						<View style={styles.photoRow}>
+							<Image
+								source={{ uri: draft.photo.uri }}
+								style={styles.thumb}
+								contentFit="cover"
+								accessibilityIgnoresInvertColors
+							/>
+							<View style={styles.flex}>
+								<AppText variant="body">{t.courses.suggestPhotoName}</AppText>
+								<AppText variant="caption">
+									{t.courses.suggestPhotoPrivate}
+								</AppText>
+							</View>
+							<Pressable
+								accessibilityRole="button"
+								onPress={() => update({ photo: null })}
+								hitSlop={8}
+							>
+								<AppText variant="control" style={styles.remove}>
+									{t.courses.suggestRemovePhoto}
+								</AppText>
+							</Pressable>
+						</View>
+					) : (
+						<>
+							<View style={styles.photoButtons}>
+								<GhostButton
+									label={t.courses.suggestTakePhoto}
+									onPress={() => void pick("camera")}
+									style={styles.flex}
+								/>
+								<GhostButton
+									label={t.courses.suggestChoosePhoto}
+									onPress={() => void pick("library")}
+									style={styles.flex}
+								/>
+							</View>
+							<AppText variant="caption">{t.courses.suggestPhotoHint}</AppText>
+						</>
+					)}
+					{refusal === "suggestionPhoto" || refusal === "suggestionLimit" ? (
+						<AppText accessibilityRole="alert" style={styles.error}>
+							{errorText(refusal)}
+						</AppText>
+					) : null}
+				</View>
+
+				{sending ? (
+					<View style={styles.sending}>
+						<ActivityIndicator color={colors.textMuted} />
+					</View>
+				) : failed ? (
+					<View style={styles.failed} accessibilityRole="alert">
+						<SymbolView
+							name="exclamationmark.triangle.fill"
+							size={14}
+							tintColor={colors.danger}
+						/>
+						<AppText style={[styles.error, styles.flex]}>
+							{t.courses.suggestFailed}
+						</AppText>
+					</View>
+				) : null}
+			</FormScreen>
+		</>
+	);
+}
+
+const createStyles = (colors: Tokens) =>
+	StyleSheet.create({
+		block: { gap: spacing.sm },
+		map: {
+			borderRadius: radius.cardLg,
+			borderCurve: "continuous",
+			overflow: "hidden",
+			backgroundColor: colors.surface2,
+		},
+		// The pin's point sits on the map's centre.
+		pin: {
+			...StyleSheet.absoluteFill,
+			alignItems: "center",
+			justifyContent: "center",
+			paddingBottom: 34,
+		},
+		locate: {
+			position: "absolute",
+			top: spacing.sm,
+			right: spacing.sm,
+			width: 36,
+			height: 36,
+			borderRadius: radius.md,
+			alignItems: "center",
+			justifyContent: "center",
+			backgroundColor: colors.surface,
+		},
+		photoButtons: { flexDirection: "row", gap: spacing.sm },
+		photoRow: {
+			flexDirection: "row",
+			alignItems: "center",
+			gap: spacing.md,
+			padding: spacing.sm,
+			borderRadius: radius.card,
+			borderCurve: "continuous",
+			backgroundColor: colors.surface,
+		},
+		thumb: {
+			width: 44,
+			height: 56,
+			borderRadius: radius.sm,
+			backgroundColor: colors.surface2,
+		},
+		remove: { color: colors.danger },
+		error: { color: colors.danger, fontWeight: "600" },
+		failed: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
+		sending: { alignItems: "center", paddingVertical: spacing.sm },
+		flex: { flex: 1 },
+		sent: {
+			alignItems: "center",
+			paddingHorizontal: metrics.screenGutter,
+			paddingTop: spacing.xxl,
+			paddingBottom: spacing.xxl,
+			gap: spacing.md,
+		},
+		check: {
+			width: 64,
+			height: 64,
+			borderRadius: 32,
+			alignItems: "center",
+			justifyContent: "center",
+			backgroundColor: colors.surface2,
+		},
+		sentBody: { textAlign: "center" },
+		sentList: { alignSelf: "stretch", marginTop: spacing.md },
+	});

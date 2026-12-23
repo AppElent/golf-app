@@ -94,11 +94,11 @@ export function suggestionPhotoDownloadPath(photoId: string) {
  * (`http://127.0.0.1:3210`) serves them one port up.
  */
 export function convexSiteUrl(convexUrl: string): string {
-	const url = new URL(convexUrl);
-	if (url.hostname.endsWith(".convex.cloud")) {
-		url.hostname = url.hostname.replace(/\.convex\.cloud$/, ".convex.site");
-	} else if (url.port) {
-		url.port = String(Number(url.port) + 1);
-	}
-	return url.origin;
+	// No URL global here: core is typed without DOM or Node.
+	const match = /^(https?:\/\/)([^/:]+)(?::(\d+))?/.exec(convexUrl);
+	if (!match) throw new Error(`Not a Convex URL: ${convexUrl}`);
+	const [, scheme, host, port] = match;
+	if (host.endsWith(".convex.cloud"))
+		return `${scheme}${host.replace(/\.convex\.cloud$/, ".convex.site")}`;
+	return port ? `${scheme}${host}:${Number(port) + 1}` : `${scheme}${host}`;
 }

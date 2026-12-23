@@ -104,6 +104,44 @@ export async function attachSuggestionPhotos(
 	return data;
 }
 
+/** The slice of `fetch` the photo reader uses; core has no DOM types. */
+export type PhotoFetch = (
+	url: string,
+	init: { headers: Record<string, string> },
+) => Promise<{
+	ok: boolean;
+	status: number;
+	headers: { get(name: string): string | null };
+	arrayBuffer(): Promise<ArrayBuffer>;
+}>;
+
+/**
+ * `attachSuggestionPhotos`' reader for a Convex deployment: GETs the path on
+ * its HTTP actions host with the user's Convex token. A missing photo (404)
+ * is null; any other failure throws, so the export fails instead of
+ * silently leaving a photo out.
+ */
+export function suggestionPhotoFetcher(
+	siteUrl: string,
+	getToken: () => Promise<string | null>,
+	fetchImpl: PhotoFetch,
+) {
+	return async (path: string) => {
+		const token = await getToken();
+		if (!token) throw new Error("Not signed in.");
+		const response = await fetchImpl(`${siteUrl}${path}`, {
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		if (response.status === 404) return null;
+		if (!response.ok)
+			throw new Error(`Photo download failed: ${response.status}`);
+		return {
+			contentType: response.headers.get("Content-Type") ?? "image/jpeg",
+			bytes: new Uint8Array(await response.arrayBuffer()),
+		};
+	};
+}
+
 const BASE64 =
 	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
