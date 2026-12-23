@@ -42,7 +42,12 @@ export function useRoundReminderSwitch(): RoundReminderSwitch {
 					{ text: t.common.cancel, style: "cancel" },
 					{
 						text: t.profile.openSettings,
-						onPress: () => void Linking.openSettings(),
+						// Settings did not open: say again where to allow it.
+						onPress: () => {
+							Linking.openSettings().catch(() =>
+								toast.error(t.profile.roundReminderDenied),
+							);
+						},
 					},
 				]);
 			}

@@ -18,8 +18,9 @@ import {
 } from "./round-reminder";
 import { useRoundReminderSwitch } from "./use-round-reminder-switch";
 
+const mockToastError = jest.fn();
 jest.mock("../../../ui/toast", () => ({
-	useToast: () => ({ error: jest.fn() }),
+	useToast: () => ({ error: mockToastError }),
 }));
 jest.mock("../../../monitoring/native-presentation", () => ({
 	showAlert: jest.fn(),
@@ -132,4 +133,18 @@ it("reads on with the permission granted, and off once turned off", async () => 
 	expect(result.current.on).toBe(false);
 	expect(remindersOn()).toBe(false);
 	expect(N.requestPermissionsAsync).not.toHaveBeenCalled();
+});
+
+it("says where to allow it when Settings does not open", async () => {
+	N.getPermissionsAsync.mockResolvedValue(DENIED as Permission);
+	const { result } = await mount();
+	jest.spyOn(Linking, "openSettings").mockRejectedValue(new Error("no"));
+	await act(async () => result.current.setOn(true));
+	await settle();
+	const buttons = jest.mocked(showAlert).mock.calls[0]?.[2] ?? [];
+	await act(async () => buttons[1]?.onPress?.());
+	await settle();
+	expect(mockToastError).toHaveBeenCalledWith(
+		"Allow notifications for Fairway in Settings to get this reminder.",
+	);
 });
