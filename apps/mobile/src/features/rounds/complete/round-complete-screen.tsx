@@ -1,0 +1,303 @@
+import { holeLabel } from "@fairway/core/format";
+import { WHS_WINDOW } from "@fairway/core/handicap";
+import { OWNER_INDEX } from "@fairway/core/round";
+import { indexChange } from "@fairway/core/round-complete";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
+import {
+	AccessibilityInfo,
+	Animated,
+	ScrollView,
+	StyleSheet,
+	View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { api, type Id } from "../../../convex/api";
+import { useQuery } from "../../../convex/query-cache";
+import { fmt, useI18n } from "../../../i18n";
+import { metrics, spacing, type Tokens, useThemedStyles } from "../../../theme";
+import { GhostButton, PrimaryButton } from "../../../ui/button";
+import { EmptyState } from "../../../ui/empty-state";
+import { InsetList, InsetRow } from "../../../ui/inset-list";
+import { SkeletonCard } from "../../../ui/skeleton";
+import { AppText } from "../../../ui/text";
+import { RoundLeakLine } from "../../stats/leak/round-leak-line";
+import { formatName } from "../formats/game-text";
+import { GameResultCard } from "../formats/game-totals";
+import { RoundNotes } from "../history/round-notes";
+import { shareRound } from "../history/round-share";
+import { ShareCard } from "../history/share-card";
+import {
+	type RoundDetail,
+	useRoundSummary,
+} from "../history/use-round-summary";
+import { personalBestLine } from "./qualifying-model";
+import { QualifyingSection } from "./qualifying-section";
+
+/**
+ * Round complete (APP-1250): the full-screen summary a real round opens on
+ * when it is finished. Klaar closes it onto the round's detail underneath.
+ */
+export function RoundCompleteScreen() {
+	const { t } = useI18n();
+	const router = useRouter();
+	const styles = useThemedStyles(createStyles);
+	const { roundId } = useLocalSearchParams<{ roundId: string }>();
+	const detail = useQuery(api.rounds.detail, {
+		roundId: roundId as Id<"rounds">,
+	});
+	if (detail === undefined) {
+		return (
+			<View style={styles.screen}>
+				<View style={styles.content}>
+					<SkeletonCard />
+					<SkeletonCard />
+				</View>
+			</View>
+		);
+	}
+	if (detail === null) {
+		return (
+			<View style={styles.screen}>
+				<EmptyState
+					title={t.rounds.notFound}
+					body={t.rounds.emptyHint}
+					action={{ label: t.complete.done, onPress: () => router.back() }}
+				/>
+			</View>
+		);
+	}
+	return <RoundComplete detail={detail} />;
+}
+
+function RoundComplete({ detail }: { detail: RoundDetail }) {
+	const { t, numbers } = useI18n();
+	const router = useRouter();
+	const styles = useThemedStyles(createStyles);
+	const insets = useSafeAreaInsets();
+	const cardRef = useRef<ComponentRef<typeof View>>(null);
+	const [noting, setNoting] = useState(false);
+	const { round, course, tee, holes } = detail;
+	const bests = useQuery(api.rounds.personalBests, { roundId: round._id });
+	// One more than the window, so the index before this round is known too.
+	const history = useQuery(api.rounds.history, { limit: WHS_WINDOW + 1 });
+	const lines = (bests ?? []).map((best) =>
+		personalBestLine(best, t.complete, tee.name),
+	);
+	const summary = useRoundSummary(detail, {
+		highlight: lines[0]?.title ?? null,
+	});
+	const { recap, tiles, result, rows } = summary;
+	const change = history ? indexChange(history, round._id) : null;
+
+	const facts: { title: string; value: string; secondary?: string }[] = [];
+	if (tiles.points)
+		facts.push({ title: tiles.points.label, value: tiles.points.value });
+	const net = tiles.stats.find((tile) => tile.label === t.rounds.net);
+	if (net)
+		facts.push({ title: net.label, value: net.value, secondary: net.sub });
+	if (round.scoreDifferential != null) {
+		facts.push({
+			title: t.complete.differential,
+			value: numbers.decimal(round.scoreDifferential),
+			secondary: change
+				? change.counts
+					? t.complete.counts
+					: t.complete.notCounts
+				: undefined,
+		});
+	}
+	if (change?.before != null && change.after != null) {
+		facts.push({
+			title: t.complete.wouldBe,
+			value: fmt(t.complete.wouldBeChange, {
+				before: numbers.handicap(change.before),
+				after: numbers.handicap(change.after),
+			}),
+		});
+	}
+	if (recap.best) {
+		facts.push({
+			title: t.complete.bestHole,
+			value: fmt(t.complete.bestHoleValue, {
+				hole: holeLabel(holes[recap.best.holeIndex]?.ref ?? ""),
+				toPar: numbers.vsPar(recap.best.toPar),
+			}),
+		});
+	}
+
+	return (
+		<View style={styles.screen}>
+			<ScrollView
+				contentContainerStyle={[
+					styles.content,
+					{ paddingTop: insets.top + spacing.lg },
+				]}
+				automaticallyAdjustKeyboardInsets
+				keyboardShouldPersistTaps="handled"
+			>
+				<View style={styles.heading}>
+					<AppText variant="title" accessibilityRole="header">
+						{t.complete.title}
+					</AppText>
+					<AppText variant="secondary">
+						{[course.name, tee.name, formatName(round, t)]
+							.filter(Boolean)
+							.join(" · ")}
+					</AppText>
+				</View>
+				<Hero score={tiles.score.value} toPar={tiles.toPar.value} />
+				{summary.notCounting ? (
+					<AppText variant="footnote">{t.rounds.notCounting}</AppText>
+				) : null}
+				{facts.length > 0 ? (
+					<InsetList>
+						{facts.map((fact) => (
+							<InsetRow key={fact.title} {...fact} />
+						))}
+					</InsetList>
+				) : null}
+				{lines.length > 0 ? (
+					<InsetList header={t.complete.personalBests}>
+						{lines.map((line) => (
+							<InsetRow
+								key={line.title}
+								leading={{ symbol: "trophy.fill" }}
+								title={line.title}
+								secondary={line.sub ?? undefined}
+							/>
+						))}
+					</InsetList>
+				) : null}
+				{result ? <GameResultCard {...result} /> : null}
+				<RoundLeakLine
+					roundId={round._id}
+					card
+					onBeforeOpen={() => router.back()}
+				/>
+				{round.qualifying ? (
+					<QualifyingSection
+						detail={detail}
+						strokes={rows[OWNER_INDEX].cells.map((c) => c.strokes)}
+					/>
+				) : null}
+				<View style={styles.actions}>
+					{summary.shareable ? (
+						<GhostButton
+							label={t.complete.share}
+							onPress={() =>
+								void shareRound(cardRef, summary.message, summary.fileName)
+							}
+						/>
+					) : null}
+					{noting || round.notes ? (
+						<RoundNotes
+							key={round._id}
+							roundId={round._id}
+							notes={round.notes}
+							autoFocus={noting}
+						/>
+					) : (
+						<GhostButton
+							label={t.complete.addNote}
+							onPress={() => setNoting(true)}
+						/>
+					)}
+				</View>
+				{summary.shareable ? (
+					<View
+						style={styles.offscreen}
+						pointerEvents="none"
+						accessibilityElementsHidden
+						importantForAccessibility="no-hide-descendants"
+					>
+						<ShareCard ref={cardRef} {...summary.shareCard} />
+					</View>
+				) : null}
+			</ScrollView>
+			<View style={[styles.bar, { paddingBottom: insets.bottom + spacing.md }]}>
+				<PrimaryButton
+					label={t.complete.done}
+					size="lg"
+					onPress={() => router.back()}
+				/>
+			</View>
+		</View>
+	);
+}
+
+/**
+ * The score and to-par, arriving with one spring. With Reduce Motion on they
+ * are simply there: the setting is read before anything moves.
+ */
+function Hero({ score, toPar }: { score: string; toPar: string }) {
+	const { t } = useI18n();
+	const styles = useThemedStyles(createStyles);
+	const [scale] = useState(() => new Animated.Value(HERO_FROM));
+	useEffect(() => {
+		let active = true;
+		AccessibilityInfo.isReduceMotionEnabled()
+			.catch(() => false)
+			.then((reduce) => {
+				if (!active) return;
+				if (reduce) scale.setValue(1);
+				else
+					Animated.spring(scale, {
+						toValue: 1,
+						damping: 12,
+						stiffness: 180,
+						useNativeDriver: true,
+					}).start();
+			});
+		return () => {
+			active = false;
+		};
+	}, [scale]);
+	return (
+		<Animated.View
+			style={[styles.hero, { transform: [{ scale }] }]}
+			accessible
+			accessibilityLabel={fmt(t.complete.heroSpoken, { score, toPar })}
+		>
+			<AppText variant="hero" style={styles.heroScore}>
+				{score}
+			</AppText>
+			<AppText variant="display" style={styles.heroToPar}>
+				{toPar}
+			</AppText>
+		</Animated.View>
+	);
+}
+
+/** Where the hero's spring starts from. */
+const HERO_FROM = 0.85;
+
+const createStyles = (colors: Tokens) =>
+	StyleSheet.create({
+		screen: { flex: 1, backgroundColor: colors.bg },
+		content: {
+			paddingHorizontal: metrics.screenGutter,
+			paddingBottom: spacing.xxl,
+			gap: spacing.lg,
+		},
+		heading: { gap: spacing.xs },
+		hero: {
+			flexDirection: "row",
+			alignItems: "baseline",
+			justifyContent: "center",
+			flexWrap: "wrap",
+			gap: spacing.md,
+			paddingVertical: spacing.md,
+		},
+		heroScore: { fontVariant: ["tabular-nums"] },
+		heroToPar: { color: colors.accent, fontVariant: ["tabular-nums"] },
+		actions: { gap: spacing.sm },
+		bar: {
+			paddingHorizontal: metrics.screenGutter,
+			paddingTop: spacing.md,
+			borderTopWidth: StyleSheet.hairlineWidth,
+			borderTopColor: colors.separator,
+			backgroundColor: colors.bg,
+		},
+		offscreen: { position: "absolute", left: -10_000, top: 0 },
+	});

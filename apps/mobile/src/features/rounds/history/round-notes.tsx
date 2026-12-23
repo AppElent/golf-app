@@ -28,9 +28,12 @@ export function notesToSave(text: string): string | null {
 export function RoundNotes({
 	roundId,
 	notes,
+	autoFocus,
 }: {
 	roundId: Id<"rounds">;
 	notes: string | undefined;
+	/** Opened by "Notitie toevoegen" (Round complete): type straight away. */
+	autoFocus?: boolean;
 }) {
 	const { t } = useI18n();
 	const toast = useToast();
@@ -74,6 +77,7 @@ export function RoundNotes({
 				onBlur={() => void save()}
 				placeholder={t.rounds.notesPlaceholder}
 				multiline
+				autoFocus={autoFocus}
 				maxLength={ROUND_NOTES_MAX}
 				textAlignVertical="top"
 				style={styles.input}

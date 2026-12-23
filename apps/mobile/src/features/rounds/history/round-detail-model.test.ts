@@ -240,6 +240,23 @@ describe("shareMessage", () => {
 		copy,
 	};
 
+	it("puts a personal best under the heading (APP-1250)", () => {
+		expect(
+			shareMessage({
+				...base,
+				tiles: tiles(),
+				highlight: "Best 18 holes ever: 90",
+			})
+				.split("\n")
+				.slice(0, 4),
+		).toEqual([
+			"⛳ Welderen",
+			"Saturday · Yellow",
+			"🏆 Best 18 holes ever: 90",
+			"",
+		]);
+	});
+
 	it("spreads a full round over its lines", () => {
 		expect(shareMessage({ ...base, tiles: tiles() }).split("\n")).toEqual([
 			"⛳ Welderen",

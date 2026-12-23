@@ -4371,3 +4371,124 @@ it("protects personal recovery fields and reconciles direction with the stored s
 		await alice.query(api.rounds.statsBatch, { ids: [roundId] }),
 	).toMatchObject([{ results: [{ bunker: true }] }]);
 });
+
+describe("round complete (APP-1250)", () => {
+	async function playNine(
+		who: Awaited<ReturnType<typeof setup>>["alice"],
+		course: NonNullable<Awaited<ReturnType<typeof setup>>["course"]>,
+		over: number,
+		extra: Partial<
+			Parameters<typeof who.mutation<typeof api.rounds.start>>[1]
+		> = {},
+	) {
+		const roundId = await who.mutation(api.rounds.start, {
+			courseId: course.course._id,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : [])),
+			format: "stroke",
+			players: [{ name: "Alice", handicapIndex: 18 }],
+			...extra,
+		});
+		const active = await who.query(api.rounds.detail, { roundId });
+		for (const [holeIndex, hole] of active?.holes.entries() ?? []) {
+			await who.mutation(api.rounds.setScore, {
+				roundId,
+				holeIndex,
+				playerIndex: 0,
+				strokes: hole.par + over,
+				putts: 2,
+			});
+		}
+		await who.mutation(api.rounds.finish, { roundId });
+		return roundId;
+	}
+
+	it("stores a qualifying round's marker and when its scores were entered", async () => {
+		const { alice, course } = await setup();
+		const roundId = await playNine(alice, course, 1, {
+			qualifying: { marker: "  Jan   de Vries " },
+		});
+		const read = async () =>
+			(await alice.query(api.rounds.detail, { roundId }))?.round.qualifying;
+		expect(await read()).toEqual({ marker: "Jan de Vries" });
+
+		await alice.mutation(api.rounds.setQualifyingEntered, {
+			roundId,
+			entered: true,
+		});
+		expect((await read())?.enteredAt).toBeTypeOf("number");
+		await alice.mutation(api.rounds.setQualifyingEntered, {
+			roundId,
+			entered: false,
+		});
+		expect(await read()).toEqual({ marker: "Jan de Vries" });
+	});
+
+	it("refuses a qualifying round that cannot count, or without a marker", async () => {
+		const { alice, bob, course } = await setup();
+		const base = {
+			courseId: course.course._id,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : [])),
+			format: "stroke" as const,
+			players: [{ name: "Alice" }],
+		};
+		await expect(
+			alice.mutation(api.rounds.start, {
+				...base,
+				qualifying: { marker: "   " },
+			}),
+		).rejects.toThrow("marker");
+		await expect(
+			alice.mutation(api.rounds.start, {
+				...base,
+				holeRefs: base.holeRefs.slice(0, 6),
+				qualifying: { marker: "Jan" },
+			}),
+		).rejects.toThrow("9 or 18 holes");
+		await expect(
+			alice.mutation(api.rounds.start, {
+				...base,
+				simulated: true,
+				qualifying: { marker: "Jan" },
+			}),
+		).rejects.toThrow("9 or 18 holes");
+
+		const plain = await playNine(alice, course, 1);
+		await expect(
+			alice.mutation(api.rounds.setQualifyingEntered, {
+				roundId: plain,
+				entered: true,
+			}),
+		).rejects.toThrow("not a qualifying round");
+		const qualifying = await playNine(alice, course, 1, {
+			qualifying: { marker: "Jan" },
+		});
+		await expect(
+			bob.mutation(api.rounds.setQualifyingEntered, {
+				roundId: qualifying,
+				entered: true,
+			}),
+		).rejects.toThrow("Round not found.");
+	});
+
+	it("finds the personal bests a round set against earlier rounds only", async () => {
+		const { alice, bob, course } = await setup();
+		const first = await playNine(alice, course, 2);
+		expect(
+			await alice.query(api.rounds.personalBests, { roundId: first }),
+		).toEqual([]);
+		const better = await playNine(alice, course, 1);
+		const bests = await alice.query(api.rounds.personalBests, {
+			roundId: better,
+		});
+		expect(bests[0]).toMatchObject({ kind: "bestEver", holeCount: 9 });
+		// The earlier round reads against the rounds before it, not after.
+		expect(
+			await alice.query(api.rounds.personalBests, { roundId: first }),
+		).toEqual([]);
+		expect(
+			await bob.query(api.rounds.personalBests, { roundId: better }),
+		).toEqual([]);
+	});
+});

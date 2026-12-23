@@ -17,6 +17,8 @@ type ShareCardProps = {
 	marks: { label: string; count: number }[];
 	/** "Out 44 · In 41", when there are two nines. */
 	nines: string | null;
+	/** A personal best the round set ("Beste 18 holes ooit: 82"). */
+	highlight?: string | null;
 	ref?: Ref<ComponentRef<typeof View>>;
 };
 
@@ -46,6 +48,11 @@ export function ShareCard({ ref, ...props }: ShareCardProps) {
 						{props.game.sub}
 					</AppText>
 				</View>
+			) : null}
+			{props.highlight ? (
+				<AppText variant="body" style={styles.highlight}>
+					🏆 {props.highlight}
+				</AppText>
 			) : null}
 			<View style={styles.scoreRow}>
 				<AppText variant="quantity" style={styles.score}>
@@ -98,6 +105,7 @@ const styles = StyleSheet.create({
 	brand: { color: colors.accent, letterSpacing: 1.5 },
 	text: { color: colors.text, fontVariant: ["tabular-nums"] },
 	muted: { color: colors.textMuted },
+	highlight: { color: colors.text, fontWeight: "600" },
 	scoreRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
 	score: { color: colors.text, fontVariant: ["tabular-nums"] },
 	toPar: {

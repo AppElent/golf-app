@@ -214,6 +214,7 @@ export function shareMessage({
 	tiles,
 	ninesText,
 	marks,
+	highlight,
 	copy,
 }: {
 	courseName: string;
@@ -223,6 +224,8 @@ export function shareMessage({
 	tiles: RoundTiles;
 	ninesText: string | null;
 	marks: RoundRecap["marks"];
+	/** A personal best the round set, on a line of its own. */
+	highlight?: string | null;
 	copy: RoundsCopy;
 }): string {
 	return [
@@ -230,6 +233,7 @@ export function shareMessage({
 		detail,
 		game ? game.title : null,
 		game ? game.sub : null,
+		highlight ? `🏆 ${highlight}` : null,
 		"",
 		[tiles.score, tiles.toPar, ...tiles.stats.slice(0, SHARE_HEADLINE_STATS)]
 			.map((tile) =>

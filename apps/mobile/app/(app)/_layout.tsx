@@ -147,6 +147,14 @@ export default function AppLayout() {
 											options={{ presentation: "modal" }}
 										/>
 										<Stack.Screen
+											name="round-complete/[roundId]"
+											options={{
+												headerShown: false,
+												presentation: "fullScreenModal",
+												gestureEnabled: false,
+											}}
+										/>
+										<Stack.Screen
 											name="first-run"
 											options={{
 												headerShown: false,

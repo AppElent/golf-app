@@ -6,7 +6,8 @@ import {
 } from "@fairway/core/handicap";
 import { detectLoops, selectLoops } from "@fairway/core/loops";
 import type { RoundFormat } from "@fairway/core/round";
-import { formatFits } from "@fairway/core/round-formats";
+import { canQualify, cleanMarker } from "@fairway/core/round-complete";
+import { countsForPlayer, formatFits } from "@fairway/core/round-formats";
 import { isScorecardCourse } from "@fairway/core/scorecard";
 import { useMutation } from "convex/react";
 import { Stack, useRouter } from "expo-router";
@@ -25,7 +26,13 @@ import { dateLocale, fmt, plural, useI18n } from "../../../i18n";
 import { metrics, spacing, useTokens } from "../../../theme";
 import { ChoiceChip, ChoiceGrid, ChoiceTile } from "../../../ui/choice-tile";
 import { EmptyState } from "../../../ui/empty-state";
-import { FormScreen, FormSection, TextAction } from "../../../ui/form";
+import {
+	FormInlineTextRow,
+	FormScreen,
+	FormSection,
+	FormSwitchRow,
+	TextAction,
+} from "../../../ui/form";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
@@ -142,6 +149,9 @@ function RoundSetupForm({
 	useEffect(() => () => setEdit(null), [setEdit]);
 	// Chosen for these holes; another loop pick starts on its first hole again.
 	const [startPick, setStartPick] = useState({ refs: "", index: 0 });
+	// A qualifying round (APP-1250): its marker, and the switch that asks for one.
+	const [qualifying, setQualifying] = useState(false);
+	const [marker, setMarker] = useState("");
 	const teeScroll = useRef<ScrollViewInstance>(null);
 	const teeScrolled = useRef(false);
 
@@ -176,8 +186,22 @@ function RoundSetupForm({
 	];
 	// A game that no longer fits the players falls back; the footer says why.
 	if (!formatFits(format, players.length)) setFormat("stableford");
+	const qualifyingOffered =
+		!!tee &&
+		canQualify({
+			holeCount: holeRefs.length,
+			rated: tee.courseRating > 0 && tee.slopeRating > 0,
+			ownBall: countsForPlayer(format),
+			simulated: simulate,
+		});
+	const qualifyingOn = qualifyingOffered && qualifying;
+	const markerName = cleanMarker(marker);
 	const canStart =
-		!!tee && holeRefs.length > 0 && incomplete.length === 0 && !submit.pending;
+		!!tee &&
+		holeRefs.length > 0 &&
+		incomplete.length === 0 &&
+		(!qualifyingOn || markerName !== null) &&
+		!submit.pending;
 
 	async function onStart() {
 		if (!tee) return;
@@ -196,6 +220,9 @@ function RoundSetupForm({
 					})),
 					simulated: simulate || undefined,
 					startHoleIndex,
+					...(qualifyingOn && markerName
+						? { qualifying: { marker: markerName } }
+						: {}),
 				}),
 			{
 				errorFallback: t.setup.startError,
@@ -639,6 +666,38 @@ function RoundSetupForm({
 					</InsetList>
 				) : null}
 			</SetupSection>
+
+			{qualifyingOffered ? (
+				<FormSection
+					footer={
+						qualifying && markerName === null
+							? `${t.complete.setup.footer} ${t.complete.setup.needsMarker}`
+							: t.complete.setup.footer
+					}
+				>
+					<FormSwitchRow
+						label={t.complete.setup.toggle}
+						value={qualifying}
+						onValueChange={(next) => {
+							haptics.selectionChanged();
+							setQualifying(next);
+						}}
+					/>
+					{qualifying ? (
+						<FormInlineTextRow
+							label={t.complete.setup.marker}
+							value={marker}
+							onChangeText={setMarker}
+							placeholder={t.complete.setup.markerPlaceholder}
+							autoCapitalize="words"
+							autoCorrect={false}
+							textContentType="name"
+							returnKeyType="done"
+							maxLength={60}
+						/>
+					) : null}
+				</FormSection>
+			) : null}
 
 			{submit.error ? (
 				<AppText

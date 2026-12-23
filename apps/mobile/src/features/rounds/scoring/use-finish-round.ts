@@ -128,7 +128,7 @@ export function finishQuestion(
 	};
 }
 
-/** Confirm, finish the round, and show it. */
+/** Confirm, finish the round, and open Round complete on it. */
 export function useFinishRound() {
 	const { t, locale } = useI18n();
 	const router = useRouter();
@@ -157,9 +157,15 @@ export function useFinishRound() {
 					router.dismissAll();
 					return;
 				}
+				// Round detail underneath, so Klaar on Round complete lands
+				// there (APP-1250).
 				router.dismissAll();
 				router.push({
 					pathname: "/rounds/[roundId]",
+					params: { roundId },
+				});
+				router.push({
+					pathname: "/round-complete/[roundId]",
 					params: { roundId },
 				});
 			},

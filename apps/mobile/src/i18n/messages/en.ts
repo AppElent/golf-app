@@ -6,6 +6,7 @@
 import { accountEn, authErrorsEn, resetPasswordEn } from "./account";
 import { signInEn, signUpEn, verifyEmailEn } from "./auth";
 import { commonEn, tabsEn } from "./common";
+import { completeEn } from "./complete";
 import { feedbackEn } from "./feedback";
 import { formatsEn } from "./formats";
 import { clubsEn, profileEn, roundsEn, statsEn } from "./history";
@@ -44,6 +45,7 @@ export const en = {
 	rounds: roundsEn,
 	stats: statsEn,
 	leak: leakEn,
+	complete: completeEn,
 	profile: profileEn,
 	account: accountEn,
 	clubs: clubsEn,

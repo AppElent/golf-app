@@ -1,16 +1,4 @@
-import { noDifferentialReason } from "@fairway/core/handicap";
-import { roundRecap } from "@fairway/core/recap";
-import {
-	completedHoles,
-	OWNER_INDEX,
-	ownerRoundStats,
-} from "@fairway/core/round";
-import {
-	countsForPlayer,
-	isNet,
-	sideCount,
-	sideHandicaps,
-} from "@fairway/core/round-formats";
+import { OWNER_INDEX } from "@fairway/core/round";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -24,19 +12,11 @@ import { InsetSection } from "../../../ui/inset-section";
 import { NavHeader } from "../../../ui/nav-header";
 import { AppText } from "../../../ui/text";
 import { RoundLeakLine } from "../../stats/leak/round-leak-line";
+import { qualifyingStatus } from "../complete/qualifying-model";
+import { QualifyingSection } from "../complete/qualifying-section";
 import { ScorecardGrid } from "../components/scorecard-grid";
-import { cardRows } from "../components/scorecard-model";
 import { formatName } from "../formats/game-text";
 import { GameResultCard } from "../formats/game-totals";
-import { useGame } from "../formats/use-game";
-import {
-	markCounts,
-	roundTiles,
-	scoreFigures,
-	shareCardStats,
-	shareFileName,
-	shareMessage,
-} from "./round-detail-model";
 import { RoundDetailSkeleton } from "./round-detail-skeleton";
 import { RoundNotes } from "./round-notes";
 import { RoundRecapCard } from "./round-recap-card";
@@ -44,19 +24,16 @@ import { RoundScoreCard } from "./round-score-card";
 import { shareRound } from "./round-share";
 import { ShareCard } from "./share-card";
 import { useDeleteRound } from "./use-delete-round";
+import { type RoundDetail, useRoundSummary } from "./use-round-summary";
 
 export function RoundDetailScreen() {
-	const { t, locale, numbers } = useI18n();
+	const { t } = useI18n();
 	const router = useRouter();
 	const styles = useThemedStyles(createStyles);
 	const { roundId } = useLocalSearchParams<{ roundId: string }>();
 	const detail = useQuery(api.rounds.detail, {
 		roundId: roundId as Id<"rounds">,
 	});
-	const remove = useDeleteRound({ onDeleted: () => router.back() });
-	const game = useGame();
-	const cardRef = useRef<ComponentRef<typeof View>>(null);
-	const [editing, setEditing] = useState(false);
 	const header = <NavHeader title={t.rounds.detailTitle} />;
 
 	if (detail === undefined) {
@@ -86,65 +63,28 @@ export function RoundDetailScreen() {
 		);
 	}
 
-	const { round, course, tee, holes, scores } = detail;
-	const text = game(round, holes, scores);
-	const rows = cardRows(holes, scores, text.received);
-	const teams = round.format === "scramble";
-	const owner = rows[OWNER_INDEX];
-	const recap = roundRecap(
-		holes,
-		owner.cells.map((c) => c.strokes),
-		teams
-			? isNet(round.formatOptions)
-				? sideHandicaps(round)[OWNER_INDEX]
-				: undefined
-			: round.players[OWNER_INDEX]?.playingHandicap,
-	);
-	const nineLabels =
-		recap.nines.length > 1
-			? [t.scorecard.out, t.scorecard.in]
-			: [t.scorecard.total];
+	return <RoundDetailBody detail={detail} />;
+}
 
-	const complete = completedHoles(
-		holes.length,
-		scores,
-		sideCount(round),
-	).length;
-	// Finished with fewer than 9 holes: saved, but not for the handicap.
-	const notCounting =
-		round.status === "finished" &&
-		countsForPlayer(round.format) &&
-		// A round finished before APP-2061 may hold a differential anyway.
-		round.scoreDifferential == null &&
-		noDifferentialReason(holes.length, complete) !== null;
-	const compared = text.comparedTotal(OWNER_INDEX);
-	const tiles = roundTiles({
-		owner: { ...owner, ...compared },
-		recap: recap.net !== null && compared ? compared : recap,
-		extra: ownerRoundStats(holes, scores),
-		format: round.format,
-		holeCount: round.holeRefs.length,
-		completedHoles: round.status === "finished" ? complete : undefined,
-		differential: round.scoreDifferential,
-		decimal: numbers.decimal,
-		vsPar: numbers.vsPar,
-		copy: t.rounds,
-	});
-
-	const figures = scoreFigures({
-		tiles,
-		format: round.format,
-		scored: (compared ?? owner).scored,
-		holes: holes.length,
-		pickedUp: owner.cells.filter((cell) => cell.nr).length,
-		copy: t.rounds,
-	});
-
-	const dateText = new Date(round.startedAt).toLocaleDateString(
-		dateLocale(locale),
-		{ weekday: "long", day: "numeric", month: "long", year: "numeric" },
-	);
-	const finished = round.status === "finished";
+function RoundDetailBody({ detail }: { detail: RoundDetail }) {
+	const { t, locale, numbers } = useI18n();
+	const router = useRouter();
+	const styles = useThemedStyles(createStyles);
+	const remove = useDeleteRound({ onDeleted: () => router.back() });
+	const cardRef = useRef<ComponentRef<typeof View>>(null);
+	const [editing, setEditing] = useState(false);
+	const { round, course, tee, holes } = detail;
+	const summary = useRoundSummary(detail);
+	const {
+		text,
+		rows,
+		recap,
+		figures,
+		result,
+		notCounting,
+		dateText,
+		finished,
+	} = summary;
 	const amendedText =
 		finished && round.amendedAt !== undefined
 			? fmt(t.rounds.amendedOn, {
@@ -164,35 +104,7 @@ export function RoundDetailScreen() {
 						params: { hole: String(hole), roundId: round._id },
 					})
 			: undefined;
-	const shareDetail = [dateText, round.loopLabel, tee.name]
-		.filter(Boolean)
-		.join(" · ");
-
-	const result = text.result();
-	const share = text.share(
-		rows.map((row) => (row.scored > 0 ? String(row.total) : "–")),
-	);
-	// Out + In is the whole card, not the holes two scramble teams compare.
-	const wholeCard = !compared || compared.scored === owner.scored;
-	const ninesText =
-		recap.nines.length > 1 && wholeCard
-			? recap.nines.map((n, i) => `${nineLabels[i]} ${n.strokes}`).join(" · ")
-			: null;
-
-	const onShare = () =>
-		shareRound(
-			cardRef,
-			shareMessage({
-				courseName: course.name,
-				detail: shareDetail,
-				game: share,
-				tiles,
-				ninesText,
-				marks: recap.marks,
-				copy: t.rounds,
-			}),
-			shareFileName(course.name, new Date(round.startedAt)),
-		);
+	const onShare = () => shareRound(cardRef, summary.message, summary.fileName);
 
 	return (
 		<ScrollView
@@ -219,6 +131,7 @@ export function RoundDetailScreen() {
 						tee.name,
 						formatName(round, t),
 						round.status === "active" ? t.rounds.inProgress : null,
+						qualifyingStatus(round.qualifying, t.complete),
 					]
 						.filter(Boolean)
 						.join(" · ")}
@@ -259,6 +172,12 @@ export function RoundDetailScreen() {
 					onPress={() => setEditing((on) => !on)}
 				/>
 			) : null}
+			{finished && round.qualifying ? (
+				<QualifyingSection
+					detail={detail}
+					strokes={rows[OWNER_INDEX].cells.map((c) => c.strokes)}
+				/>
+			) : null}
 			<RoundNotes key={round._id} roundId={round._id} notes={round.notes} />
 			{recap.scored > 0 ? (
 				<View
@@ -268,17 +187,7 @@ export function RoundDetailScreen() {
 					accessibilityElementsHidden
 					importantForAccessibility="no-hide-descendants"
 				>
-					<ShareCard
-						ref={cardRef}
-						course={course.name}
-						detail={shareDetail}
-						game={share}
-						score={tiles.score.value}
-						toPar={tiles.toPar.value}
-						stats={shareCardStats(tiles)}
-						marks={markCounts(recap.marks, t.rounds.markShort)}
-						nines={ninesText}
-					/>
+					<ShareCard ref={cardRef} {...summary.shareCard} />
 				</View>
 			) : null}
 			{remove.error ? (

@@ -179,6 +179,12 @@ export default defineSchema({
 		// When the owner last changed a finished round's scores (APP-2065);
 		// absent on rounds never changed after finishing.
 		amendedAt: v.optional(v.number()),
+		// A qualifying round (APP-1250): set at setup with the marker's name.
+		// `enteredAt` is when the golfer marked the scores as entered in
+		// GOLF.NL; absent until then. Absent as a whole = not qualifying.
+		qualifying: v.optional(
+			v.object({ marker: v.string(), enteredAt: v.optional(v.number()) }),
+		),
 	})
 		.index("by_user", ["userId"])
 		.index("by_tee", ["teeId"]),
