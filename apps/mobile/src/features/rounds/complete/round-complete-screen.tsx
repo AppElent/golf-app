@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, type Id } from "../../../convex/api";
 import { useQuery } from "../../../convex/query-cache";
-import { fmt, useI18n } from "../../../i18n";
+import { fmt, plural, useI18n } from "../../../i18n";
 import { metrics, spacing, type Tokens, useThemedStyles } from "../../../theme";
 import { GhostButton, PrimaryButton } from "../../../ui/button";
 import { EmptyState } from "../../../ui/empty-state";
@@ -71,7 +71,7 @@ export function RoundCompleteScreen() {
 }
 
 function RoundComplete({ detail }: { detail: RoundDetail }) {
-	const { t, numbers } = useI18n();
+	const { t, numbers, locale } = useI18n();
 	const router = useRouter();
 	const styles = useThemedStyles(createStyles);
 	const insets = useSafeAreaInsets();
@@ -163,6 +163,26 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 					</AppText>
 				</View>
 				<Hero score={tiles.score.value} toPar={tiles.toPar.value} />
+				{summary.figures.partial ? (
+					// The hero sums only the holes with strokes: say so.
+					<AppText variant="footnote" style={styles.partial}>
+						{[
+							fmt(t.rounds.partial, {
+								n: summary.figures.partial.scored,
+								m: summary.figures.partial.holes,
+							}),
+							summary.figures.partial.pickedUp > 0
+								? plural(
+										locale,
+										summary.figures.partial.pickedUp,
+										t.rounds.pickedUp,
+									)
+								: null,
+						]
+							.filter(Boolean)
+							.join(" · ")}
+					</AppText>
+				) : null}
 				{summary.notCounting ? (
 					<AppText variant="footnote">{t.rounds.notCounting}</AppText>
 				) : null}
@@ -312,6 +332,7 @@ const createStyles = (colors: Tokens) =>
 		},
 		heroScore: { fontVariant: ["tabular-nums"] },
 		heroToPar: { color: colors.accent, fontVariant: ["tabular-nums"] },
+		partial: { textAlign: "center", marginTop: -spacing.md },
 		actions: { gap: spacing.sm },
 		bar: {
 			paddingHorizontal: metrics.screenGutter,

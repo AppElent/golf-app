@@ -126,6 +126,8 @@ describe("RoundCompleteScreen", () => {
 		expect(screen.getByText("Beste 9 holes ooit: 43")).toBeTruthy();
 		expect(screen.getByText("Was 45")).toBeTruthy();
 		expect(screen.queryByText("Qualifying kaart")).toBeNull();
+		// Hole 13 was picked up: the hero sums 8 of 9 holes.
+		expect(screen.getByText(/^Over 8 van 9 holes · 1 /)).toBeTruthy();
 	});
 
 	it("closes onto round detail with Klaar, and shares the round", async () => {
