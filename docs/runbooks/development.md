@@ -103,9 +103,10 @@ arguments `main` gives it.
   there (`pnpm dev:watch` or `convex dev` from the branch), push `main` back
   when done. The next **Convex dev** run also overwrites a branch's push, and a
   branch's push overwrites CI's, so the deployment shows whichever came last.
-- **Course catalog:** **Convex dev** pushes functions only; it does not run
-  `courseCatalog:sync` as production does. Run that by hand on dev when you
-  need the catalog to match the code.
+- **Course catalog:** **Convex dev** pushes functions only; it does not sync
+  the catalog as production does. Run `pnpm courses:sync` (geometry import,
+  then `courseCatalog:sync`) by hand on dev when you need the catalog to match
+  the code.
 
 ## Regenerate `convex/_generated`
 

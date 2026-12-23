@@ -11,6 +11,24 @@ import {
 
 const polygon = v.array(latLng);
 
+/** One hole's map: the same shape in the catalog source and the read model. */
+const holeGeometryFields = {
+	// Unique per physical hole (distinguishes loops that reuse a number,
+	// e.g. Welderen's "1" and "(1)"). holeNumber is kept for display/sort.
+	ref: v.string(),
+	holeNumber: v.number(),
+	holeLine: v.optional(polygon),
+	fairways: v.array(polygon),
+	greens: v.array(polygon),
+	bunkers: v.array(polygon),
+	tees: v.array(polygon),
+	water: v.array(polygon),
+	// Where each tee `marker` plays from.
+	teeBoxes: v.optional(
+		v.array(v.object({ position: latLng, colors: v.array(v.string()) })),
+	),
+};
+
 export default defineSchema({
 	// A catalog course (no ownerId) is synced from convex/catalog and read-only
 	// to users; a course with an ownerId is that user's private, editable copy,
@@ -29,6 +47,9 @@ export default defineSchema({
 		city: v.optional(v.string()),
 		location: v.optional(latLng),
 		osmRelationId: v.optional(v.number()),
+		// Catalog courses: how many holes have a map Play can draw. Absent means
+		// unknown (synced before APP-2063).
+		holesMapped: v.optional(v.number()),
 		// Existing rows may hold these two; nothing writes or reads them any more.
 		externalRef: v.optional(v.object({ source: v.string(), id: v.string() })),
 		importStatus: v.optional(
@@ -67,21 +88,17 @@ export default defineSchema({
 
 	holeGeometry: defineTable({
 		courseId: v.id("courses"),
-		// Unique per physical hole (distinguishes loops that reuse a number,
-		// e.g. Welderen's "1" and "(1)"). holeNumber is kept for display/sort.
-		ref: v.string(),
-		holeNumber: v.number(),
-		holeLine: v.optional(polygon),
-		fairways: v.array(polygon),
-		greens: v.array(polygon),
-		bunkers: v.array(polygon),
-		tees: v.array(polygon),
-		water: v.array(polygon),
-		// Where each tee `marker` plays from.
-		teeBoxes: v.optional(
-			v.array(v.object({ position: latLng, colors: v.array(v.string()) })),
-		),
+		...holeGeometryFields,
 	}).index("by_course", ["courseId"]),
+
+	// The catalog's hole geometry source, one row per OSM relation and hole:
+	// convex/catalog/geometry/*.json, loaded by `convex import` in
+	// scripts/course-data/sync.mjs so it stays out of the functions bundle.
+	// courseCatalog:sync projects it into holeGeometry, which Play reads.
+	catalogGeometry: defineTable({
+		osmRelationId: v.number(),
+		...holeGeometryFields,
+	}).index("by_relation", ["osmRelationId"]),
 
 	userSettings: defineTable({
 		userId: v.string(),

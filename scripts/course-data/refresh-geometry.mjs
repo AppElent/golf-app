@@ -6,9 +6,12 @@
  * Reads the OSM relations named by convex/catalog/courses/*.json (or the ids
  * given), fetches their golf features and water from Overpass, normalizes them
  * with packages/core/src/osm.ts, applies scripts/course-data/overrides/<id>.json
- * and writes convex/catalog/geometry/<id>.json. Only geometry comes from OSM:
+ * (per-hole corrections keyed by OSM ref, then `refs`: OSM ref → card ref) and
+ * writes convex/catalog/geometry/<id>.json. Only geometry comes from OSM:
  * par, stroke index, lengths and tees are curated by hand in the course files.
- * Commit the result, then sync the catalog (docs/runbooks/course-catalog.md).
+ * Commit the result. No function module imports it (it stays out of the
+ * Convex bundle): `pnpm courses:sync` imports it into the deployment's
+ * catalogGeometry table and syncs (docs/runbooks/course-catalog.md).
  * Runs on a developer machine — never from Convex, whose deploy-time network
  * can't be relied on to reach Overpass. `--raw <dir>` saves each Overpass answer
  * as <dir>/osm-<id>.json and reuses it on later runs, to iterate on overrides
@@ -16,7 +19,7 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeCourse } from "../../packages/core/src/osm.ts";
+import { normalizeCourse, toCardRefs } from "../../packages/core/src/osm.ts";
 
 const root = join(import.meta.dirname, "../..");
 const coursesDir = join(root, "convex/catalog/courses");
@@ -41,7 +44,9 @@ const ids =
 							(f) =>
 								JSON.parse(readFileSync(join(coursesDir, f), "utf8"))
 									.osmRelationId,
-						),
+						)
+						// A course OSM has not mapped yet names no relation.
+						.filter((id) => id !== undefined),
 				),
 			];
 
@@ -93,12 +98,14 @@ async function fetchElements(id) {
 for (const id of ids) {
 	const elements = await fetchElements(id);
 	const overridesFile = join(overridesDir, `${id}.json`);
-	const overrides = existsSync(overridesFile)
-		? JSON.parse(readFileSync(overridesFile, "utf8")).holes
+	const { holes: overrides = {}, refs = {} } = existsSync(overridesFile)
+		? JSON.parse(readFileSync(overridesFile, "utf8"))
 		: {};
 	const { geometry } = normalizeCourse(elements, overrides);
 	const sorted = round(
-		[...geometry].sort((a, b) => a.ref.localeCompare(b.ref, "en", { numeric: true })),
+		toCardRefs(geometry, refs).sort((a, b) =>
+			a.ref.localeCompare(b.ref, "en", { numeric: true }),
+		),
 	);
 	writeFileSync(
 		join(geometryDir, `${id}.json`),

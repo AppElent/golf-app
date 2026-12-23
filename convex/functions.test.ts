@@ -16,9 +16,12 @@ import { convexTest } from "convex-test";
 import { Webhook } from "svix";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import type { TableNames } from "./_generated/dataModel";
+import type { Id, TableNames } from "./_generated/dataModel";
 import { COUNT_KEYS, type PortalExportPage } from "./accountPortal";
+import { CATALOG } from "./catalog";
+import { catalogGeometryRows } from "./catalog/geometry.files";
 import { historyLimits } from "./clubs";
+import { geometryChanges } from "./courseCatalog";
 import { Refusal, withReadableErrors } from "./rounds";
 import schema from "./schema";
 import * as seed from "./seed";
@@ -38,12 +41,29 @@ const modules = import.meta.glob([
 	"!./**/*.test.ts",
 ]);
 
+const newBackend = () => convexTest(schema, modules);
+type Backend = ReturnType<typeof newBackend>;
+
+/** What `pnpm courses:sync` does: `convex import --replace` of the geometry
+ *  files into catalogGeometry, then the sync. */
+async function syncCatalog(t: Backend) {
+	await t.run(async (ctx) => {
+		for (const row of await ctx.db.query("catalogGeometry").collect()) {
+			await ctx.db.delete(row._id);
+		}
+		for (const row of catalogGeometryRows()) {
+			await ctx.db.insert("catalogGeometry", row);
+		}
+	});
+	return await t.action(internal.courseCatalog.sync, {});
+}
+
 const ALICE = { subject: "user_alice" };
 const BOB = { subject: "user_bob" };
 
 async function setup() {
 	const t = convexTest(schema, modules);
-	await t.mutation(internal.courseCatalog.sync, {});
+	await syncCatalog(t);
 	const alice = t.withIdentity(ALICE);
 	const [summary] = await alice.query(api.courses.list, {});
 	const course = await alice.query(api.courses.get, {
@@ -1007,7 +1027,7 @@ describe("courses", () => {
 	it("syncs the catalog idempotently", async () => {
 		const { t, alice } = await setup();
 		const before = await alice.query(api.courses.list, {});
-		const results = await t.mutation(internal.courseCatalog.sync, {});
+		const results = await syncCatalog(t);
 		expect(results.every((r) => !r.created)).toBe(true);
 		const after = await alice.query(api.courses.list, {});
 		expect(after.map((c) => c._id)).toEqual(before.map((c) => c._id));
@@ -1084,8 +1104,8 @@ describe("legacy catalog adoption", () => {
 
 	it("keeps the par of holes old rounds played", async () => {
 		const { t, courseId, finished, active } = await legacyDeployment();
-		await t.mutation(internal.courseCatalog.sync, {});
-		await t.mutation(internal.courseCatalog.sync, {});
+		await syncCatalog(t);
+		await syncCatalog(t);
 
 		const alice = t.withIdentity(ALICE);
 		const detail = await alice.query(api.rounds.detail, { roundId: finished });
@@ -1115,22 +1135,142 @@ describe("legacy catalog adoption", () => {
 		).rejects.toThrow("Holes missing par/stroke index: (1)");
 	});
 
-	it("deletes retired holes once no round uses them", async () => {
+	// APP-2063: retiring reads no rounds, so the sync stays bounded however
+	// many rounds a course has; a retired hole stays retired.
+	it("retires dropped holes without reading rounds, and leaves them retired", async () => {
 		const { t, courseId, finished, active } = await legacyDeployment();
-		await t.mutation(internal.courseCatalog.sync, {});
+		await syncCatalog(t);
 		await t.withIdentity(ALICE).mutation(api.rounds.remove, {
 			roundId: finished,
 		});
 		await t.withIdentity(BOB).mutation(api.rounds.abandon, { roundId: active });
-		await t.mutation(internal.courseCatalog.sync, {});
+		await syncCatalog(t);
 		const holes = await t.run((ctx) =>
 			ctx.db
 				.query("holes")
 				.withIndex("by_course", (q) => q.eq("courseId", courseId))
 				.collect(),
 		);
-		expect(holes).toHaveLength(18);
-		expect(holes.some((h) => h.retired)).toBe(false);
+		expect(holes.filter((h) => !h.retired).map((h) => h.ref)).toEqual(
+			Array.from({ length: 18 }, (_, i) => String(i + 1)),
+		);
+		expect(holes.filter((h) => h.retired).map((h) => h.ref)).toEqual(loopRefs);
+	});
+});
+
+describe("catalog geometry from the catalogGeometry table (APP-2063)", () => {
+	const par3 = CATALOG.find((c) => c.key === "welderen-par3");
+	if (!par3) throw new Error("welderen-par3 missing from the catalog");
+
+	const geometryOf = (t: Backend, courseId: Id<"courses">) =>
+		t.run((ctx) =>
+			ctx.db
+				.query("holeGeometry")
+				.withIndex("by_course", (q) => q.eq("courseId", courseId))
+				.collect(),
+		);
+
+	it("records how many holes have a map Play can draw", async () => {
+		const { t } = await setup();
+		const courses = await t.run((ctx) => ctx.db.query("courses").collect());
+		for (const entry of CATALOG) {
+			const course = courses.find((c) => c.catalogKey === entry.key);
+			expect(course?.holesMapped, entry.key).toBe(entry.holes.length);
+		}
+	});
+
+	it("fails without the import and leaves the course's map untouched", async () => {
+		const { t, course } = await setup();
+		const before = await geometryOf(t, course.course._id);
+		await t.run(async (ctx) => {
+			for (const row of await ctx.db.query("catalogGeometry").collect()) {
+				await ctx.db.delete(row._id);
+			}
+		});
+		await expect(t.action(internal.courseCatalog.sync, {})).rejects.toThrow(
+			/No catalogGeometry rows for OSM relation/,
+		);
+		expect(await geometryOf(t, course.course._id)).toEqual(before);
+	});
+
+	it("keeps a round's holes when its course gets a map later", async () => {
+		const { t, alice } = await setup();
+		const { osmRelationId, ...unmapped } = par3;
+		const entry = { ...unmapped, key: "mapped-later", notes: "No map yet." };
+		const { courseId } = await t.mutation(internal.courseCatalog.syncCourse, {
+			entry,
+			adopted: [],
+		});
+		const before = await alice.query(api.courses.get, { courseId });
+		if (!before) throw new Error("unmapped course missing");
+		expect(before.geometry).toEqual([]);
+		expect(before.course.holesMapped).toBe(0);
+		const holeRefs = before.holes.map((h) => h.ref ?? "");
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId,
+			teeId: before.tees[0]._id,
+			holeRefs,
+			format: "stroke",
+			players: [{ name: "Alice" }],
+		});
+
+		await t.mutation(internal.courseCatalog.syncCourse, {
+			entry: { ...entry, osmRelationId },
+			adopted: [osmRelationId ?? 0],
+		});
+		const after = await alice.query(api.courses.get, { courseId });
+		expect(after?.course.holesMapped).toBe(holeRefs.length);
+		expect(after?.holes.map((h) => h._id)).toEqual(
+			before.holes.map((h) => h._id),
+		);
+		const round = await alice.query(api.rounds.detail, { roundId });
+		expect(round?.round.holeRefs).toEqual(holeRefs);
+		expect(after?.geometry.map((g) => g.ref).sort()).toEqual(
+			[...holeRefs].sort(),
+		);
+	});
+});
+
+describe("geometryChanges", () => {
+	const row = (ref: string, holeNumber: number) => ({
+		courseId: "c" as Id<"courses">,
+		ref,
+		holeNumber,
+		holeLine: [{ lat: 1, lng: 2 }],
+		fairways: [],
+		greens: [[{ lat: 1, lng: 2 }]],
+		bunkers: [],
+		tees: [],
+		water: [],
+		teeBoxes: [{ position: { lat: 1, lng: 2 }, colors: ["yellow"] }],
+	});
+	const stored = (r: ReturnType<typeof row>, id: string) => ({
+		_id: id as Id<"holeGeometry">,
+		_creationTime: 1,
+		// Stored documents come back with their own key order.
+		...(Object.fromEntries(Object.entries(r).reverse()) as typeof r),
+	});
+
+	it("writes nothing when the stored rows equal the projection", () => {
+		const current = [stored(row("1", 1), "a"), stored(row("2", 2), "b")];
+		expect(geometryChanges(current, [row("1", 1), row("2", 2)])).toEqual({
+			insert: [],
+			replace: [],
+			remove: [],
+		});
+	});
+
+	it("rewrites exactly the rows a card change touches", () => {
+		const current = [stored(row("1", 1), "a"), stored(row("2", 2), "b")];
+		const changes = geometryChanges(current, [
+			row("1", 1),
+			row("2", 3),
+			row("3", 4),
+		]);
+		expect(changes.replace).toEqual([{ id: "b", row: row("2", 3) }]);
+		expect(changes.insert).toEqual([row("3", 4)]);
+		expect(changes.remove).toEqual([]);
+		expect(geometryChanges(current, [row("2", 2)]).remove).toEqual(["a"]);
 	});
 });
 

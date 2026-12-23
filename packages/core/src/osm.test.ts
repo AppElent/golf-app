@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import oosterhoutse from "./__fixtures__/oosterhoutse.overpass.json";
 import welderen from "./__fixtures__/welderen.overpass.json";
-import { normalizeCourse, parseHoleRef } from "./osm";
+import { normalizeCourse, parseHoleRef, toCardRefs } from "./osm";
 
 describe("parseHoleRef", () => {
 	it("reads a plain number", () => {
@@ -381,5 +381,22 @@ describe("normalizeCourse — features", () => {
 		);
 		expect(g.tees).toHaveLength(1);
 		expect(g.tees[0][0].lat).toBe(52);
+	});
+});
+
+describe("toCardRefs", () => {
+	it("renames OSM refs to the card's and keeps the rest", () => {
+		const holes = [{ ref: "1a" }, { ref: "2" }];
+		expect(toCardRefs(holes, { "1a": "1" }).map((h) => h.ref)).toEqual([
+			"1",
+			"2",
+		]);
+		expect(toCardRefs(holes).map((h) => h.ref)).toEqual(["1a", "2"]);
+	});
+
+	it("refuses two holes on one ref", () => {
+		expect(() =>
+			toCardRefs([{ ref: "1a" }, { ref: "1" }], { "1a": "1" }),
+		).toThrow('Two holes map to ref "1"');
 	});
 });

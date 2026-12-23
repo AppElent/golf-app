@@ -1,44 +1,135 @@
 import { type LatLng, polygonCentroid } from "@fairway/core/geo";
-import type { Id } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
-import { CATALOG, type CatalogCourse, geometryFor } from "./catalog";
-import { retireOrDeleteTee, roundsOnCourse } from "./courses";
+import { holeAnchors } from "@fairway/core/hole-view";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+	internalAction,
+	internalMutation,
+	type MutationCtx,
+} from "./_generated/server";
+import {
+	CATALOG,
+	type CatalogCourse,
+	type CatalogHoleGeometry,
+	projectGeometry,
+} from "./catalog";
+import { retireOrDeleteTee } from "./courses";
+
+type SyncResult = { key: string; courseId: Id<"courses">; created: boolean };
 
 /**
- * Write the committed course catalog (convex/catalog) into the database.
- * Idempotent and safe on every deploy: rows are matched by stable keys
- * (course `catalogKey`, tee name, hole/geometry ref) and patched in place, so
- * ids that rounds point at survive. The catalog always wins over database
- * edits. Dropped geometry is deleted. A dropped tee or hole is deleted, or
- * retired when a round still uses it (rounds keep hole refs, not ids, and
- * read par and stroke index from the hole row).
+ * Write the committed course catalog (convex/catalog) into the database, one
+ * course per transaction. Idempotent and safe on every deploy: rows are
+ * matched by stable keys (course `catalogKey`, tee name, hole ref) and patched
+ * in place, so ids that rounds point at survive. The catalog always wins over
+ * database edits.
  *
- * `pnpm exec convex run courseCatalog:sync` (add `--prod` for production).
- * PR previews run it through `seedPreview:seedPreview`.
+ * Geometry comes from the `catalogGeometry` table, which `convex import` fills
+ * from convex/catalog/geometry. Run both with `pnpm courses:sync`
+ * (scripts/course-data/sync.mjs), never this function alone after a geometry
+ * change. PR previews run it through `seedPreview:seedPreview`.
  */
-export const sync = internalMutation({
+export const sync = internalAction({
 	args: {},
-	handler: async (ctx) => {
-		const results: {
-			key: string;
-			courseId: Id<"courses">;
-			created: boolean;
-		}[] = [];
-		const adopted = new Set<number>();
+	handler: async (ctx): Promise<SyncResult[]> => {
+		const results: SyncResult[] = [];
+		// Relations whose legacy course a catalog course already adopted, in
+		// CATALOG order, so only the first course per relation adopts.
+		const adopted: number[] = [];
 		for (const entry of CATALOG) {
-			const { courseId, created } = await upsertCourse(ctx, entry, adopted);
-			await syncTees(ctx, courseId, entry);
-			await syncHoles(ctx, courseId, entry);
-			await syncGeometry(ctx, courseId, entry);
+			const { courseId, created } = await ctx.runMutation(
+				internal.courseCatalog.syncCourse,
+				{ entry, adopted },
+			);
+			if (entry.osmRelationId !== undefined) {
+				adopted.push(entry.osmRelationId);
+			}
 			results.push({ key: entry.key, courseId, created });
 		}
 		return results;
 	},
 });
 
+const catalogCourse = v.object({
+	key: v.string(),
+	name: v.string(),
+	club: v.string(),
+	city: v.string(),
+	osmRelationId: v.optional(v.number()),
+	notes: v.string(),
+	sources: v.array(v.string()),
+	tees: v.array(
+		v.object({
+			name: v.string(),
+			color: v.string(),
+			marker: v.string(),
+			courseRating: v.number(),
+			slopeRating: v.number(),
+		}),
+	),
+	holes: v.array(
+		v.object({
+			number: v.number(),
+			ref: v.string(),
+			par: v.number(),
+			strokeIndex: v.number(),
+			lengthMeters: v.number(),
+			lengths: v.record(v.string(), v.number()),
+		}),
+	),
+});
+
+/**
+ * Sync one catalog course: the course row, its tees, holes and geometry.
+ * Throws, and writes nothing, when the course names an OSM relation that
+ * `catalogGeometry` holds no rows for: a missing import must fail the deploy
+ * step instead of wiping the course's map.
+ */
+export const syncCourse = internalMutation({
+	args: { entry: catalogCourse, adopted: v.array(v.number()) },
+	handler: async (ctx, { entry, adopted }) => {
+		const geometry = await sourceGeometry(ctx, entry);
+		const { courseId, created } = await upsertCourse(
+			ctx,
+			entry,
+			geometry,
+			new Set(adopted),
+		);
+		await syncTees(ctx, courseId, entry);
+		await syncHoles(ctx, courseId, entry);
+		await syncGeometry(ctx, courseId, geometry);
+		return { courseId, created };
+	},
+});
+
+/** The course's holes as projected from its relation's `catalogGeometry`. */
+async function sourceGeometry(
+	ctx: MutationCtx,
+	entry: CatalogCourse,
+): Promise<CatalogHoleGeometry[]> {
+	const { osmRelationId } = entry;
+	if (osmRelationId === undefined) return [];
+	const rows = await ctx.db
+		.query("catalogGeometry")
+		.withIndex("by_relation", (q) => q.eq("osmRelationId", osmRelationId))
+		.collect();
+	if (rows.length === 0) {
+		throw new Error(
+			`No catalogGeometry rows for OSM relation ${osmRelationId} (${entry.key}). Run pnpm courses:sync, which imports convex/catalog/geometry first.`,
+		);
+	}
+	const holes = rows.map(
+		({ _id, _creationTime, osmRelationId: _, ...hole }) =>
+			hole as CatalogHoleGeometry,
+	);
+	return projectGeometry(entry, holes);
+}
+
 async function upsertCourse(
 	ctx: MutationCtx,
 	entry: CatalogCourse,
+	geometry: CatalogHoleGeometry[],
 	adopted: Set<number>,
 ): Promise<{ courseId: Id<"courses">; created: boolean }> {
 	const fields = {
@@ -47,7 +138,8 @@ async function upsertCourse(
 		city: entry.city,
 		osmRelationId: entry.osmRelationId,
 		catalogKey: entry.key,
-		location: courseLocation(geometryFor(entry)) ?? undefined,
+		location: courseLocation(geometry) ?? undefined,
+		holesMapped: geometry.filter((g) => holeAnchors(g) !== null).length,
 	};
 	let existing = await ctx.db
 		.query("courses")
@@ -55,20 +147,19 @@ async function upsertCourse(
 		.unique();
 	// A course imported before the catalog existed becomes the first catalog
 	// course on its OSM relation, so its rounds stay attached.
-	if (!existing && !adopted.has(entry.osmRelationId)) {
-		const legacy = await ctx.db
+	const { osmRelationId } = entry;
+	if (!existing && osmRelationId !== undefined && !adopted.has(osmRelationId)) {
+		existing = await ctx.db
 			.query("courses")
 			.withIndex("by_catalog_key", (q) => q.eq("catalogKey", undefined))
 			.filter((q) =>
 				q.and(
-					q.eq(q.field("osmRelationId"), entry.osmRelationId),
+					q.eq(q.field("osmRelationId"), osmRelationId),
 					q.eq(q.field("ownerId"), undefined),
 				),
 			)
 			.first();
-		existing = legacy;
 	}
-	adopted.add(entry.osmRelationId);
 	if (existing) {
 		await ctx.db.patch(existing._id, fields);
 		return { courseId: existing._id, created: false };
@@ -98,6 +189,12 @@ async function syncTees(
 	}
 }
 
+/**
+ * A hole the card dropped is retired, never deleted, and without reading
+ * rounds: rounds keep hole refs and read par and stroke index from the hole
+ * row, and the reads would grow with every round on the course. Holes that are
+ * already retired are left alone.
+ */
 async function syncHoles(
 	ctx: MutationCtx,
 	courseId: Id<"courses">,
@@ -114,41 +211,81 @@ async function syncHoles(
 		else await ctx.db.insert("holes", fields);
 	}
 	const wanted = new Set(entry.holes.map((h) => h.ref));
-	let usedRefs: Set<string> | undefined;
 	for (const hole of current) {
-		if (hole.ref !== undefined && wanted.has(hole.ref)) continue;
-		// A course adopted from before the catalog split can hold another
-		// layout's holes (Welderen's "(1)"–"(9)") that old rounds played.
-		usedRefs ??= new Set(
-			(await roundsOnCourse(ctx, courseId)).flatMap((r) => r.holeRefs),
-		);
-		if (hole.ref !== undefined && usedRefs.has(hole.ref)) {
-			await ctx.db.patch(hole._id, { retired: true });
-		} else {
-			await ctx.db.delete(hole._id);
+		if (hole.retired || (hole.ref !== undefined && wanted.has(hole.ref))) {
+			continue;
 		}
+		await ctx.db.patch(hole._id, { retired: true });
 	}
 }
 
+/** Writes only the rows whose value differs, and deletes the rest. */
 async function syncGeometry(
 	ctx: MutationCtx,
 	courseId: Id<"courses">,
-	entry: CatalogCourse,
+	geometry: CatalogHoleGeometry[],
 ) {
 	const current = await ctx.db
 		.query("holeGeometry")
 		.withIndex("by_course", (q) => q.eq("courseId", courseId))
 		.collect();
-	const geometry = geometryFor(entry);
-	for (const g of geometry) {
-		const match = current.find((x) => x.ref === g.ref);
-		if (match) await ctx.db.replace(match._id, { courseId, ...g });
-		else await ctx.db.insert("holeGeometry", { courseId, ...g });
+	const changes = geometryChanges(
+		current,
+		geometry.map((g) => ({ courseId, ...g })),
+	);
+	for (const row of changes.insert) await ctx.db.insert("holeGeometry", row);
+	for (const { id, row } of changes.replace) await ctx.db.replace(id, row);
+	for (const id of changes.remove) await ctx.db.delete(id);
+}
+
+type GeometryRow = Omit<Doc<"holeGeometry">, "_id" | "_creationTime">;
+
+/** What makes the stored rows equal the projection, matched by ref. */
+export function geometryChanges(
+	current: readonly Doc<"holeGeometry">[],
+	wanted: readonly GeometryRow[],
+): {
+	insert: GeometryRow[];
+	replace: { id: Id<"holeGeometry">; row: GeometryRow }[];
+	remove: Id<"holeGeometry">[];
+} {
+	const insert: GeometryRow[] = [];
+	const replace: { id: Id<"holeGeometry">; row: GeometryRow }[] = [];
+	for (const row of wanted) {
+		const match = current.find((x) => x.ref === row.ref);
+		if (!match) insert.push(row);
+		else {
+			const { _id, _creationTime, ...stored } = match;
+			if (!sameValue(stored, row)) replace.push({ id: _id, row });
+		}
 	}
-	const wanted = new Set(geometry.map((g) => g.ref));
-	for (const g of current) {
-		if (!wanted.has(g.ref)) await ctx.db.delete(g._id);
+	const refs = new Set(wanted.map((g) => g.ref));
+	const remove = current.filter((g) => !refs.has(g.ref)).map((g) => g._id);
+	return { insert, replace, remove };
+}
+
+/** Deep equality of stored values: key order and undefined fields ignored. */
+function sameValue(a: unknown, b: unknown): boolean {
+	if (a === b) return true;
+	if (Array.isArray(a) || Array.isArray(b)) {
+		return (
+			Array.isArray(a) &&
+			Array.isArray(b) &&
+			a.length === b.length &&
+			a.every((x, i) => sameValue(x, b[i]))
+		);
 	}
+	if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+	const entries = (o: object) =>
+		Object.entries(o).filter(([, value]) => value !== undefined);
+	const left = entries(a);
+	const right = new Map(entries(b));
+	return (
+		left.length === right.size &&
+		left.every(
+			([key, value]) => right.has(key) && sameValue(value, right.get(key)),
+		)
+	);
 }
 
 /** The course's "where": the centroid of its greens (for nearby sorting). */

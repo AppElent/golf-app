@@ -511,3 +511,22 @@ export function normalizeCourse(
 
 	return { holes, geometry: [...geometry.values()] };
 }
+
+/**
+ * Rename OSM hole refs to the card's (`refs` in an override file, OSM ref →
+ * card ref), so generated geometry joins a catalog course by the refs its
+ * rounds store. Per-hole overrides stay keyed by the OSM ref. Throws when two
+ * holes would share a ref.
+ */
+export function toCardRefs<T extends { ref: string }>(
+	geometry: readonly T[],
+	refs: Readonly<Record<string, string>> = {},
+): T[] {
+	const renamed = geometry.map((g) => ({ ...g, ref: refs[g.ref] ?? g.ref }));
+	const seen = new Set<string>();
+	for (const { ref } of renamed) {
+		if (seen.has(ref)) throw new Error(`Two holes map to ref "${ref}"`);
+		seen.add(ref);
+	}
+	return renamed;
+}
