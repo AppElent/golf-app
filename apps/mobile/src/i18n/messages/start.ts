@@ -428,6 +428,18 @@ export const simulatorEn = {
 	ended: "Simulation ended, nothing saved",
 	paused:
 		"Simulation paused, nothing saved. Resume it from the course simulator.",
+	traceHeader: "Shot detection",
+	traceRecord: "Record rounds for shot detection",
+	traceHint:
+		"While on, Play saves every GPS position and marked shot of a real round to a file on this phone. Nothing is uploaded. Turn on GPS while locked too, and mark each shot at the ball.",
+	traceRecordings: "Recordings",
+	traceShare: "Share recording",
+	traceShareError: "Couldn't share the recording",
+	traceDelete: "Delete",
+	traceDeleteTitle: "Delete this recording?",
+	traceDeleteCancel: "Cancel",
+	traceNone: "No recordings yet",
+	traceSize: "{kb} KB",
 };
 
 export const simulatorNl: typeof simulatorEn = {
@@ -440,4 +452,16 @@ export const simulatorNl: typeof simulatorEn = {
 	ended: "Simulatie beëindigd, niets opgeslagen",
 	paused:
 		"Simulatie gepauzeerd, niets opgeslagen. Hervat hem in de baansimulator.",
+	traceHeader: "Slagherkenning",
+	traceRecord: "Ronde opnemen voor slagherkenning",
+	traceHint:
+		"Als dit aan staat, bewaart Spelen elke GPS-positie en elke gemarkeerde slag van een echte ronde in een bestand op deze telefoon. Er wordt niets geüpload. Zet ook GPS bij vergrendeld scherm aan en markeer elke slag bij de bal.",
+	traceRecordings: "Opnames",
+	traceShare: "Deel opname",
+	traceShareError: "Kon de opname niet delen",
+	traceDelete: "Verwijderen",
+	traceDeleteTitle: "Deze opname verwijderen?",
+	traceDeleteCancel: "Annuleer",
+	traceNone: "Nog geen opnames",
+	traceSize: "{kb} kB",
 };

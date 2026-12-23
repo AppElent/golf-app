@@ -1,0 +1,23 @@
+{"type":"round","format":"fairway-gps-trace","version":1,"roundId":"r_sample","courseId":"c_sample","courseName":"Golfbaan Sample","at":1798452000000}
+{"type":"fix","at":1798452000000,"lat":52.09,"lng":5.1,"accuracy":20,"speed":12,"source":"foreground","hole":0}
+{"type":"fix","at":1798452060000,"lat":52.092000000000006,"lng":5.1,"accuracy":20,"speed":12,"source":"foreground","hole":0}
+{"type":"fix","at":1798452120000,"lat":52.094,"lng":5.1,"accuracy":20,"speed":12,"source":"foreground","hole":0}
+{"type":"fix","at":1798452540000,"lat":52.1,"lng":5.1,"accuracy":5,"speed":0,"source":"foreground","hole":0}
+{"type":"shot","at":1798452600000,"lat":52.1,"lng":5.1,"hole":0}
+{"type":"fix","at":1798452650000,"lat":52.1004,"lng":5.1,"accuracy":8,"speed":1.2,"source":"foreground","hole":0}
+{"type":"fix","at":1798452700000,"lat":52.1008,"lng":5.1,"accuracy":8,"speed":1.2,"source":"background","hole":0}
+{"type":"fix","at":1798452750000,"lat":52.1012,"lng":5.1,"accuracy":8,"speed":1.2,"source":"foreground","hole":0}
+{"type":"shot","at":1798452840000,"lat":52.101800000000004,"lng":5.1,"hole":0}
+{"type":"fix","at":1798452890000,"lat":52.1022,"lng":5.1,"accuracy":8,"speed":1.2,"source":"foreground","hole":0}
+{"type":"fix","at":1798452940000,"lat":52.1026,"lng":5.1,"accuracy":8,"speed":1.2,"source":"background","hole":0}
+{"type":"fix","at":1798452990000,"lat":52.103,"lng":5.1,"accuracy":8,"speed":1.2,"source":"foreground","hole":0}
+{"type":"shot","at":1798453080000,"lat":52.103,"lng":5.1002,"hole":0}
+{"type":"fix","at":1798453130000,"lat":52.1034,"lng":5.1002,"accuracy":8,"speed":1.2,"source":"foreground","hole":0}
+{"type":"fix","at":1798453180000,"lat":52.1038,"lng":5.1002,"accuracy":8,"speed":1.2,"source":"background","hole":0}
+{"type":"fix","at":1798453230000,"lat":52.1042,"lng":5.1002,"accuracy":8,"speed":1.2,"source":"foreground","hole":0}
+{"type":"shot","at":1798453320000,"lat":52.1034,"lng":5.1006,"hole":1}
+{"type":"fix","at":1798453370000,"lat":52.1038,"lng":5.1006,"accuracy":8,"speed":1.2,"source":"foreground","hole":1}
+{"type":"fix","at":1798453420000,"lat":52.1042,"lng":5.1006,"accuracy":8,"speed":1.2,"source":"background","hole":1}
+{"type":"fix","at":1798453470000,"lat":52.1046,"lng":5.1006,"accuracy":8,"speed":1.2,"source":"foreground","hole":1}
+{"type":"fix","at":1798454520000,"lat":52.120000000000005,"lng":5.1,"accuracy":30,"speed":10,"source":"background","hole":1}
+{"type":"fix","at":1798455000000,"lat":52.

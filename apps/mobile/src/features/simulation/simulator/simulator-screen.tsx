@@ -7,6 +7,7 @@ import { metrics, spacing } from "../../../theme";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
+import { TraceRecorderSection } from "../../location/trace/trace-recorder-section";
 import { useSimulationMode } from "../mode/use-simulation-mode";
 
 /** Entry to simulation mode: pick up the last run, or start one on a course. */
@@ -58,6 +59,7 @@ export function SimulatorScreen() {
 					))}
 				</InsetList>
 			)}
+			<TraceRecorderSection />
 		</ScrollView>
 	);
 }

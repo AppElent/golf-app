@@ -10,6 +10,7 @@ import * as Location from "expo-location";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { fixReading } from "../location-fix";
+import { recordFixes } from "../trace/trace-recorder";
 
 const STALE_MS = 15_000;
 
@@ -32,6 +33,7 @@ export function useWatchPosition(enabled: boolean): WatchedPosition {
 		let cancelled = false;
 		const accept = (fix: Location.LocationObject) => {
 			fixedAt = Date.now();
+			recordFixes([fix], "foreground");
 			setState(fixReading(fix));
 		};
 		const appState = AppState.addEventListener("change", (next) => {

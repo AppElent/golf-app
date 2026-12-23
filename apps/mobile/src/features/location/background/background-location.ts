@@ -9,6 +9,7 @@ import * as TaskManager from "expo-task-manager";
 import { useEffect } from "react";
 import { liveHolePosition, setLiveHole } from "../../live/hole/live-hole";
 import { fixReading } from "../location-fix";
+import { recordFixes } from "../trace/trace-recorder";
 import {
 	forgetAlwaysAskedIfReset,
 	onAlwaysMissing,
@@ -35,6 +36,7 @@ if (!TaskManager.isTaskDefined(TASK)) {
 				await stop();
 				return;
 			}
+			recordFixes(data?.locations ?? [], "background");
 			const last = data?.locations?.at(-1);
 			if (last) {
 				liveHolePosition(fixReading(last).position, "background");

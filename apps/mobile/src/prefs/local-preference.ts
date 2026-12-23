@@ -37,6 +37,8 @@ export const PREFERENCE_KEYS = {
 	roundReminderMarks: "fairway:round-reminder-marks",
 	/** This phone finished or skipped the first run (APP-1247). */
 	firstRunSeen: "fairway:first-run-seen",
+	/** "on" while the simulator records GPS traces for shot detection (APP-2070). */
+	traceRecording: "fairway:trace-recording",
 } as const;
 
 type PreferenceKey = (typeof PREFERENCE_KEYS)[keyof typeof PREFERENCE_KEYS];
