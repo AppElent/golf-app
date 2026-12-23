@@ -52,4 +52,30 @@ export async function signIn(page: Page) {
 	// The tab bar shows while signed out too; a page renders only once Clerk and
 	// Convex both have the session.
 	await expect(page.locator("main")).toBeVisible({ timeout: 30_000 });
+	await dismissWhatsNew(page);
+}
+
+/**
+ * The "New in Fairway" notice (APP-1955) opens as a modal once per release,
+ * from the live appelent.nl feed, and blocks every click behind it. Sign-in
+ * lands on the public home page, which has no notice, so open a signed-in
+ * page, wait for the notice to mark itself seen (localStorage, kept in the
+ * stored session for later tests) and close it. With the feed unreachable it
+ * never opens.
+ */
+async function dismissWhatsNew(page: Page) {
+	await page.goto("/courses");
+	await expect(page.locator("main")).toBeVisible({ timeout: 30_000 });
+	// The notice writes this key as it opens; the feed gives up after 10 s.
+	const seen = () =>
+		page.evaluate(() => window.localStorage.getItem("fairway:whats-new-seen"));
+	await expect
+		.poll(seen, { timeout: 15_000 })
+		.not.toBeNull()
+		.catch(() => {});
+	const notice = page.getByRole("dialog", { name: "New in Fairway" });
+	if (await notice.isVisible()) {
+		await notice.getByRole("button", { name: "Got it" }).click();
+		await expect(notice).toBeHidden();
+	}
 }
