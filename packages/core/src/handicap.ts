@@ -12,8 +12,7 @@ export const MIN_DIFFERENTIALS = 3;
 
 /** `value` is null for blank text, which is valid: it means "no index". */
 export type ParsedHandicapIndex =
-	| { valid: true; value: number | null }
-	| { valid: false; value: null };
+	{ valid: true; value: number | null } | { valid: false; value: null };
 
 /**
  * A WHS index as it is printed on a card: "18,4", "18.4", or "+1.2" for a plus

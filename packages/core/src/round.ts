@@ -5,12 +5,7 @@
 import { totalStrokes, vsPar } from "./scoring";
 
 export type RoundFormat =
-	| "stroke"
-	| "stableford"
-	| "match"
-	| "skins"
-	| "sixes"
-	| "scramble";
+	"stroke" | "stableford" | "match" | "skins" | "sixes" | "scramble";
 
 /** How a match, skins, sixes or scramble round is scored. Absent = net, carry-over on. */
 export interface FormatOptions {
