@@ -1,6 +1,22 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { polygonCentroid, routeMeters } from "@fairway/core/geo";
 import { describe, expect, it } from "vitest";
-import { CATALOG, geometryFor } from "./index";
+import { GEOMETRY_FILES, geometryFor } from "./geometry.files";
+import { CATALOG } from "./index";
+
+const convexDir = join(import.meta.dirname, "..");
+
+/** Every .ts file under convex/, as paths relative to it. */
+function convexModules(dir = convexDir): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) {
+			return entry.name === "_generated" ? [] : convexModules(path);
+		}
+		return entry.name.endsWith(".ts") ? [relative(convexDir, path)] : [];
+	});
+}
 
 /** How far a tee's mapped route may be off the card: positions come from an
  *  aerial photo, and a card rounds and measures from the marker. */
@@ -13,7 +29,65 @@ const CARD_DISAGREES: Record<string, number> = {
 	"welderen-par3 (7)": 35,
 };
 
+/** Every file under convex/ an entry module reaches through relative
+ *  imports, itself included. */
+function bundledFiles(entry: string): string[] {
+	const seen = new Set<string>();
+	const visit = (file: string) => {
+		if (seen.has(file)) return;
+		seen.add(file);
+		if (!file.endsWith(".ts")) return;
+		const source = readFileSync(file, "utf8");
+		for (const [, spec] of source.matchAll(
+			/(?:from|import)\s*\(?\s*["'](\.[^"']+)["']/g,
+		)) {
+			const target = join(dirname(file), spec);
+			// TypeScript resolves `./x.js` to `./x.ts`, and so does the bundler.
+			const candidates = [
+				target,
+				`${target}.ts`,
+				target.replace(/\.js$/, ".ts"),
+				join(target, "index.ts"),
+			];
+			const found = candidates.find(
+				(c) => existsSync(c) && statSync(c).isFile(),
+			);
+			if (found) visit(found);
+		}
+	};
+	visit(join(convexDir, entry));
+	return [...seen];
+}
+
 describe("course catalog", () => {
+	// APP-2063: the geometry ships through `convex import`, not the bundle.
+	// Convex bundles every module whose name has one dot, and what it imports.
+	it("keeps the geometry files out of the functions bundle", () => {
+		const entryPoints = convexModules().filter(
+			(path) => (path.split("/").pop()?.match(/\./g) ?? []).length === 1,
+		);
+		expect(entryPoints).toContain("courseCatalog.ts");
+		const offenders = entryPoints.filter((entry) =>
+			bundledFiles(entry).some((file) =>
+				file.startsWith(join(convexDir, "catalog/geometry")),
+			),
+		);
+		expect(offenders).toEqual([]);
+	});
+
+	it("has a geometry file for every relation a course names", () => {
+		for (const course of CATALOG) {
+			if (course.osmRelationId === undefined) continue;
+			expect(GEOMETRY_FILES[course.osmRelationId], course.key).toBeDefined();
+		}
+		const files = readdirSync(join(convexDir, "catalog/geometry")).filter((f) =>
+			f.endsWith(".json"),
+		);
+		expect(files.map((f) => Number(f.replace(".json", ""))).sort()).toEqual(
+			Object.keys(GEOMETRY_FILES).map(Number).sort(),
+		);
+	});
+
 	it("has unique, stable keys", () => {
 		const keys = CATALOG.map((c) => c.key);
 		expect(new Set(keys).size).toBe(keys.length);
@@ -61,6 +135,11 @@ describe("course catalog", () => {
 			});
 
 			it("has map geometry for every hole, at most one green each", () => {
+				// A course OSM has not mapped yet has no relation; its notes say so.
+				if (course.osmRelationId === undefined) {
+					expect(course.notes).toMatch(/map/i);
+					return;
+				}
 				const geometry = geometryFor(course);
 				expect(geometry.map((g) => g.ref)).toEqual(
 					course.holes.map((h) => h.ref),
@@ -84,6 +163,7 @@ describe("course catalog", () => {
 			});
 
 			it("places every tee color so its route matches the card", () => {
+				if (course.osmRelationId === undefined) return;
 				const geometry = geometryFor(course);
 				const off: string[] = [];
 				const markers = new Set(course.tees.map((tee) => tee.marker));

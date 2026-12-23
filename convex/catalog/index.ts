@@ -4,8 +4,11 @@
  * Curated facts (par, stroke index, lengths, tees and their ratings) live in
  * `courses/<key>.json`, each with its sources. Hole geometry is generated from
  * OpenStreetMap plus reviewed corrections into `geometry/<osmRelationId>.json` by
- * `scripts/course-data/refresh-geometry.mjs`. `courseCatalog:sync` writes both
- * into the database; the catalog always wins over database edits.
+ * `scripts/course-data/refresh-geometry.mjs`. No function module imports those
+ * files, so they stay out of the functions bundle: `pnpm courses:sync`
+ * (`scripts/course-data/sync.mjs`) loads them into the `catalogGeometry` table
+ * and runs `courseCatalog:sync`, which writes the courses and projects the
+ * geometry into `holeGeometry`. The catalog always wins over database edits.
  * Process: docs/runbooks/course-catalog.md.
  *
  * JSON imports need `with { type: "json" }`: `scripts/breaking.mjs` loads these
@@ -18,8 +21,6 @@ import oosterhoutseAcademy from "./courses/oosterhoutse-academy.json" with {
 };
 import welderen from "./courses/welderen.json" with { type: "json" };
 import welderenPar3 from "./courses/welderen-par3.json" with { type: "json" };
-import geometry901850 from "./geometry/901850.json" with { type: "json" };
-import geometry4458605 from "./geometry/4458605.json" with { type: "json" };
 
 type LatLng = { lat: number; lng: number };
 
@@ -42,7 +43,9 @@ export type CatalogCourse = {
 	/** The club, for matching a user's scorecard course to this one. */
 	club: string;
 	city: string;
-	osmRelationId: number;
+	/** The OSM relation its map comes from. Absent while OSM has not mapped
+	 *  the course; `notes` then say so. */
+	osmRelationId?: number;
 	notes: string;
 	sources: string[];
 	tees: {
@@ -55,6 +58,9 @@ export type CatalogCourse = {
 	}[];
 	holes: {
 		number: number;
+		/** The hole's number on the card as a string; a loop that reuses
+		 *  numbers keeps its own refs ("(1)"). Rounds store refs: never change
+		 *  one once the course is in the catalog. */
 		ref: string;
 		par: number;
 		strokeIndex: number;
@@ -73,16 +79,15 @@ export const CATALOG: readonly CatalogCourse[] = [
 	oosterhoutseAcademy,
 ];
 
-const GEOMETRY: Record<number, { holes: CatalogHoleGeometry[] }> = {
-	901850: geometry901850,
-	4458605: geometry4458605,
-};
-
-/** The OSM geometry for exactly the holes a catalog course lists. */
-export function geometryFor(course: CatalogCourse): CatalogHoleGeometry[] {
-	const all = GEOMETRY[course.osmRelationId]?.holes ?? [];
+/** The geometry for exactly the holes a catalog course lists, numbered as
+ *  on its card, from its OSM relation's holes (`catalogGeometry` rows or a
+ *  geometry file). */
+export function projectGeometry(
+	course: CatalogCourse,
+	relationHoles: readonly CatalogHoleGeometry[],
+): CatalogHoleGeometry[] {
 	return course.holes.flatMap((hole) => {
-		const g = all.find((x) => x.ref === hole.ref);
+		const g = relationHoles.find((x) => x.ref === hole.ref);
 		return g ? [{ ...g, holeNumber: hole.number }] : [];
 	});
 }

@@ -103,7 +103,7 @@ describe("deploy-web.yml stale re-run guard", () => {
 			"actions/checkout@",
 			"uses: ./.github/actions/setup",
 			"pnpm exec convex deploy",
-			"convex run courseCatalog:sync",
+			"node scripts/course-data/sync.mjs",
 			"pnpm exec wrangler deploy",
 		]) {
 			expect(web.indexOf(later), later).toBeGreaterThan(guardAt);
@@ -261,8 +261,9 @@ describe("secrets per step", () => {
 		[
 			"preview.yml",
 			[
-				["PREVIEW_CONVEX_DEPLOY_KEY", "Convex preview deploy + build + seed"],
-				["PREVIEW_SENTRY_AUTH_TOKEN", "Convex preview deploy + build + seed"],
+				["PREVIEW_CONVEX_DEPLOY_KEY", "Convex preview deploy + build"],
+				["PREVIEW_SENTRY_AUTH_TOKEN", "Convex preview deploy + build"],
+				["PREVIEW_CONVEX_DEPLOY_KEY", "Seed Convex preview"],
 				["PREVIEW_CLOUDFLARE_API_TOKEN", "Deploy Worker (per-PR)"],
 				["PREVIEW_CONVEX_DEPLOY_KEY", "Delete Convex preview"],
 				["PREVIEW_CLOUDFLARE_API_TOKEN", "Delete Worker"],

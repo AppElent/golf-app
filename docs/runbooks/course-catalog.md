@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when adding a course, correcting course data, or handling a user's course suggestion.
-version: 2.1.0
+version: 2.2.0
 ---
 
 # Course catalog
@@ -14,16 +14,46 @@ Courses are a fixed, reviewed dataset in the repo, not user-editable rows.
 | Hole geometry (greens, fairways, bunkers, water, tees, hole lines) | `convex/catalog/geometry/<osmRelationId>.json` | `pnpm courses:geometry` (OpenStreetMap via Overpass) |
 | Course list and order | `convex/catalog/index.ts` | Hand |
 
-`courseCatalog:sync` writes the catalog into a deployment. It matches rows by
-stable keys (course `catalogKey`, tee name, hole ref), so the ids that rounds
-point at survive. The catalog always wins over database edits. A tee or hole
-the catalog drops is deleted, or retired (hidden from the course and new
-rounds) while a round still uses it, so that round keeps its par and stroke
-index. This covers pre-catalog Welderen and Oosterhoutse rows, whose par-3
-loop holes `(1)`–`(9)` moved to their own catalog courses.
+`pnpm courses:sync` (`scripts/course-data/sync.mjs`) writes the catalog into
+a deployment in two steps:
 
-It runs from `seedPreview` on every PR preview, from `deploy-web.yml` on staging
-and production, and by hand with `pnpm courses:sync` (add `--prod` for production). Nothing calls Overpass at deploy time.
+1. `convex import --table catalogGeometry --replace` loads every geometry file,
+   one row per OSM relation and hole. No function module imports the files, so
+   they stay out of the Convex functions bundle (APP-2063);
+   `catalog.test.ts` fails when one does.
+2. `courseCatalog:sync`, an action, syncs one course per transaction: the course
+   row, its tees, its holes, and its geometry projected from `catalogGeometry`
+   into `holeGeometry`, which Play reads. It writes only geometry rows whose
+   value changed, and stores `holesMapped`, how many holes have a map Play can
+   draw.
+
+The sync matches rows by stable keys (course `catalogKey`, tee name, hole ref),
+so the ids that rounds point at survive. The catalog always wins over database
+edits. A tee the catalog drops is deleted, or retired (hidden from the course
+and new rounds) while a round still uses it. A hole the catalog drops is always
+retired, never deleted, so a round that played it keeps its par and stroke
+index; the sync reads no rounds for it. This covers pre-catalog Welderen and
+Oosterhoutse rows, whose par-3 loop holes `(1)`–`(9)` moved to their own catalog
+courses.
+
+When a course names an OSM relation that `catalogGeometry` has no rows for, the
+sync fails for that course and leaves its map untouched: run the import, never
+`courseCatalog:sync` alone after a geometry change.
+
+It runs on every PR preview (`preview.yml`, the `Seed Convex preview` step, through
+`seedPreview`), on production deploys (`deploy-web.yml`, `Sync course catalog`),
+and by hand with `pnpm courses:sync` on the dev deployment. Other flags pass
+to both convex commands, such as `--preview-name pr-<N>`. Nothing calls Overpass
+at deploy time.
+
+### Way back
+
+A revert of APP-2063 restores the bundled geometry and the old mutation, and
+keeps `catalogGeometry` and `courses.holesMapped` declared in the schema, with
+`catalogGeometry`'s `shared` entry in `USER_DATA` (`convex/userData.ts`): rows
+that hold them would otherwise fail validation on push. `holeGeometry` is
+unchanged, so Play never notices. Dropping them is a later cleanup that first
+empties them.
 
 ## Sources and terms
 
@@ -80,7 +110,7 @@ Play is a Produced Work of it, so ODbL 4.4 and 4.6 apply:
 2. Check the claim against the club's current scorecard or rating table, for a
    club that has consented. Never apply a value you can't source.
 3. Edit `convex/catalog/courses/<key>.json`, add the source to `sources`, open
-   a PR. The preview syncs it; merging syncs staging, then production.
+   a PR. The preview syncs it; merging syncs production.
 4. Set the suggestion's status to `applied` or `dismissed`.
 
 ## Add a course
@@ -89,13 +119,21 @@ Play is a Produced Work of it, so ODbL 4.4 and 4.6 apply:
    `sources`, such as `"Consent: <name>, <role>, email of YYYY-MM-DD"`.
 2. Find the course's OSM relation id (the `leisure=golf_course` relation).
 3. Write `convex/catalog/courses/<key>.json` from the scorecard: a stable
-   `key` (never rename it later), every hole with `ref` matching the OSM
-   `golf=hole` ref, and every tee with course and slope rating. A separately
-   rated layout (a par-3 course) is its own catalog course on the same
-   relation.
-4. Add the relation to `GEOMETRY` and the course to `CATALOG` in
-   `convex/catalog/index.ts` (import the JSON `with { type: "json" }`), run
-   `pnpm courses:geometry`, commit both files.
+   `key` (never rename it later), every hole with `ref` set to its number on
+   the card (`"1"` … `"18"`), and every tee with course and slope rating. A
+   separately rated layout (a par-3 course) is its own catalog course on the
+   same relation, and keeps its own refs when it reuses numbers (`"(1)"`).
+   Rounds store refs: never change one once the course is in the catalog.
+4. Add the course to `CATALOG` in `convex/catalog/index.ts` (import the JSON
+   `with { type: "json" }`) and the geometry file to `GEOMETRY_FILES` in
+   `convex/catalog/geometry.files.ts` (tests only; never import geometry from a
+   function module). Run `pnpm courses:geometry`, commit the files.
+
+A course OSM has not mapped yet leaves out `osmRelationId`, and its `notes` say
+it has no map yet. It syncs with `holesMapped: 0`. When OSM maps it, add
+`osmRelationId` and run `pnpm courses:geometry`: the geometry joins by the same
+refs. When OSM's refs differ from the card's, map them in the override file
+(`"refs": { "<osm ref>": "<card ref>" }`) instead of changing the course's refs.
 
 Overpass sheds load with 429/502/504; the script retries with backoff. If it
 keeps failing, try again later; the committed geometry keeps working.
@@ -112,9 +150,11 @@ Tees, water and bunkers are assigned by where the feature lies along the hole, n
 
 ## Corrections on top of OpenStreetMap
 
-`scripts/course-data/overrides/<osmRelationId>.json` holds per-hole corrections
-that `pnpm courses:geometry` applies after OSM: `holeLine`, `teeBoxes`, `green`,
-`water`, `bunkers` and `dropBunkers`. Trace them from PDOK aerial imagery (CC BY
+`scripts/course-data/overrides/<osmRelationId>.json` holds corrections that
+`pnpm courses:geometry` applies to OSM. Its optional `refs` first renames OSM
+hole refs to the card's (`{ "A": "1" }`). Then per-hole corrections under
+`holes`, keyed by card ref: `holeLine`, `teeBoxes`, `green`, `water`,
+`bunkers` and `dropBunkers`. Trace them from PDOK aerial imagery (CC BY
 4.0), and state what you saw and what you inferred in the file. Corrected `teeBoxes`
 also drop OSM tee rings more than 30 m from every box. `dropBunkers` removes the OSM
 bunker within 5 m of each point: if OSM later moves it further, it comes back. Prefer fixing OSM itself when the

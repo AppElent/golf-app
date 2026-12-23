@@ -121,6 +121,10 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		index: "by_course",
 		field: "courseId",
 	},
+	catalogGeometry: {
+		kind: "shared",
+		reason: "Catalog map source (convex/catalog/geometry), no account data.",
+	},
 	jobFailureCursor: {
 		kind: "shared",
 		reason: "Job-failure bookkeeping (convex/jobFailures.ts), no account data.",
