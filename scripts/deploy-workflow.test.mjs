@@ -491,6 +491,24 @@ describe("OTA token isolation", () => {
 			expect(job("publish").indexOf("- name: Read candidate")).toBeLessThan(checkout);
 		});
 
+		// A local action's post step reads its action.yml from the workspace at
+		// the end of the job. The first run after #337 failed there: the
+		// candidate predated .github/actions/eas-cli (APP-2022).
+		it.each(["export", "publish"])("%s checks the workflow commit out again after the candidate", (name) => {
+			const block = job(name);
+			const steps = [...block.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+			expect(block.indexOf("- uses: ./.github/actions/")).toBeLessThan(block.indexOf("- name: Check out candidate commit"));
+			expect(steps.at(-1)).toBe("Check out workflow commit");
+			// The first checkout is the one the cleanup can restore from.
+			expect(block).toMatch(/- uses: actions\/checkout@\S+ # v[\d.]+\n {8}id: checkout\n/);
+			const last = block.slice(block.indexOf("- name: Check out workflow commit"));
+			expect(last).toContain("\n        if: ${{ always() && steps.checkout.outcome == 'success' }}\n");
+			// From the repository root: the job's default directory may not exist.
+			expect(last).toContain("\n        working-directory: .\n");
+			expect(last).toMatch(/\n {8}run: git checkout (?:-\S+ )*--detach "\$GITHUB_SHA"\n?$/);
+			expect(last).toContain("--force");
+		});
+
 		it("keeps each platform's chain and attempt apart", () => {
 			for (const name of ["export", "publish"]) expect(job(name)).toContain("if: ${{ !cancelled() && ");
 			expect(production.match(/name: ota-candidate-\$\{\{ matrix\.platform \}\}-\$\{\{ github\.run_attempt \}\}\n/g)).toHaveLength(3);

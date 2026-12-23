@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running, building, or releasing the Fairway mobile app (apps/mobile).
-version: 2.2.1
+version: 2.3.0
 ---
 
 # Mobile app (Fairway)
@@ -335,6 +335,12 @@ Both Mobile Update workflows keep `EXPO_TOKEN` away from code that
    fingerprint match and `eas update --skip-bundler --input-dir dist-<platform>`
    run there.
 4. **tag** moves the tags, as before.
+
+Production's export and publish jobs check the candidate commit out after
+their local action (`setup` or `eas-cli`) has run, then check the workflow's
+own commit out again as their last step. A local action's post step reads its
+`action.yml` from the workspace when the job ends, and an older candidate may
+not have it (APP-2022).
 
 The split protects the token, not the bundle: install-time code can still
 change what the export job builds, as it could before. Export can replace
