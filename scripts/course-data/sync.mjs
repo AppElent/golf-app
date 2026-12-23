@@ -19,21 +19,59 @@
  * production job). docs/runbooks/course-catalog.md.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "../..");
-const geometryDir = join(root, "convex/catalog/geometry");
+const catalogDir = join(root, "convex/catalog");
+const geometryDir = join(catalogDir, "geometry");
 
 const args = process.argv.slice(2);
+const force = args.includes("--force");
 const runFlag = args.indexOf("--run");
 const fn = runFlag >= 0 ? args[runFlag + 1] : "courseCatalog:sync";
 if (!fn || fn.startsWith("-")) {
 	console.error("--run needs a function name, such as seedPreview:seedPreview");
 	process.exit(1);
 }
-const target = args.filter((_, i) => runFlag < 0 || (i !== runFlag && i !== runFlag + 1));
+const target = args.filter(
+	(arg, i) =>
+		arg !== "--force" && (runFlag < 0 || (i !== runFlag && i !== runFlag + 1)),
+);
+
+/** Deterministic SHA-256 of the committed catalog, geometry and sync code. */
+function computeCatalogHash() {
+	const hash = createHash("sha256");
+	const walk = (dir, prefix) => {
+		for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+			a.name.localeCompare(b.name),
+		)) {
+			const rel = `${prefix}/${entry.name}`;
+			const full = join(dir, entry.name);
+			if (entry.isDirectory()) walk(full, rel);
+			else if (
+				!entry.name.endsWith(".test.ts") &&
+				entry.name !== "geometry.files.ts" &&
+				entry.name !== "LICENSE.md"
+			) {
+				hash.update(rel);
+				hash.update("\0");
+				hash.update(readFileSync(full));
+				hash.update("\0");
+			}
+		}
+	};
+	walk(catalogDir, "convex/catalog");
+	for (const rel of ["convex/courseCatalog.ts", "scripts/course-data/sync.mjs"]) {
+		hash.update(rel);
+		hash.update("\0");
+		hash.update(readFileSync(join(root, rel)));
+		hash.update("\0");
+	}
+	return hash.digest("hex");
+}
 
 /** One `catalogGeometry` row per hole of every geometry file. */
 function catalogGeometryLines(dir) {
@@ -58,6 +96,27 @@ function convex(...convexArgs) {
 	}
 }
 
+function deployedCatalogHash() {
+	const result = spawnSync(
+		"pnpm",
+		["exec", "convex", "run", "courseCatalog:catalogHash", ...target],
+		{ cwd: root, encoding: "utf8" },
+	);
+	if (result.status !== 0) return null;
+	try {
+		const parsed = JSON.parse(result.stdout.trim());
+		return typeof parsed === "string" ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+const hash = computeCatalogHash();
+if (fn === "courseCatalog:sync" && !force && deployedCatalogHash() === hash) {
+	console.log(`Course catalog unchanged (${hash.slice(0, 12)}); skipping import and sync.`);
+	process.exit(0);
+}
+
 const lines = catalogGeometryLines(geometryDir);
 const dir = mkdtempSync(join(tmpdir(), "catalog-geometry-"));
 const file = join(dir, "catalogGeometry.jsonl");
@@ -65,7 +124,11 @@ try {
 	writeFileSync(file, `${lines.join("\n")}\n`);
 	console.log(`Importing ${lines.length} catalog geometry rows…`);
 	convex("import", "--table", "catalogGeometry", "--replace", "--yes", file);
-	convex("run", fn);
+	if (fn === "courseCatalog:sync") {
+		convex("run", fn, JSON.stringify({ catalogHash: hash }));
+	} else {
+		convex("run", fn);
+	}
 } catch (error) {
 	console.error(error.message);
 	process.exitCode = 1;

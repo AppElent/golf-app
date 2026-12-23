@@ -977,9 +977,24 @@ export const leakRounds = query({
 		const userId = await getOptionalUserId(ctx);
 		if (!userId) return { rounds: [], round: null };
 		const rounds = await finishedRounds(ctx, userId, { limit: LEAK_WINDOW });
+		const courseOf = perCourse((courseId) => ctx.db.get(courseId));
+		const holesOf = perCourse((courseId) => courseHoles(ctx, courseId));
 		const load = {
-			holesOf: perCourse((courseId) => courseHoles(ctx, courseId)),
+			holesOf,
 			greensOf: perCourse(async (courseId) => {
+				const [holes, course] = await Promise.all([
+					holesOf(courseId),
+					courseOf(courseId),
+				]);
+				const fromHoles = new Map(
+					holes.flatMap((h) =>
+						h.ref && h.greenCentroid ? [[h.ref, h.greenCentroid] as const] : [],
+					),
+				);
+				// Synced catalog courses store green centroids on `holes`, and
+				// unmapped courses (`holesMapped === 0`) have no greens: only
+				// fall back to reading polygon `holeGeometry` for older rows.
+				if (fromHoles.size > 0 || course?.holesMapped === 0) return fromHoles;
 				const geometry = await ctx.db
 					.query("holeGeometry")
 					.withIndex("by_course", (q) => q.eq("courseId", courseId))
@@ -992,7 +1007,7 @@ export const leakRounds = query({
 			}),
 			nameOf: perCourse(
 				async (courseId) =>
-					(await ctx.db.get(courseId))?.name ?? "Unknown course",
+					(await courseOf(courseId))?.name ?? "Unknown course",
 			),
 		};
 		const asked = roundId ? await findOwnRound(ctx, roundId) : null;

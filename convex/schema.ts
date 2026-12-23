@@ -50,6 +50,9 @@ export default defineSchema({
 		// Catalog courses: how many holes have a map Play can draw. Absent means
 		// unknown (synced before APP-2063).
 		holesMapped: v.optional(v.number()),
+		// SHA-256 of the committed catalog sources at the last sync, so
+		// scripts/course-data/sync.mjs can skip unchanged deploys.
+		catalogHash: v.optional(v.string()),
 		// Existing rows may hold these two; nothing writes or reads them any more.
 		externalRef: v.optional(v.object({ source: v.string(), id: v.string() })),
 		importStatus: v.optional(
@@ -81,6 +84,9 @@ export default defineSchema({
 		lengthMeters: v.optional(v.number()),
 		// The card's length per tee `marker`; `lengthMeters` is the fallback.
 		lengths: v.optional(v.record(v.string(), v.number())),
+		// Centroid of the hole's primary green polygon, mirrored from
+		// `holeGeometry` during catalog sync so leak queries skip polygon reads.
+		greenCentroid: v.optional(latLng),
 		// Dropped from the catalog but still in a round's holeRefs: kept for
 		// that round's par and stroke index, hidden from the course.
 		retired: v.optional(v.boolean()),
