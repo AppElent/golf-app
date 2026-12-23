@@ -1,6 +1,7 @@
 import { accountNl, authErrorsNl, resetPasswordNl } from "./account";
 import { signInNl, signUpNl, verifyEmailNl } from "./auth";
 import { commonNl, tabsNl } from "./common";
+import { completeNl } from "./complete";
 import type { Messages } from "./en";
 import { feedbackNl } from "./feedback";
 import { formatsNl } from "./formats";
@@ -40,6 +41,7 @@ export const nl = {
 	rounds: roundsNl,
 	stats: statsNl,
 	leak: leakNl,
+	complete: completeNl,
 	profile: profileNl,
 	account: accountNl,
 	clubs: clubsNl,

@@ -26,6 +26,12 @@ import {
 	scoreAt,
 } from "@fairway/core/round";
 import {
+	type BestRound,
+	canQualify,
+	cleanMarker,
+	personalBests as findPersonalBests,
+} from "@fairway/core/round-complete";
+import {
 	comparedScores,
 	countsForPlayer,
 	formatFits,
@@ -310,8 +316,10 @@ export const start = mutation({
 		players: v.array(playerInput),
 		simulated: v.optional(v.boolean()),
 		startHoleIndex: v.optional(v.number()),
+		/** A qualifying round, with the marker's name (APP-1250). */
+		qualifying: v.optional(v.object({ marker: v.string() })),
 	},
-	handler: async (ctx, { simulated, startHoleIndex, ...args }) => {
+	handler: async (ctx, { simulated, startHoleIndex, qualifying, ...args }) => {
 		const userId = await getUserId(ctx);
 
 		const existing = await findActiveRound(ctx, userId);
@@ -331,6 +339,23 @@ export const start = mutation({
 			throw new Error("startHoleIndex out of range.");
 		}
 		const players = await checkSetup(ctx, userId, args);
+		const marker = qualifying ? cleanMarker(qualifying.marker) : null;
+		if (qualifying) {
+			const tee = await ctx.db.get(args.teeId);
+			if (
+				!canQualify({
+					holeCount: args.holeRefs.length,
+					rated: !!tee && tee.courseRating > 0 && tee.slopeRating > 0,
+					ownBall: countsForPlayer(args.format),
+					simulated: simulated === true,
+				})
+			) {
+				throw new Refusal(
+					"A qualifying round needs 9 or 18 holes on a rated tee, played with your own ball.",
+				);
+			}
+			if (!marker) throw new Refusal("A qualifying round needs a marker.");
+		}
 
 		if (simulated) {
 			const previous = await findSimulation(ctx, userId);
@@ -352,6 +377,7 @@ export const start = mutation({
 			currentHoleIndex: startHoleIndex ?? 0,
 			...(startHoleIndex !== undefined ? { startHoleIndex } : {}),
 			...(simulated ? { simulated: true } : {}),
+			...(marker ? { qualifying: { marker } } : {}),
 		});
 	},
 });
@@ -842,6 +868,74 @@ export const detail = query({
 	handler: async (ctx, { roundId }) => {
 		const round = await findOwnRound(ctx, roundId);
 		return round ? assembleRound(ctx, round) : null;
+	},
+});
+
+/** The most earlier rounds personal bests compare against, so a query stays
+ *  well within its read limits. Past it no bests are claimed: a lifetime
+ *  record against only the newest rounds could be false. */
+const BEST_WINDOW = 200;
+
+/**
+ * The personal bests a finished round set against the owner's earlier
+ * rounds (APP-1250), for Round complete. Computed when read, never stored.
+ * Empty for a team round, a round still being played, or someone else's.
+ */
+export const personalBests = query({
+	args: { roundId: v.id("rounds") },
+	handler: async (ctx, { roundId }) => {
+		const round = await findOwnRound(ctx, roundId);
+		if (round?.status !== "finished" || !countsForPlayer(round.format))
+			return [];
+		const holesOf = perCourse((courseId) => courseHoles(ctx, courseId));
+		const asBest = async (r: Doc<"rounds">): Promise<BestRound> => {
+			const [holes, scores] = await Promise.all([
+				holesOf(r.courseId),
+				roundScores(ctx, r._id),
+			]);
+			return {
+				courseId: r.courseId,
+				teeId: r.teeId,
+				holes: holesOfRound(r, holes).map((hole, i) => {
+					const score = scoreAt(scores, i, OWNER_INDEX);
+					return {
+						ref: hole.ref,
+						par: hole.par,
+						strokes: countedStrokes(score),
+						putts: score?.putts,
+						played: hasResult(score),
+					};
+				}),
+			};
+		};
+		const earlier = (
+			await finishedRounds(ctx, round.userId, { limit: Infinity })
+		).filter((r) => r._id !== roundId && r.startedAt < round.startedAt);
+		if (earlier.length > BEST_WINDOW) return [];
+		return findPersonalBests(
+			await asBest(round),
+			await Promise.all(earlier.map(asBest)),
+		);
+	},
+});
+
+/**
+ * Mark a qualifying round's scores as entered in GOLF.NL, or not yet
+ * (APP-1250). Refuses a round that is not qualifying.
+ */
+export const setQualifyingEntered = mutation({
+	args: { roundId: v.id("rounds"), entered: v.boolean() },
+	handler: async (ctx, { roundId, entered }) => {
+		const round = await requireOwnRound(ctx, roundId);
+		if (!round.qualifying) {
+			throw new Refusal("This round is not a qualifying round.");
+		}
+		await ctx.db.patch(roundId, {
+			qualifying: {
+				marker: round.qualifying.marker,
+				...(entered ? { enteredAt: Date.now() } : {}),
+			},
+		});
 	},
 });
 

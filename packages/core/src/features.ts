@@ -205,8 +205,10 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["mobile"],
 		reason:
-			"Reviewing past rounds is the phone's job (ADR 0001). Includes sharing a round as an image and text, which is not a link.",
-		routes: { mobile: ["(app)/(tabs)/rounds/**"] },
+			"Reviewing past rounds is the phone's job (ADR 0001). Includes sharing a round as an image and text, which is not a link, and Round complete with its qualifying card (APP-1250).",
+		routes: {
+			mobile: ["(app)/(tabs)/rounds/**", "(app)/round-complete/[roundId]"],
+		},
 	},
 	{
 		id: "live-hole",
