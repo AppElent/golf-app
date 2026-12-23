@@ -3885,6 +3885,32 @@ describe("past rounds from a connected app", () => {
 		expect(detail?.round.amendedAt).toEqual(expect.any(Number));
 	});
 
+	it("keeps a result stored meanwhile over the app's untouched starting par", async () => {
+		const { alice, course } = await setup();
+		const roundId = await finishedMatch(alice, course);
+		const par = course.holes[0].par ?? 4;
+		await alice.mutation(api.rounds.amend, {
+			operationId: "app:par",
+			roundId,
+			scores: [
+				{
+					holeIndex: 0,
+					playerIndex: 0,
+					startingPar: true,
+					strokes: par,
+					nr: false,
+					putts: 2,
+				},
+			],
+		});
+		const detail = await alice.query(api.rounds.detail, { roundId });
+		const card = detail?.scores.find(
+			(s) => s.holeIndex === 0 && s.playerIndex === 0,
+		);
+		// The par + 1 saved in play stays; the putts are added.
+		expect(card).toMatchObject({ strokes: par + 1, putts: 2 });
+	});
+
 	it("exports amendedAt with the round", async () => {
 		const { alice, course } = await setup();
 		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));

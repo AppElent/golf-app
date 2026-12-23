@@ -1056,25 +1056,33 @@ async function amendedCards(
 	scores: readonly ({
 		holeIndex: number;
 		playerIndex?: number;
+		startingPar?: boolean;
 	} & ScoreUpdate)[],
 ): Promise<string> {
 	const cards = await Promise.all(
-		scores.map(async ({ holeIndex, playerIndex = OWNER_INDEX, ...fields }) => {
-			const card = await ctx.db
-				.query("holeScores")
-				.withIndex("by_round_hole_player", (q) =>
-					q
-						.eq("roundId", round._id)
-						.eq("holeIndex", holeIndex)
-						.eq("playerIndex", playerIndex),
-				)
-				.first();
-			return Object.keys(fields).map(
-				// No pick-up is stored as false or left out.
-				(key) =>
-					card?.[key as keyof ScoreUpdate] ?? (key === "nr" ? false : null),
-			);
-		}),
+		scores.map(
+			async ({
+				holeIndex,
+				playerIndex = OWNER_INDEX,
+				startingPar: _,
+				...fields
+			}) => {
+				const card = await ctx.db
+					.query("holeScores")
+					.withIndex("by_round_hole_player", (q) =>
+						q
+							.eq("roundId", round._id)
+							.eq("holeIndex", holeIndex)
+							.eq("playerIndex", playerIndex),
+					)
+					.first();
+				return Object.keys(fields).map(
+					// No pick-up is stored as false or left out.
+					(key) =>
+						card?.[key as keyof ScoreUpdate] ?? (key === "nr" ? false : null),
+				);
+			},
+		),
 	);
 	return JSON.stringify(cards);
 }
@@ -1192,8 +1200,9 @@ export const logPast = mutation({
  * Correct results on holes of one of the owner's rounds (active or finished)
  * and/or its notes (`null` clears them). A score without `playerIndex` is the
  * owner's; the app's own session may send any player's (APP-2065): the
- * owner keeps every card in their round. Connected apps keep to the owner's. Per-field semantics as in `setScore`,
- * except that `gir` is stored as sent. A finished round's differential is
+ * owner keeps every card in their round. Connected apps keep to the owner's.
+ * Per-field semantics as in `saveHole`, except that a connected app's `gir` is
+ * stored as sent. A finished round's differential is
  * stamped again from the new scores, and `amendedAt` says when; points and
  * games are computed when read. Simulated rounds are not the user's record
  * and read as not found. `operationId` makes a retry a no-op, so it cannot
@@ -1208,6 +1217,8 @@ export const amend = mutation({
 				v.object({
 					holeIndex: v.number(),
 					playerIndex: v.optional(v.number()),
+					// The app's untouched starting par: a stored result stays.
+					startingPar: v.optional(v.boolean()),
 					...scoreUpdateFields,
 				}),
 			),
@@ -1240,6 +1251,7 @@ export const amend = mutation({
 				for (const {
 					holeIndex,
 					playerIndex = OWNER_INDEX,
+					startingPar = false,
 					...fields
 				} of scores) {
 					await writeScore(
@@ -1248,7 +1260,7 @@ export const amend = mutation({
 						holeIndex,
 						playerIndex,
 						fields,
-						false,
+						startingPar,
 						connected,
 					);
 				}

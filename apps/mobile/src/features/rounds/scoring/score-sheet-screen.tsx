@@ -265,14 +265,15 @@ function ScoreSheet({
 
 	// A finished round: the changed sides in one correction. The owner's
 	// starting par on a hole they never played counts only once they changed
-	// something on their card (putts, a bunker), as it does in play.
+	// something on their card (putts, a bunker), as it does in play; it stays
+	// marked, so a result another device stored meanwhile is kept.
 	const onAmend = async () => {
 		const changes = sheetUpdates(live, edits, scores, {
 			holeIndex,
 			par: hole.par,
 			teams,
-		}).flatMap(({ startingPar, ...update }) =>
-			startingPar && ownerUnplayed ? [] : [{ holeIndex, ...update }],
+		}).flatMap((update) =>
+			update.startingPar && ownerUnplayed ? [] : [{ holeIndex, ...update }],
 		);
 		if (changes.length === 0) return router.back();
 		await submit.run(

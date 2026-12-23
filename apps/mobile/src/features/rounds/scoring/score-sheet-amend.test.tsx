@@ -141,6 +141,8 @@ describe("fixing a finished round's hole (APP-2065)", () => {
 			expect.objectContaining({
 				holeIndex: 2,
 				playerIndex: 0,
+				// Marked, so a result another device stored meanwhile stays.
+				startingPar: true,
 				strokes: 4,
 				nr: false,
 				putts: expect.any(Number),
