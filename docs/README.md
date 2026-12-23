@@ -12,6 +12,7 @@
 - `runbooks/sentry.md` — error reporting for web, Worker SSR, Convex and mobile: project, policy, uploads, the Convex forwarder.
 - [Club history on the phone](records/2026-12-15-club-history/README.md) — saved distances and history on devices (APP-1447).
 - [Club distance checks](records/2026-12-15-club-distances/README.md) — iPhone SE evidence for APP-1447.
+- `records/2026-12-23-course-data-sources.md` — evidence for which course-data sources the catalog may use (APP-2059).
 - `records/2026-12-11-standards-2-dec-sync.md` — evidence that Fairway follows the standards the 2 Dec 2026 toolkit sync bumped (APP-1141).
 - `brand/` — the Fairway logo and icon set.
 - `plans/golf-companion-app-overview.md` — the original product overview.
