@@ -64,7 +64,12 @@ function computeCatalogHash() {
 		}
 	};
 	walk(catalogDir, "convex/catalog");
-	for (const rel of ["convex/courseCatalog.ts", "scripts/course-data/sync.mjs"]) {
+	for (const rel of [
+		"convex/courseCatalog.ts",
+		"scripts/course-data/sync.mjs",
+		"packages/core/src/geo.ts",
+		"packages/core/src/hole-view.ts",
+	]) {
 		hash.update(rel);
 		hash.update("\0");
 		hash.update(readFileSync(join(root, rel)));

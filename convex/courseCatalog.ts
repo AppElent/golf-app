@@ -77,9 +77,31 @@ export const catalogHash = internalQuery({
 	},
 });
 
+/**
+ * Records or clears the completion hash on the last catalog course.
+ * Clearing it before `sync` begins ensures a failed sync never leaves an
+ * earlier hash looking current on rollback.
+ */
+export const setCatalogHash = internalMutation({
+	args: { catalogHash: v.optional(v.string()) },
+	handler: async (ctx, { catalogHash }) => {
+		const last = CATALOG.at(-1);
+		if (!last) return;
+		const course = await ctx.db
+			.query("courses")
+			.withIndex("by_catalog_key", (q) => q.eq("catalogKey", last.key))
+			.unique();
+		if (!course || course.catalogHash === catalogHash) return;
+		await ctx.db.patch(course._id, { catalogHash });
+	},
+});
+
 export const sync = internalAction({
 	args: { catalogHash: v.optional(v.string()) },
 	handler: async (ctx, { catalogHash }): Promise<SyncResult[]> => {
+		await ctx.runMutation(internal.courseCatalog.setCatalogHash, {
+			catalogHash: undefined,
+		});
 		const results: SyncResult[] = [];
 		// Relations whose legacy course a catalog course already adopted, in
 		// CATALOG order, so only the first course per relation adopts.
@@ -87,12 +109,17 @@ export const sync = internalAction({
 		for (const entry of CATALOG) {
 			const { courseId, created } = await ctx.runMutation(
 				internal.courseCatalog.syncCourse,
-				{ entry, adopted, catalogHash },
+				{ entry, adopted },
 			);
 			if (entry.osmRelationId !== undefined) {
 				adopted.push(entry.osmRelationId);
 			}
 			results.push({ key: entry.key, courseId, created });
+		}
+		if (catalogHash !== undefined) {
+			await ctx.runMutation(internal.courseCatalog.setCatalogHash, {
+				catalogHash,
+			});
 		}
 		return results;
 	},
@@ -137,16 +164,14 @@ export const syncCourse = internalMutation({
 	args: {
 		entry: catalogCourse,
 		adopted: v.array(v.number()),
-		catalogHash: v.optional(v.string()),
 	},
-	handler: async (ctx, { entry, adopted, catalogHash }) => {
+	handler: async (ctx, { entry, adopted }) => {
 		const geometry = await sourceGeometry(ctx, entry);
 		const { courseId, created } = await upsertCourse(
 			ctx,
 			entry,
 			geometry,
 			new Set(adopted),
-			catalogHash,
 		);
 		await syncTees(ctx, courseId, entry);
 		await syncHoles(ctx, courseId, entry, geometry);
@@ -183,7 +208,6 @@ async function upsertCourse(
 	entry: CatalogCourse,
 	geometry: CatalogHoleGeometry[],
 	adopted: Set<number>,
-	catalogHash?: string,
 ): Promise<{ courseId: Id<"courses">; created: boolean }> {
 	const fields = {
 		name: entry.name,
@@ -193,7 +217,6 @@ async function upsertCourse(
 		catalogKey: entry.key,
 		location: courseLocation(geometry) ?? undefined,
 		holesMapped: geometry.filter((g) => holeAnchors(g) !== null).length,
-		...(catalogHash !== undefined ? { catalogHash } : {}),
 	};
 	let existing = await ctx.db
 		.query("courses")

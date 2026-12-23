@@ -2472,6 +2472,18 @@ describe("biggest leak", () => {
 			),
 		);
 		expect(holesWithCentroid.length).toBeGreaterThan(0);
+
+		// A subsequent sync that fails midway invalidates the previous hash so
+		// rolling back to the earlier catalog still runs a full sync.
+		await t.run(async (ctx) => {
+			for (const row of await ctx.db.query("catalogGeometry").collect()) {
+				await ctx.db.delete(row._id);
+			}
+		});
+		await expect(
+			t.action(internal.courseCatalog.sync, { catalogHash: "def456" }),
+		).rejects.toThrow(/No catalogGeometry rows/);
+		expect(await t.query(internal.courseCatalog.catalogHash, {})).toBeNull();
 	});
 });
 
