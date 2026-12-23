@@ -83,6 +83,12 @@ describe("roundTiles", () => {
 		expect(tiles({ holeCount: 9 }).stats[1].label).toBe("9-hole differential");
 	});
 
+	it("names the differential of a round finished early as estimated", () => {
+		expect(tiles({ completedHoles: 12 }).stats[1].label).toBe(
+			"9-hole differential",
+		);
+	});
+
 	it("leaves out what the round does not have", () => {
 		expect(
 			tiles({

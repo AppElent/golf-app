@@ -248,6 +248,22 @@ export function scoreSoFar(
 }
 
 /**
+ * What the Play pill does on a hole (APP-2061): score it, or, once the owner
+ * has a result there, edit it with the saved strokes (null for a pick-up).
+ */
+export type PillScore =
+	{ kind: "score" } | { kind: "edit"; strokes: number | null };
+
+export function pillScore(
+	scores: readonly HoleScore[],
+	holeIndex: number,
+): PillScore {
+	const saved = scoreAt(scores, holeIndex, OWNER_INDEX);
+	if (!hasResult(saved)) return { kind: "score" };
+	return { kind: "edit", strokes: saved?.nr ? null : (saved?.strokes ?? null) };
+}
+
+/**
  * What the next-tee offer asks: score the hole being left when the owner has
  * no result on it yet (a picked-up hole counts as scored), otherwise move on.
  */

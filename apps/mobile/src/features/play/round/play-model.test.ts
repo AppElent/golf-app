@@ -8,6 +8,7 @@ import {
 	lockScreenHole,
 	nextTeeAction,
 	nextTeeHole,
+	pillScore,
 	playerPosition,
 	playStatus,
 	scoreSoFar,
@@ -370,5 +371,21 @@ describe("nextTeeHole", () => {
 		expect(nextTeeHole(18, entered([0, 2, 3]), 17, 2)).toBe(0);
 		expect(nextTeeHole(18, entered([0, 2, 3]), 1, 2)).toBeNull();
 		expect(nextTeeHole(18, [], 2, 2)).toBe(3);
+	});
+});
+
+describe("pillScore (APP-2061)", () => {
+	it("scores an unscored hole and edits a scored one with its strokes", () => {
+		const scores = [
+			{ holeIndex: 0, playerIndex: 0, strokes: 5 },
+			{ holeIndex: 1, playerIndex: 0, nr: true },
+			{ holeIndex: 2, playerIndex: 1, strokes: 4 },
+			{ holeIndex: 3, playerIndex: 0, putts: 2 },
+		];
+		expect(pillScore(scores, 0)).toEqual({ kind: "edit", strokes: 5 });
+		expect(pillScore(scores, 1)).toEqual({ kind: "edit", strokes: null });
+		// Another player's score or putts alone leave the hole to score.
+		expect(pillScore(scores, 2)).toEqual({ kind: "score" });
+		expect(pillScore(scores, 3)).toEqual({ kind: "score" });
 	});
 });

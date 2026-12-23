@@ -35,6 +35,7 @@ export function roundTiles({
 	extra,
 	format,
 	holeCount,
+	completedHoles = holeCount,
 	differential,
 	decimal,
 	vsPar,
@@ -56,6 +57,9 @@ export function roundTiles({
 	};
 	format: RoundFormat;
 	holeCount: number;
+	/** Holes every player finished; fewer than `holeCount` for a round
+	 *  finished early, whose differential adds expected scores (APP-2061). */
+	completedHoles?: number;
 	differential: number | null | undefined;
 	decimal: (n: number) => string;
 	vsPar: (n: number) => string;
@@ -83,7 +87,10 @@ export function roundTiles({
 			points,
 			differential != null
 				? {
-						label: holeCount === 9 ? copy.differentialNine : copy.differential,
+						label:
+							holeCount === 9 || completedHoles < holeCount
+								? copy.differentialNine
+								: copy.differential,
 						value: decimal(differential),
 					}
 				: null,

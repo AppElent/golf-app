@@ -8,18 +8,18 @@ import { useConfirm } from "../../../ui/confirm-dialog";
 import { EmptyState } from "../../../ui/empty-state";
 import { AppText } from "../../../ui/text";
 import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
-import { stopRoundQuestion } from "../stop-round-question";
+import { discardRoundQuestion } from "../discard-round-question";
 import { useAbandoning, useAbandonRound } from "../use-abandon-round";
 import type { ActiveRound } from "../use-active-round";
 
 /**
  * Stands in for the course picker and round setup while a real round is in
  * progress: the server allows one at a time, so offer the way back to it, or
- * to stop it, instead of a "Tee off" that can only fail. Once it is stopped,
+ * to discard it, instead of a "Tee off" that can only fail. Once it is discarded,
  * the caller's live query has no round left and draws its own screen again.
  */
 export function RoundInProgress({ active }: { active: ActiveRound }) {
-	const { t } = useI18n();
+	const { t, locale } = useI18n();
 	const colors = useTokens();
 	const router = useRouter();
 	const confirm = useConfirm();
@@ -32,7 +32,7 @@ export function RoundInProgress({ active }: { active: ActiveRound }) {
 	const { setSimulating } = useSimulationMode();
 
 	async function onStop() {
-		if (!(await confirm(stopRoundQuestion(active, t)))) return;
+		if (!(await confirm(discardRoundQuestion(active, t, locale)))) return;
 		await submit.run(() => abandon({ roundId: active.round._id }), {
 			errorFallback: t.home.stopError,
 		});

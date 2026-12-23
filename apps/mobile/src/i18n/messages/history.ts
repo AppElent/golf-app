@@ -20,6 +20,16 @@ export const roundsEn = {
 	fairways: "Fairways",
 	greens: "Greens",
 	inProgress: "In progress",
+	/** The badge of an open round on Rounds and Home (APP-2061). */
+	openBadge: "In progress · {n}/{total}",
+	openBadgeSpoken: "In progress, {n} of {total} holes scored",
+	openRoundHint: "Opens your round",
+	notCounting:
+		"Doesn't count toward your handicap: fewer than 9 holes were played.",
+	notes: "Notes",
+	notesPlaceholder: "Wind, a new club, how it went",
+	notesCount: "{n} of {max}",
+	notesError: "Notes not saved. Check your connection.",
 	net: "Net",
 	teamScore: "Team score",
 	/** Under the score when some holes have none. */
@@ -82,6 +92,15 @@ export const roundsNl: typeof roundsEn = {
 	fairways: "Fairways",
 	greens: "Greens",
 	inProgress: "Bezig",
+	openBadge: "Bezig · {n}/{total}",
+	openBadgeSpoken: "Bezig, {n} van {total} holes gescoord",
+	openRoundHint: "Opent je ronde",
+	notCounting:
+		"Telt niet mee voor je handicap: er zijn minder dan 9 holes gespeeld.",
+	notes: "Notities",
+	notesPlaceholder: "Wind, een nieuwe club, hoe het ging",
+	notesCount: "{n} van {max}",
+	notesError: "Notities niet opgeslagen. Controleer je verbinding.",
 	net: "Netto",
 	teamScore: "Teamscore",
 	partial: "Over {n} van {m} holes",

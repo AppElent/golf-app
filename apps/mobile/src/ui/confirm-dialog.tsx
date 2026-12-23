@@ -40,7 +40,20 @@ type ConfirmOptions = {
 	/** A third, non-destructive way out (for example "Resume"). Choosing it
 	 *  runs `onPress` and answers "no"; "Keep" then reads "Cancel". */
 	alternative?: { label: string; onPress: () => void };
+	/** The way out when "Keep" undersells it, such as "Resume" for a round
+	 *  (APP-2061). Still answers "no". */
+	cancelLabel?: string;
 };
+
+function cancelText(
+	options: Pick<ConfirmOptions, "alternative" | "cancelLabel">,
+	t: { common: { keep: string; cancel: string } },
+) {
+	return (
+		options.cancelLabel ??
+		(options.alternative ? t.common.cancel : t.common.keep)
+	);
+}
 
 type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
 
@@ -71,7 +84,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 						next.message,
 						[
 							{
-								text: next.alternative ? t.common.cancel : t.common.keep,
+								text: cancelText(next, t),
 								style: "cancel",
 								onPress: () => finish(false),
 							},
@@ -99,7 +112,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 				}
 			});
 		},
-		[t.common.keep, t.common.cancel],
+		[t],
 	);
 
 	useEffect(
@@ -146,7 +159,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 								]}
 							>
 								<AppText variant="body">
-									{options?.alternative ? t.common.cancel : t.common.keep}
+									{options ? cancelText(options, t) : null}
 								</AppText>
 							</Pressable>
 

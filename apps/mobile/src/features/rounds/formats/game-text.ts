@@ -229,8 +229,7 @@ export function gameText(round: GameRound, { t, locale, vsPar }: GameCopy) {
 		const entered = Math.max(
 			...teams.map((_, i) => playedHoles(holes.length, scores, i).length),
 		);
-		const text = entered > played ? afterHoles(played) : null;
-		return text && text.charAt(0).toLowerCase() + text.slice(1);
+		return entered > played ? lower(afterHoles(played)) : null;
 	};
 	const holesWon = ({ teams }: Of<"scramble">) =>
 		teams.length > 1 && teams.some((team) => team.holesWon > 0)
@@ -262,6 +261,8 @@ export function gameText(round: GameRound, { t, locale, vsPar }: GameCopy) {
 		parts.filter(Boolean).join(SEPARATOR);
 	const capital = (text: string) =>
 		text.charAt(0).toUpperCase() + text.slice(1);
+	const lower = (text: string | null) =>
+		text && text.charAt(0).toLowerCase() + text.slice(1);
 
 	/** Above the score entry of a hole: the saved standing. */
 	function sheetStanding(holeIndex: number): GameBox | null {
@@ -728,7 +729,9 @@ export function gameText(round: GameRound, { t, locale, vsPar }: GameCopy) {
 								: fmt(copy.winsTeam, { name: names[winner] }),
 					sub: join(
 						single || winner === null ? scoring : teamTotals(standing),
-						overHoles(standing),
+						// A round finished early says how far it got (APP-2061).
+						overHoles(standing) ??
+							(standing.toPlay > 0 ? lower(afterHoles(standing.played)) : null),
 						holesWon(standing),
 					),
 					list: null,

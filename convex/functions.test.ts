@@ -7,6 +7,7 @@
  */
 
 import { collectExport, type DataExport } from "@fairway/core/data-export";
+import { roundDifferential } from "@fairway/core/handicap";
 import { MAX_SCORECARD_COURSES } from "@fairway/core/scorecard";
 import { aggregateStats } from "@fairway/core/stats";
 import type { FunctionArgs } from "convex/server";
@@ -1326,6 +1327,65 @@ describe("scorecard courses (APP-1251)", () => {
 		await alice.mutation(api.rounds.finish, { roundId });
 		const [row] = await alice.query(api.rounds.history, {});
 		expect(row.differential).toBeTypeOf("number");
+	});
+
+	it("finishes early over the holes every player finished (APP-2061)", async () => {
+		const { alice, courseId } = await scorecardCourse();
+		await alice.mutation(api.courses.saveScorecard, { courseId, ...card() });
+		const course = await alice.query(api.courses.get, { courseId });
+		if (!course) throw new Error("course missing");
+		const play = async (complete: number) => {
+			const roundId = await alice.mutation(api.rounds.start, {
+				courseId,
+				teeId: course.tees[0]._id,
+				holeRefs: course.holes.map((h) => h.ref ?? ""),
+				format: "stroke",
+				players: [
+					{ name: "Alice", handicapIndex: 18 },
+					{ name: "Bob", handicapIndex: 10 },
+				],
+			});
+			for (let holeIndex = 0; holeIndex <= complete; holeIndex++) {
+				// The last hole only Alice scored: it counts as not played.
+				await alice.mutation(api.rounds.saveHole, {
+					roundId,
+					holeIndex,
+					scores:
+						holeIndex === complete
+							? [{ playerIndex: 0, strokes: 3 }]
+							: [
+									{ playerIndex: 0, strokes: 5 },
+									{ playerIndex: 1, strokes: 4 },
+								],
+				});
+			}
+			await alice.mutation(api.rounds.finish, { roundId });
+			const detail = await alice.query(api.rounds.detail, { roundId });
+			return detail?.round;
+		};
+
+		const twelve = await play(12);
+		expect(twelve?.status).toBe("finished");
+		const holes = course.holes.map((h) => ({
+			par: h.par ?? 4,
+			strokeIndex: h.strokeIndex ?? 1,
+		}));
+		const owner = twelve?.players[0];
+		expect(twelve?.scoreDifferential).toBe(
+			roundDifferential({
+				holes,
+				strokes: holes.map((_, i) => (i < 12 ? 5 : null)),
+				playingHandicap: owner?.playingHandicap ?? 0,
+				handicapIndex: 18,
+				tee: course.tees[0],
+				played: Array.from({ length: 12 }, (_, i) => i),
+			}),
+		);
+		expect(twelve?.scoreDifferential).toBeTypeOf("number");
+
+		const eight = await play(8);
+		expect(eight?.status).toBe("finished");
+		expect(eight?.scoreDifferential).toBeNull();
 	});
 
 	it("saves a card without tees yet", async () => {

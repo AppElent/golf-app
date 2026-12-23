@@ -21,6 +21,7 @@ import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { NoActiveRound } from "../components/no-active-round";
 import { ScorecardGrid } from "../components/scorecard-grid";
 import { cardRows } from "../components/scorecard-model";
+import { discardRoundQuestion } from "../discard-round-question";
 import { StandingBox } from "../formats/game-boxes";
 import { GameTotals } from "../formats/game-totals";
 import { useGame } from "../formats/use-game";
@@ -29,7 +30,7 @@ import { useActiveRound } from "../use-active-round";
 import { useFinishRound } from "./use-finish-round";
 
 export function ScorecardScreen() {
-	const { t } = useI18n();
+	const { t, locale } = useI18n();
 	const router = useRouter();
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
@@ -40,7 +41,7 @@ export function ScorecardScreen() {
 	const game = useGame();
 	const abandon = useAbandonRound();
 	const submit = useSubmit();
-	// Abandoning deletes the round with its scores, so until it settles nothing
+	// Discarding deletes the round with its scores, so until it settles nothing
 	// here leads back to entering them. `submit` stays pending after a success;
 	// `abandoned` lifts the hold then, so the screen can close.
 	const [abandoned, setAbandoned] = useState(false);
@@ -108,12 +109,7 @@ export function ScorecardScreen() {
 	const roundId = round._id;
 
 	async function onAbandon() {
-		const ok = await confirm({
-			title: t.scorecard.abandonTitle,
-			message: t.scorecard.abandonMessage,
-			confirmLabel: t.scorecard.abandon,
-			destructive: true,
-		});
+		const ok = await confirm(discardRoundQuestion({ scores }, t, locale));
 		if (!ok) return;
 		await submit.run(() => abandon({ roundId }), {
 			errorFallback: t.scorecard.abandonError,
@@ -131,10 +127,10 @@ export function ScorecardScreen() {
 			<FormScreen
 				avoidKeyboard={false}
 				primaryAction={{
-					label: t.scorecard.finish,
+					label: finish.label(active),
 					onPress: () => void finish.finishRound(active, scores),
 					loading: finish.pending,
-					disabled: pending,
+					disabled: pending || !finish.canFinish(active),
 				}}
 			>
 				<View style={styles.heading}>

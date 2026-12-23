@@ -10,7 +10,7 @@ export const homeEn = {
 	resumeTitle: "Round in progress",
 	resumeSimulation: "Simulation — not saved",
 	resume: "Resume",
-	resumeDetail: "Hole {hole} · {n} of {total} played",
+	resumeDetail: "On hole {hole}",
 	handicapEdit: "Opens your handicap index",
 	recentRounds: "Recent rounds",
 	allRounds: "All rounds",
@@ -22,12 +22,12 @@ export const homeEn = {
 	startNewRound: "Start a new round",
 	newRoundTitle: "Round in progress",
 	newRoundMessage:
-		"{course}, {n} of {total} played. Resume it, or stop it to start a new round. Stopping deletes its scores.",
-	stopRound: "Stop round",
-	stopError: "Could not stop the round.",
+		"{course}, {n} of {total} scored. Resume it, or discard it to start a new round.",
+	stopRound: "Discard round",
+	stopError: "Could not discard the round.",
 	inProgressTitle: "A round is in progress",
 	inProgressBody:
-		"Finish or stop your round at {course} before you start another.",
+		"Finish or discard your round at {course} before you start another.",
 	resumeRound: "Resume round",
 };
 
@@ -42,7 +42,7 @@ export const homeNl: typeof homeEn = {
 	resumeTitle: "Ronde bezig",
 	resumeSimulation: "Simulatie — niet opgeslagen",
 	resume: "Hervatten",
-	resumeDetail: "Hole {hole} · {n} van {total} gespeeld",
+	resumeDetail: "Op hole {hole}",
 	handicapEdit: "Opent je handicapindex",
 	recentRounds: "Recente rondes",
 	allRounds: "Alle rondes",
@@ -54,12 +54,12 @@ export const homeNl: typeof homeEn = {
 	startNewRound: "Nieuwe ronde starten",
 	newRoundTitle: "Ronde bezig",
 	newRoundMessage:
-		"{course}, {n} van {total} gespeeld. Hervat hem, of stop hem om een nieuwe ronde te starten. Stoppen verwijdert de scores.",
-	stopRound: "Ronde stoppen",
-	stopError: "De ronde kon niet worden gestopt.",
+		"{course}, {n} van {total} gescoord. Hervat hem, of verwijder hem om een nieuwe ronde te starten.",
+	stopRound: "Ronde verwijderen",
+	stopError: "De ronde kon niet worden verwijderd.",
 	inProgressTitle: "Er loopt al een ronde",
 	inProgressBody:
-		"Rond je ronde op {course} af of stop hem voordat je een nieuwe start.",
+		"Rond je ronde op {course} af of verwijder hem voordat je een nieuwe start.",
 	resumeRound: "Ronde hervatten",
 };
 

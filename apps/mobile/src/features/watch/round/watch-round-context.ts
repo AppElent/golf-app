@@ -151,7 +151,7 @@ export function watchRound(
 
 /**
  * The context for a moment of the round. `finished` keeps the last round so
- * the watch can show its summary ("Ronde klaar"); a round abandoned or gone
+ * the watch can show its summary ("Ronde klaar"); a round discarded or gone
  * is `none`. `rev` is the revision taken when the round was read.
  */
 export function watchContext(
