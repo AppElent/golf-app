@@ -323,3 +323,61 @@ it("locks the form while a send is under way", async () => {
 	await act(async () => finish("s1"));
 	expect(screen.getByText(/We ask GC A/)).toBeTruthy();
 });
+
+it("ignores a late refusal of a send that already timed out", async () => {
+	jest.useFakeTimers();
+	try {
+		await open("GC A");
+		mocks.pick.mockResolvedValue({
+			uri: "file:///card.jpg",
+			uploadKey: "up-1",
+		});
+		await act(async () => fireEvent.press(screen.getByText("Choose photo")));
+		mocks.upload
+			.mockResolvedValueOnce("photo-1")
+			.mockResolvedValueOnce("photo-2");
+		let refuseFirst: (error: unknown) => void = () => {};
+		mocks.suggest
+			.mockReturnValueOnce(
+				new Promise((_, reject) => {
+					refuseFirst = reject;
+				}),
+			)
+			.mockReturnValueOnce(new Promise(() => {}));
+		await act(async () => fireEvent.press(sendButton()));
+		await act(async () => jest.advanceTimersByTime(30_000));
+		await act(async () => fireEvent.press(sendButton()));
+		// The first send answers late, while the second may be attaching photo-1.
+		await act(async () =>
+			refuseFirst(new ConvexError({ code: "suggestionLimit" })),
+		);
+		await act(async () => jest.advanceTimersByTime(30_000));
+		await act(async () =>
+			fireEvent.changeText(screen.getByDisplayValue("GC A"), "GC B"),
+		);
+		mocks.suggest.mockResolvedValueOnce("s3");
+		await act(async () => fireEvent.press(sendButton()));
+		expect(mocks.upload).toHaveBeenCalledTimes(2);
+		expect(mocks.suggest.mock.calls[2][0].photoId).toBe("photo-2");
+	} finally {
+		jest.useRealTimers();
+	}
+});
+
+it("waits for a photo being prepared before it sends", async () => {
+	await open("GC A");
+	let ready: (photo: unknown) => void = () => {};
+	mocks.pick.mockReturnValueOnce(
+		new Promise((resolve) => {
+			ready = resolve;
+		}),
+	);
+	await act(async () => fireEvent.press(screen.getByText("Choose photo")));
+	await act(async () => fireEvent.press(sendButton()));
+	expect(mocks.suggest).not.toHaveBeenCalled();
+	await act(async () => ready({ uri: "file:///card.jpg", uploadKey: "up-1" }));
+	mocks.upload.mockResolvedValueOnce("photo-1");
+	mocks.suggest.mockResolvedValueOnce("s1");
+	await act(async () => fireEvent.press(sendButton()));
+	expect(mocks.suggest.mock.calls[0][0].photoId).toBe("photo-1");
+});

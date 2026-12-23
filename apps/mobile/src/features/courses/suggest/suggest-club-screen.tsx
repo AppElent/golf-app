@@ -135,9 +135,11 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	} | null>(null);
 	const [sending, setSending] = useState(false);
 	// The form is locked while a send is under way: the send carries the
-	// draft as it was, and its success replaces the form. The ref covers
-	// what lands after the lock: a fix, or a photo picked just before.
-	const sendingRef = useRef(false);
+	// draft as it was, and its success replaces the form.
+	const [picking, setPicking] = useState(false);
+	// The latest send: a timed-out one that answers late must not touch
+	// the state of the one after it.
+	const attempt = useRef(0);
 	const [failed, setFailed] = useState(false);
 	const [refusal, setRefusal] = useState<MissingCourseError | null>(null);
 	const [sentClub, setSentClub] = useState<string | null>(null);
@@ -151,7 +153,8 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	// "Show my location" pressed before there was a fix: go there once it comes.
 	const locateWanted = useRef(false);
 	useEffect(() => {
-		if (!here || sendingRef.current) return;
+		// A wish to go to the fix waits out a send, then runs.
+		if (!here || sending) return;
 		if (locateWanted.current) {
 			locateWanted.current = false;
 			centred.current = true;
@@ -161,7 +164,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 		if (centred.current || draft.moved || touched.current) return;
 		centred.current = true;
 		map.current?.animateToRegion(regionAround(here), 0);
-	}, [here, draft.moved]);
+	}, [here, draft.moved, sending]);
 
 	// Leaving while a send is under way is allowed: the send goes on, and its
 	// retry key keeps a resend from filing it twice.
@@ -202,19 +205,23 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	};
 
 	const pick = async (source: "camera" | "library") => {
+		// Send waits for the photo, so it goes with the draft.
+		setPicking(true);
 		try {
 			const photo = await pickScorecardPhoto(source);
-			if (photo && !sendingRef.current) {
+			if (photo) {
 				update({ photo });
 				if (refusal === "suggestionPhoto") setRefusal(null);
 			}
 		} catch {
 			toast.error(t.courses.suggestPhotoFailed);
+		} finally {
+			setPicking(false);
 		}
 	};
 
 	const send = async () => {
-		if (sending || !canSend(draft)) return;
+		if (sending || picking || !canSend(draft)) return;
 		setFailed(false);
 		setRefusal(null);
 		// Offline: say so now rather than hold a send Convex would queue.
@@ -232,8 +239,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 			retry.current = { key: Crypto.randomUUID(), content };
 		}
 		const submissionKey = retry.current.key;
-		locateWanted.current = false;
-		sendingRef.current = true;
+		const thisAttempt = ++attempt.current;
 		setSending(true);
 		const abort = new AbortController();
 		const deliver = async () => {
@@ -282,6 +288,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 				const upload = photoUpload.current;
 				if (
 					photoId &&
+					attempt.current === thisAttempt &&
 					upload?.submissionKey === submissionKey &&
 					code &&
 					code !== "suggestionPhoto"
@@ -300,7 +307,6 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 			if (code) setRefusal(code);
 			else setFailed(true);
 		} finally {
-			sendingRef.current = false;
 			setSending(false);
 		}
 	};
@@ -385,7 +391,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 				right={{
 					label: t.courses.suggestSend,
 					onPress: () => void send(),
-					disabled: sending || !canSend(draft),
+					disabled: sending || picking || !canSend(draft),
 				}}
 			/>
 			<Stack.Screen options={headerOptions} />
@@ -512,13 +518,13 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 								<GhostButton
 									label={t.courses.suggestTakePhoto}
 									onPress={() => void pick("camera")}
-									disabled={sending}
+									disabled={sending || picking}
 									style={styles.flex}
 								/>
 								<GhostButton
 									label={t.courses.suggestChoosePhoto}
 									onPress={() => void pick("library")}
-									disabled={sending}
+									disabled={sending || picking}
 									style={styles.flex}
 								/>
 							</View>
