@@ -127,6 +127,27 @@ describe("fixing a finished round's hole (APP-2065)", () => {
 		expect(mockRouter.replace).not.toHaveBeenCalled();
 	});
 
+	it("saves the owner's par with the putts added on a hole they never played", async () => {
+		finished();
+		mockHole = "2";
+		await render(sheet());
+		await fireEvent.press(
+			screen.getByRole("button", { name: "Increase Putts" }),
+		);
+		await save();
+
+		const args = mockMutation.mock.calls[0][0] as { scores: unknown[] };
+		expect(args.scores).toEqual([
+			expect.objectContaining({
+				holeIndex: 2,
+				playerIndex: 0,
+				strokes: 4,
+				nr: false,
+				putts: expect.any(Number),
+			}),
+		]);
+	});
+
 	it("closes without a write when nothing changed", async () => {
 		finished();
 		await render(sheet());

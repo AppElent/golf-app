@@ -12,7 +12,7 @@ Design for [APP-2065](https://linear.app/appelent/issue/APP-2065), part 3 of [AP
 
 ## Data model
 
-`rounds.amendedAt: v.optional(v.number())`: when the owner last changed a finished round's scores. Set by `rounds.amend` when a finished round's scores change (app or connected app), not for notes alone or for a round in play. Existing rows stay without it; no backfill. The export carries it (whole round documents); account deletion already deletes rounds. Way back: revert the PR; rows with the field still validate once it is optional again, or the field can be removed with a one-off patch.
+`rounds.amendedAt: v.optional(v.number())`: when the owner last changed a finished round's scores. Set by `rounds.amend` when a finished round's scores change (app or connected app), not for notes alone or for a round in play. Existing rows stay without it; no backfill. The export carries it (whole round documents); account deletion already deletes rounds. Way back: revert the app and mutation changes but keep `amendedAt` optional in the schema, because Convex refuses a schema that drops a field rows still hold. To drop the field as well, first clear it from every round with a one-off patch.
 
 ## Access
 

@@ -1046,6 +1046,39 @@ function assertScoredHoles(round: Doc<"rounds">, holeIndexes: number[]) {
 }
 
 /** `amend`'s scores: each a hole and side of the round, at most once. */
+/**
+ * The stored values of the fields an amend sends, to tell whether it changed
+ * any. Derived fields (GIR filled in for an old card) don't count.
+ */
+async function amendedCards(
+	ctx: MutationCtx,
+	round: Doc<"rounds">,
+	scores: readonly ({
+		holeIndex: number;
+		playerIndex?: number;
+	} & ScoreUpdate)[],
+): Promise<string> {
+	const cards = await Promise.all(
+		scores.map(async ({ holeIndex, playerIndex = OWNER_INDEX, ...fields }) => {
+			const card = await ctx.db
+				.query("holeScores")
+				.withIndex("by_round_hole_player", (q) =>
+					q
+						.eq("roundId", round._id)
+						.eq("holeIndex", holeIndex)
+						.eq("playerIndex", playerIndex),
+				)
+				.first();
+			return Object.keys(fields).map(
+				// No pick-up is stored as false or left out.
+				(key) =>
+					card?.[key as keyof ScoreUpdate] ?? (key === "nr" ? false : null),
+			);
+		}),
+	);
+	return JSON.stringify(cards);
+}
+
 function assertAmendedScores(
 	round: Doc<"rounds">,
 	scores: { holeIndex: number; playerIndex?: number }[],
@@ -1194,13 +1227,16 @@ export const amend = mutation({
 					throw new Refusal("Nothing to change.");
 				}
 				assertAmendedScores(round, scores);
-				// Connected apps keep to the golfer's own card, as before.
+				// Connected apps keep to the golfer's own card, as before, and
+				// set GIR by hand; the app's sheet derives it as in play.
+				const connected = await isConnectedApp(ctx);
 				if (
-					scores.some((s) => (s.playerIndex ?? OWNER_INDEX) !== OWNER_INDEX) &&
-					(await isConnectedApp(ctx))
+					connected &&
+					scores.some((s) => (s.playerIndex ?? OWNER_INDEX) !== OWNER_INDEX)
 				) {
 					throw new Refusal("Connected apps can only correct your own scores.");
 				}
+				const before = await amendedCards(ctx, round, scores);
 				for (const {
 					holeIndex,
 					playerIndex = OWNER_INDEX,
@@ -1213,7 +1249,7 @@ export const amend = mutation({
 						playerIndex,
 						fields,
 						false,
-						true,
+						connected,
 					);
 				}
 				if (notes !== undefined) {
@@ -1221,7 +1257,13 @@ export const amend = mutation({
 						notes: notes === null ? undefined : cleanNotes(notes),
 					});
 				}
-				if (round.status === "finished" && scores.length > 0) {
+				// Only a real change dates the round: saving what was stored
+				// already leaves no "Gewijzigd op".
+				if (
+					round.status === "finished" &&
+					scores.length > 0 &&
+					(await amendedCards(ctx, round, scores)) !== before
+				) {
 					await ctx.db.patch(roundId, {
 						scoreDifferential: await ownerDifferential(ctx, round),
 						amendedAt: Date.now(),

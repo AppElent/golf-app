@@ -3559,15 +3559,21 @@ describe("past rounds from a connected app", () => {
 				],
 			}),
 		);
-		await alice.mutation(api.rounds.amend, {
-			roundId,
-			operationId: "mcp:score-only",
-			scores: [
-				{ holeIndex: 0, strokes: 6 },
-				{ holeIndex: 1, putts: null },
-				{ holeIndex: 2, gir: true },
-			],
-		});
+		await t
+			.withIdentity({
+				...ALICE,
+				client_id: "client_claude",
+				scope: "fairway:read fairway:write",
+			})
+			.mutation(api.rounds.amend, {
+				roundId,
+				operationId: "mcp:score-only",
+				scores: [
+					{ holeIndex: 0, strokes: 6 },
+					{ holeIndex: 1, putts: null },
+					{ holeIndex: 2, gir: true },
+				],
+			});
 		const rows = await holeScoresOf(t, roundId);
 		const at = (i: number) => rows.find((s) => s.holeIndex === i);
 		expect(at(0)).toMatchObject({ strokes: 6, gir: true });
@@ -3589,11 +3595,17 @@ describe("past rounds from a connected app", () => {
 			(await holeScoresOf(t, roundId)).find((s) => s.holeIndex === 0)?.gir;
 		expect(await gir()).toBe(true);
 
-		await alice.mutation(api.rounds.amend, {
-			operationId: "mcp:gir",
-			roundId,
-			scores: [{ holeIndex: 0, gir: null }],
-		});
+		await t
+			.withIdentity({
+				...ALICE,
+				client_id: "client_claude",
+				scope: "fairway:read fairway:write",
+			})
+			.mutation(api.rounds.amend, {
+				operationId: "mcp:gir",
+				roundId,
+				scores: [{ holeIndex: 0, gir: null }],
+			});
 
 		expect(await gir()).toBeUndefined();
 	});
@@ -3840,6 +3852,37 @@ describe("past rounds from a connected app", () => {
 			(await alice.query(api.rounds.detail, { roundId: active }))?.round
 				.amendedAt,
 		).toBeUndefined();
+	});
+
+	it("leaves amendedAt alone when a correction stores what was there", async () => {
+		const { alice, course } = await setup();
+		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));
+		const par = course.holes[0].par ?? 4;
+		await alice.mutation(api.rounds.amend, {
+			operationId: "app:same",
+			roundId,
+			scores: [{ holeIndex: 0, playerIndex: 0, strokes: par + 1, nr: false }],
+		});
+		expect(
+			(await alice.query(api.rounds.detail, { roundId }))?.round.amendedAt,
+		).toBeUndefined();
+	});
+
+	it("keeps a green-miss direction the app adds to a card logged by a connected app", async () => {
+		const { alice, course } = await setup();
+		// Par + 1 with two putts, logged without GIR: a missed green.
+		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));
+		await alice.mutation(api.rounds.amend, {
+			operationId: "app:miss",
+			roundId,
+			scores: [{ holeIndex: 0, playerIndex: 0, girMiss: "left" }],
+		});
+		const detail = await alice.query(api.rounds.detail, { roundId });
+		const card = detail?.scores.find(
+			(s) => s.holeIndex === 0 && s.playerIndex === 0,
+		);
+		expect(card).toMatchObject({ gir: false, girMiss: "left" });
+		expect(detail?.round.amendedAt).toEqual(expect.any(Number));
 	});
 
 	it("exports amendedAt with the round", async () => {

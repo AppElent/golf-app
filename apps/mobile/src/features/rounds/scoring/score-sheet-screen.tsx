@@ -160,7 +160,22 @@ function ScoreSheet({
 	// text size redraws the rows.
 	const [openRows, setOpenRows] = useState<Record<number, boolean>>({});
 	const drafts = sheetDrafts(live, edits);
-	const entered = withHole(scores, holeIndex, drafts);
+	// A correction on a hole the owner never played: the starting par shown is
+	// no result until the owner changes something on their card.
+	const ownerUnplayed =
+		amend &&
+		!teams &&
+		!hasResult(scoreAt(scores, holeIndex, OWNER_INDEX)) &&
+		edits[OWNER_INDEX] === undefined;
+	const entered = withHole(
+		scores,
+		holeIndex,
+		ownerUnplayed
+			? drafts.map((draft, side) =>
+					side === OWNER_INDEX ? { ...draft, strokes: null, nr: false } : draft,
+				)
+			: drafts,
+	);
 	const preview = game(round, holes, entered);
 	const finish = useFinishRound();
 	const submit = useSubmit();
@@ -249,14 +264,15 @@ function ScoreSheet({
 	};
 
 	// A finished round: the changed sides in one correction. The owner's
-	// starting par on a hole they never played is not a result they entered.
+	// starting par on a hole they never played counts only once they changed
+	// something on their card (putts, a bunker), as it does in play.
 	const onAmend = async () => {
 		const changes = sheetUpdates(live, edits, scores, {
 			holeIndex,
 			par: hole.par,
 			teams,
 		}).flatMap(({ startingPar, ...update }) =>
-			startingPar ? [] : [{ holeIndex, ...update }],
+			startingPar && ownerUnplayed ? [] : [{ holeIndex, ...update }],
 		);
 		if (changes.length === 0) return router.back();
 		await submit.run(
