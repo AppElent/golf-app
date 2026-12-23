@@ -1,4 +1,10 @@
-import { MAX_SUGGESTION_LENGTH } from "@fairway/core/course-suggestion";
+import {
+	checkMissingClub,
+	inNetherlands,
+	MAX_OPEN_MISSING_COURSES,
+	MAX_SUGGESTION_LENGTH,
+	missingCourseMessage,
+} from "@fairway/core/course-suggestion";
 import {
 	detailIssues,
 	isScorecardCourse,
@@ -20,6 +26,7 @@ import {
 } from "./_generated/server";
 import { getOptionalUserId, getUserId } from "./lib";
 import { deleteRoundData } from "./rounds";
+import { latLng } from "./validators";
 
 /**
  * Courses come from the catalog (convex/catalog, read-only, everyone sees
@@ -332,6 +339,68 @@ export const suggest = mutation({
 			status: "open",
 			createdAt: Date.now(),
 		});
+	},
+});
+
+/**
+ * "Course not listed?" (APP-2064, designs/catalog/datamodel.md § 3): ask
+ * Fairway to add a club that has no course here yet, with the pin the user
+ * placed on it and an optional scorecard photo they uploaded first
+ * (`POST /suggestions/photo`). A retry with the same `submissionKey` returns
+ * the suggestion already sent and changes nothing. Refusals are
+ * `ConvexError` codes the phone shows at their field.
+ */
+export const suggestMissing = mutation({
+	args: {
+		club: v.string(),
+		location: latLng,
+		photoId: v.optional(v.id("suggestionPhotos")),
+		submissionKey: v.string(),
+	},
+	handler: async (ctx, { club, location, photoId, submissionKey }) => {
+		const userId = await getUserId(ctx);
+		const sent = await ctx.db
+			.query("courseSuggestions")
+			.withIndex("by_user_and_key", (q) =>
+				q.eq("userId", userId).eq("submissionKey", submissionKey),
+			)
+			.first();
+		if (sent) return sent._id;
+		const checked = checkMissingClub(club);
+		if ("error" in checked) throw new ConvexError({ code: checked.error });
+		if (!inNetherlands(location)) {
+			throw new ConvexError({ code: "suggestionLocation" });
+		}
+		const photo = photoId ? await ctx.db.get(photoId) : null;
+		if (
+			photoId &&
+			(!photo || photo.userId !== userId || photo.suggestionId !== undefined)
+		) {
+			throw new ConvexError({ code: "suggestionPhoto" });
+		}
+		const mine = await ctx.db
+			.query("courseSuggestions")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.collect();
+		const open = mine.filter(
+			(s) => s.kind === "missing-course" && s.status === "open",
+		);
+		if (open.length >= MAX_OPEN_MISSING_COURSES) {
+			throw new ConvexError({ code: "suggestionLimit" });
+		}
+		const id = await ctx.db.insert("courseSuggestions", {
+			kind: "missing-course",
+			userId,
+			message: missingCourseMessage(checked.club, location),
+			club: checked.club,
+			location,
+			photoId,
+			submissionKey,
+			status: "open",
+			createdAt: Date.now(),
+		});
+		if (photo) await ctx.db.patch(photo._id, { suggestionId: id });
+		return id;
 	},
 });
 

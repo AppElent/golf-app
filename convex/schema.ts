@@ -203,19 +203,50 @@ export default defineSchema({
 	// `new-course` suggestion offers a user's scorecard course (`courseId`)
 	// for the catalog. Absent `kind` is a correction.
 	courseSuggestions: defineTable({
-		courseId: v.id("courses"),
-		kind: v.optional(v.union(v.literal("correction"), v.literal("new-course"))),
+		// Absent only for a `missing-course` suggestion (APP-2064).
+		courseId: v.optional(v.id("courses")),
+		kind: v.optional(
+			v.union(
+				v.literal("correction"),
+				v.literal("new-course"),
+				v.literal("missing-course"),
+			),
+		),
 		userId: v.string(),
 		message: v.string(),
 		// Optional own copy with the fix already made, to diff against.
 		forkId: v.optional(v.id("courses")),
+		// `missing-course` only: the club, the pin the user placed on the map,
+		// an optional scorecard photo, and the draft's retry key.
+		club: v.optional(v.string()),
+		location: v.optional(latLng),
+		photoId: v.optional(v.id("suggestionPhotos")),
+		submissionKey: v.optional(v.string()),
 		status: v.union(
 			v.literal("open"),
 			v.literal("applied"),
 			v.literal("dismissed"),
 		),
 		createdAt: v.number(),
-	}).index("by_user", ["userId"]),
+	})
+		.index("by_user", ["userId"])
+		.index("by_user_and_key", ["userId", "submissionKey"]),
+
+	// A scorecard photo a signed-in user uploaded for a "Course not listed?"
+	// suggestion (APP-2064). Owned by that user; only maintainers see the file.
+	suggestionPhotos: defineTable({
+		userId: v.string(),
+		storageId: v.id("_storage"),
+		contentType: v.string(),
+		size: v.number(),
+		// Client UUID per picked photo, so a retried upload stores once.
+		uploadKey: v.string(),
+		// Set when a suggestion attaches it.
+		suggestionId: v.optional(v.id("courseSuggestions")),
+		createdAt: v.number(),
+	})
+		.index("by_user_and_key", ["userId", "uploadKey"])
+		.index("by_created", ["createdAt"]),
 
 	// Marked ball positions (owner only). Consecutive shots on one hole give
 	// the distance hit with the earlier shot's club.

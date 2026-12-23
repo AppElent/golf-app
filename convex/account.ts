@@ -149,7 +149,9 @@ export async function exportStep(
 		.paginate({ cursor: step?.cursor ?? null, numItems: owned.pageSize });
 
 	const tables: Record<string, unknown[]> = {
-		[table]: page.page.map((doc) => omit(doc, owned.field)),
+		[table]: page.page.map((doc) =>
+			owned.exportRow ? owned.exportRow(doc) : omit(doc, owned.field),
+		),
 	};
 	for (const child of childTables(OWNED_TABLES[at])) {
 		const treatment = USER_DATA[child];

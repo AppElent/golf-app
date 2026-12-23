@@ -2600,11 +2600,33 @@ async function fillEveryTable(who: Who, course: Course, name: string) {
 		courseId: catalogId,
 		message: `${name}: hole 1 is a par 4`,
 	});
+	const photoId = await uploadPhoto(who, `${name}-photo-1`);
+	await who.mutation(api.courses.suggestMissing, {
+		club: `${name}'s club`,
+		location: { lat: 52.1, lng: 5.1 },
+		photoId,
+		submissionKey: `${name}-draft-1`,
+	});
 	const pastId = await who.mutation(
 		api.rounds.logPast,
 		pastRound(course, { notes: `${name}: windy` }),
 	);
 	return { roundId, copyId, pastId };
+}
+
+/** The first bytes of a JPEG, which is all the upload checks. */
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
+
+/** Upload a scorecard photo as the phone does; its `suggestionPhotos` id. */
+async function uploadPhoto(who: Who, key: string, body: BodyInit = JPEG) {
+	const response = await who.fetch(`/suggestions/photo?key=${key}`, {
+		method: "POST",
+		headers: { "Content-Type": "image/jpeg" },
+		body,
+	});
+	const json = (await response.json()) as { photoId?: string; code?: string };
+	if (!json.photoId) throw new Error(`upload refused: ${json.code}`);
+	return json.photoId as Id<"suggestionPhotos">;
 }
 
 /** `rounds.logPast` args for a 9-hole stroke round played a week ago. */
@@ -2874,7 +2896,8 @@ describe("account portal", () => {
 				{ key: "clubs", count: 1, more: false },
 				{ key: "clubDistanceChanges", count: 1, more: false },
 				{ key: "courseCopies", count: 2, more: false },
-				{ key: "courseSuggestions", count: 1, more: false },
+				{ key: "courseSuggestions", count: 2, more: false },
+				{ key: "suggestionPhotos", count: 1, more: false },
 				{ key: "settings", count: 1, more: false },
 			],
 		});
