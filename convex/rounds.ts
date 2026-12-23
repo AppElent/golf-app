@@ -39,7 +39,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { canSee } from "./courses";
-import { getOptionalUserId, getUserId } from "./lib";
+import { getOptionalUserId, getUserId, isConnectedApp } from "./lib";
 import { withRoundReceipt } from "./receipts";
 import {
 	formatOptions,
@@ -1045,6 +1045,28 @@ function assertScoredHoles(round: Doc<"rounds">, holeIndexes: number[]) {
 	}
 }
 
+/** `amend`'s scores: each a hole and side of the round, at most once. */
+function assertAmendedScores(
+	round: Doc<"rounds">,
+	scores: { holeIndex: number; playerIndex?: number }[],
+) {
+	const seen = new Set<string>();
+	for (const { holeIndex, playerIndex = OWNER_INDEX } of scores) {
+		if (!Number.isInteger(holeIndex))
+			throw new Refusal("holeIndex out of range.");
+		assertHoleOfRound(round, holeIndex);
+		if (
+			!Number.isInteger(playerIndex) ||
+			playerIndex < 0 ||
+			playerIndex >= sideCount(round)
+		)
+			throw new Refusal("playerIndex out of range.");
+		const key = `${holeIndex}:${playerIndex}`;
+		if (seen.has(key)) throw new Refusal("Duplicate holeIndex.");
+		seen.add(key);
+	}
+}
+
 /**
  * Record a round the user already played, finished at once with their own
  * scores (player 0 only, stroke or stableford) and the WHS differential, as
@@ -1134,19 +1156,28 @@ export const logPast = mutation({
 });
 
 /**
- * Correct the owner's results on holes of one of their rounds (active or
- * finished) and/or its notes (`null` clears them). Per-field semantics as in
- * `setScore`, except that `gir` is stored as sent. A finished round's
- * differential is stamped again from the new scores. Simulated rounds are
- * not the user's record and read as not found. `operationId` makes a retry a
- * no-op, so it cannot undo a change made since (`receipts.ts`).
+ * Correct results on holes of one of the owner's rounds (active or finished)
+ * and/or its notes (`null` clears them). A score without `playerIndex` is the
+ * owner's; the app's own session may send any player's (APP-2065): the
+ * owner keeps every card in their round. Connected apps keep to the owner's. Per-field semantics as in `setScore`,
+ * except that `gir` is stored as sent. A finished round's differential is
+ * stamped again from the new scores, and `amendedAt` says when; points and
+ * games are computed when read. Simulated rounds are not the user's record
+ * and read as not found. `operationId` makes a retry a no-op, so it cannot
+ * undo a change made since (`receipts.ts`).
  */
 export const amend = mutation({
 	args: {
 		operationId: v.string(),
 		roundId: v.id("rounds"),
 		scores: v.optional(
-			v.array(v.object({ holeIndex: v.number(), ...scoreUpdateFields })),
+			v.array(
+				v.object({
+					holeIndex: v.number(),
+					playerIndex: v.optional(v.number()),
+					...scoreUpdateFields,
+				}),
+			),
 		),
 		notes: v.optional(v.union(v.string(), v.null())),
 	},
@@ -1162,16 +1193,24 @@ export const amend = mutation({
 				if (scores.length === 0 && notes === undefined) {
 					throw new Refusal("Nothing to change.");
 				}
-				assertScoredHoles(
-					round,
-					scores.map((score) => score.holeIndex),
-				);
-				for (const { holeIndex, ...fields } of scores) {
+				assertAmendedScores(round, scores);
+				// Connected apps keep to the golfer's own card, as before.
+				if (
+					scores.some((s) => (s.playerIndex ?? OWNER_INDEX) !== OWNER_INDEX) &&
+					(await isConnectedApp(ctx))
+				) {
+					throw new Refusal("Connected apps can only correct your own scores.");
+				}
+				for (const {
+					holeIndex,
+					playerIndex = OWNER_INDEX,
+					...fields
+				} of scores) {
 					await writeScore(
 						ctx,
 						round,
 						holeIndex,
-						OWNER_INDEX,
+						playerIndex,
 						fields,
 						false,
 						true,
@@ -1185,6 +1224,7 @@ export const amend = mutation({
 				if (round.status === "finished" && scores.length > 0) {
 					await ctx.db.patch(roundId, {
 						scoreDifferential: await ownerDifferential(ctx, round),
+						amendedAt: Date.now(),
 					});
 				}
 				return roundId;

@@ -12,11 +12,11 @@ import {
 	sideHandicaps,
 } from "@fairway/core/round-formats";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { type ComponentRef, useRef } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useQuery } from "../../../convex/query-cache";
-import { dateLocale, useI18n } from "../../../i18n";
+import { dateLocale, fmt, useI18n } from "../../../i18n";
 import { metrics, spacing, type Tokens, useThemedStyles } from "../../../theme";
 import { GhostButton } from "../../../ui/button";
 import { EmptyState } from "../../../ui/empty-state";
@@ -56,6 +56,7 @@ export function RoundDetailScreen() {
 	const remove = useDeleteRound({ onDeleted: () => router.back() });
 	const game = useGame();
 	const cardRef = useRef<ComponentRef<typeof View>>(null);
+	const [editing, setEditing] = useState(false);
 	const header = <NavHeader title={t.rounds.detailTitle} />;
 
 	if (detail === undefined) {
@@ -143,6 +144,26 @@ export function RoundDetailScreen() {
 		dateLocale(locale),
 		{ weekday: "long", day: "numeric", month: "long", year: "numeric" },
 	);
+	const finished = round.status === "finished";
+	const amendedText =
+		finished && round.amendedAt !== undefined
+			? fmt(t.rounds.amendedOn, {
+					date: new Date(round.amendedAt).toLocaleDateString(
+						dateLocale(locale),
+						{ day: "numeric", month: "long", year: "numeric" },
+					),
+				})
+			: null;
+	// A finished round's scores are fixed on the score sheet (APP-2065),
+	// after "Scores wijzigen": until then the card reads as one row per nine.
+	const editHole =
+		finished && editing
+			? (hole: number) =>
+					router.push({
+						pathname: "/score",
+						params: { hole: String(hole), roundId: round._id },
+					})
+			: undefined;
 	const shareDetail = [dateText, round.loopLabel, tee.name]
 		.filter(Boolean)
 		.join(" · ");
@@ -202,13 +223,19 @@ export function RoundDetailScreen() {
 						.filter(Boolean)
 						.join(" · ")}
 				</AppText>
+				{amendedText ? (
+					<AppText variant="footnote">{amendedText}</AppText>
+				) : null}
 			</View>
 			{result ? <GameResultCard {...result} /> : null}
 			<RoundScoreCard {...figures} />
 			{notCounting ? (
 				<AppText variant="footnote">{t.rounds.notCounting}</AppText>
 			) : null}
-			<InsetSection header={t.scorecard.title}>
+			<InsetSection
+				header={t.scorecard.title}
+				footer={editHole ? t.rounds.editHint : undefined}
+			>
 				<RoundRecapCard
 					recap={recap}
 					holes={holes}
@@ -220,15 +247,18 @@ export function RoundDetailScreen() {
 							rows={rows}
 							received={text.standing ? text.received : undefined}
 							gameRows={text.cardRows()}
+							onHolePress={editHole}
 						/>
 					}
-					footer={
-						round.status === "finished" ? (
-							<RoundLeakLine roundId={round._id} />
-						) : null
-					}
+					footer={finished ? <RoundLeakLine roundId={round._id} /> : null}
 				/>
 			</InsetSection>
+			{finished ? (
+				<GhostButton
+					label={editing ? t.common.done : t.rounds.editScores}
+					onPress={() => setEditing((on) => !on)}
+				/>
+			) : null}
 			<RoundNotes key={round._id} roundId={round._id} notes={round.notes} />
 			{recap.scored > 0 ? (
 				<View

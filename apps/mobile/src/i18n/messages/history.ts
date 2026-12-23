@@ -30,6 +30,10 @@ export const roundsEn = {
 	notesPlaceholder: "Wind, a new club, how it went",
 	notesCount: "{n} of {max}",
 	notesError: "Notes not saved. Check your connection.",
+	/** Round detail, a finished round whose scores were fixed (APP-2065). */
+	amendedOn: "Changed on {date}",
+	editScores: "Fix scores",
+	editHint: "Tap a hole to fix its scores.",
 	net: "Net",
 	teamScore: "Team score",
 	/** Under the score when some holes have none. */
@@ -101,6 +105,9 @@ export const roundsNl: typeof roundsEn = {
 	notesPlaceholder: "Wind, een nieuwe club, hoe het ging",
 	notesCount: "{n} van {max}",
 	notesError: "Notities niet opgeslagen. Controleer je verbinding.",
+	amendedOn: "Gewijzigd op {date}",
+	editScores: "Scores wijzigen",
+	editHint: "Tik op een hole om de scores te wijzigen.",
 	net: "Netto",
 	teamScore: "Teamscore",
 	partial: "Over {n} van {m} holes",
