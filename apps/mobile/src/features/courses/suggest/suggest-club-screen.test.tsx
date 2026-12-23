@@ -244,3 +244,25 @@ it("sends an edited draft under a new retry key", async () => {
 	expect(second.submissionKey).not.toBe(first.submissionKey);
 	expect(screen.getByText(/We ask GC B/)).toBeTruthy();
 });
+
+it("uploads a photo again under a new key for an edited resend", async () => {
+	await open("GC A");
+	mocks.pick.mockResolvedValue({ uri: "file:///card.jpg", uploadKey: "up-1" });
+	await act(async () => fireEvent.press(screen.getByText("Choose photo")));
+	mocks.upload
+		.mockResolvedValueOnce("photo-1")
+		.mockResolvedValueOnce("photo-2");
+	mocks.suggest.mockRejectedValueOnce(new Error("offline"));
+	await act(async () => fireEvent.press(sendButton()));
+	await act(async () =>
+		fireEvent.changeText(screen.getByDisplayValue("GC A"), "GC B"),
+	);
+	mocks.suggest.mockResolvedValueOnce("s2");
+	await act(async () => fireEvent.press(sendButton()));
+	// The first send may have attached photo-1: the edit sends its own copy.
+	expect(mocks.upload.mock.calls.map((c) => c[0].uploadKey)).toEqual([
+		"up-1",
+		expect.not.stringMatching(/^up-1$/),
+	]);
+	expect(mocks.suggest.mock.calls[1][0].photoId).toBe("photo-2");
+});

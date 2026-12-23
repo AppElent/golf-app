@@ -381,7 +381,7 @@ describe("suggestion photo lifecycle", () => {
 		expect(loose).not.toBe(bobs);
 	});
 
-	it("exports the suggestion without internals and the photo through its owner-only download", async () => {
+	it("exports the suggestion linked to its photo, which comes through its owner-only download", async () => {
 		const { alice } = setup();
 		const photoId = await upload(alice, "key-0001");
 		await alice.mutation(api.courses.suggestMissing, {
@@ -402,8 +402,10 @@ describe("suggestion photo lifecycle", () => {
 			club: "GC A",
 			location: PIN,
 			status: "open",
+			// Names the photo row below, so the two stay together.
+			photoId,
 		});
-		for (const hidden of ["userId", "photoId", "submissionKey"]) {
+		for (const hidden of ["userId", "submissionKey"]) {
 			expect(suggestion).not.toHaveProperty(hidden);
 		}
 		const [photo] = data.tables.suggestionPhotos as Record<string, unknown>[];
@@ -417,6 +419,7 @@ describe("suggestion photo lifecycle", () => {
 				"size",
 			].sort(),
 		);
+		expect(photo._id).toBe(photoId);
 		expect(photo.download).toBe(`/suggestions/photo/${photoId}`);
 
 		await attachSuggestionPhotos(data, async (path) => {

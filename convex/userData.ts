@@ -116,13 +116,9 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		field: "userId",
 		pageSize: 200,
 		references: (s) => ({ courses: [s.courseId] }),
-		// The photo comes in `suggestionPhotos`; the retry key is bookkeeping.
-		exportRow: ({
-			userId: _user,
-			photoId: _photo,
-			submissionKey: _key,
-			...rest
-		}) => rest,
+		// `photoId` names the `suggestionPhotos` row (its `_id` there) that
+		// carries the image; the retry key is bookkeeping.
+		exportRow: ({ userId: _user, submissionKey: _key, ...rest }) => rest,
 	},
 	// The user's own course copies. Catalog courses have no ownerId, so this
 	// index never returns them. One copy per page: with all its hole geometry

@@ -77,6 +77,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 				googleMaps: { apiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY },
 			},
 		},
-		extra: { ...config.extra, appVariant: variant },
+		extra: {
+			...config.extra,
+			appVariant: variant,
+			// Expo strips `android.config` from the runtime config, so the app
+			// learns here whether the build carries a Google Maps key.
+			hasGoogleMapsKey: Boolean(process.env.GOOGLE_MAPS_ANDROID_API_KEY),
+		},
 	};
 };

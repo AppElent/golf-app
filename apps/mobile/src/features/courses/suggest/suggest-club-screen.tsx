@@ -122,10 +122,15 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 		moved: false,
 		photo: null,
 	});
-	// The photo's id once it arrived, per upload key, so a resend skips it.
-	const uploaded = useRef<{ key: string; id: Id<"suggestionPhotos"> } | null>(
-		null,
-	);
+	// The photo's upload for one submission, so a resend of it skips the
+	// upload. A photo the server may already have attached to an earlier
+	// submission goes up again under a new key for a new one.
+	const photoUpload = useRef<{
+		submissionKey: string;
+		photoKey: string;
+		uploadKey: string;
+		id: Id<"suggestionPhotos"> | null;
+	} | null>(null);
 	const [sending, setSending] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const [refusal, setRefusal] = useState<MissingCourseError | null>(null);
@@ -184,8 +189,10 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 		locateWanted.current = true;
 		// Asks when it still may; once refused for good, only Settings can.
 		const { granted, canAskAgain } = await requestLocation();
-		if (!granted) locateWanted.current = false;
+		// Refused for good: only Settings can allow it, and the wish to go
+		// there stays for the fix that follows the trip back.
 		if (!granted && !canAskAgain) void Linking.openSettings();
+		else if (!granted) locateWanted.current = false;
 	};
 
 	const pick = async (source: "camera" | "library") => {
@@ -224,22 +231,33 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 		const deliver = async () => {
 			let photoId: Id<"suggestionPhotos"> | undefined;
 			if (photo) {
-				if (uploaded.current?.key !== photo.uploadKey) {
+				let upload = photoUpload.current;
+				if (
+					upload?.submissionKey !== submissionKey ||
+					upload.photoKey !== photo.uploadKey
+				) {
+					const usedBefore = upload?.photoKey === photo.uploadKey;
+					upload = {
+						submissionKey,
+						photoKey: photo.uploadKey,
+						uploadKey: usedBefore ? Crypto.randomUUID() : photo.uploadKey,
+						id: null,
+					};
+					photoUpload.current = upload;
+				}
+				if (!upload.id) {
 					const token = await getToken();
 					if (!token) throw new Error("Not signed in.");
 					const id = await uploadPhoto({
 						siteUrl: CONVEX_SITE_URL,
 						token,
-						uploadKey: photo.uploadKey,
+						uploadKey: upload.uploadKey,
 						body: await photoBytes(photo.uri),
 						signal: abort.signal,
 					});
-					uploaded.current = {
-						key: photo.uploadKey,
-						id: id as Id<"suggestionPhotos">,
-					};
+					upload.id = id as Id<"suggestionPhotos">;
 				}
-				photoId = uploaded.current?.id;
+				photoId = upload.id;
 			}
 			await suggestMissing({ club, location, photoId, submissionKey });
 		};
@@ -367,6 +385,8 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 							style={StyleSheet.absoluteFill}
 							onTouchStart={() => {
 								touched.current = true;
+								// Moving the map yourself outranks a pending Locate.
+								locateWanted.current = false;
 							}}
 						>
 							<MapView

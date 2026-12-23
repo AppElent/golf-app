@@ -8,4 +8,4 @@ import { Platform } from "react-native";
  */
 export const HAS_MAP_IMAGERY =
 	Platform.OS === "ios" ||
-	Boolean(Constants.expoConfig?.android?.config?.googleMaps?.apiKey);
+	Constants.expoConfig?.extra?.hasGoogleMapsKey === true;
