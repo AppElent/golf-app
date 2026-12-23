@@ -31,12 +31,8 @@ import { InsetSection } from "../../../ui/inset-section";
 import { useToast } from "../../../ui/toast";
 import { useLockedGps } from "../../location/background/use-locked-gps";
 import { forgetTraces } from "../../location/trace/trace-recorder";
-import {
-	forgetRoundReminder,
-	requestReminderPermission,
-	setRemindersOn,
-	useRemindersOn,
-} from "../../rounds/reminder/round-reminder";
+import { forgetRoundReminder } from "../../rounds/reminder/round-reminder";
+import { useRoundReminderSwitch } from "../../rounds/reminder/use-round-reminder-switch";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import { displayName } from "../account/account-model";
 import { AccountPortalRow } from "../account/account-portal-row";
@@ -66,17 +62,7 @@ export function ProfileScreen() {
 	const getConvexToken = useConvexToken();
 	const [exporting, setExporting] = useState(false);
 	const lockedGps = useLockedGps();
-	const reminders = useRemindersOn();
-
-	async function setReminders(on: boolean) {
-		if (!setRemindersOn(on)) toast.error(t.profile.saveError);
-		if (
-			on &&
-			(await requestReminderPermission(t.play.reminder.channel)) === "denied"
-		) {
-			showAlert(t.profile.roundReminder, t.profile.roundReminderDenied);
-		}
-	}
+	const reminders = useRoundReminderSwitch();
 
 	const homeCourse =
 		settings?.homeCourseId && courses
@@ -199,8 +185,8 @@ export function ProfileScreen() {
 					title={t.profile.roundReminder}
 					trailing={
 						<Switch
-							value={reminders}
-							onValueChange={(on) => void setReminders(on)}
+							value={reminders.on}
+							onValueChange={reminders.setOn}
 							accessibilityLabel={t.profile.roundReminder}
 						/>
 					}
