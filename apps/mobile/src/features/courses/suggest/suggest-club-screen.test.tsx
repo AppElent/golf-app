@@ -22,6 +22,10 @@ jest.mock("../../../convex/api", () => {
 		jest.requireActual<typeof import("convex/server")>("convex/server");
 	return { api: anyApi };
 });
+let mockUuid = 0;
+jest.mock("expo-crypto", () => ({
+	randomUUID: () => `uuid-${++mockUuid}`,
+}));
 jest.mock("convex/react", () => ({
 	useMutation: () => mocks.suggest,
 	useConvexConnectionState: () => mocks.connection,
@@ -180,7 +184,7 @@ it("gives up on a send Convex holds, so the user can resend", async () => {
 		await open("GC");
 		mocks.suggest.mockReturnValueOnce(new Promise(() => {}));
 		await act(async () => fireEvent.press(sendButton()));
-		await act(async () => jest.advanceTimersByTime(15_000));
+		await act(async () => jest.advanceTimersByTime(30_000));
 		expect(
 			screen.getByText("Not sent. Check your connection and try again."),
 		).toBeTruthy();
@@ -202,4 +206,41 @@ it("opens Settings once location was refused for good", async () => {
 		fireEvent.press(screen.getByLabelText("Show my location")),
 	);
 	expect(mocks.openSettings).toHaveBeenCalledTimes(1);
+});
+
+it("puts a stalled photo upload under the same deadline, and aborts it", async () => {
+	jest.useFakeTimers();
+	try {
+		await open("GC");
+		mocks.pick.mockResolvedValue({
+			uri: "file:///card.jpg",
+			uploadKey: "up-1",
+		});
+		await act(async () => fireEvent.press(screen.getByText("Choose photo")));
+		mocks.upload.mockReturnValueOnce(new Promise(() => {}));
+		await act(async () => fireEvent.press(sendButton()));
+		await act(async () => jest.advanceTimersByTime(30_000));
+		expect(
+			screen.getByText("Not sent. Check your connection and try again."),
+		).toBeTruthy();
+		expect(mocks.upload.mock.calls[0][0].signal.aborted).toBe(true);
+		expect(mocks.suggest).not.toHaveBeenCalled();
+	} finally {
+		jest.useRealTimers();
+	}
+});
+
+it("sends an edited draft under a new retry key", async () => {
+	await open("GC A");
+	mocks.suggest.mockRejectedValueOnce(new Error("offline"));
+	await act(async () => fireEvent.press(sendButton()));
+	await act(async () =>
+		fireEvent.changeText(screen.getByDisplayValue("GC A"), "GC B"),
+	);
+	mocks.suggest.mockResolvedValueOnce("s2");
+	await act(async () => fireEvent.press(sendButton()));
+	const [first, second] = mocks.suggest.mock.calls.map((c) => c[0]);
+	expect(second.club).toBe("GC B");
+	expect(second.submissionKey).not.toBe(first.submissionKey);
+	expect(screen.getByText(/We ask GC B/)).toBeTruthy();
 });

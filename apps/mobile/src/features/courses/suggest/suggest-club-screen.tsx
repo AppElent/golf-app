@@ -55,18 +55,33 @@ import {
 /** About 1 km across around the phone's position. */
 const NEARBY_DELTA = 0.012;
 /**
- * Convex holds a mutation until it reconnects; past this the user sees
- * "Not sent" and may resend, which the retry key makes safe.
+ * The photo upload and the suggestion together. Convex holds a mutation until
+ * it reconnects; past this the user sees "Not sent" and may resend, which the
+ * retry key makes safe.
  */
-const SEND_TIMEOUT_MS = 15_000;
+const SEND_TIMEOUT_MS = 30_000;
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+function withTimeout<T>(
+	promise: Promise<T>,
+	ms: number,
+	onTimeout: () => void,
+): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timeout = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => reject(new Error("Timed out.")), ms);
+		timer = setTimeout(() => {
+			onTimeout();
+			reject(new Error("Timed out."));
+		}, ms);
 	});
 	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
+
+const regionAround = ({ lat, lng }: LatLng): Region => ({
+	latitude: lat,
+	longitude: lng,
+	latitudeDelta: NEARBY_DELTA,
+	longitudeDelta: NEARBY_DELTA,
+});
 
 const toLatLng = (region: Pick<Region, "latitude" | "longitude">): LatLng => ({
 	lat: region.latitude,
@@ -94,8 +109,10 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	const { state: position, request: requestLocation } = useCurrentPosition();
 	const map = useRef<MapView>(null);
 
-	// One retry key per draft: a resend after a lost answer files nothing new.
-	const [submissionKey] = useState(() => Crypto.randomUUID());
+	// One retry key per sent content: resending the same draft after a lost
+	// answer files nothing new, and an edited draft is a new suggestion, so
+	// the confirmation never names a club other than the one filed.
+	const retry = useRef<{ key: string; content: string } | null>(null);
 	const [draft, setDraft] = useState<ClubDraft>({
 		club: initialClub,
 		location: {
@@ -117,22 +134,23 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	// The map follows the first fix until the user moves it.
 	const here = position.status === "ready" ? position.position : null;
 	const centred = useRef(false);
-	useEffect(() => {
-		if (!here || centred.current || draft.moved) return;
-		centred.current = true;
-		map.current?.animateToRegion(
-			{
-				latitude: here.lat,
-				longitude: here.lng,
-				latitudeDelta: NEARBY_DELTA,
-				longitudeDelta: NEARBY_DELTA,
-			},
-			0,
-		);
-	}, [here, draft.moved]);
-
-	// Set by a touch on the map: Apple Maps never reports `isGesture`.
+	// Set by a touch on the map: Apple Maps never reports `isGesture`. Read
+	// here too, so a fix arriving mid-drag doesn't pull the map away.
 	const touched = useRef(false);
+	// "Show my location" pressed before there was a fix: go there once it comes.
+	const locateWanted = useRef(false);
+	useEffect(() => {
+		if (!here) return;
+		if (locateWanted.current) {
+			locateWanted.current = false;
+			centred.current = true;
+			map.current?.animateToRegion(regionAround(here));
+			return;
+		}
+		if (centred.current || draft.moved || touched.current) return;
+		centred.current = true;
+		map.current?.animateToRegion(regionAround(here), 0);
+	}, [here, draft.moved]);
 
 	// Leaving while a send is under way is allowed: the send goes on, and its
 	// retry key keeps a resend from filing it twice.
@@ -160,16 +178,13 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 
 	const locate = async () => {
 		if (here) {
-			map.current?.animateToRegion({
-				latitude: here.lat,
-				longitude: here.lng,
-				latitudeDelta: NEARBY_DELTA,
-				longitudeDelta: NEARBY_DELTA,
-			});
+			map.current?.animateToRegion(regionAround(here));
 			return;
 		}
+		locateWanted.current = true;
 		// Asks when it still may; once refused for good, only Settings can.
 		const { granted, canAskAgain } = await requestLocation();
+		if (!granted) locateWanted.current = false;
 		if (!granted && !canAskAgain) void Linking.openSettings();
 	};
 
@@ -194,37 +209,44 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 			setFailed(true);
 			return;
 		}
+		const { club, location, photo } = draft;
+		const content = JSON.stringify([
+			club.trim(),
+			location,
+			photo?.uploadKey ?? null,
+		]);
+		if (retry.current?.content !== content) {
+			retry.current = { key: Crypto.randomUUID(), content };
+		}
+		const submissionKey = retry.current.key;
 		setSending(true);
-		try {
+		const abort = new AbortController();
+		const deliver = async () => {
 			let photoId: Id<"suggestionPhotos"> | undefined;
-			if (draft.photo) {
-				if (uploaded.current?.key !== draft.photo.uploadKey) {
+			if (photo) {
+				if (uploaded.current?.key !== photo.uploadKey) {
 					const token = await getToken();
 					if (!token) throw new Error("Not signed in.");
 					const id = await uploadPhoto({
 						siteUrl: CONVEX_SITE_URL,
 						token,
-						uploadKey: draft.photo.uploadKey,
-						body: await photoBytes(draft.photo.uri),
+						uploadKey: photo.uploadKey,
+						body: await photoBytes(photo.uri),
+						signal: abort.signal,
 					});
 					uploaded.current = {
-						key: draft.photo.uploadKey,
+						key: photo.uploadKey,
 						id: id as Id<"suggestionPhotos">,
 					};
 				}
 				photoId = uploaded.current?.id;
 			}
-			await withTimeout(
-				suggestMissing({
-					club: draft.club,
-					location: draft.location,
-					photoId,
-					submissionKey,
-				}),
-				SEND_TIMEOUT_MS,
-			);
+			await suggestMissing({ club, location, photoId, submissionKey });
+		};
+		try {
+			await withTimeout(deliver(), SEND_TIMEOUT_MS, () => abort.abort());
 			haptics.saveConfirmed();
-			setSentClub(draft.club.trim());
+			setSentClub(club.trim());
 		} catch (error) {
 			const code = refusalCode(error);
 			if (code) setRefusal(code);

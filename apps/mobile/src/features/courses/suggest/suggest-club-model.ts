@@ -72,12 +72,15 @@ export async function uploadPhoto({
 	token,
 	uploadKey,
 	body,
+	signal,
 	fetchImpl = fetch,
 }: {
 	siteUrl: string;
 	token: string;
 	uploadKey: string;
 	body: Blob | ArrayBuffer;
+	/** Aborts the upload, as the send's deadline does. */
+	signal?: AbortSignal;
 	fetchImpl?: typeof fetch;
 }): Promise<string> {
 	const size = body instanceof Blob ? body.size : body.byteLength;
@@ -92,6 +95,7 @@ export async function uploadPhoto({
 				"Content-Type": "image/jpeg",
 			},
 			body,
+			signal,
 		},
 	);
 	const json = (await response.json().catch(() => ({}))) as {

@@ -13,6 +13,7 @@ import { FormSearchField } from "../../../ui/form";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
+import { HAS_MAP_IMAGERY } from "../../location/map/map-imagery";
 import { useCurrentPosition } from "../../location/position/use-current-position";
 import { openInBrowser } from "../../profile/open-in-browser";
 import { useUnits } from "../../profile/use-units";
@@ -41,24 +42,27 @@ export function CoursePickerScreen() {
 	// With no results the first row names the query and prefills the club.
 	const notListed = (typed = "") => (
 		<InsetList header={t.courses.notListed}>
-			<InsetRow
-				leading={{ symbol: "envelope" }}
-				title={
-					typed
-						? fmt(t.courses.suggestClubQuery, { query: typed })
-						: t.courses.suggestClub
-				}
-				secondary={t.courses.suggestClubHint}
-				accent
-				chevron
-				onPress={() =>
-					router.push(
+			{/* The suggestion needs a map to place its pin on. */}
+			{HAS_MAP_IMAGERY ? (
+				<InsetRow
+					leading={{ symbol: "envelope" }}
+					title={
 						typed
-							? { pathname: "/suggest-club", params: { club: typed } }
-							: "/suggest-club",
-					)
-				}
-			/>
+							? fmt(t.courses.suggestClubQuery, { query: typed })
+							: t.courses.suggestClub
+					}
+					secondary={t.courses.suggestClubHint}
+					accent
+					chevron
+					onPress={() =>
+						router.push(
+							typed
+								? { pathname: "/suggest-club", params: { club: typed } }
+								: "/suggest-club",
+						)
+					}
+				/>
+			) : null}
 			<InsetRow
 				leading={{ symbol: "plus" }}
 				title={t.courses.newFromCard}
