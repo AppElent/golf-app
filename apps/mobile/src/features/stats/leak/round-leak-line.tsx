@@ -105,7 +105,6 @@ const createStyles = (colors: Tokens) =>
 		},
 		card: {
 			marginTop: 0,
-			paddingTop: 0,
 			paddingVertical: spacing.sm,
 			paddingHorizontal: spacing.md,
 			borderTopWidth: 0,

@@ -73,7 +73,7 @@ export const completeNl: typeof completeEn = {
 	qualifying: {
 		title: "Qualifying kaart",
 		marker: "Marker",
-		playingHandicap: "Playing handicap",
+		playingHandicap: "Speelhandicap",
 		hole: "Hole {hole}",
 		pickedUp: "– is een hole die je hebt opgepakt.",
 		footer:

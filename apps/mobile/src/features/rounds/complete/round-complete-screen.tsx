@@ -93,9 +93,12 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 	const facts: { title: string; value: string; secondary?: string }[] = [];
 	if (tiles.points)
 		facts.push({ title: tiles.points.label, value: tiles.points.value });
-	const net = tiles.stats.find((tile) => tile.label === t.rounds.net);
-	if (net)
-		facts.push({ title: net.label, value: net.value, secondary: net.sub });
+	if (recap.net !== null && recap.netToPar !== null)
+		facts.push({
+			title: t.rounds.net,
+			value: String(recap.net),
+			secondary: numbers.vsPar(recap.netToPar),
+		});
 	if (round.scoreDifferential != null) {
 		facts.push({
 			title: t.complete.differential,
