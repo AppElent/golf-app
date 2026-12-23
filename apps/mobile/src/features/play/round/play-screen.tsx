@@ -25,6 +25,7 @@ import { course, spacing } from "../../../theme";
 import type { CourseDetail } from "../../courses/course-detail";
 import { useLockedGps } from "../../location/background/use-locked-gps";
 import { useWatchPosition } from "../../location/position/use-watch-position";
+import { useTraceRound } from "../../location/trace/trace-recorder";
 import { useUnits } from "../../profile/use-units";
 import { NoActiveRound } from "../../rounds/components/no-active-round";
 import { useGame } from "../../rounds/formats/use-game";
@@ -174,6 +175,13 @@ export function PlayHole({
 	const watched = useWatchPosition(!simulated);
 	const [{ useHole, useMarking }] = useState(() => (offline ? OFFLINE : LIVE));
 	const { currentIndex, holeIndex, goTo, play } = useHole(round);
+	useTraceRound({
+		roundId: round._id,
+		courseId: round.courseId,
+		courseName: active.course.name,
+		hole: currentIndex,
+		enabled: !simulated,
+	});
 	const meta = holes[holeIndex];
 	const nextIndex = nextTeeHole(
 		round.holeRefs.length,

@@ -18,6 +18,7 @@
 		"./legal": "./src/legal.ts",
 		"./format": "./src/format.ts",
 		"./geo": "./src/geo.ts",
+		"./gps-trace": "./src/gps-trace.ts",
 		"./handicap": "./src/handicap.ts",
 		"./handicap-table": "./src/handicap-table.ts",
 		"./hole-advance": "./src/hole-advance.ts",
