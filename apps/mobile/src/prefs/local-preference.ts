@@ -35,6 +35,8 @@ export const PREFERENCE_KEYS = {
 	roundReminderAsked: "fairway:round-reminder-asked",
 	/** The open round's last score change and last resume, as JSON. */
 	roundReminderMarks: "fairway:round-reminder-marks",
+	/** This phone finished or skipped the first run (APP-1247). */
+	firstRunSeen: "fairway:first-run-seen",
 } as const;
 
 type PreferenceKey = (typeof PREFERENCE_KEYS)[keyof typeof PREFERENCE_KEYS];

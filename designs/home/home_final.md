@@ -60,8 +60,8 @@ No rounds yet**, **Je laatste ronde komt hier. / Your last round shows here.**
 
 ### Handicap
 
-An `InsetSection` titled **Handicap**. The index large, beside it **Zou {x}
-zijn / Would be {x}** and **uit {n} rondes / from {n} rounds**
+An `InsetSection` titled **Handicap**. The index large, beside it **Indicatief {x}
+/ Would be {x}** ("Zou {x} zijn" wrapped to four lines on a 6.1" phone) and **uit {n} rondes / from {n} rounds**
 (`wouldBeFromHistory`), and a mini trend: the differentials of
 `differentialTrend` as a line in `chartOther`, the last point in `accent`.
 No axes, no labels; the trend is decoration for sighted users and the

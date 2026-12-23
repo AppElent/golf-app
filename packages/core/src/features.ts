@@ -167,7 +167,8 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["mobile"],
 		reason: WEB_RETIRED,
-		routes: { mobile: ["(app)/(tabs)/(home)/index"] },
+		// Home and its first run (APP-1247).
+		routes: { mobile: ["(app)/(tabs)/(home)/index", "(app)/first-run"] },
 	},
 	{
 		id: "round-setup",

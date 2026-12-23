@@ -29,6 +29,25 @@ export const homeEn = {
 	inProgressBody:
 		"Finish or discard your round at {course} before you start another.",
 	resumeRound: "Resume round",
+	next: "Next round",
+	startAt: "Start at {course}",
+	atCourse: "You are here",
+	homeCourse: "Home course",
+	chooseCourse: "Choose a course",
+	chooseCourseHint: "Search for a course to start",
+	lastRound: "Last round",
+	lastRoundEmpty: "Your last round shows here.",
+	score: "Score",
+	points: "Points",
+	differential: "Differential",
+	bestHole: "Best hole {hole}",
+	bestHoleSpoken: "Best hole: hole {hole}, {strokes}",
+	wouldBeShort: "Would be {value}",
+	fromRounds: "from {count} rounds",
+	setupTitle: "Finish setting up",
+	setupHandicap: "Add your handicap",
+	setupHomeCourse: "Choose your home course",
+	setupBag: "Fill your bag",
 };
 
 export const homeNl: typeof homeEn = {
@@ -61,6 +80,75 @@ export const homeNl: typeof homeEn = {
 	inProgressBody:
 		"Rond je ronde op {course} af of verwijder hem voordat je een nieuwe start.",
 	resumeRound: "Ronde hervatten",
+	next: "Volgende ronde",
+	startAt: "Start op {course}",
+	atCourse: "Je bent hier",
+	homeCourse: "Thuisbaan",
+	chooseCourse: "Kies een baan",
+	chooseCourseHint: "Zoek een baan om te beginnen",
+	lastRound: "Laatste ronde",
+	lastRoundEmpty: "Je laatste ronde komt hier.",
+	score: "Score",
+	points: "Punten",
+	differential: "Differentiaal",
+	bestHole: "Beste hole {hole}",
+	bestHoleSpoken: "Beste hole: hole {hole}, {strokes}",
+	wouldBeShort: "Indicatief {value}",
+	fromRounds: "uit {count} rondes",
+	setupTitle: "Maak Fairway af",
+	setupHandicap: "Vul je handicap in",
+	setupHomeCourse: "Kies je thuisbaan",
+	setupBag: "Vul je tas",
+};
+
+export const firstRunEn = {
+	step: "{n} of 3",
+	skip: "Skip",
+	next: "Next",
+	done: "Done",
+	handicapTitle: "What is your handicap?",
+	handicapBody:
+		"For your playing handicap and net scores. You can change it later in Profile.",
+	handicapHint: "Choose Plus for a plus handicap, such as +1.2.",
+	courseTitle: "Where do you usually play?",
+	courseBody: "Your home course comes first when you start a round.",
+	bagTitle: "How many clubs do you carry?",
+	bagBody: "Fairway suggests clubs from your distances. Adjust them in My bag.",
+	bagHalf: "Half set",
+	bagHalfClubs: "Driver, 5 wood, 5 hybrid, 7 and 9 iron, PW, SW",
+	bagStandard: "Standard bag",
+	bagStandardClubs: "Driver, 3 and 5 wood, 4 hybrid, 5–9 iron, PW, GW, SW, LW",
+	bagFull: "Full bag",
+	bagFullClubs: "As 13, plus a 4 iron",
+	bagPutter: "No putter: it has no distance.",
+	bagClubs: "{count} clubs",
+	saveError: "Could not save. Check your connection and try again.",
+};
+
+export const firstRunNl: typeof firstRunEn = {
+	step: "{n} van 3",
+	skip: "Overslaan",
+	next: "Volgende",
+	done: "Klaar",
+	handicapTitle: "Wat is je handicap?",
+	handicapBody:
+		"Voor je speelhandicap en netto scores. Je kunt het later wijzigen in Profiel.",
+	handicapHint: "Een plushandicap, zoals +1,2, kies je met Plus.",
+	courseTitle: "Waar speel je meestal?",
+	courseBody: "Je thuisbaan staat bovenaan als je een ronde start.",
+	bagTitle: "Hoeveel clubs heb je?",
+	bagBody:
+		"Fairway geeft clubadvies op basis van je afstanden. Pas ze aan in Mijn tas.",
+	bagHalf: "Halve set",
+	bagHalfClubs: "Driver, hout 5, hybride 5, ijzer 7 en 9, PW, SW",
+	bagStandard: "Gewone tas",
+	bagStandardClubs: "Driver, hout 3 en 5, hybride 4, ijzer 5–9, PW, GW, SW, LW",
+	bagFull: "Volle tas",
+	bagFullClubs: "Zoals 13, met ijzer 4 erbij",
+	bagPutter: "Zonder putter: die heeft geen afstand.",
+	bagClubs: "{count} clubs",
+	saveError:
+		"Opslaan lukte niet. Controleer je verbinding en probeer het opnieuw.",
 };
 
 export const coursesEn = {
@@ -177,6 +265,9 @@ export const setupEn = {
 	playerPlays: "Plays {value} from the {tee} tee.",
 	playerBlank: "Leave blank for no handicap (gross).",
 	removePlayer: "Remove player",
+	recentGuests: "Played with before",
+	lastUsed: "last used {date}",
+	addRecentGuest: "Add {name}",
 	start: "Tee off",
 	startSimulation: "Start simulation",
 	simulationNote:
@@ -290,6 +381,9 @@ export const setupNl: typeof setupEn = {
 	playerPlays: "Speelt {value} van tee {tee}.",
 	playerBlank: "Leeg laten = geen handicap (bruto).",
 	removePlayer: "Speler verwijderen",
+	recentGuests: "Eerder meegespeeld",
+	lastUsed: "laatst gebruikt {date}",
+	addRecentGuest: "{name} toevoegen",
 	start: "Afslaan",
 	startSimulation: "Simulatie starten",
 	simulationNote:
