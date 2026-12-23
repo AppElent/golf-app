@@ -4,11 +4,12 @@ import type { LocationObject } from "expo-location";
 import { Share } from "react-native";
 import {
 	deleteTrace,
+	forgetTraces,
 	listTraces,
 	recordFixes,
-	recordShot,
 	setTraceRecording,
 	shareTrace,
+	traceShot,
 	useTraceRound,
 } from "./trace-recorder";
 
@@ -56,6 +57,11 @@ jest.mock("expo-file-system", () => {
 			return true;
 		}
 		create() {}
+		delete() {
+			for (const uri of [...mockDisk.keys()]) {
+				if (uri.startsWith(`${this.uri}/`)) mockDisk.delete(uri);
+			}
+		}
 		list() {
 			return [...mockDisk.keys()]
 				.filter((uri) => uri.startsWith(`${this.uri}/`))
@@ -102,7 +108,7 @@ beforeEach(() => {
 it("writes nothing while off, even during a round", async () => {
 	await renderHook(() => useTraceRound(ROUND));
 	recordFixes([fix(1)], "foreground");
-	recordShot({ lat: 52.1, lng: 5.1 }, 0);
+	expect(traceShot({ lat: 52.1, lng: 5.1 }, 0)).toBeNull();
 	expect(mockDisk.size).toBe(0);
 });
 
@@ -121,7 +127,7 @@ it("records foreground and background samples and marked shots with their hole",
 		{ initialProps: ROUND },
 	);
 	recordFixes([fix(10)], "foreground");
-	recordShot({ lat: 52.2, lng: 5.2 }, 0);
+	traceShot({ lat: 52.2, lng: 5.2 }, 0)?.();
 	await rerender({ ...ROUND, hole: 1 });
 	recordFixes([fix(20), fix(30, { speed: -1, accuracy: null })], "background");
 
@@ -181,4 +187,43 @@ it("lists, shares and deletes a recording", async () => {
 	// Recording carries on into a new file.
 	recordFixes([fix(2)], "foreground");
 	expect(onlyTrace().fixes).toHaveLength(1);
+});
+
+it("keeps a shot saved after Play closed, at the time it was marked", async () => {
+	setTraceRecording(true);
+	const now = jest.spyOn(Date, "now").mockReturnValue(1_000);
+	const play = await renderHook(() => useTraceRound(ROUND));
+	const saved = traceShot({ lat: 52.3, lng: 5.3 }, 2);
+	await play.unmount();
+	now.mockReturnValue(9_000);
+	saved?.();
+	now.mockRestore();
+	expect(onlyTrace().shots).toEqual([
+		{ type: "shot", at: 1_000, lat: 52.3, lng: 5.3, hole: 2 },
+	]);
+});
+
+it("starts a new line after one a kill cut short", async () => {
+	setTraceRecording(true);
+	const first = await renderHook(() => useTraceRound(ROUND));
+	recordFixes([fix(1)], "foreground");
+	await first.unmount();
+	const [uri] = [...mockDisk.keys()];
+	if (!uri) throw new Error("no file");
+	mockDisk.set(uri, `${mockDisk.get(uri)}{"type":"fix","at":2,"la`);
+	await renderHook(() => useTraceRound(ROUND));
+	recordFixes([fix(3)], "foreground");
+	const trace = onlyTrace();
+	expect(trace.fixes.map((f) => f.at)).toEqual([1, 3]);
+	expect(trace.skipped).toBe(1);
+});
+
+it("forgets the switch and every recording on sign-out", async () => {
+	setTraceRecording(true);
+	await renderHook(() => useTraceRound(ROUND));
+	recordFixes([fix(1)], "foreground");
+	forgetTraces();
+	expect(listTraces()).toEqual([]);
+	recordFixes([fix(2)], "foreground");
+	expect(mockDisk.size).toBe(0);
 });

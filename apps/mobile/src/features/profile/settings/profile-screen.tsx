@@ -28,6 +28,7 @@ import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { InsetSection } from "../../../ui/inset-section";
 import { useToast } from "../../../ui/toast";
 import { useLockedGps } from "../../location/background/use-locked-gps";
+import { forgetTraces } from "../../location/trace/trace-recorder";
 import {
 	forgetRoundReminder,
 	requestReminderPermission,
@@ -304,6 +305,7 @@ export function ProfileScreen() {
 						clearLastKnown();
 						clearWatchRound();
 						forgetRoundReminder();
+						forgetTraces();
 						void signOut();
 					}}
 				/>

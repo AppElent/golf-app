@@ -436,6 +436,8 @@ export const simulatorEn = {
 	traceShare: "Share recording",
 	traceShareError: "Couldn't share the recording",
 	traceDelete: "Delete",
+	traceDeleteTitle: "Delete this recording?",
+	traceDeleteCancel: "Cancel",
 	traceNone: "No recordings yet",
 	traceSize: "{kb} KB",
 };
@@ -458,6 +460,8 @@ export const simulatorNl: typeof simulatorEn = {
 	traceShare: "Deel opname",
 	traceShareError: "Kon de opname niet delen",
 	traceDelete: "Verwijderen",
+	traceDeleteTitle: "Deze opname verwijderen?",
+	traceDeleteCancel: "Annuleer",
 	traceNone: "Nog geen opnames",
 	traceSize: "{kb} kB",
 };

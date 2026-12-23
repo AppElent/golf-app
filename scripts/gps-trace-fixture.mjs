@@ -64,15 +64,22 @@ export function convert(input, outDir = DEFAULT_OUT) {
 	return { json, readme };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	const args = process.argv.slice(2);
+/** The exports to convert and the optional `--out` folder; null when unusable. */
+export function parseArgs(args) {
 	const outAt = args.indexOf("--out");
-	const out = outAt >= 0 ? args[outAt + 1] : undefined;
+	if (outAt < 0) return args.length > 0 ? { inputs: args, out: undefined } : null;
+	const out = args[outAt + 1];
 	const inputs = args.filter((_, i) => i !== outAt && i !== outAt + 1);
-	if (inputs.length === 0 || (outAt >= 0 && !out)) {
+	return out && inputs.length > 0 ? { inputs, out } : null;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	const parsed = parseArgs(process.argv.slice(2));
+	if (!parsed) {
 		console.error("Usage: pnpm gps-trace:fixture <export.jsonl>… [--out DIR]");
 		process.exit(1);
 	}
+	const { inputs, out } = parsed;
 	for (const input of inputs) {
 		const { json, readme } = convert(input, out ? resolve(out) : undefined);
 		console.log(`Wrote ${json}\n      ${readme}`);

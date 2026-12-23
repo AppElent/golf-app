@@ -108,21 +108,26 @@ export function useTraceRound({
 export function recordFixes(fixes: LocationObject[], source: TraceSource) {
 	if (!recording || !round || fixes.length === 0) return;
 	const hole = round.hole;
-	append(fixes.map((fix) => fixLine(fix, source, hole)));
+	append(
+		fixes.map((fix) => fixLine(fix, source, hole)),
+		round,
+	);
 }
 
-/** A shot the server saved, where and on which hole it was marked. */
-export function recordShot(position: LatLng, hole: number) {
-	if (!recording || !round) return;
-	append([
-		{
-			type: "shot",
-			at: Date.now(),
-			lat: position.lat,
-			lng: position.lng,
-			hole,
-		},
-	]);
+/**
+ * Taken when a shot is marked; call the result once the server saved it. The
+ * label keeps the tap's time and round, so a slow save, or Play closing
+ * before it lands, neither moves nor loses it. Null while not recording.
+ */
+export function traceShot(position: LatLng, hole: number): (() => void) | null {
+	const open = round;
+	if (!recording || !open) return null;
+	const at = Date.now();
+	return () =>
+		append(
+			[{ type: "shot", at, lat: position.lat, lng: position.lng, hole }],
+			open,
+		);
 }
 
 export function fixLine(
@@ -144,11 +149,10 @@ export function fixLine(
 	};
 }
 
-function append(lines: TraceLine[]) {
-	if (!round) return;
+function append(lines: TraceLine[], open: NonNullable<typeof round>) {
 	try {
-		round.file ??= openFile(round);
-		round.file.writeSync(lines.map(traceLine).join(""), { append: true });
+		open.file ??= openFile(open);
+		open.file.writeSync(lines.map(traceLine).join(""), { append: true });
 	} catch {
 		// Best effort: a trace with a gap still tests detection.
 	}
@@ -165,7 +169,14 @@ function openFile(open: NonNullable<typeof round>): File {
 			(entry): entry is File =>
 				entry instanceof File && entry.name.endsWith(suffix),
 		);
-	if (existing) return existing;
+	if (existing) {
+		// A kill can cut the last line short: never glue the next one onto it.
+		const text = existing.textSync();
+		if (text && !text.endsWith("\n")) {
+			existing.writeSync("\n", { append: true });
+		}
+		return existing;
+	}
 	const now = new Date();
 	const file = new File(dir, `${traceDate(now)}${suffix}`);
 	file.create();
@@ -229,6 +240,21 @@ export async function shareTrace(trace: RecordedTrace) {
 		return;
 	}
 	await share({ url: trace.uri });
+}
+
+/**
+ * Confirmed sign-out or account deletion: the next account on this phone
+ * neither inherits the switch nor sees these positions.
+ */
+export function forgetTraces() {
+	setTraceRecording(false);
+	if (round) round.file = null;
+	try {
+		const dir = folder();
+		if (dir.exists) dir.delete();
+	} catch {
+		// Nothing more can be done.
+	}
 }
 
 export function deleteTrace(trace: RecordedTrace) {

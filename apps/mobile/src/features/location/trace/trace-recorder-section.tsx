@@ -1,7 +1,8 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Switch } from "react-native";
+import { Platform, Switch } from "react-native";
 import { fmt, useI18n } from "../../../i18n";
+import { showAlert } from "../../../monitoring/native-presentation";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { useToast } from "../../../ui/toast";
 import {
@@ -13,8 +14,16 @@ import {
 	useTraceRecording,
 } from "./trace-recorder";
 
-/** The course simulator's recorder switch and its recordings (APP-2070). */
+/**
+ * The course simulator's recorder switch and its recordings (APP-2070). iOS
+ * only: Android is out of scope, and its share sheet takes no file.
+ */
 export function TraceRecorderSection() {
+	if (Platform.OS !== "ios") return null;
+	return <TraceRecorder />;
+}
+
+function TraceRecorder() {
 	const { t } = useI18n();
 	const toast = useToast();
 	const on = useTraceRecording();
@@ -79,10 +88,18 @@ export function TraceRecorderSection() {
 									label: t.simulator.traceDelete,
 									systemImage: "trash",
 									destructive: true,
-									onPress: () => {
-										deleteTrace(trace);
-										refresh();
-									},
+									onPress: () =>
+										showAlert(t.simulator.traceDeleteTitle, trace.name, [
+											{ text: t.simulator.traceDeleteCancel, style: "cancel" },
+											{
+												text: t.simulator.traceDelete,
+												style: "destructive",
+												onPress: () => {
+													deleteTrace(trace);
+													refresh();
+												},
+											},
+										]),
 								},
 							]}
 						/>

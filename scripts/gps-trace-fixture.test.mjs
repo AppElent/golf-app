@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { parseArgs } from "./gps-trace-fixture.mjs";
 
 const script = fileURLToPath(new URL("./gps-trace-fixture.mjs", import.meta.url));
 const sample = fileURLToPath(
@@ -35,6 +36,16 @@ describe("gps-trace-fixture", () => {
 		expect(readme).toContain("# Golfbaan Sample, 2026-12-28");
 		expect(readme).toContain("Marked shots: 4 (per hole, from 1: 1: 3, 2: 1)");
 		expect(readme).toContain("Lines skipped when reading the export: 1");
+	});
+
+	it("reads every input, with or without --out", () => {
+		expect(parseArgs(["a.jsonl"])).toEqual({ inputs: ["a.jsonl"], out: undefined });
+		expect(parseArgs(["a.jsonl", "b.jsonl"])?.inputs).toEqual(["a.jsonl", "b.jsonl"]);
+		expect(parseArgs(["--out", "dir", "a.jsonl"])).toEqual({ inputs: ["a.jsonl"], out: "dir" });
+		expect(parseArgs(["a.jsonl", "--out", "dir"])).toEqual({ inputs: ["a.jsonl"], out: "dir" });
+		expect(parseArgs([])).toBeNull();
+		expect(parseArgs(["a.jsonl", "--out"])).toBeNull();
+		expect(parseArgs(["--out", "dir"])).toBeNull();
 	});
 
 	it("never overwrites a fixture", () => {
