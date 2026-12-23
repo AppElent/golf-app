@@ -29,3 +29,30 @@ jest.mock("@sentry/react-native", () => ({
 	captureException: jest.fn(),
 	addBreadcrumb: jest.fn(),
 }));
+
+/**
+ * The native notifications module does not load in Jest. The open-round
+ * reminder (APP-2062) schedules through it from the signed-in shell.
+ */
+jest.mock("expo-notifications", () => ({
+	AndroidImportance: { DEFAULT: 3 },
+	SchedulableTriggerInputTypes: { DATE: "date" },
+	DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
+	setNotificationHandler: jest.fn(),
+	setNotificationChannelAsync: jest.fn(async () => null),
+	scheduleNotificationAsync: jest.fn(async () => "open-round"),
+	cancelScheduledNotificationAsync: jest.fn(async () => {}),
+	dismissNotificationAsync: jest.fn(async () => {}),
+	getPermissionsAsync: jest.fn(async () => ({
+		granted: false,
+		canAskAgain: true,
+		status: "undetermined",
+	})),
+	requestPermissionsAsync: jest.fn(async () => ({
+		granted: true,
+		canAskAgain: true,
+		status: "granted",
+	})),
+	useLastNotificationResponse: jest.fn(() => undefined),
+	clearLastNotificationResponse: jest.fn(),
+}));

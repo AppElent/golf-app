@@ -45,6 +45,7 @@ import {
 	type OfflineRound,
 	offlineRound,
 } from "../features/play/offline/offline-round";
+import { reminderJustOpened } from "../features/rounds/reminder/round-reminder";
 import { type Tokens, useThemedStyles } from "../theme";
 
 const ResumePlayContext = createContext<{
@@ -107,8 +108,15 @@ export function ResumePlayAfterOffline() {
 		if (!resume) return;
 		const frame = requestAnimationFrame(() => {
 			done();
-			// Already there (a notification opened it): no second copy.
-			if (pathname !== "/play") router.push("/play");
+			// Already there (a notification opened it): no second copy. The
+			// open-round reminder opened the scorecard to finish: stay there.
+			if (
+				pathname !== "/play" &&
+				pathname !== "/scorecard" &&
+				!reminderJustOpened()
+			) {
+				router.push("/play");
+			}
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [resume, done, router, pathname]);

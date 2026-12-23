@@ -29,6 +29,12 @@ export const PREFERENCE_KEYS = {
 	ringZoom: "fairway:ring-zoom",
 	/** The release "What's new" last showed after an update (`seenReleaseKey`). */
 	whatsNewSeen: "fairway:whats-new-seen",
+	/** "off" when Profile turned the open-round reminder off (APP-2062). */
+	roundReminder: "fairway:round-reminder",
+	/** Play asked once for the notification permission behind that reminder. */
+	roundReminderAsked: "fairway:round-reminder-asked",
+	/** The open round's last score change and last resume, as JSON. */
+	roundReminderMarks: "fairway:round-reminder-marks",
 } as const;
 
 type PreferenceKey = (typeof PREFERENCE_KEYS)[keyof typeof PREFERENCE_KEYS];
