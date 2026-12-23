@@ -75,9 +75,11 @@ export function useRoundSummary(
 		round.scoreDifferential == null &&
 		noDifferentialReason(holes.length, complete) !== null;
 	const compared = text.comparedTotal(OWNER_INDEX);
+	// A scramble compares the holes both teams played: net over those too.
+	const net = recap.net !== null && compared ? compared : recap;
 	const tiles = roundTiles({
 		owner: { ...owner, ...compared },
-		recap: recap.net !== null && compared ? compared : recap,
+		recap: net,
 		extra: ownerRoundStats(holes, scores),
 		format: round.format,
 		holeCount: round.holeRefs.length,
@@ -143,6 +145,8 @@ export function useRoundSummary(
 		rows,
 		owner,
 		recap,
+		/** Net and net to par as round detail shows them. */
+		net: { net: net.net, netToPar: net.netToPar },
 		tiles,
 		figures,
 		result,

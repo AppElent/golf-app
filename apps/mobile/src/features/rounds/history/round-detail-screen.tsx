@@ -175,7 +175,10 @@ function RoundDetailBody({ detail }: { detail: RoundDetail }) {
 			{finished && round.qualifying ? (
 				<QualifyingSection
 					detail={detail}
-					strokes={rows[OWNER_INDEX].cells.map((c) => c.strokes)}
+					scores={rows[OWNER_INDEX].cells.map((c) => ({
+						strokes: c.strokes,
+						played: c.nr || c.strokes !== null,
+					}))}
 				/>
 			) : null}
 			<RoundNotes key={round._id} roundId={round._id} notes={round.notes} />

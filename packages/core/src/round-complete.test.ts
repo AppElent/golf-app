@@ -32,6 +32,7 @@ function round(
 			par: 4,
 			strokes: s,
 			putts: putts?.[i],
+			played: s !== undefined,
 		})),
 	};
 }
@@ -108,6 +109,18 @@ describe("personalBests", () => {
 		);
 	});
 
+	it("does not take a hole left unplayed as an earlier visit", () => {
+		const now = round([3, 4, 4, 4, 4, 4, 4, 4, 4]);
+		const nine = round(nineOf(5));
+		const before = {
+			...nine,
+			holes: nine.holes.map((h, i) =>
+				i === 0 ? { ...h, strokes: null, played: false } : h,
+			),
+		};
+		expect(personalBests(now, [before])).toEqual([]);
+	});
+
 	it("keeps the three most telling", () => {
 		const now = round([2, 3, 3, 3, 4, 4, 4, 4, 4], { putts: nineOf(1) });
 		const before = round(nineOf(5), { putts: nineOf(2) });
@@ -150,6 +163,15 @@ describe("indexChange", () => {
 		expect(indexChange(rows([12]), "missing")).toBeNull();
 	});
 
+	it("windows the newest 20 rounds before dropping rounds without one, like Stats", () => {
+		// 19 rounds without a differential push the old 0s out of the window.
+		const history = rows([10, ...Array(19).fill(null), 0, 0, 0, 0]);
+		expect(indexChange(history, "r0")).toMatchObject({
+			before: null,
+			after: null,
+		});
+	});
+
 	it("has no before index below three differentials", () => {
 		expect(indexChange(rows([12, 14, 16]), "r0")).toEqual({
 			before: null,
@@ -189,10 +211,38 @@ describe("qualifyingLines", () => {
 			{ ref: "(11)", par: 3 },
 		];
 		expect(
-			qualifyingLines(holes, [5, null], (ref) => ref.replace(/[()]/g, "")),
+			qualifyingLines(
+				holes,
+				[
+					{ strokes: 5, played: true },
+					{ strokes: null, played: true },
+				],
+				(ref) => ref.replace(/[()]/g, ""),
+			),
 		).toEqual([
-			{ hole: "10", par: 4, strokes: 5 },
-			{ hole: "11", par: 3, strokes: null },
+			{ key: "0", hole: "10", pass: 1, par: 4, strokes: 5, unplayed: false },
+			{ key: "1", hole: "11", pass: 1, par: 3, strokes: null, unplayed: false },
+		]);
+	});
+
+	it("marks a loop's second pass and holes without a result", () => {
+		const holes = [
+			{ ref: "1", par: 4 },
+			{ ref: "2", par: 3 },
+			{ ref: "1", par: 4 },
+		];
+		const lines = qualifyingLines(
+			holes,
+			[
+				{ strokes: 4, played: true },
+				{ strokes: null, played: false },
+			],
+			(ref) => ref,
+		);
+		expect(lines.map((l) => [l.key, l.pass, l.unplayed])).toEqual([
+			["0", 1, false],
+			["1", 1, true],
+			["2", 2, true],
 		]);
 	});
 });

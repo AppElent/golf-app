@@ -3,7 +3,11 @@
  * personal bests it set, how the would-be index moves, and the qualifying
  * card's list in the order GOLF.NL asks for the scores.
  */
-import { countingDifferentials, wouldBeIndex } from "./handicap";
+import {
+	countingDifferentials,
+	WHS_WINDOW,
+	wouldBeFromHistory,
+} from "./handicap";
 
 /** The most personal bests Round complete shows. */
 export const MAX_PERSONAL_BESTS = 3;
@@ -15,6 +19,9 @@ export interface BestHole {
 	par: number;
 	/** `null` for a hole without a score or picked up. */
 	strokes: number | null;
+	/** Whether the hole has a result, a pick-up included: a hole the round
+	 *  stopped before is not a visit. Missing counts as played. */
+	played?: boolean;
 	putts?: number;
 }
 
@@ -135,6 +142,7 @@ export function personalBests(
 	const birdied = new Set<string>();
 	for (const r of previous) {
 		for (const h of r.holes) {
+			if (h.played === false) continue;
 			const key = holeKey(r.courseId, h.ref);
 			played.add(key);
 			if (h.strokes !== null && h.strokes - h.par <= -1) birdied.add(key);
@@ -162,7 +170,9 @@ export function personalBests(
  * The would-be index before and after a round, from `rounds.history` rows
  * (newest first, with at least `WHS_WINDOW + 1` rows where there are that
  * many), and whether the round's differential is among those that count.
- * `null` when the round has no differential or is not in the rows.
+ * Each index reads the last `WHS_WINDOW` finished rounds, rounds without a
+ * differential included, as Stats does (`differentialTrend`). `null` when
+ * the round has no differential or is not in the rows.
  */
 export function indexChange(
 	rows: ReadonlyArray<{ _id: string; differential: number | null }>,
@@ -170,16 +180,14 @@ export function indexChange(
 ): { before: number | null; after: number | null; counts: boolean } | null {
 	const at = rows.findIndex((r) => r._id === roundId);
 	if (at === -1 || rows[at].differential === null) return null;
-	const oldestFirst = (list: typeof rows) =>
-		list
-			.map((r) => r.differential)
-			.filter((d): d is number => d !== null)
-			.reverse();
-	const upTo = oldestFirst(rows.slice(at));
-	const before = oldestFirst(rows.slice(at + 1));
+	const window = rows.slice(at, at + WHS_WINDOW);
+	const upTo = window
+		.map((r) => r.differential)
+		.filter((d): d is number => d !== null)
+		.reverse();
 	return {
-		before: wouldBeIndex(before),
-		after: wouldBeIndex(upTo),
+		before: wouldBeFromHistory(rows.slice(at + 1, at + 1 + WHS_WINDOW)).index,
+		after: wouldBeFromHistory(window).index,
 		// The round is the newest of `upTo`, so its position is the last.
 		counts: countingDifferentials(upTo).includes(upTo.length - 1),
 	};
@@ -212,26 +220,42 @@ export function cleanMarker(name: string): string | null {
 
 /** One line of the qualifying list: the hole and the owner's strokes. */
 export interface QualifyingLine {
+	/** Unique within the list, also when a loop is played twice. */
+	key: string;
 	/** The hole's own number as the card prints it ("10" for hole 10). */
 	hole: string;
+	/** 2 for a hole's second time round in a loop played twice; else 1. */
+	pass: 1 | 2;
 	par: number;
-	/** `null` for a hole picked up or without a score. */
+	/** `null` for a hole picked up or not played. */
 	strokes: number | null;
+	/** A hole the round stopped before: no result at all. */
+	unplayed: boolean;
 }
 
 /**
  * The owner's strokes in the order GOLF.NL's scorecard asks for them: the
- * card's own hole order, from the round's first hole on the card, whatever
- * hole play started on. `label` turns a hole ref into its printed number.
+ * round's holes in card order (hole 1 first, whatever hole play started on,
+ * as the card lists them), a loop played twice once and then again.
+ * `label` turns a hole ref into its printed number.
  */
 export function qualifyingLines(
 	holes: ReadonlyArray<{ ref: string; par: number }>,
-	strokes: ReadonlyArray<number | null>,
+	scores: ReadonlyArray<{ strokes: number | null; played: boolean }>,
 	label: (ref: string) => string,
 ): QualifyingLine[] {
-	return holes.map((hole, i) => ({
-		hole: label(hole.ref),
-		par: hole.par,
-		strokes: strokes[i] ?? null,
-	}));
+	const seen = new Set<string>();
+	return holes.map((hole, i) => {
+		const pass = seen.has(hole.ref) ? 2 : 1;
+		seen.add(hole.ref);
+		const score = scores[i];
+		return {
+			key: `${i}`,
+			hole: label(hole.ref),
+			pass,
+			par: hole.par,
+			strokes: score?.strokes ?? null,
+			unplayed: !score?.played,
+		};
+	});
 }

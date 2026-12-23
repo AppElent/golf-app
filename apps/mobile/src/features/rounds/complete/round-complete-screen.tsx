@@ -24,7 +24,7 @@ import { AppText } from "../../../ui/text";
 import { RoundLeakLine } from "../../stats/leak/round-leak-line";
 import { formatName } from "../formats/game-text";
 import { GameResultCard } from "../formats/game-totals";
-import { RoundNotes } from "../history/round-notes";
+import { RoundNotes, type RoundNotesHandle } from "../history/round-notes";
 import { shareRound } from "../history/round-share";
 import { ShareCard } from "../history/share-card";
 import {
@@ -76,7 +76,9 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 	const styles = useThemedStyles(createStyles);
 	const insets = useSafeAreaInsets();
 	const cardRef = useRef<ComponentRef<typeof View>>(null);
+	const notesRef = useRef<RoundNotesHandle>(null);
 	const [noting, setNoting] = useState(false);
+	const [closing, setClosing] = useState(false);
 	const { round, course, tee, holes } = detail;
 	const bests = useQuery(api.rounds.personalBests, { roundId: round._id });
 	// One more than the window, so the index before this round is known too.
@@ -87,27 +89,29 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 	const summary = useRoundSummary(detail, {
 		highlight: lines[0]?.title ?? null,
 	});
-	const { recap, tiles, result, rows } = summary;
+	const { recap, tiles, result, rows, net } = summary;
 	const change = history ? indexChange(history, round._id) : null;
 
 	const facts: { title: string; value: string; secondary?: string }[] = [];
 	if (tiles.points)
 		facts.push({ title: tiles.points.label, value: tiles.points.value });
-	if (recap.net !== null && recap.netToPar !== null)
+	if (net.net !== null && net.netToPar !== null)
 		facts.push({
 			title: t.rounds.net,
-			value: String(recap.net),
-			secondary: numbers.vsPar(recap.netToPar),
+			value: String(net.net),
+			secondary: numbers.vsPar(net.netToPar),
 		});
 	if (round.scoreDifferential != null) {
 		facts.push({
 			title: t.complete.differential,
 			value: numbers.decimal(round.scoreDifferential),
-			secondary: change
-				? change.counts
-					? t.complete.counts
-					: t.complete.notCounts
-				: undefined,
+			// Below three differentials there is no index to count towards.
+			secondary:
+				change?.after != null
+					? change.counts
+						? t.complete.counts
+						: t.complete.notCounts
+					: undefined,
 		});
 	}
 	if (change?.before != null && change.after != null) {
@@ -127,6 +131,15 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 				toPar: numbers.vsPar(recap.best.toPar),
 			}),
 		});
+	}
+
+	// Typed notes save on blur; closing first would drop them. A failed save
+	// keeps the screen open with the text, and says so.
+	async function close() {
+		setClosing(true);
+		const saved = (await notesRef.current?.flush()) ?? true;
+		setClosing(false);
+		if (saved) router.back();
 	}
 
 	return (
@@ -181,7 +194,10 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 				{round.qualifying ? (
 					<QualifyingSection
 						detail={detail}
-						strokes={rows[OWNER_INDEX].cells.map((c) => c.strokes)}
+						scores={rows[OWNER_INDEX].cells.map((c) => ({
+							strokes: c.strokes,
+							played: c.nr || c.strokes !== null,
+						}))}
 					/>
 				) : null}
 				<View style={styles.actions}>
@@ -195,6 +211,7 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 					) : null}
 					{noting || round.notes ? (
 						<RoundNotes
+							ref={notesRef}
 							key={round._id}
 							roundId={round._id}
 							notes={round.notes}
@@ -222,7 +239,8 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 				<PrimaryButton
 					label={t.complete.done}
 					size="lg"
-					onPress={() => router.back()}
+					loading={closing}
+					onPress={() => void close()}
 				/>
 			</View>
 		</View>

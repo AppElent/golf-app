@@ -4376,7 +4376,7 @@ describe("round complete (APP-1250)", () => {
 	async function playNine(
 		who: Awaited<ReturnType<typeof setup>>["alice"],
 		course: NonNullable<Awaited<ReturnType<typeof setup>>["course"]>,
-		over: number,
+		over: number | ((holeIndex: number) => number | null),
 		extra: Partial<
 			Parameters<typeof who.mutation<typeof api.rounds.start>>[1]
 		> = {},
@@ -4391,11 +4391,13 @@ describe("round complete (APP-1250)", () => {
 		});
 		const active = await who.query(api.rounds.detail, { roundId });
 		for (const [holeIndex, hole] of active?.holes.entries() ?? []) {
+			const by = typeof over === "number" ? over : over(holeIndex);
+			if (by === null) continue;
 			await who.mutation(api.rounds.setScore, {
 				roundId,
 				holeIndex,
 				playerIndex: 0,
-				strokes: hole.par + over,
+				strokes: hole.par + by,
 				putts: 2,
 			});
 		}
@@ -4490,5 +4492,15 @@ describe("round complete (APP-1250)", () => {
 		expect(
 			await bob.query(api.rounds.personalBests, { roundId: better }),
 		).toEqual([]);
+	});
+
+	it("does not call a birdie a first on a hole an earlier round left unplayed", async () => {
+		const { alice, course } = await setup();
+		await playNine(alice, course, (i) => (i === 0 ? null : 1));
+		const now = await playNine(alice, course, (i) => (i === 0 ? -1 : 1));
+		const bests = await alice.query(api.rounds.personalBests, {
+			roundId: now,
+		});
+		expect(bests.map((b) => b.kind)).not.toContain("firstBirdieOnHole");
 	});
 });

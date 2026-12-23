@@ -1,4 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react-native";
 import { getFunctionName } from "convex/server";
 import { useQuery } from "../../../convex/query-cache";
 import { LocaleProvider } from "../../../i18n";
@@ -140,6 +145,38 @@ describe("RoundCompleteScreen", () => {
 		expect(screen.getByText("Notities")).toBeTruthy();
 	});
 
+	it("saves a typed note before Klaar closes, and stays open when it fails", async () => {
+		await open({});
+		await fireEvent.press(
+			screen.getByRole("button", { name: "Notitie toevoegen" }),
+		);
+		const field = screen.getByLabelText("Notities");
+		await fireEvent.changeText(field, "Wind op de 7");
+		mockSetEntered.mockRejectedValueOnce(new Error("offline"));
+		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+		await waitFor(() => expect(mockSetEntered).toHaveBeenCalledTimes(1));
+		expect(mockBack).not.toHaveBeenCalled();
+		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+		await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+		expect(mockSetEntered).toHaveBeenLastCalledWith(
+			expect.objectContaining({ roundId: "round", notes: "Wind op de 7" }),
+		);
+	});
+
+	it("says nothing about counting before there is an index", async () => {
+		await open(
+			{},
+			{
+				"rounds:history": [
+					{ _id: "round", differential: 12.1 },
+					{ _id: "a", differential: 16 },
+				],
+			},
+		);
+		expect(screen.getByText("12,1")).toBeTruthy();
+		expect(screen.queryByText(/^Telt (niet )?mee/)).toBeNull();
+	});
+
 	it("lists a qualifying round's strokes in card order and marks it entered", async () => {
 		await open({ qualifying: { marker: "Jan de Vries" } });
 		expect(screen.getByText("Qualifying kaart")).toBeTruthy();
@@ -147,6 +184,7 @@ describe("RoundCompleteScreen", () => {
 		expect(screen.getByLabelText("Hole 10: 3")).toBeTruthy();
 		expect(screen.getByLabelText("Hole 13: –")).toBeTruthy();
 		expect(screen.getByText(/is een hole die je hebt opgepakt/)).toBeTruthy();
+		expect(screen.queryByText(/Holes zonder score/)).toBeNull();
 		await fireEvent(
 			screen.getByRole("switch", { name: "Ingevoerd in GOLF.NL" }),
 			"valueChange",

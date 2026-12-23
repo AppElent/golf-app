@@ -28,7 +28,11 @@ export const completeEn = {
 		marker: "Marker",
 		playingHandicap: "Playing handicap",
 		hole: "Hole {hole}",
+		holeAgain: "Hole {hole} · 2nd time",
 		pickedUp: "– is a hole you picked up.",
+		unplayed: "Not played",
+		unplayedNote:
+			"Holes without a score count as not played; GOLF.NL may not accept the card.",
 		footer:
 			"Enter these strokes hole by hole in the GOLF.NL app and have your marker approve the card, preferably before midnight so the score counts in today's PCC.",
 		entered: "Entered in GOLF.NL",
@@ -75,7 +79,11 @@ export const completeNl: typeof completeEn = {
 		marker: "Marker",
 		playingHandicap: "Speelhandicap",
 		hole: "Hole {hole}",
+		holeAgain: "Hole {hole} · 2e keer",
 		pickedUp: "– is een hole die je hebt opgepakt.",
+		unplayed: "Niet gespeeld",
+		unplayedNote:
+			"Holes zonder score tellen als niet gespeeld; GOLF.NL accepteert de kaart dan mogelijk niet.",
 		footer:
 			"Voer deze slagen hole voor hole in de GOLF.NL-app in en laat je marker de kaart goedkeuren, liefst vóór middernacht zodat je score meetelt in de PCC van vandaag.",
 		entered: "Ingevoerd in GOLF.NL",

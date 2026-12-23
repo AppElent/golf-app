@@ -15,18 +15,20 @@ So: no reminder to register afterwards (not allowed), no "Kopieer scores" (nothi
 ## Decisions
 
 - **When.** After a real round finishes (`useFinishRound`, not a simulated one), the app opens Round complete as a full-screen modal over that round's detail (`/round-complete/[roundId]`, no swipe-down). Klaar closes it and leaves the user on round detail.
-- **Content.** Title, course · tee · format, then the score and to-par as hero. A facts list follows: points (Stableford), net with net to par, the differential with "Telt mee voor je indicatieve handicap" or "Telt niet mee: je betere rondes tellen", the would-be index "1,7 → 0,1", and the best hole. Then up to three personal bests, the game result, the leak line card and the qualifying card. Delen and Notitie toevoegen sit under that; Klaar sits in a fixed bottom bar.
+- **Content.** Title, course · tee · format, then the score and to-par as hero. A facts list follows: points (Stableford), net with net to par (in a scramble over the holes both teams played, as round detail shows it), the differential with "Telt mee voor je indicatieve handicap" or "Telt niet mee: je betere rondes tellen" (said only once there is an index, from three differentials; the window is the newest 20 rounds, as on Stats), the would-be index "1,7 → 0,1", and the best hole. Then up to three personal bests, the game result, the leak line card and the qualifying card. Delen and Notitie toevoegen sit under that; Klaar sits in a fixed bottom bar.
 - **Personal bests** (core `personalBests`, at most 3, in this order): best 9 or best 18 ever (needs an earlier round of that length; "Was 76"), else best on this tee; first eagle ever; fewest putts (complete rounds with putts on every hole); first birdie on a hole played before. Gross only, own-ball formats only, finished rounds that started earlier.
 - **Motion.** The hero springs in once (scale 0.85 → 1); none with Reduce Motion. The finish already fires the success haptic.
 - **Share.** The share text and image carry the first personal best as "🏆 Beste 18 holes ooit: 73".
 - **Qualifying in setup.** A "Qualifying ronde" switch, shown only for 9 or 18 holes on a rated tee with an own-ball format. On asks for the marker's name (trimmed, at most 60 characters) and Afslaan stays off without it. The footer says to register before teeing off.
-- **Qualifying card.** On Round complete and on round detail: course, date, loop, tee, marker and playing handicap, then one large row per hole in played order ("Hole 1" … strokes, picked up as "–"). The footer explains entering in GOLF.NL. A switch "Ingevoerd in GOLF.NL" stores the entered state on the server, so it shows on every device. Round detail's meta line ends with "Qualifying · nog invoeren" or "Qualifying · ingevoerd".
+- **Qualifying card.** On Round complete and on round detail: course, date, loop, tee, marker and playing handicap, then one large row per hole in card order ("Hole 1" … strokes, picked up as "–", a hole without a score as "Niet gespeeld"). A loop played twice shows its holes twice, the second time as "Hole 3 · 2e keer". The footer explains entering in GOLF.NL. A switch "Ingevoerd in GOLF.NL" stores the entered state on the server, so it shows on every device. Round detail's meta line ends with "Qualifying · nog invoeren" or "Qualifying · ingevoerd".
 
 ## Data model
 
 `rounds.qualifying: v.optional(v.object({ marker: v.string(), enteredAt: v.optional(v.number()) }))`. `rounds.start` sets it when asked and refuses a round that cannot qualify or has no marker. `rounds.setQualifyingEntered` (owner only) sets or clears `enteredAt`. Existing rows stay without it; no backfill. The export carries whole round documents; account deletion already deletes rounds.
 
-Way back: revert the app and function changes but keep `qualifying` optional in the schema, because Convex refuses a schema that drops a field rows still hold. To drop it, first clear it from every round with a one-off patch.
+Notes typed on Round complete are saved before Klaar closes it; a failed save keeps the screen open. Personal bests compare against at most 200 earlier rounds; past that none are claimed, since a lifetime record against part of the history could be false.
+
+Way back: keep `rounds.personalBests`, `rounds.setQualifyingEntered` and `start`'s optional `qualifying` argument while installed apps may still call them; revert the app and function changes but keep `qualifying` optional in the schema, because Convex refuses a schema that drops a field rows still hold. To drop it, first clear it from every round with a one-off patch.
 
 ## Access
 

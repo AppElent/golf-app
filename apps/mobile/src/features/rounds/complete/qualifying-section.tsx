@@ -20,11 +20,12 @@ import type { RoundDetail } from "../history/use-round-summary";
  */
 export function QualifyingSection({
 	detail,
-	strokes,
+	scores,
 }: {
 	detail: RoundDetail;
-	/** The owner's strokes per hole in card order, null for a pick-up. */
-	strokes: readonly (number | null)[];
+	/** The owner's result per hole in card order: strokes (null for a
+	 *  pick-up or no result) and whether the hole has a result at all. */
+	scores: readonly { strokes: number | null; played: boolean }[];
 }) {
 	const { t, locale } = useI18n();
 	const styles = useThemedStyles(createStyles);
@@ -53,7 +54,7 @@ export function QualifyingSection({
 	const qualifying = round.qualifying;
 	if (!qualifying) return null;
 	const copy = t.complete.qualifying;
-	const lines = qualifyingLines(holes, strokes, holeLabel);
+	const lines = qualifyingLines(holes, scores, holeLabel);
 	const date = new Date(round.startedAt).toLocaleDateString(
 		dateLocale(locale),
 		{ day: "numeric", month: "long", year: "numeric" },
@@ -79,11 +80,15 @@ export function QualifyingSection({
 		<View style={styles.root}>
 			<InsetSection
 				header={copy.title}
-				footer={
-					lines.some((line) => line.strokes === null)
-						? `${copy.footer} ${copy.pickedUp}`
-						: copy.footer
-				}
+				footer={[
+					copy.footer,
+					lines.some((line) => line.strokes === null && !line.unplayed)
+						? copy.pickedUp
+						: null,
+					lines.some((line) => line.unplayed) ? copy.unplayedNote : null,
+				]
+					.filter(Boolean)
+					.join(" ")}
 			>
 				<View style={styles.head}>
 					<AppText variant="heading">{course.name}</AppText>
@@ -100,21 +105,32 @@ export function QualifyingSection({
 					))}
 				</View>
 				<View style={styles.lines}>
-					{lines.map((line) => (
-						<View
-							key={line.hole}
-							style={styles.line}
-							accessible
-							accessibilityLabel={`${fmt(copy.hole, { hole: line.hole })}: ${line.strokes ?? "–"}`}
-						>
-							<AppText variant="heading" style={styles.hole}>
-								{fmt(copy.hole, { hole: line.hole })}
-							</AppText>
-							<AppText variant="metric" style={styles.strokes}>
-								{line.strokes ?? "–"}
-							</AppText>
-						</View>
-					))}
+					{lines.map((line) => {
+						const name =
+							line.pass === 2
+								? fmt(copy.holeAgain, { hole: line.hole })
+								: fmt(copy.hole, { hole: line.hole });
+						const value = line.unplayed ? copy.unplayed : (line.strokes ?? "–");
+						return (
+							<View
+								key={line.key}
+								style={styles.line}
+								accessible
+								accessibilityLabel={`${name}: ${value}`}
+							>
+								<AppText variant="heading" style={styles.hole}>
+									{name}
+								</AppText>
+								{line.unplayed ? (
+									<AppText variant="secondary">{copy.unplayed}</AppText>
+								) : (
+									<AppText variant="metric" style={styles.strokes}>
+										{line.strokes ?? "–"}
+									</AppText>
+								)}
+							</View>
+						);
+					})}
 				</View>
 			</InsetSection>
 			<FormSection>

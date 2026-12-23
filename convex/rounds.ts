@@ -871,8 +871,9 @@ export const detail = query({
 	},
 });
 
-/** How many earlier rounds personal bests compare against: the newest, so a
- *  long history stays well within a query's read limits. */
+/** The most earlier rounds personal bests compare against, so a query stays
+ *  well within its read limits. Past it no bests are claimed: a lifetime
+ *  record against only the newest rounds could be false. */
 const BEST_WINDOW = 200;
 
 /**
@@ -902,15 +903,15 @@ export const personalBests = query({
 						par: hole.par,
 						strokes: countedStrokes(score),
 						putts: score?.putts,
+						played: hasResult(score),
 					};
 				}),
 			};
 		};
 		const earlier = (
 			await finishedRounds(ctx, round.userId, { limit: Infinity })
-		)
-			.filter((r) => r._id !== roundId && r.startedAt < round.startedAt)
-			.slice(0, BEST_WINDOW);
+		).filter((r) => r._id !== roundId && r.startedAt < round.startedAt);
+		if (earlier.length > BEST_WINDOW) return [];
 		return findPersonalBests(
 			await asBest(round),
 			await Promise.all(earlier.map(asBest)),
