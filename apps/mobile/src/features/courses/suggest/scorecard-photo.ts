@@ -7,16 +7,17 @@ import * as ImagePicker from "expo-image-picker";
 /**
  * A scorecard photo from the camera or the library, resized on the phone to a
  * long edge of 2048 px, JPEG quality 0.7 (typically under 1.5 MB), with a new
- * upload key. Null when the user cancelled or refused access.
+ * upload key. Null when the user cancelled or refused the camera.
  */
 export async function pickScorecardPhoto(
 	source: "camera" | "library",
 ): Promise<{ uri: string; uploadKey: string } | null> {
-	const permission =
-		source === "camera"
-			? await ImagePicker.requestCameraPermissionsAsync()
-			: await ImagePicker.requestMediaLibraryPermissionsAsync();
-	if (!permission.granted) return null;
+	// The library is the system picker, which needs no photo-library access;
+	// only the camera asks.
+	if (source === "camera") {
+		const permission = await ImagePicker.requestCameraPermissionsAsync();
+		if (!permission.granted) return null;
+	}
 	const options: ImagePicker.ImagePickerOptions = {
 		mediaTypes: ["images"],
 		quality: 1,

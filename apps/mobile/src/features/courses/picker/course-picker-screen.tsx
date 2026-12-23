@@ -92,6 +92,8 @@ export function CoursePickerScreen() {
 	return (
 		<ScrollView
 			contentInsetAdjustmentBehavior="automatic"
+			// Dragging the list puts the keyboard away, uncovering what's below.
+			keyboardDismissMode="interactive"
 			keyboardShouldPersistTaps="handled"
 			contentContainerStyle={styles.content}
 		>
@@ -135,10 +137,9 @@ export function CoursePickerScreen() {
 				</>
 			) : groups.yours.length + groups.others.length === 0 ? (
 				<>
-					<EmptyState
-						appearance="search"
-						body={fmt(t.courses.noMatch, { query })}
-					/>
+					{/* Inline, not the tall "search" state: "Course not listed?"
+					    must stay in view on a small screen. */}
+					<EmptyState body={fmt(t.courses.noMatch, { query })} />
 					{notListed(query.trim())}
 				</>
 			) : (
