@@ -331,6 +331,13 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      # The setup action's post step reads action.yml again from the
+      # workspace. Give it the version its main step ran, from the commit this
+      # workflow runs from, not the candidate's (APP-2022).
+      - name: Check out workflow commit
+        if: ${{ always() && steps.candidate.outputs.commit != '' }}
+        run: git checkout --force --quiet --detach "$GITHUB_SHA"
+
   # Holds EXPO_TOKEN and installs nothing from the workspace: eas-cli comes
   # from .github/actions/eas-cli, and the project it publishes from has no
   # app.config.ts, config plugins or workspace node_modules.
@@ -401,7 +408,8 @@ jobs:
           persist-credentials: false
 
       # From main, before the candidate is checked out: an older candidate
-      # may lack the action.
+      # may lack the action. Its post step reads the action again at the end
+      # of the job, so the last step below checks main out again (APP-2022).
       - uses: ./.github/actions/eas-cli
         if: steps.candidate.outputs.commit != ''
 
@@ -532,6 +540,14 @@ jobs:
           path: ${{ runner.temp }}/ota-tags/record.json
           retention-days: 1
           if-no-files-found: error
+
+      # The eas-cli action's post step runs after every step and reads
+      # action.yml from the workspace, which an older candidate lacks. Put
+      # back the commit this workflow runs from, which has it (APP-2022).
+      - name: Check out workflow commit
+        if: ${{ always() && steps.candidate.outputs.commit != '' }}
+        working-directory: .
+        run: git checkout --force --quiet --detach "$GITHUB_SHA"
 
   # Moves ota-production-<platform> and ota-runtime-<platform>-<runtime> in a
   # job that installs and runs nothing from the repository, so no install
