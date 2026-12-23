@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { AppState, BackHandler, Platform } from "react-native";
 import { useI18n } from "../../../i18n";
 import { useConfirm } from "../../../ui/confirm-dialog";
@@ -29,11 +29,16 @@ export function useRoundReminderOnPlay(
 	const latest = useRef(active);
 	latest.current = active;
 
-	// Play in front, also back from the background: the golfer resumed.
+	// Opening Play resumes the round. Play regaining focus does not: closing
+	// the score sheet after a save lands here too, and must keep the reminder.
+	useEffect(() => {
+		if (live && !practice) noteRoundResumed(roundId);
+	}, [live, practice, roundId]);
+
+	// Bringing the app back to Play from the background resumes it as well.
 	useFocusEffect(
 		useCallback(() => {
 			if (!live || practice) return;
-			noteRoundResumed(roundId);
 			const sub = AppState.addEventListener("change", (state) => {
 				if (state === "active") noteRoundResumed(roundId);
 			});

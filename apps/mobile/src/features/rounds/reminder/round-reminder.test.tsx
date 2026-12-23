@@ -34,11 +34,16 @@ import { useRoundReminderOnPlay } from "./use-round-reminder-on-play";
 
 const mockPush = jest.fn();
 let mockActive: ActiveRound | null | undefined;
+// Play is in front for as long as it is mounted, unless a test says otherwise.
+const mockFocus = jest.fn();
+const focusWhileMounted = (effect: () => undefined | (() => void)) =>
+	jest
+		.requireActual<typeof import("react")>("react")
+		.useEffect(effect, [effect]);
 let mockSimulating = false;
 const mockSetSimulating = jest.fn();
 jest.mock("expo-router", () => ({
 	useRouter: () => ({ push: mockPush }),
-	// Play is in front for as long as it is mounted.
 	useFocusEffect: (effect: () => undefined | (() => void)) =>
 		jest
 			.requireActual<typeof import("react")>("react")
@@ -148,6 +153,7 @@ beforeEach(async () => {
 	setRemindersOn(true);
 	mockActive = undefined;
 	mockSimulating = false;
+	mockFocus.mockImplementation(focusWhileMounted);
 	allowRoundReminder();
 });
 
@@ -370,6 +376,23 @@ describe("useRoundReminderOnPlay", () => {
 		clock = NOW + HOUR;
 		await act(async () => onChange("active"));
 		expect(marks()).toEqual({ roundId: "round_1", resumedAt: NOW + HOUR });
+	});
+
+	it("is no resume when Play only regains focus, as after the score sheet", async () => {
+		let refocus = () => {};
+		mockFocus.mockImplementation((effect: () => undefined | (() => void)) => {
+			refocus = () => {
+				effect();
+			};
+		});
+		await render(
+			<LocaleProvider>
+				<Play />
+			</LocaleProvider>,
+		);
+		clock = NOW + HOUR;
+		await act(async () => refocus());
+		expect(marks()).toEqual({ roundId: "round_1", resumedAt: NOW });
 	});
 
 	it("resumes nothing offline", async () => {
