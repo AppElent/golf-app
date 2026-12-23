@@ -152,9 +152,12 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	const touched = useRef(false);
 	// "Show my location" pressed before there was a fix: go there once it comes.
 	const locateWanted = useRef(false);
+	// A map not yet loaded drops a move: a fix known when the screen opens
+	// waits for it.
+	const [mapReady, setMapReady] = useState(false);
 	useEffect(() => {
 		// A wish to go to the fix waits out a send, then runs.
-		if (!here || sending) return;
+		if (!here || sending || !mapReady) return;
 		if (locateWanted.current) {
 			locateWanted.current = false;
 			centred.current = true;
@@ -164,7 +167,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 		if (centred.current || draft.moved || touched.current) return;
 		centred.current = true;
 		map.current?.animateToRegion(regionAround(here), 0);
-	}, [here, draft.moved, sending]);
+	}, [here, draft.moved, sending, mapReady]);
 
 	// Leaving while a send is under way is allowed: the send goes on, and its
 	// retry key keeps a resend from filing it twice.
@@ -435,6 +438,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 								style={StyleSheet.absoluteFill}
 								mapType={Platform.OS === "ios" ? "hybrid" : "satellite"}
 								initialRegion={NETHERLANDS_REGION}
+								onMapReady={() => setMapReady(true)}
 								showsUserLocation={here !== null}
 								showsPointsOfInterests={false}
 								rotateEnabled={false}
