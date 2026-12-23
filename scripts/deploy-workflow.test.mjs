@@ -499,9 +499,14 @@ describe("OTA token isolation", () => {
 			const steps = [...block.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
 			expect(block.indexOf("- uses: ./.github/actions/")).toBeLessThan(block.indexOf("- name: Check out candidate commit"));
 			expect(steps.at(-1)).toBe("Check out workflow commit");
+			// The first checkout is the one the cleanup can restore from.
+			expect(block).toMatch(/- uses: actions\/checkout@\S+ # v[\d.]+\n {8}id: checkout\n/);
 			const last = block.slice(block.indexOf("- name: Check out workflow commit"));
-			expect(last).toMatch(/^- name: Check out workflow commit\n {8}if: \$\{\{ always\(\) && steps\.candidate\.outputs\.commit != '' \}\}\n/);
-			expect(last).toMatch(/\n {8}run: git checkout --force --quiet --detach "\$GITHUB_SHA"\n?$/);
+			expect(last).toContain("\n        if: ${{ always() && steps.checkout.outcome == 'success' }}\n");
+			// From the repository root: the job's default directory may not exist.
+			expect(last).toContain("\n        working-directory: .\n");
+			expect(last).toMatch(/\n {8}run: git checkout (?:-\S+ )*--detach "\$GITHUB_SHA"\n?$/);
+			expect(last).toContain("--force");
 		});
 
 		it("keeps each platform's chain and attempt apart", () => {
