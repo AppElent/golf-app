@@ -124,12 +124,14 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	});
 	// The photo's upload for one submission, so a resend of it skips the
 	// upload. A photo the server may already have attached to an earlier
-	// submission goes up again under a new key for a new one.
+	// submission goes up again under a new key for a new one; one the server
+	// refused that submission without attaching (`free`) is reused.
 	const photoUpload = useRef<{
 		submissionKey: string;
 		photoKey: string;
 		uploadKey: string;
 		id: Id<"suggestionPhotos"> | null;
+		free: boolean;
 	} | null>(null);
 	const [sending, setSending] = useState(false);
 	const [failed, setFailed] = useState(false);
@@ -236,13 +238,17 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 					upload?.submissionKey !== submissionKey ||
 					upload.photoKey !== photo.uploadKey
 				) {
-					const usedBefore = upload?.photoKey === photo.uploadKey;
-					upload = {
-						submissionKey,
-						photoKey: photo.uploadKey,
-						uploadKey: usedBefore ? Crypto.randomUUID() : photo.uploadKey,
-						id: null,
-					};
+					const samePhoto = upload?.photoKey === photo.uploadKey;
+					upload =
+						samePhoto && upload?.free && upload.id
+							? { ...upload, submissionKey, free: false }
+							: {
+									submissionKey,
+									photoKey: photo.uploadKey,
+									uploadKey: samePhoto ? Crypto.randomUUID() : photo.uploadKey,
+									id: null,
+									free: false,
+								};
 					photoUpload.current = upload;
 				}
 				if (!upload.id) {
@@ -259,7 +265,23 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 				}
 				photoId = upload.id;
 			}
-			await suggestMissing({ club, location, photoId, submissionKey });
+			try {
+				await suggestMissing({ club, location, photoId, submissionKey });
+			} catch (error) {
+				// A refusal rolls the submission back, so the photo stays free for
+				// the next one, unless it was the photo itself that was refused.
+				const code = refusalCode(error);
+				const upload = photoUpload.current;
+				if (
+					photoId &&
+					upload?.submissionKey === submissionKey &&
+					code &&
+					code !== "suggestionPhoto"
+				) {
+					upload.free = true;
+				}
+				throw error;
+			}
 		};
 		try {
 			await withTimeout(deliver(), SEND_TIMEOUT_MS, () => abort.abort());

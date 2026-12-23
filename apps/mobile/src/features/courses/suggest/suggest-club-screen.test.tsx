@@ -266,3 +266,24 @@ it("uploads a photo again under a new key for an edited resend", async () => {
 	]);
 	expect(mocks.suggest.mock.calls[1][0].photoId).toBe("photo-2");
 });
+
+it("reuses a photo the server refused the draft without attaching", async () => {
+	await open("GC A");
+	mocks.pick.mockResolvedValue({ uri: "file:///card.jpg", uploadKey: "up-1" });
+	await act(async () => fireEvent.press(screen.getByText("Choose photo")));
+	mocks.upload.mockResolvedValueOnce("photo-1");
+	mocks.suggest.mockRejectedValueOnce(
+		new ConvexError({ code: "suggestionClub" }),
+	);
+	await act(async () => fireEvent.press(sendButton()));
+	await act(async () =>
+		fireEvent.changeText(screen.getByDisplayValue("GC A"), "GC B"),
+	);
+	mocks.suggest.mockResolvedValueOnce("s2");
+	await act(async () => fireEvent.press(sendButton()));
+	// A refusal attaches nothing: the edit sends the same upload.
+	expect(mocks.upload).toHaveBeenCalledTimes(1);
+	const [first, second] = mocks.suggest.mock.calls.map((c) => c[0]);
+	expect(second.photoId).toBe("photo-1");
+	expect(second.submissionKey).not.toBe(first.submissionKey);
+});
