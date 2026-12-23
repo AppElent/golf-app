@@ -28,6 +28,12 @@ import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { InsetSection } from "../../../ui/inset-section";
 import { useToast } from "../../../ui/toast";
 import { useLockedGps } from "../../location/background/use-locked-gps";
+import {
+	requestReminderPermission,
+	setRemindersOn,
+	useRemindersOn,
+} from "../../rounds/reminder/round-reminder";
+import { forgetRoundReminder } from "../../rounds/reminder/round-reminder-bridge";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import { displayName } from "../account/account-model";
 import { AccountPortalRow } from "../account/account-portal-row";
@@ -56,6 +62,14 @@ export function ProfileScreen() {
 	const convex = useConvex();
 	const [exporting, setExporting] = useState(false);
 	const lockedGps = useLockedGps();
+	const reminders = useRemindersOn();
+
+	async function setReminders(on: boolean) {
+		if (!setRemindersOn(on)) toast.error(t.profile.saveError);
+		if (on && (await requestReminderPermission()) === "denied") {
+			showAlert(t.profile.roundReminder, t.profile.roundReminderDenied);
+		}
+	}
 
 	const homeCourse =
 		settings?.homeCourseId && courses
@@ -171,6 +185,20 @@ export function ProfileScreen() {
 				/>
 			</InsetSection>
 
+			<InsetList footer={t.profile.roundReminderHint}>
+				<InsetRow
+					leading={{ symbol: "bell" }}
+					title={t.profile.roundReminder}
+					trailing={
+						<Switch
+							value={reminders}
+							onValueChange={(on) => void setReminders(on)}
+							accessibilityLabel={t.profile.roundReminder}
+						/>
+					}
+				/>
+			</InsetList>
+
 			<InsetList footer={t.profile.locationLockedHint}>
 				<InsetRow
 					leading={{ symbol: "location" }}
@@ -272,6 +300,7 @@ export function ProfileScreen() {
 						// the watch forgets the round.
 						clearLastKnown();
 						clearWatchRound();
+						forgetRoundReminder();
 						void signOut();
 					}}
 				/>

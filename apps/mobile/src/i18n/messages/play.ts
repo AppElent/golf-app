@@ -37,6 +37,16 @@ export const playEn = {
 	previousHole: "Previous hole",
 	nextHole: "Next hole",
 	close: "Close",
+	reminder: {
+		title: "Your round is still open",
+		body: "Finish it with the holes you played, or carry on.",
+		channel: "Open round reminder",
+		askTitle: "Remind you of this round?",
+		askMessage:
+			"If the round is still open four hours after your last hole, Fairway sends one reminder to finish it.",
+		askConfirm: "Remind me",
+		askCancel: "Not now",
+	},
 	scorecard: "Scorecard",
 	roundMenu: "Round menu",
 	front: "Front",
@@ -157,6 +167,16 @@ export const playNl: typeof playEn = {
 	previousHole: "Vorige hole",
 	nextHole: "Volgende hole",
 	close: "Sluiten",
+	reminder: {
+		title: "Je ronde staat nog open",
+		body: "Rond hem af met de holes die je speelde, of speel verder.",
+		channel: "Herinnering open ronde",
+		askTitle: "Herinneren aan deze ronde?",
+		askMessage:
+			"Staat de ronde vier uur na je laatste hole nog open, dan stuurt Fairway één herinnering om hem af te ronden.",
+		askConfirm: "Herinner me",
+		askCancel: "Niet nu",
+	},
 	scorecard: "Scorekaart",
 	roundMenu: "Rondemenu",
 	front: "Voor",

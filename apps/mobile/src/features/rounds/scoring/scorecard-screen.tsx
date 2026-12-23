@@ -1,5 +1,10 @@
-import { Stack, usePreventRemove, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import {
+	Stack,
+	useLocalSearchParams,
+	usePreventRemove,
+	useRouter,
+} from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSubmit } from "../../../convex/use-submit";
 import { fmt, useI18n } from "../../../i18n";
@@ -39,6 +44,17 @@ export function ScorecardScreen() {
 	const endSimulation = useEndSimulation();
 	const finish = useFinishRound();
 	const game = useGame();
+	// The open-round reminder opens this screen to finish (APP-2062): the
+	// dialog shows once per opening, as soon as the live round is known.
+	const { finish: finishParam } = useLocalSearchParams<{ finish?: string }>();
+	const asked = useRef(false);
+	useEffect(() => {
+		if (finishParam !== "1" || asked.current || !active) return;
+		asked.current = true;
+		if (finish.canFinish(active)) {
+			void finish.finishRound(active, active.scores);
+		}
+	}, [finishParam, active, finish]);
 	const abandon = useAbandonRound();
 	const submit = useSubmit();
 	// Discarding deletes the round with its scores, so until it settles nothing

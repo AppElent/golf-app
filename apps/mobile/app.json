@@ -76,7 +76,8 @@
 					"dark": { "backgroundColor": "#08130d" }
 				}
 			],
-			"./plugins/disable-shake-to-edit"
+			"./plugins/disable-shake-to-edit",
+			["expo-notifications", { "enableRemoteNotifications": false }]
 		],
 		"locales": {
 			"en": "./locales/en.json",
