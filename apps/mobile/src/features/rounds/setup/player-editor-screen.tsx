@@ -12,6 +12,11 @@ import {
 } from "../../../ui/form";
 import { NavHeader } from "../../../ui/nav-header";
 import { AppText } from "../../../ui/text";
+import { HandicapField } from "../../profile/settings/handicap-field";
+import {
+	joinHandicapText,
+	splitHandicapText,
+} from "../../profile/settings/handicap-field-model";
 import { type PlayerEdit, usePlayerEditor } from "./use-player-editor";
 
 /** The `Speler` sheet over round setup: one player's name and handicap. */
@@ -25,7 +30,11 @@ function PlayerEditor({ edit }: { edit: PlayerEdit }) {
 	const { t } = useI18n();
 	const colors = useTokens();
 	const router = useRouter();
-	const [draft, setDraft] = useState(edit.initial);
+	const [name, setName] = useState(edit.initial.name);
+	const [handicap, setHandicap] = useState(() =>
+		splitHandicapText(edit.initial.index),
+	);
+	const draft = { name, index: joinHandicapText(handicap) };
 	const valid = parseHandicapIndex(draft.index).valid;
 	const dirty =
 		draft.name !== edit.initial.name || draft.index !== edit.initial.index;
@@ -52,21 +61,14 @@ function PlayerEditor({ edit }: { edit: PlayerEdit }) {
 						value={edit.nameLocked ? edit.namePlaceholder : draft.name}
 						placeholder={edit.namePlaceholder}
 						editable={!edit.nameLocked}
-						onChangeText={(name) => setDraft((prev) => ({ ...prev, name }))}
+						onChangeText={setName}
 						autoCapitalize="words"
 						autoCorrect={false}
 					/>
-					<FormInlineTextRow
+					<HandicapField
 						label={t.setup.playerHandicap}
-						accessibilityLabel={t.setup.handicapIndex}
-						value={draft.index}
-						placeholder="–"
-						// Not decimal-pad: it has no "+" for a plus handicap.
-						keyboardType="numbers-and-punctuation"
-						autoCorrect={false}
-						spellCheck={false}
-						returnKeyType="done"
-						onChangeText={(index) => setDraft((prev) => ({ ...prev, index }))}
+						value={handicap}
+						onChange={setHandicap}
 						onSubmitEditing={onDone}
 					/>
 				</FormSection>

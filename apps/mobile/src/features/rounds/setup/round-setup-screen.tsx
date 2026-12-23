@@ -21,7 +21,7 @@ import { api, type Id } from "../../../convex/api";
 import { useLiveQuery, useQuery } from "../../../convex/query-cache";
 import { useSubmit } from "../../../convex/use-submit";
 import { haptics } from "../../../feedback/haptics";
-import { fmt, plural, useI18n } from "../../../i18n";
+import { dateLocale, fmt, plural, useI18n } from "../../../i18n";
 import { metrics, spacing, useTokens } from "../../../theme";
 import { ChoiceChip, ChoiceGrid, ChoiceTile } from "../../../ui/choice-tile";
 import { EmptyState } from "../../../ui/empty-state";
@@ -135,6 +135,7 @@ function RoundSetupForm({
 	const options = useFormatOptions();
 	const [ownerIndex, setOwnerIndex] = useState<string | null>(null);
 	const [guests, setGuests] = useState<GuestDraft[]>([]);
+	const recentGuests = useQuery(api.rounds.recentGuests);
 	const submit = useSubmit();
 	const { setEdit } = usePlayerEditor();
 	// A later visit to the sheet must not edit players of a closed setup.
@@ -320,6 +321,26 @@ function RoundSetupForm({
 				setGuests((prev) => [...prev, { key: Date.now(), ...draft }]),
 		});
 		router.navigate("/setup-player");
+	}
+
+	// Earlier guests not in this setup yet, to add with one tap (APP-1247).
+	const taken = new Set(guests.map((g) => g.name.trim().toLowerCase()));
+	const offered = (recentGuests ?? []).filter(
+		(g) => !taken.has(g.name.toLowerCase()),
+	);
+
+	function addRecentGuest(guest: (typeof offered)[number]) {
+		setGuests((prev) => [
+			...prev,
+			{
+				key: Date.now(),
+				name: guest.name,
+				index:
+					guest.handicapIndex === null
+						? ""
+						: numbers.handicap(guest.handicapIndex),
+			},
+		]);
 	}
 
 	function openHandicapTable() {
@@ -586,6 +607,37 @@ function RoundSetupForm({
 						/>
 					) : null}
 				</InsetList>
+				{players.length < MAX_PLAYERS && offered.length > 0 ? (
+					<InsetList header={t.setup.recentGuests}>
+						{offered.map((guest) => {
+							// The stored index, not a playing handicap: the tee may change.
+							const index =
+								guest.handicapIndex === null
+									? t.setup.noIndex
+									: fmt(t.setup.index, {
+											index: numbers.handicap(guest.handicapIndex),
+										});
+							const lastUsed = fmt(t.setup.lastUsed, {
+								date: new Date(guest.lastUsed).toLocaleDateString(
+									dateLocale(locale),
+									{ day: "numeric", month: "short" },
+								),
+							});
+							return (
+								<InsetRow
+									key={guest.name}
+									leading={{ initial: playerInitial(guest.name) }}
+									title={guest.name}
+									secondary={`${index} · ${lastUsed}`}
+									accessibilityHint={fmt(t.setup.addRecentGuest, {
+										name: guest.name,
+									})}
+									onPress={() => addRecentGuest(guest)}
+								/>
+							);
+						})}
+					</InsetList>
+				) : null}
 			</SetupSection>
 
 			{submit.error ? (

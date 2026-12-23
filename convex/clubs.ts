@@ -1,3 +1,4 @@
+import { BAG_PRESET_SIZES, bagPreset } from "@fairway/core/club-suggest";
 import {
 	type PaginationOptions,
 	paginationOptsValidator,
@@ -148,6 +149,41 @@ export const create = mutation({
 		});
 		await record(ctx, userId, clubId, carryMeters, totalMeters);
 		return clubId;
+	},
+});
+
+/**
+ * Add a starter bag from the first run (APP-1247) in one transaction. A club
+ * whose name is already in the bag (any case) is skipped; the rest go after
+ * the existing clubs, longest first. Returns how many were added.
+ */
+export const createPreset = mutation({
+	args: {
+		size: v.union(...BAG_PRESET_SIZES.map((n) => v.literal(n))),
+	},
+	returns: v.number(),
+	handler: async (ctx, { size }) => {
+		const userId = await getUserId(ctx);
+		const existing = await ctx.db
+			.query("clubs")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.collect();
+		const names = new Set(existing.map((c) => c.name.trim().toLowerCase()));
+		let sortOrder =
+			existing.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
+		const added = bagPreset(size).filter(
+			(club) => !names.has(club.name.toLowerCase()),
+		);
+		for (const { name, carryMeters } of added) {
+			const clubId = await ctx.db.insert("clubs", {
+				userId,
+				name,
+				carryMeters,
+				sortOrder: sortOrder++,
+			});
+			await record(ctx, userId, clubId, carryMeters, undefined);
+		}
+		return added.length;
 	},
 });
 

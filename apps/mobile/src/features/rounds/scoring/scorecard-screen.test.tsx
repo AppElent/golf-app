@@ -13,6 +13,8 @@ const mockAbandon = jest.fn(
 );
 const mockConfirm = jest.fn(async (_options: unknown) => true);
 const mockEndSimulation = jest.fn();
+const mockFinishRound = jest.fn(async () => true);
+let mockCanFinish = true;
 let mockActive: ActiveRound | null;
 
 // The Lock Screen's hole card, left by an earlier launch.
@@ -31,7 +33,8 @@ jest.mock("./use-finish-round", () => ({
 		pending: false,
 		error: null,
 		label: () => "Finish round",
-		canFinish: () => true,
+		canFinish: () => mockCanFinish,
+		finishRound: mockFinishRound,
 	}),
 }));
 jest.mock("../../simulation/mode/use-end-simulation", () => ({
@@ -120,6 +123,53 @@ async function startAbandon() {
 beforeEach(() => {
 	jest.clearAllMocks();
 	mockConfirm.mockResolvedValue(true);
+	mockCanFinish = true;
+});
+
+describe("ScorecardScreen opened by the open-round reminder (APP-2062)", () => {
+	async function openFromReminder(roundId = "round") {
+		await renderRouter(
+			{
+				_layout: () => (
+					<AppearanceProvider>
+						<LocaleProvider>
+							<Stack />
+						</LocaleProvider>
+					</AppearanceProvider>
+				),
+				index: () => <Text>Home</Text>,
+				scorecard: ScorecardScreen,
+			},
+			{ initialUrl: `/scorecard?finish=${roundId}` },
+		);
+	}
+
+	it("opens the finish dialog for that round once", async () => {
+		mockActive = round(false);
+		await openFromReminder();
+		expect(mockFinishRound).toHaveBeenCalledTimes(1);
+		expect(mockFinishRound).toHaveBeenCalledWith(
+			mockActive,
+			mockActive?.scores,
+		);
+		expect(screen).toHavePathname("/scorecard");
+	});
+
+	it.each([
+		["another round is open", () => round(false), "round_old"],
+		["a practice round is open", () => round(true), "round"],
+		["no hole can be finished", () => round(false), "round"],
+	])("shows the scorecard alone when %s", async (what, make, roundId) => {
+		mockActive = make();
+		mockCanFinish = what !== "no hole can be finished";
+		await openFromReminder(roundId);
+		expect(mockFinishRound).not.toHaveBeenCalled();
+	});
+
+	it("never opens it without the reminder", async () => {
+		await openScorecard();
+		expect(mockFinishRound).not.toHaveBeenCalled();
+	});
 });
 
 describe("ScorecardScreen while the round is being abandoned (APP-1489)", () => {

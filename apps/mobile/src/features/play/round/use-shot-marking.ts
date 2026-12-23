@@ -6,6 +6,7 @@ import { useQuery } from "../../../convex/query-cache";
 import { haptics } from "../../../feedback/haptics";
 import { useI18n } from "../../../i18n";
 import { useToast } from "../../../ui/toast";
+import { traceShot } from "../../location/trace/trace-recorder";
 import { useHoleState } from "./use-hole-state";
 
 /**
@@ -54,9 +55,11 @@ export function useShotMarking({
 			return false;
 		}
 		setMarking(true);
+		const traced = traceShot(fix, holeIndex);
 		try {
 			const shotId = await markShot({ roundId, holeIndex, position: fix });
 			haptics.saveConfirmed();
+			traced?.();
 			setPendingShot(shotId);
 			// A slow ack can land after play moved on: this aim was for the old hole.
 			const stillOnHole = holeInPlay.current === holeKey;

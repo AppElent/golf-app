@@ -384,6 +384,52 @@ export const lastTee = query({
 	},
 });
 
+/** How many earlier guests round setup offers (APP-1247). */
+const RECENT_GUESTS = 5;
+/** How many of the latest rounds `recentGuests` looks through. */
+const GUEST_ROUNDS = 50;
+/** The name setup gives a guest left unnamed ("Guest 2", "Gast 2"). */
+const UNNAMED_GUEST = /^(guest|gast) \d+$/;
+
+/**
+ * Guests of the user's latest real rounds, newest first, one per name (any
+ * case): the name as last written, the index they last played off (`null`
+ * without one) and when. For round setup to add them again with one tap.
+ */
+export const recentGuests = query({
+	args: {},
+	handler: async (ctx) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return [];
+		const rounds = await ctx.db
+			.query("rounds")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.order("desc")
+			.filter((q) => q.neq(q.field("simulated"), true))
+			.take(GUEST_ROUNDS);
+		const seen = new Set<string>();
+		const guests: {
+			name: string;
+			handicapIndex: number | null;
+			lastUsed: number;
+		}[] = [];
+		for (const round of rounds) {
+			for (const player of round.players.slice(1)) {
+				const key = player.name.trim().toLowerCase();
+				if (key === "" || UNNAMED_GUEST.test(key) || seen.has(key)) continue;
+				seen.add(key);
+				guests.push({
+					name: player.name.trim(),
+					handicapIndex: player.handicapIndex ?? null,
+					lastUsed: round.startedAt,
+				});
+				if (guests.length === RECENT_GUESTS) return guests;
+			}
+		}
+		return guests;
+	},
+});
+
 /** The user's active round, assembled for the scorecard/play screens. */
 export const active = query({
 	args: {},

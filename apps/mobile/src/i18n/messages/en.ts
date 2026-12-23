@@ -12,7 +12,14 @@ import { clubsEn, profileEn, roundsEn, statsEn } from "./history";
 import { leakEn } from "./leak";
 import { playEn } from "./play";
 import { handicapTableEn, scorecardEn, scoreEn } from "./score";
-import { coursesEn, homeEn, setupEn, simulatorEn, suggestEn } from "./start";
+import {
+	coursesEn,
+	firstRunEn,
+	homeEn,
+	setupEn,
+	simulatorEn,
+	suggestEn,
+} from "./start";
 import { whatsNewEn } from "./whats-new";
 
 export const en = {
@@ -24,6 +31,7 @@ export const en = {
 	resetPassword: resetPasswordEn,
 	authErrors: authErrorsEn,
 	home: homeEn,
+	firstRun: firstRunEn,
 	courses: coursesEn,
 	setup: setupEn,
 	suggest: suggestEn,

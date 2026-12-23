@@ -35,6 +35,7 @@ export function PlayTopBar({
 	lockedGps,
 	notice,
 	offline = false,
+	onClosed,
 }: {
 	top: number;
 	holeNumber: string | number;
@@ -53,6 +54,8 @@ export function PlayTopBar({
 	notice: PlayNotice | null;
 	/** No close or scorecard: the offline fallback has nowhere else to go. */
 	offline?: boolean;
+	/** Runs once Play has closed through its close button. */
+	onClosed?: () => void;
 }) {
 	const { t, numbers } = useI18n();
 	const router = useRouter();
@@ -101,7 +104,10 @@ export function PlayTopBar({
 					<HudButton
 						symbol={{ ios: "xmark", android: "close" }}
 						label={t.play.close}
-						onPress={() => router.back()}
+						onPress={() => {
+							router.back();
+							onClosed?.();
+						}}
 					/>
 				</View>
 			)}

@@ -167,7 +167,8 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["mobile"],
 		reason: WEB_RETIRED,
-		routes: { mobile: ["(app)/(tabs)/(home)/index"] },
+		// Home and its first run (APP-1247).
+		routes: { mobile: ["(app)/(tabs)/(home)/index", "(app)/first-run"] },
 	},
 	{
 		id: "round-setup",
@@ -214,6 +215,15 @@ export const FEATURES = defineFeatures([
 		platforms: ["mobile"],
 		reason:
 			"Background location and the lock-screen hole view during a round need the native app.",
+		routes: {},
+	},
+	{
+		id: "open-round-reminder",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason:
+			"A local notification four hours after the last saved hole of a round left open (APP-2062) needs the native app.",
 		routes: {},
 	},
 	{

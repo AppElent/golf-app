@@ -21,6 +21,7 @@ import {
 import { OfflineBanner } from "../../src/convex/offline-banner";
 import { AppQueryCacheProvider } from "../../src/convex/query-cache";
 import { KeepOfflineRound } from "../../src/features/play/offline/keep-offline-round";
+import { RoundReminderBridge } from "../../src/features/rounds/reminder/round-reminder-bridge";
 import { PlayerEditorProvider } from "../../src/features/rounds/setup/player-editor-provider";
 import { SimulationModeProvider } from "../../src/features/simulation/mode/simulation-mode-provider";
 import { WatchRoundBridge } from "../../src/features/watch/round/watch-round-bridge";
@@ -146,6 +147,14 @@ export default function AppLayout() {
 											options={{ presentation: "modal" }}
 										/>
 										<Stack.Screen
+											name="first-run"
+											options={{
+												headerShown: false,
+												presentation: "fullScreenModal",
+												gestureEnabled: false,
+											}}
+										/>
+										<Stack.Screen
 											name="whats-new-release"
 											options={{ presentation: "modal" }}
 										/>
@@ -153,6 +162,7 @@ export default function AppLayout() {
 									<ResumePlayAfterOffline />
 									<KeepOfflineRound />
 									<WatchRoundBridge />
+									<RoundReminderBridge />
 								</View>
 							</PlayerEditorProvider>
 						</SimulationModeProvider>

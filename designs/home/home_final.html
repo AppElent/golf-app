@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home en eerste start · APP-1247 · Definitief</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:12px;font:16px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:#d9ddd5}
+main{max-width:390px;margin:auto}nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}select{font:inherit;font-size:14px;max-width:100%}
+article{--bg:#f3f4ef;--s:#fff;--s2:#e7ebe3;--t:#16241c;--m:#506157;--f:#7a857c;--g:#1a7348;--on:#fff;--line:#1a201522;--dim:rgba(26,115,72,.12);--birdie:#b9e3c7;--onb:#0c3a21;--other:#8b958c;
+ background:var(--bg);color:var(--t);height:844px;border-radius:44px;overflow:hidden;position:relative;display:flex;flex-direction:column;font-variant-numeric:tabular-nums;box-shadow:0 0 0 10px #111}
+article.dark{--bg:#08130d;--s:#11201a;--s2:#1a2c23;--t:#f1f5f0;--m:#9aaa9f;--f:#919789;--g:#3fbf7a;--on:#06110b;--line:#ffffff24;--dim:rgba(63,191,122,.14);--birdie:#1d5236;--onb:#d6f4e2;--other:#6d7b72}
+.status{display:flex;justify-content:space-between;font-size:15px;font-weight:650;padding:18px 32px 6px;flex:none}
+.scroll{flex:1;overflow:hidden;padding:0 16px}
+h1{font-size:34px;letter-spacing:-.6px;margin:6px 4px 12px}
+.hdr{font-size:13px;color:var(--m);margin:16px 16px 6px;display:flex;justify-content:space-between}.hdr a{color:var(--g);text-decoration:none}
+.card{background:var(--s);border-radius:14px;overflow:hidden}
+.next{background:var(--g);color:var(--on);border-radius:18px;padding:14px 16px;display:flex;align-items:center;gap:12px}
+.next .txt{flex:1;display:grid;gap:2px}.next small{opacity:.85;font-size:13px;font-weight:600}.next b{font-size:20px}.next span{font-size:13px}
+.next .go{font-weight:650;font-size:16px;white-space:nowrap}
+.ghost{display:block;text-align:center;color:var(--g);font-weight:600;padding:12px;margin-top:6px}
+.row{display:flex;align-items:center;gap:12px;padding:11px 16px;min-height:44px}.row+.row{border-top:1px solid var(--line)}
+.row .ico{width:28px;height:28px;border-radius:7px;background:var(--dim);color:var(--g);display:grid;place-items:center;font-size:15px;flex:none}
+.row .lbl{flex:1}.row .lbl small{display:block;color:var(--m);font-size:13px}.chev{color:var(--f)}
+.figs{display:grid;grid-template-columns:repeat(4,1fr);padding:4px 8px 12px}.figs div{display:grid;gap:2px;text-align:center}
+.figs b{font-size:22px}.figs small{font-size:12px;color:var(--m)}
+.best{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--birdie);color:var(--onb);font-size:16px;font-weight:700;margin:auto}
+.hcp{display:flex;align-items:flex-end;gap:12px;padding:12px 16px}
+.hcp .big{font-size:44px;font-weight:700;line-height:1}.hcp .side{flex:1;display:grid;gap:3px;font-size:13px;color:var(--m)}
+svg.trend{width:120px;height:44px;flex:none}
+.tabs{flex:none;height:83px;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding-top:8px;font-size:10px;color:var(--f);background:var(--bg)}.tabs .on{color:var(--g)}.tabs div{display:grid;justify-items:center;gap:3px}.tabs i{font-style:normal;font-size:22px}
+/* first run */
+.fr{flex:1;display:flex;flex-direction:column;padding:0 20px}
+.frbar{display:flex;justify-content:space-between;align-items:center;padding:6px 0 8px;font-size:16px}.frbar a{color:var(--g)}
+.dots{display:flex;gap:6px}.dots i{width:8px;height:8px;border-radius:4px;background:var(--line)}.dots i.on{background:var(--g);width:22px}
+.fr h2{font-size:28px;margin:18px 0 6px;letter-spacing:-.4px}.fr p{color:var(--m);margin:0 0 18px;line-height:1.4;font-size:15px}
+.hfield{display:flex;align-items:center;gap:10px;background:var(--s);border-radius:14px;padding:10px 12px}
+.sign{display:grid;grid-template-columns:1fr 1fr;background:var(--s2);border-radius:9px;padding:2px;flex:none}.sign span{padding:7px 12px;border-radius:7px;font-weight:600;font-size:15px;text-align:center}.sign .on{background:var(--s);box-shadow:0 1px 2px #0002}
+.hfield .val{flex:1;text-align:right;font-size:40px;font-weight:700}.caret{display:inline-block;width:2px;height:36px;background:var(--g);vertical-align:-4px;margin-left:2px}
+.foot{font-size:13px;color:var(--m);margin:8px 4px}
+.err{font-size:13px;color:#b42332;margin:8px 4px}.dark .err{color:#ff6b6b}
+.spacer{flex:1}
+.primary{background:var(--g);color:var(--on);border-radius:26px;text-align:center;padding:15px;font-weight:650;margin:10px 0 4px}.primary.off{opacity:.45}
+.kb{flex:none;background:var(--s2);padding:8px 6px 30px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.kb span{background:var(--s);border-radius:6px;text-align:center;padding:11px 0;font-size:22px}.kb span.x{background:none}
+.search{display:flex;gap:8px;align-items:center;background:var(--s2);border-radius:10px;padding:9px 10px;color:var(--f);margin-bottom:12px}
+.radio{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--f);flex:none}.radio.on{border:none;background:var(--g);color:var(--on);display:grid;place-items:center;font-size:13px}
+.tiles{display:grid;gap:10px}.tile{background:var(--s);border-radius:14px;padding:12px 14px;border:2px solid transparent;display:flex;gap:12px;align-items:center}.tile.on{border-color:var(--g)}
+.tile b{font-size:30px;width:44px;text-align:center}.tile div{flex:1}.tile small{display:block;color:var(--m);font-size:13px;margin-top:2px;line-height:1.35}
+details{margin:12px 0;font-size:14px;line-height:1.45}summary{cursor:pointer}
+</style>
+<main><nav><select id="scene" aria-label="Situatie"></select><select id="theme" aria-label="Thema"><option value="">Licht</option><option value="dark">Donker</option></select><select id="lang" aria-label="Taal"><option value="nl">Nederlands</option><option value="en">English</option></select></nav>
+<article id="phone"></article>
+<details open><summary>Beslissingen</summary>
+Goedgekeurd door de owner op 23 december 2026 onder RUNBOOK § Decisions (geen keuze tussen twee moeilijk terug te draaien richtingen). Bouwen vanuit <a href="home_final.md">home_final.md</a>.
+<ul><li>Volgorde Home: (checklist) → Volgende → Laatste ronde → Handicap. De lijst met recente rondes gaat weg: de tab Rondes en "Alle rondes" in de kop van Laatste ronde dragen die.</li>
+<li>Volgende: actieve ronde → Verder. Anders de baan waar je nu bent (≤ 2 km, alleen als locatie al is toegestaan), anders de thuisbaan, anders "Kies een baan". Hetzelfde als de bovenste baan in de baankiezer.</li>
+<li>Eerste start alleen zonder handicap óf zonder clubs, zonder actieve ronde, en één keer per telefoon (lokale voorkeur). Geen schemawijziging.</li>
+<li>Handicapveld: decimale toetsen plus een tekenkeuze Gewoon / Plus. "+1,2" plakken zet Plus aan en bewaart −1,2.</li>
+<li>Tas: 7, 13 of 14 clubs met afstanden, zonder putter (Fairway rekent alleen clubs met een afstand). Bestaande namen worden overgeslagen.</li></ul>
+Bronnen: bestaande Home (<code>home-summary-screen.tsx</code>), <a href="../rounds/round-detail_final.md">Rondedetail</a> voor beste hole en score-vulling, <a href="../stats/trend_final.md">Handicaptrend</a> voor de differentiaallijn, baankiezer voor de zoeklijst.</details></main>
+<script>
+const T={nl:{home:'Home',next:'Volgende ronde',startOn:'Start op',home2:'Thuisbaan',here:'Je bent hier',resume:'Verder',inProgress:'Ronde bezig',holeOf:'Hole 7 · 6 van 18 gespeeld',newRound:'Nieuwe ronde',pick:'Kies een baan',pickHint:'Zoek een baan om te beginnen',last:'Laatste ronde',all:'Alle rondes',score:'Score',points:'Punten',diff:'Differentiaal',best:'Beste hole',hcp:'Handicap',would:'Zou 14,8 zijn',counted:'uit 20 rondes',edit:'Wijzig',noRounds:'Nog geen rondes',noRoundsHint:'Je laatste ronde komt hier.',unset:'Niet ingesteld',finish:'Maak Fairway af',ckH:'Vul je handicap in',ckC:'Kies je thuisbaan',ckB:'Vul je tas',ckHint:'In Profiel',skip:'Overslaan',step:'van 3',q1:'Wat is je handicap?',p1:'Voor je speelhandicap en netto scores. Je kunt het later wijzigen in Profiel.',normal:'Gewoon',plus:'Plus',f1:'Een plushandicap, zoals +1,2, kies je met Plus.',bad:'Vul een handicap in tussen +10 en 54.',nextB:'Volgende',q2:'Waar speel je meestal?',p2:'Je thuisbaan staat bovenaan als je een ronde start.',searchP:'Zoek een baan',q3:'Hoeveel clubs heb je?',p3:'Fairway geeft clubadvies op basis van je afstanden. Pas ze aan in Mijn tas.',half:'Halve set',halfL:'Driver, hout 5, hybride 5, ijzer 7 en 9, PW, SW',std:'Gewone tas',stdL:'Driver, hout 3 en 5, hybride 4, ijzer 5–9, PW, GW, SW, LW',full:'Volle tas',fullL:'Zoals 13, met ijzer 4 erbij',done:'Klaar',putter:'Zonder putter: die heeft geen afstand.',tabs:['Home','Rondes','Statistieken','Profiel'],date:'zo 21 dec',update:'Update klaar',upHint:'Tik om Fairway te herstarten'},
+en:{home:'Home',next:'Next round',startOn:'Start at',home2:'Home course',here:'You are here',resume:'Resume',inProgress:'Round in progress',holeOf:'Hole 7 · 6 of 18 played',newRound:'New round',pick:'Choose a course',pickHint:'Search for a course to start',last:'Last round',all:'All rounds',score:'Score',points:'Points',diff:'Differential',best:'Best hole',hcp:'Handicap',would:'Would be 14.8',counted:'from 20 rounds',edit:'Edit',noRounds:'No rounds yet',noRoundsHint:'Your last round shows here.',unset:'Not set',finish:'Finish setting up',ckH:'Add your handicap',ckC:'Choose your home course',ckB:'Fill your bag',ckHint:'In Profile',skip:'Skip',step:'of 3',q1:'What is your handicap?',p1:'For your playing handicap and net scores. You can change it later in Profile.',normal:'Regular',plus:'Plus',f1:'Choose Plus for a plus handicap, such as +1.2.',bad:'Enter a handicap from +10 to 54.',nextB:'Next',q2:'Where do you usually play?',p2:'Your home course comes first when you start a round.',searchP:'Search courses',q3:'How many clubs do you carry?',p3:'Fairway suggests clubs from your distances. Adjust them in My bag.',half:'Half set',halfL:'Driver, 5 wood, 5 hybrid, 7 and 9 iron, PW, SW',std:'Standard bag',stdL:'Driver, 3 and 5 wood, 4 hybrid, 5–9 iron, PW, GW, SW, LW',full:'Full bag',fullL:'As 13, plus a 4 iron',done:'Done',putter:'No putter: it has no distance.',tabs:['Home','Rounds','Stats','Profile'],date:'Sun 21 Dec',update:'Update ready',upHint:'Tap to restart Fairway'}}
+const scenes=[['home','Home: thuisbaan, laatste ronde'],['here','Home: op de baan (locatie toegestaan)'],['active','Home: ronde bezig'],['check','Home: eerste start overgeslagen'],['empty','Home: nieuw, geen baan'],['update','Home: update klaar'],['h1','Eerste start 1: handicap'],['h1plus','Eerste start 1: plushandicap'],['h1bad','Eerste start 1: ongeldig'],['c2','Eerste start 2: thuisbaan'],['b3','Eerste start 3: tas']]
+const $=s=>document.querySelector(s),phone=$('#phone'),scene=$('#scene')
+scene.innerHTML=scenes.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')
+const q=new URLSearchParams(location.search);if(q.get('s'))scene.value=q.get('s');if(q.get('t'))$('#theme').value=q.get('t');if(q.get('l'))$('#lang').value=q.get('l')
+const status='<div class="status"><span>9:41</span><span>●●● ▮</span></div>'
+const tabs=t=>`<div class="tabs">${t.tabs.map((x,i)=>`<div class="${i?'':'on'}"><i>${['⌂','≡','▤','◉'][i]}</i>${x}</div>`).join('')}</div>`
+const trend=`<svg class="trend" viewBox="0 0 120 44" role="img" aria-label="trend"><polyline fill="none" stroke="var(--other)" stroke-width="1.5" points="4,14 16,22 28,10 40,26 52,18 64,30 76,20 88,28 100,24 112,34"/>${[[4,14],[16,22],[28,10],[40,26],[52,18],[64,30],[76,20],[88,28],[100,24]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.5" fill="var(--other)"/>`).join('')}<circle cx="112" cy="34" r="4" fill="var(--g)"/></svg>`
+function home(t,s){
+ const nl=$('#lang').value==='nl'
+ let h=status+'<div class="scroll"><h1>'+t.home+'</h1>'
+ if(s==='update')h+=`<div class="card"><div class="row"><span class="ico">↓</span><span class="lbl">${t.update}<small>${t.upHint}</small></span></div></div><div style="height:12px"></div>`
+ if(s==='check')h+=`<div class="hdr">${t.finish}</div><div class="card">${[[t.ckH,'±'],[t.ckC,'⚑']].map(([l,i])=>`<div class="row"><span class="ico">${i}</span><span class="lbl">${l}</span><span class="chev">›</span></div>`).join('')}</div><div style="height:12px"></div>`
+ if(s==='active')h+=`<div class="next"><div class="txt"><small>${t.inProgress}</small><b>De Pan</b><span>${t.holeOf}</span></div><span class="go">${t.resume} ›</span></div><span class="ghost">${t.newRound}</span>`
+ else if(s==='empty')h+=`<div class="next"><div class="txt"><small>${t.next}</small><b>${t.pick}</b><span>${t.pickHint}</span></div><span class="go">›</span></div>`
+ else h+=`<div class="next"><div class="txt"><small>${t.next}</small><b>${t.startOn} ${s==='here'?'Golfclub Zeewolde':'De Pan'}</b><span>${s==='here'?t.here:t.home2}</span></div><span class="go">›</span></div>`
+ if(s==='empty'||s==='check')h+=`<div class="hdr">${t.last}</div><div class="card"><div class="row"><span class="lbl">${t.noRounds}<small>${t.noRoundsHint}</small></span></div></div>`
+ else h+=`<div class="hdr"><span>${t.last}</span><a>${t.all}</a></div><div class="card"><div class="row"><span class="lbl">De Pan<small>${t.date} · ${nl?'Wit':'White'}</small></span><span class="chev">›</span></div><div class="figs"><div><b>86</b><small>${t.score} +14</small></div><div><b>34</b><small>${t.points}</small></div><div><b>${nl?'14,2':'14.2'}</b><small>${t.diff}</small></div><div><span class="best">3</span><small>${t.best} 7</small></div></div></div>`
+ const unset=s==='empty'||s==='check'
+ h+=`<div class="hdr">${t.hcp}</div><div class="card"><div class="hcp">${unset?`<span class="big" style="font-size:28px">${t.unset}</span><span class="side"></span>`:`<span class="big">${nl?'15,4':'15.4'}</span><span class="side"><span>${t.would}</span><span>${t.counted}</span></span>${trend}`}</div></div>`
+ return h+'</div>'+tabs(t)
+}
+const kb='<div class="kb">'+'1 2 3 4 5 6 7 8 9 , 0 ⌫'.split(' ').map(k=>`<span${k===','?' class="x"':''}>${k}</span>`).join('')+'</div>'
+function bar(t,n){return `<div class="frbar"><span class="dots">${[1,2,3].map(i=>`<i class="${i===n?'on':''}"></i>`).join('')}</span><span style="color:var(--m);font-size:14px">${n} ${t.step}</span><a>${t.skip}</a></div>`}
+function first(t,s){
+ const nl=$('#lang').value==='nl'
+ if(s.startsWith('h1')){const plus=s==='h1plus',bad=s==='h1bad';const v=bad?'60':plus?(nl?'1,2':'1.2'):(nl?'15,4':'15.4')
+  return status+`<div class="fr">${bar(t,1)}<h2>${t.q1}</h2><p>${t.p1}</p><div class="hfield"><span class="sign"><span class="${plus?'':'on'}">${t.normal}</span><span class="${plus?'on':''}">+ ${t.plus}</span></span><span class="val">${plus?'+':''}${v}<span class="caret"></span></span></div>${bad?`<div class="err">${t.bad}</div>`:`<div class="foot">${t.f1}</div>`}<div class="spacer"></div><div class="primary ${bad?'off':''}">${t.nextB}</div></div>`+kb}
+ if(s==='c2')return status+`<div class="fr">${bar(t,2)}<h2>${t.q2}</h2><p>${t.p2}</p><div class="search">⌕ <span style="color:var(--t)">pan</span></div><div class="card">${[['De Pan','Bosch en Duin',1],['De Pan – Lus Duin','Bosch en Duin',0],['Panbos','Zeist',0]].map(([n,c,on])=>`<div class="row"><span class="lbl">${n}<small>${c}</small></span><span class="radio ${on?'on':''}">${on?'✓':''}</span></div>`).join('')}</div><div class="spacer"></div><div class="primary">${t.nextB}</div><div style="height:30px"></div></div>`
+ return status+`<div class="fr">${bar(t,3)}<h2>${t.q3}</h2><p>${t.p3}</p><div class="tiles">${[[7,t.half,t.halfL],[13,t.std,t.stdL],[14,t.full,t.fullL]].map(([n,l,d],i)=>`<div class="tile ${i===1?'on':''}"><b>${n}</b><div>${l}<small>${d}</small></div><span class="radio ${i===1?'on':''}">${i===1?'✓':''}</span></div>`).join('')}</div><div class="foot">${t.putter}</div><div class="spacer"></div><div class="primary">${t.done}</div><div style="height:30px"></div></div>`
+}
+function draw(){const t=T[$('#lang').value],s=scene.value;phone.className=$('#theme').value;phone.innerHTML=/^(h1|c2|b3)/.test(s)?first(t,s):home(t,s)}
+for(const el of [scene,$('#theme'),$('#lang')])el.onchange=draw
+draw()
+</script>

@@ -16,6 +16,8 @@ import { useConfirm } from "../../../ui/confirm-dialog";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
+import { forgetTraces } from "../../location/trace/trace-recorder";
+import { forgetRoundReminder } from "../../rounds/reminder/round-reminder";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import {
 	type DeletionChoice,
@@ -74,6 +76,8 @@ export function DeleteAccountScreen() {
 			clearLocalCopy: () => {
 				clearLastKnown();
 				clearWatchRound();
+				forgetRoundReminder();
+				forgetTraces();
 			},
 			signOut: async () => {
 				// Another account signed in while the last batch ran: leave it be.

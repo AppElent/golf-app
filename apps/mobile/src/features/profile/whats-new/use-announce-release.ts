@@ -24,12 +24,13 @@ export function resetAnnounceForTests() {
 	checked = false;
 }
 
-export function useAnnounceRelease() {
+/** `enabled: false` holds it back while another sheet may open over Home. */
+export function useAnnounceRelease(enabled = true) {
 	const focused = useIsFocused();
 	const router = useRouter();
 
 	useEffect(() => {
-		if (!focused || checked) return;
+		if (!enabled || !focused || checked) return;
 		let live = true;
 		void loadWhatsNew().then((feed) => {
 			if (!live || checked || !feed) return;
@@ -50,5 +51,5 @@ export function useAnnounceRelease() {
 		return () => {
 			live = false;
 		};
-	}, [focused, router]);
+	}, [enabled, focused, router]);
 }
