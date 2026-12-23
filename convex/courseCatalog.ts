@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
+	internalQuery,
 	type MutationCtx,
 } from "./_generated/server";
 import {
@@ -56,9 +57,51 @@ export const resolveSuggestion = internalMutation({
  * (scripts/course-data/sync.mjs), never this function alone after a geometry
  * change. PR previews run it through `seedPreview:seedPreview`.
  */
-export const sync = internalAction({
+/**
+ * The catalog hash recorded by the last completed `courseCatalog:sync`, or
+ * null when no synced catalog course carries one yet. Checks the last entry
+ * in `CATALOG` (written last by `sync`) so an interrupted sync never looks
+ * complete. Reads a single course document so `scripts/course-data/sync.mjs`
+ * can skip unchanged deploys.
+ */
+export const catalogHash = internalQuery({
 	args: {},
-	handler: async (ctx): Promise<SyncResult[]> => {
+	handler: async (ctx): Promise<string | null> => {
+		const last = CATALOG.at(-1);
+		if (!last) return null;
+		const course = await ctx.db
+			.query("courses")
+			.withIndex("by_catalog_key", (q) => q.eq("catalogKey", last.key))
+			.unique();
+		return course?.catalogHash ?? null;
+	},
+});
+
+/**
+ * Records or clears the completion hash on the last catalog course.
+ * Clearing it before `sync` begins ensures a failed sync never leaves an
+ * earlier hash looking current on rollback.
+ */
+export const setCatalogHash = internalMutation({
+	args: { catalogHash: v.optional(v.string()) },
+	handler: async (ctx, { catalogHash }) => {
+		const last = CATALOG.at(-1);
+		if (!last) return;
+		const course = await ctx.db
+			.query("courses")
+			.withIndex("by_catalog_key", (q) => q.eq("catalogKey", last.key))
+			.unique();
+		if (!course || course.catalogHash === catalogHash) return;
+		await ctx.db.patch(course._id, { catalogHash });
+	},
+});
+
+export const sync = internalAction({
+	args: { catalogHash: v.optional(v.string()) },
+	handler: async (ctx, { catalogHash }): Promise<SyncResult[]> => {
+		await ctx.runMutation(internal.courseCatalog.setCatalogHash, {
+			catalogHash: undefined,
+		});
 		const results: SyncResult[] = [];
 		// Relations whose legacy course a catalog course already adopted, in
 		// CATALOG order, so only the first course per relation adopts.
@@ -72,6 +115,11 @@ export const sync = internalAction({
 				adopted.push(entry.osmRelationId);
 			}
 			results.push({ key: entry.key, courseId, created });
+		}
+		if (catalogHash !== undefined) {
+			await ctx.runMutation(internal.courseCatalog.setCatalogHash, {
+				catalogHash,
+			});
 		}
 		return results;
 	},
@@ -113,7 +161,10 @@ const catalogCourse = v.object({
  * step instead of wiping the course's map.
  */
 export const syncCourse = internalMutation({
-	args: { entry: catalogCourse, adopted: v.array(v.number()) },
+	args: {
+		entry: catalogCourse,
+		adopted: v.array(v.number()),
+	},
 	handler: async (ctx, { entry, adopted }) => {
 		const geometry = await sourceGeometry(ctx, entry);
 		const { courseId, created } = await upsertCourse(
@@ -123,7 +174,7 @@ export const syncCourse = internalMutation({
 			new Set(adopted),
 		);
 		await syncTees(ctx, courseId, entry);
-		await syncHoles(ctx, courseId, entry);
+		await syncHoles(ctx, courseId, entry, geometry);
 		await syncGeometry(ctx, courseId, geometry);
 		return { courseId, created };
 	},
@@ -187,7 +238,9 @@ async function upsertCourse(
 			.first();
 	}
 	if (existing) {
-		await ctx.db.patch(existing._id, fields);
+		if (!matchesFields(existing, fields)) {
+			await ctx.db.patch(existing._id, fields);
+		}
 		return { courseId: existing._id, created: false };
 	}
 	return { courseId: await ctx.db.insert("courses", fields), created: true };
@@ -205,8 +258,11 @@ async function syncTees(
 	for (const tee of entry.tees) {
 		const match = current.find((t) => t.name === tee.name);
 		const fields = { courseId, ...tee, retired: undefined };
-		if (match) await ctx.db.patch(match._id, fields);
-		else await ctx.db.insert("tees", fields);
+		if (match) {
+			if (!matchesFields(match, fields)) await ctx.db.patch(match._id, fields);
+		} else {
+			await ctx.db.insert("tees", fields);
+		}
 	}
 	const wanted = new Set(entry.tees.map((t) => t.name));
 	for (const tee of current) {
@@ -225,16 +281,32 @@ async function syncHoles(
 	ctx: MutationCtx,
 	courseId: Id<"courses">,
 	entry: CatalogCourse,
+	geometry: readonly CatalogHoleGeometry[],
 ) {
 	const current = await ctx.db
 		.query("holes")
 		.withIndex("by_course", (q) => q.eq("courseId", courseId))
 		.collect();
+	const greenCentroids = new Map(
+		geometry.flatMap((g) =>
+			g.greens[0]?.length
+				? [[g.ref, polygonCentroid(g.greens[0])] as const]
+				: [],
+		),
+	);
 	for (const hole of entry.holes) {
 		const match = current.find((h) => h.ref === hole.ref);
-		const fields = { courseId, ...hole, retired: undefined };
-		if (match) await ctx.db.patch(match._id, fields);
-		else await ctx.db.insert("holes", fields);
+		const fields = {
+			courseId,
+			...hole,
+			greenCentroid: greenCentroids.get(hole.ref),
+			retired: undefined,
+		};
+		if (match) {
+			if (!matchesFields(match, fields)) await ctx.db.patch(match._id, fields);
+		} else {
+			await ctx.db.insert("holes", fields);
+		}
 	}
 	const wanted = new Set(entry.holes.map((h) => h.ref));
 	for (const hole of current) {
@@ -243,6 +315,15 @@ async function syncHoles(
 		}
 		await ctx.db.patch(hole._id, { retired: true });
 	}
+}
+
+function matchesFields(
+	existing: Record<string, unknown>,
+	fields: Record<string, unknown>,
+): boolean {
+	return Object.entries(fields).every(([key, value]) =>
+		sameValue(existing[key], value),
+	);
 }
 
 /** Writes only the rows whose value differs, and deletes the rest. */

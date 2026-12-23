@@ -2435,6 +2435,55 @@ describe("biggest leak", () => {
 			rounds: [],
 			round: null,
 		});
+
+		// Synced holes carry greenCentroid so leakRounds stays exact even
+		// without reading holeGeometry polygons.
+		await t.run(async (ctx) => {
+			for (const row of await ctx.db
+				.query("holeGeometry")
+				.withIndex("by_course", (q) => q.eq("courseId", course.course._id))
+				.collect()) {
+				await ctx.db.delete(row._id);
+			}
+		});
+		const withoutGeometry = await alice.query(api.rounds.leakRounds, {
+			roundId,
+		});
+		expect(withoutGeometry.rounds[0].holes[0].shotMeters).toEqual(
+			first.shotMeters,
+		);
+	});
+
+	it("courseCatalog:sync stamps catalogHash and skips unchanged writes", async () => {
+		const { t } = await setup();
+		expect(await t.query(internal.courseCatalog.catalogHash, {})).toBeNull();
+		await t.run(async (ctx) => {
+			for (const row of catalogGeometryRows()) {
+				await ctx.db.insert("catalogGeometry", row);
+			}
+		});
+		await t.action(internal.courseCatalog.sync, { catalogHash: "abc123" });
+		expect(await t.query(internal.courseCatalog.catalogHash, {})).toBe(
+			"abc123",
+		);
+		const holesWithCentroid = await t.run(async (ctx) =>
+			(await ctx.db.query("holes").collect()).filter(
+				(h) => h.greenCentroid !== undefined,
+			),
+		);
+		expect(holesWithCentroid.length).toBeGreaterThan(0);
+
+		// A subsequent sync that fails midway invalidates the previous hash so
+		// rolling back to the earlier catalog still runs a full sync.
+		await t.run(async (ctx) => {
+			for (const row of await ctx.db.query("catalogGeometry").collect()) {
+				await ctx.db.delete(row._id);
+			}
+		});
+		await expect(
+			t.action(internal.courseCatalog.sync, { catalogHash: "def456" }),
+		).rejects.toThrow(/No catalogGeometry rows/);
+		expect(await t.query(internal.courseCatalog.catalogHash, {})).toBeNull();
 	});
 });
 
