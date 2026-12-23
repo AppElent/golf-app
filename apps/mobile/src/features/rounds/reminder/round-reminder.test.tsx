@@ -6,7 +6,7 @@
 import { act, render } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
 import Storage from "expo-sqlite/kv-store";
-import { Platform } from "react-native";
+import { AppState, type AppStateStatus, Platform } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import {
 	PREFERENCE_KEYS,
@@ -14,6 +14,7 @@ import {
 } from "../../../prefs/local-preference";
 import type { ActiveRound } from "../use-active-round";
 import {
+	allowRoundReminder,
 	askReminderPermissionOnce,
 	forgetRoundReminder,
 	leavesHolesOpen,
@@ -21,6 +22,7 @@ import {
 	REMINDER_DELAY_MS,
 	REMINDER_ID,
 	readReminderPermission,
+	reminderJustOpened,
 	reminderTime,
 	reminderUrl,
 	requestReminderPermission,
@@ -28,10 +30,29 @@ import {
 	syncReminder,
 } from "./round-reminder";
 import { RoundReminderBridge } from "./round-reminder-bridge";
+import { useRoundReminderOnPlay } from "./use-round-reminder-on-play";
 
 const mockPush = jest.fn();
 let mockActive: ActiveRound | null | undefined;
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+let mockSimulating = false;
+const mockSetSimulating = jest.fn();
+jest.mock("expo-router", () => ({
+	useRouter: () => ({ push: mockPush }),
+	// Play is in front for as long as it is mounted.
+	useFocusEffect: (effect: () => undefined | (() => void)) =>
+		jest
+			.requireActual<typeof import("react")>("react")
+			.useEffect(effect, [effect]),
+}));
+jest.mock("../../simulation/mode/use-simulation-mode", () => ({
+	useSimulationMode: () => ({
+		simulating: mockSimulating,
+		setSimulating: mockSetSimulating,
+	}),
+}));
+jest.mock("../../../ui/confirm-dialog", () => ({
+	useConfirm: () => jest.fn(async () => false),
+}));
 jest.mock("../../../convex/query-cache", () => ({
 	useLiveQuery: () => mockActive,
 }));
@@ -126,6 +147,8 @@ beforeEach(async () => {
 	await readReminderPermission();
 	setRemindersOn(true);
 	mockActive = undefined;
+	mockSimulating = false;
+	allowRoundReminder();
 });
 
 afterEach(() => {
@@ -282,7 +305,80 @@ describe("RoundReminderBridge", () => {
 		expect(mockPush).toHaveBeenCalledTimes(1);
 		expect(mockPush).toHaveBeenCalledWith("/scorecard?finish=round_1");
 		expect(N.clearLastNotificationResponse).toHaveBeenCalled();
+		expect(mockSetSimulating).not.toHaveBeenCalled();
+		expect(reminderJustOpened()).toBe(true);
 		N.useLastNotificationResponse.mockReturnValue(undefined);
+	});
+
+	it("leaves a practice round first, so the tap finishes the real round", async () => {
+		mockActive = round([30]);
+		mockSimulating = true;
+		N.useLastNotificationResponse.mockReturnValue(tapped());
+		await mount();
+		expect(mockSetSimulating).toHaveBeenCalledWith(false);
+		expect(mockPush).toHaveBeenCalledWith("/scorecard?finish=round_1");
+		N.useLastNotificationResponse.mockReturnValue(undefined);
+	});
+
+	it("schedules nothing between a sign-out's forget and the next sign-in", async () => {
+		mockActive = round([30]);
+		const view = await mount();
+		forgetRoundReminder();
+		await settle();
+		clearCalls();
+		mockActive = round([30, -1]);
+		await view.update();
+		expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+	});
+});
+
+/** Play's reminder side, on the live round unless offline. */
+function Play({ live = true }: { live?: boolean }) {
+	useRoundReminderOnPlay(round([30]), live);
+	return null;
+}
+
+function tapped() {
+	return {
+		actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER,
+		notification: {
+			date: NOW,
+			request: {
+				identifier: REMINDER_ID,
+				content: { data: { url: reminderUrl("round_1") } },
+			},
+		},
+	} as unknown as Notifications.NotificationResponse;
+}
+
+describe("useRoundReminderOnPlay", () => {
+	const marks = () =>
+		JSON.parse(readPreference(PREFERENCE_KEYS.roundReminderMarks) ?? "null");
+
+	it("resumes on open, and again each time the app comes back to Play", async () => {
+		let onChange: (state: AppStateStatus) => void = () => {};
+		jest.spyOn(AppState, "addEventListener").mockImplementation((_, fn) => {
+			onChange = fn as typeof onChange;
+			return { remove: jest.fn() } as never;
+		});
+		await render(
+			<LocaleProvider>
+				<Play />
+			</LocaleProvider>,
+		);
+		expect(marks()).toEqual({ roundId: "round_1", resumedAt: NOW });
+		clock = NOW + HOUR;
+		await act(async () => onChange("active"));
+		expect(marks()).toEqual({ roundId: "round_1", resumedAt: NOW + HOUR });
+	});
+
+	it("resumes nothing offline", async () => {
+		await render(
+			<LocaleProvider>
+				<Play live={false} />
+			</LocaleProvider>,
+		);
+		expect(readPreference(PREFERENCE_KEYS.roundReminderMarks)).toBeFalsy();
 	});
 });
 

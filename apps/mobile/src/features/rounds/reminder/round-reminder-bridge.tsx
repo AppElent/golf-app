@@ -11,7 +11,10 @@ import { api } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
 import { useI18n } from "../../../i18n";
 import { reportError } from "../../../monitoring/report";
+import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
 import {
+	allowRoundReminder,
+	noteReminderOpened,
 	noteScoresChanged,
 	reminderTime,
 	syncReminder,
@@ -39,12 +42,18 @@ function scoresKey(scores: readonly object[]): string {
 export function RoundReminderBridge() {
 	const { t } = useI18n();
 	const router = useRouter();
+	const { simulating, setSimulating } = useSimulationMode();
 	// The real round, also while a practice round is simulated.
 	const active = useLiveQuery(api.rounds.active, {});
 	const on = useRemindersOn();
 	const granted = useReminderPermission();
 	const marks = useRoundMarks();
 	const roundId = active?.round._id;
+
+	// Mounted for a signed-in account: a sign-out's forget no longer holds.
+	useEffect(() => {
+		allowRoundReminder();
+	}, []);
 
 	// An edit keeps a score's creation time: note the change itself. The first
 	// answer after a launch is where the app starts watching, not a change.
@@ -83,8 +92,12 @@ export function RoundReminderBridge() {
 		if (handled.current === id) return;
 		handled.current = id;
 		Notifications.clearLastNotificationResponse();
+		noteReminderOpened();
+		// The reminder is for the real round: leave a practice round first, so
+		// the scorecard finishes the round the reminder was for.
+		if (simulating) setSimulating(false);
 		router.push(url as Href);
-	}, [response, router]);
+	}, [response, router, simulating, setSimulating]);
 
 	return null;
 }

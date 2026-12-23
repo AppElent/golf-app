@@ -94,13 +94,35 @@ async function clear() {
 	await Notifications.dismissNotificationAsync(REMINDER_ID);
 }
 
+// Signed out: nothing schedules until the signed-in shell mounts again.
+let forgotten = false;
+
+/** The signed-in shell is back: reminders may schedule again. */
+export function allowRoundReminder() {
+	forgotten = false;
+}
+
+// When a tapped reminder last asked for the scorecard, so the offline
+// recovery does not push Play over it while that navigation is still queued.
+let openedAt = 0;
+
+/** Note that a tapped reminder is opening its round's scorecard. */
+export function noteReminderOpened(now = Date.now()) {
+	openedAt = now;
+}
+
+/** A tapped reminder opened the scorecard in the last few seconds. */
+export function reminderJustOpened(now = Date.now()): boolean {
+	return now - openedAt < 5000;
+}
+
 /** Replaces the reminder there is with one for `roundId` at `at`, if any. */
 export function syncReminder(
 	plan: { roundId: string; at: number } | null,
 	content: { title: string; body: string; channel: string },
 ): Promise<void> {
 	return serial(async () => {
-		if (plan === null) {
+		if (plan === null || forgotten) {
 			await clear();
 			return;
 		}
@@ -124,6 +146,7 @@ export function syncReminder(
 
 /** Signed out or account deleted: no reminder of that account's round. */
 export function forgetRoundReminder() {
+	forgotten = true;
 	writePreference(PREFERENCE_KEYS.roundReminderMarks, "");
 	notify(marksListeners);
 	serial(clear).catch(() => {});

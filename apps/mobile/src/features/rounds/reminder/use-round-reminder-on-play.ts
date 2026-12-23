@@ -1,6 +1,6 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef } from "react";
-import { BackHandler, Platform } from "react-native";
+import { useCallback, useRef } from "react";
+import { AppState, BackHandler, Platform } from "react-native";
 import { useI18n } from "../../../i18n";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import type { ActiveRound } from "../use-active-round";
@@ -13,7 +13,7 @@ import {
 
 /**
  * Play's side of the open-round reminder (APP-2062). Opening Play on the live
- * round resumes it: no reminder until the next saved hole. Closing it with
+ * round, or bringing the app back to it, resumes it: no reminder until the next saved hole. Closing it with
  * holes still to score, by its close button or Android's Back, asks once,
  * with a one-line reason, for the notification permission. Returns what the
  * close button runs after Play closes.
@@ -29,9 +29,17 @@ export function useRoundReminderOnPlay(
 	const latest = useRef(active);
 	latest.current = active;
 
-	useEffect(() => {
-		if (live && !practice) noteRoundResumed(roundId);
-	}, [live, practice, roundId]);
+	// Play in front, also back from the background: the golfer resumed.
+	useFocusEffect(
+		useCallback(() => {
+			if (!live || practice) return;
+			noteRoundResumed(roundId);
+			const sub = AppState.addEventListener("change", (state) => {
+				if (state === "active") noteRoundResumed(roundId);
+			});
+			return () => sub.remove();
+		}, [live, practice, roundId]),
+	);
 
 	const onPlayClosed = useCallback(() => {
 		if (!live || !leavesHolesOpen(latest.current) || !remindersOn()) return;
