@@ -37,8 +37,8 @@ Platform: the phone app (iOS and Android). The web keeps its scorecard form
 | Form, prefilled | Club filled, map on the current location at ~1 km span, Send enabled (b1). |
 | Form, empty, location off or denied | Club empty, Send disabled, map on the Netherlands (whole country), hint names zooming in (b2). The locate button asks for permission when it is undetermined; when denied, it opens Settings. |
 | Form, with photo | Thumbnail, file name, "Remove" (b3). |
-| Sending | Send shows a spinner and is disabled; fields stay editable but a second send is blocked. The photo uploads first (`POST /suggestions/photo`), then `suggestMissing` with the draft's `submissionKey`. |
-| Send failed | Inline error under the form, everything kept (b4). Retry is Send again with the same `submissionKey`; an uploaded photo is reused. If the first send did arrive, the retry returns that suggestion and shows Sent. |
+| Sending | Send shows a spinner and is disabled; fields stay editable but a second send is blocked. The photo uploads first (`POST /suggestions/photo` with the photo's `uploadKey`), then `suggestMissing` with the draft's `submissionKey`. |
+| Send failed | Inline error under the form, everything kept (b4). Retry is Send again with the same `submissionKey` and `uploadKey`; a photo that already arrived is returned, not stored again. If the first send did arrive, the retry returns that suggestion and shows Sent. |
 | Server refusal | `ConvexError` code shown at its field: club too long or empty, location outside the Netherlands, too many open suggestions, photo too large or not an image. |
 | Sent | Confirmation screen with Done; replaces the form in the stack, so Back returns to the picker (c1, c2). |
 | Cancel, clean | Closes at once. |
@@ -108,7 +108,8 @@ which a normal phone photo never reaches.
 - Mutation: `courses.suggestMissing`
   ([datamodel.md § 3](datamodel.md#3-course-suggestions-without-a-course)).
 - Draft: local screen state only (no persistence across app restarts), with a
-  `submissionKey` (`Crypto.randomUUID()`) made once per draft; the discard
+  `submissionKey` (`Crypto.randomUUID()`) made once per draft and an
+  `uploadKey` made once per picked photo; the discard
   prompt guards Cancel, Back and the swipe (`usePreventRemove`).
 
 ## Open runtime questions

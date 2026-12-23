@@ -252,10 +252,11 @@ suggestionPhotos: defineTable({
   storageId: v.id("_storage"),
   contentType: v.string(),
   size: v.number(),
+  uploadKey: v.string(),                    // client UUID per picked photo, for retries
   suggestionId: v.optional(v.id("courseSuggestions")), // set when attached
   createdAt: v.number(),
 })
-  .index("by_user", ["userId"])
+  .index("by_user_and_key", ["userId", "uploadKey"])
   .index("by_created", ["createdAt"]),
 ```
 
@@ -270,13 +271,26 @@ suggestionPhotos: defineTable({
 file metadata records no uploader, and nothing limits the size before the bytes
 are stored. Instead:
 
-- **HTTP action `POST /suggestions/photo`** (`convex/http.ts`). It requires the
-  Clerk token in `Authorization` (`ctx.auth.getUserIdentity()`), refuses a
-  `Content-Type` other than `image/jpeg` or `image/png` and a `Content-Length`
-  above 3 MB before reading the body, refuses a user with 5 or more unattached
-  photos, stores the body with `ctx.storage.store`, inserts a
-  `suggestionPhotos` row for the caller and returns its id. The phone resizes
-  first (JPEG, long edge 2048 px, quality 0.7, typically under 1.5 MB).
+- **HTTP action `POST /suggestions/photo?key=<uploadKey>`** (`convex/http.ts`).
+  It requires the Clerk token in `Authorization` (`ctx.auth.getUserIdentity()`),
+  refuses a `Content-Length` above 3 MB, then reads the body as a stream and
+  stops with 413 once it passes 3 MB (the declared length is not trusted). It
+  checks the first bytes are JPEG or PNG, then hands the bytes to one internal
+  mutation, `suggestionPhotos.store({ userId, uploadKey, bytes, contentType })`,
+  which in a single transaction:
+  1. returns the existing id when this user already stored a photo under this
+     `uploadKey` (a retry after a lost response never stores twice or spends
+     quota);
+  2. refuses a user with 5 or more unattached photos;
+  3. stores the bytes with `ctx.storage.store` and inserts the
+     `suggestionPhotos` row.
+
+  Storing in a mutation is transactional: if anything throws, the file is not
+  kept, so no stored file can exist without its owner row
+  ([Convex: storing files in mutations](https://docs.convex.dev/file-storage/store-files#storing-files-in-mutations)).
+  3 MB stays far inside a mutation's argument and file-write limits. The phone
+  resizes first (JPEG, long edge 2048 px, quality 0.7, typically under 1.5 MB)
+  and makes one `uploadKey` per picked photo.
 - **`courses.suggestMissing({ club, location, photoId?, submissionKey })`**,
   signed in only:
   - With the same `submissionKey` as an earlier suggestion of this user, returns
@@ -299,12 +313,13 @@ are stored. Instead:
 | Maintainer handles it | `courseCatalog:resolveSuggestion({ id, status })` (internal) sets `applied` or `dismissed`, deletes the file and the `suggestionPhotos` row. The runbook's "Handle a suggestion" names it instead of editing the status by hand. |
 | Upload never attached (send failed, user left) | A daily cron deletes `suggestionPhotos` rows without `suggestionId` older than 24 hours, and their files (`by_created`, bounded batches). It also deletes photos whose suggestion left `open` by a dashboard edit. It only ever touches files a `suggestionPhotos` row names, never other storage. |
 | Account deleted | `suggestionPhotos` is an owned table (`by_user`): `purgeUserData` deletes every row and its file, attached or not, before the suggestions. |
-| Data export | The suggestion row is exported with `club`, `location`, `status` and `createdAt`; `photoId`, `submissionKey` and storage ids are left out. The photo itself comes from an owner-only HTTP action, `GET /suggestions/photo/<suggestionPhotoId>` with the Clerk token, which the export clients (account portal, phone) fetch for each `suggestionPhotos` row and save next to the JSON. No `getUrl` link, which anyone holding it could open. A handled suggestion has no photo left to export. |
+| Data export | The suggestion row is exported with `club`, `location`, `status` and `createdAt`; `photoId` and `submissionKey` are left out. `suggestionPhotos` rows are exported as `contentType`, `size`, `createdAt` and a `download` path; `storageId`, `uploadKey` and `suggestionId` are left out (an explicit projection, not the row as stored). The photo itself comes from an owner-only HTTP action, `GET /suggestions/photo/<suggestionPhotoId>` with the Clerk token, which every export client fetches for each row and saves next to the JSON: the phone's export, the Fairway web export (`src/components/DataExportSection.tsx`) and the central account portal. No `getUrl` link, which anyone holding it could open. A handled suggestion has no photo left to export. |
 
 `USER_DATA` gains a `files?: (doc) => (Id<"_storage"> | undefined)[]` hook on
 `Owned` tables: the purge deletes those files before the row.
-`suggestionPhotos` is its first user, exported as metadata (`contentType`,
-`size`, `createdAt`) with the download path above. `courseSuggestions`'
+`suggestionPhotos` is its first user, exported as described above, and joins
+`COUNT_KEYS` in `convex/accountPortal.ts` as `suggestionPhotos` (the portal's
+count contract; `functions.test.ts` checks the sets match). `courseSuggestions`'
 `references` returns `{ courses: [s.courseId] }` with `courseId` possibly
 absent, which `CatalogIds` already allows.
 
@@ -314,6 +329,14 @@ None change: every existing suggestion has a `courseId` and a `correction` or
 `new-course` kind (or none). Widening the field and adding the table is the whole
 schema step; readers that assume `courseId` (`openNewCourseSuggestion`, the
 export's catalog names) check `kind` first.
+
+### Way back
+
+Once a `missing-course` row or a `suggestionPhotos` row exists, the old schema
+rejects it. A rollback therefore keeps the widened schema, the photo download,
+and the photo's account deletion and export, and only hides the "Suggest your
+club" row and makes `suggestMissing` and the upload refuse new submissions.
+Existing suggestions stay handleable with `resolveSuggestion`.
 
 ### Store and native impact (for APP-2064)
 
@@ -329,4 +352,4 @@ installed.
 | --- | --- |
 | [APP-2063](https://linear.app/appelent/issue/APP-2063) | § 1: `catalogGeometry`, the sync script and both workflows, the per-course action with value comparison, missing-import error, bounded hole retirement, `holesMapped`, optional `osmRelationId` with card refs and the ref override, the no-import and map-later tests, bundle size before and after. |
 | [APP-2066](https://linear.app/appelent/issue/APP-2066) | § 2: `tees.gender` on all three write paths, `teeGender`, catalog files and test; the "Nog geen kaart" tag from [no-map-yet_final.md](no-map-yet_final.md). |
-| [APP-2064](https://linear.app/appelent/issue/APP-2064) | § 3: `missing-course`, `suggestionPhotos`, the upload and download HTTP actions, `suggestMissing` with its retry key, photo lifecycle and cron, registry `files`, the flow from [course-not-listed_final.md](course-not-listed_final.md), runbook update. |
+| [APP-2064](https://linear.app/appelent/issue/APP-2064) | § 3: `missing-course`, `suggestionPhotos`, the upload (transactional store, upload key) and download HTTP actions, `suggestMissing` with its retry key, export in all three clients, portal count, photo lifecycle and cron, registry `files`, the flow from [course-not-listed_final.md](course-not-listed_final.md), runbook update. |
