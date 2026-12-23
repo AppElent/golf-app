@@ -58,6 +58,14 @@
 			"expo-font",
 			"expo-image",
 			[
+				"expo-image-picker",
+				{
+					"photosPermission": "Fairway uses a photo you choose of a club's scorecard when you suggest a course. Only the Fairway team sees it.",
+					"cameraPermission": "Fairway uses the camera to photograph a club's scorecard when you suggest a course. Only the Fairway team sees it.",
+					"microphonePermission": false
+				}
+			],
+			[
 				"expo-location",
 				{
 					"locationWhenInUsePermission": "Fairway uses your location on the course to measure distances to the green, hazards and your target.",

@@ -319,6 +319,15 @@ export const FEATURES = defineFeatures([
 			mobile: ["(app)/suggest/*"],
 		},
 	},
+	{
+		id: "missing-course-suggestion",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason:
+			'"Course not listed?" at the end of the phone\'s course picker (APP-2064): a club name, a pin on the map and a scorecard photo, sent from the course. It authors no course, so ADR 0001 holds; the web keeps its scorecard form for playing today.',
+		routes: { mobile: ["(app)/(tabs)/(home)/suggest-club"] },
+	},
 
 	// Product: help.
 	{

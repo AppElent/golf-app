@@ -15,8 +15,34 @@ import {
 	projectGeometry,
 } from "./catalog";
 import { retireOrDeleteTee } from "./courses";
+import { deletePhoto } from "./suggestionPhotos";
 
 type SyncResult = { key: string; courseId: Id<"courses">; created: boolean };
+
+/**
+ * Close a course suggestion once handled (docs/runbooks/course-catalog.md,
+ * "Handle a suggestion"): sets `applied` or `dismissed` and deletes its
+ * scorecard photo, file and row, so no photo outlives the work it was for.
+ *
+ * `pnpm exec convex run courseCatalog:resolveSuggestion '{"id":"…","status":"applied"}'`
+ */
+export const resolveSuggestion = internalMutation({
+	args: {
+		id: v.id("courseSuggestions"),
+		status: v.union(v.literal("applied"), v.literal("dismissed")),
+	},
+	returns: v.null(),
+	handler: async (ctx, { id, status }) => {
+		const suggestion = await ctx.db.get(id);
+		if (!suggestion) throw new Error("Suggestion not found.");
+		await ctx.db.patch(id, { status, photoId: undefined });
+		const photo = suggestion.photoId
+			? await ctx.db.get(suggestion.photoId)
+			: null;
+		if (photo) await deletePhoto(ctx, photo);
+		return null;
+	},
+});
 
 /**
  * Write the committed course catalog (convex/catalog) into the database, one

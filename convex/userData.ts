@@ -1,3 +1,4 @@
+import { suggestionPhotoDownloadPath } from "@fairway/core/course-suggestion";
 import type { DataModel, Doc, Id, TableNames } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
@@ -33,6 +34,11 @@ export type Owned<T extends TableNames> = {
 		field: LeadField<T, I>;
 		pageSize: number;
 		references?: (doc: Doc<T>) => CatalogIds;
+		/** Stored files the row owns: the purge deletes them before the row. */
+		files?: (doc: Doc<T>) => readonly (Id<"_storage"> | undefined)[];
+		/** The row as the export serves it, when not the row minus `field`:
+		 *  an explicit projection that leaves internal fields out. */
+		exportRow?: (doc: Doc<T>) => Record<string, unknown>;
 	};
 }[IndexOf<T>];
 
@@ -86,12 +92,33 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		field: "roundId",
 	},
 	shots: { kind: "owned", index: "by_user", field: "userId", pageSize: 500 },
+	// Before the suggestions that attach them (APP-2064). The file goes with
+	// the row; the export serves the photo itself from the owner-only
+	// `GET /suggestions/photo/<id>`, never a public link.
+	suggestionPhotos: {
+		kind: "owned",
+		index: "by_user_and_key",
+		field: "userId",
+		pageSize: 100,
+		files: (p) => [p.storageId],
+		exportRow: (p) => ({
+			_id: p._id,
+			_creationTime: p._creationTime,
+			contentType: p.contentType,
+			size: p.size,
+			createdAt: p.createdAt,
+			download: suggestionPhotoDownloadPath(p._id),
+		}),
+	},
 	courseSuggestions: {
 		kind: "owned",
 		index: "by_user",
 		field: "userId",
 		pageSize: 200,
 		references: (s) => ({ courses: [s.courseId] }),
+		// `photoId` names the `suggestionPhotos` row (its `_id` there) that
+		// carries the image; the retry key is bookkeeping.
+		exportRow: ({ userId: _user, submissionKey: _key, ...rest }) => rest,
 	},
 	// The user's own course copies. Catalog courses have no ownerId, so this
 	// index never returns them. One copy per page: with all its hole geometry
@@ -224,6 +251,11 @@ export async function purgeUserData(
 					// Out of budget: the parent waits for the next batch, so no
 					// row under it is ever left without one.
 					if (left === 0) return { done: false };
+				}
+				if (owned.kind === "owned") {
+					for (const file of owned.files?.(row) ?? []) {
+						if (file) await ctx.storage.delete(file);
+					}
 				}
 				await ctx.db.delete(row._id);
 				left -= 1;

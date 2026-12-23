@@ -1,4 +1,5 @@
 import { useAuth, useUser } from "@clerk/expo";
+import { suggestionPhotoFetcher } from "@fairway/core/data-export";
 import type { Units } from "@fairway/core/format";
 import { legalPageUrl } from "@fairway/core/legal";
 import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
@@ -11,6 +12,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, Switch } from "react-native";
 import { api } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
+import { CONVEX_SITE_URL, useConvexToken } from "../../../convex/http-actions";
 import { clearLastKnown } from "../../../convex/last-known";
 import { useQuery } from "../../../convex/query-cache";
 import { fmt, type Locale, plural, useI18n } from "../../../i18n";
@@ -61,6 +63,7 @@ export function ProfileScreen() {
 	const clubs = useQuery(api.clubs.list, { exact: true });
 	const updateSettings = useMutation(api.settings.update);
 	const convex = useConvex();
+	const getConvexToken = useConvexToken();
 	const [exporting, setExporting] = useState(false);
 	const lockedGps = useLockedGps();
 	const reminders = useRemindersOn();
@@ -91,8 +94,9 @@ export function ProfileScreen() {
 	async function onExportData() {
 		setExporting(true);
 		try {
-			await shareDataExport((step) =>
-				convex.query(api.account.exportPage, { step }),
+			await shareDataExport(
+				(step) => convex.query(api.account.exportPage, { step }),
+				suggestionPhotoFetcher(CONVEX_SITE_URL, getConvexToken, fetch),
 			);
 		} catch (e) {
 			toast.error(convexErrorMessage(e, t.profile.exportError));

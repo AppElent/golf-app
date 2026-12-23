@@ -1,4 +1,6 @@
 {
 	"NSLocationWhenInUseUsageDescription": "Fairway gebruikt je locatie op de baan om afstanden tot de green, hindernissen en je doel te meten.",
-	"NSLocationAlwaysAndWhenInUseUsageDescription": "Met 'Altijd' houdt Fairway je afstanden en hole klaar terwijl je telefoon vergrendeld is. Alleen tijdens een actieve ronde."
+	"NSLocationAlwaysAndWhenInUseUsageDescription": "Met 'Altijd' houdt Fairway je afstanden en hole klaar terwijl je telefoon vergrendeld is. Alleen tijdens een actieve ronde.",
+	"NSPhotoLibraryUsageDescription": "Fairway gebruikt een foto die je kiest van de scorekaart van een club als je een baan doorgeeft. Alleen het Fairway-team ziet hem.",
+	"NSCameraUsageDescription": "Fairway gebruikt de camera om de scorekaart van een club te fotograferen als je een baan doorgeeft. Alleen het Fairway-team ziet de foto."
 }
