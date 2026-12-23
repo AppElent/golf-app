@@ -36,21 +36,32 @@ export function RoundNotes({
 	const toast = useToast();
 	const amend = useMutation(api.rounds.amend);
 	const [text, setText] = useState(notes ?? "");
-	// The last value sent, so a save still in flight counts: reverting to the
-	// old text then sends it again. Mutations from one client run in order.
-	const sent = useRef(notesToSave(notes ?? ""));
+	// What the server acknowledged, and what the golfer last left the field
+	// with. One save runs at a time and the loop catches up to the latest
+	// text, so a quick revert or a failed save never hides a later edit.
+	const acked = useRef(notesToSave(notes ?? ""));
+	const wanted = useRef(acked.current);
+	const saving = useRef(false);
 
 	async function save() {
-		const next = notesToSave(text);
-		const before = sent.current;
-		if (next === before) return;
-		sent.current = next;
+		wanted.current = notesToSave(text);
+		if (saving.current) return;
+		saving.current = true;
 		try {
-			await amend({ operationId: operationId(roundId), roundId, notes: next });
+			while (wanted.current !== acked.current) {
+				const next = wanted.current;
+				await amend({
+					operationId: operationId(roundId),
+					roundId,
+					notes: next,
+				});
+				acked.current = next;
+			}
 		} catch (e) {
-			// Leaving the field again retries.
-			if (sent.current === next) sent.current = before;
+			// Leaving the field again retries: wanted still differs from acked.
 			toast.error(convexErrorMessage(e, t.rounds.notesError));
+		} finally {
+			saving.current = false;
 		}
 	}
 

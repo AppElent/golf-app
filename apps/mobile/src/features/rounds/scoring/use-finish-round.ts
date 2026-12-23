@@ -53,13 +53,17 @@ export function canFinish(active: FinishRound): boolean {
 }
 
 /**
- * Whether the owner's differential can fill the holes not played: the same
- * conditions `roundDifferential` needs, an index and a score on every
- * complete hole (a pick-up has none).
+ * Whether the owner gets a differential: the conditions `roundDifferential`
+ * needs, a playing handicap, an index for a round finished early (to fill the
+ * holes not played), and a score on every complete hole (a pick-up has none).
  */
-function fillsWithExpected({ round, holes, scores }: FinishRound): boolean {
+function storesDifferential({ round, holes, scores }: FinishRound): boolean {
 	const owner = round.players[OWNER_INDEX];
-	if (owner?.handicapIndex === undefined || owner.playingHandicap === undefined)
+	if (owner?.playingHandicap === undefined) return false;
+	if (
+		finishProgress({ round, holes, scores }).early &&
+		owner.handicapIndex === undefined
+	)
 		return false;
 	const played = completedHoles(holes.length, scores, sideCount(round));
 	return played.every((holeIndex) =>
@@ -100,7 +104,11 @@ export function finishQuestion(
 	if (!early) {
 		return {
 			title: copy.finishTitle,
-			message: team ? copy.finishTeamMessage : copy.finishMessage,
+			message: team
+				? copy.finishTeamMessage
+				: storesDifferential(active)
+					? copy.finishMessage
+					: copy.finishPlainMessage,
 			confirmLabel: copy.finish,
 		};
 	}
@@ -110,7 +118,7 @@ export function finishQuestion(
 			? copy.finishEarlyTeamMessage
 			: noDifferentialReason(total, complete)
 				? copy.finishTooShort
-				: total === 18 && fillsWithExpected(active)
+				: total === 18 && storesDifferential(active)
 					? copy.finishEarlyMessage
 					: copy.finishEarlyPlain,
 		confirmLabel: finishLabel(active, t, locale),

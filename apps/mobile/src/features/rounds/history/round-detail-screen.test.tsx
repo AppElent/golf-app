@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { useQuery } from "../../../convex/query-cache";
 import { LocaleProvider } from "../../../i18n";
 import {
@@ -120,10 +120,34 @@ describe("RoundDetailScreen", () => {
 		await fireEvent(field, "blur");
 		await fireEvent.changeText(field, "A");
 		await fireEvent(field, "blur");
-		settle();
+		await act(async () => settle());
 		expect(mockAmend.mock.calls.map(([args]) => args.notes)).toEqual([
 			"B",
 			"A",
+		]);
+	});
+
+	it("sends a later edit after saves failed (APP-2061 review)", async () => {
+		let fail = () => {};
+		mockAmend.mockImplementationOnce(
+			() =>
+				new Promise<null>((_, reject) => {
+					fail = () => reject(new Error("offline"));
+				}),
+		);
+		await open({ notes: "A" }, played(holes.map(() => 5)));
+		const field = screen.getByDisplayValue("A");
+		await fireEvent.changeText(field, "B");
+		await fireEvent(field, "blur");
+		await fireEvent.changeText(field, "C");
+		await fireEvent(field, "blur");
+		await act(async () => fail());
+		// The server still holds A: going back to B saves it.
+		await fireEvent.changeText(field, "B");
+		await fireEvent(field, "blur");
+		expect(mockAmend.mock.calls.map(([args]) => args.notes)).toEqual([
+			"B",
+			"B",
 		]);
 	});
 

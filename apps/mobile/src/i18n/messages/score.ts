@@ -50,6 +50,7 @@ export const scorecardEn = {
 	finish: "Finish round",
 	finishTitle: "Finish this round?",
 	finishMessage: "Totals and your handicap differential are stored.",
+	finishPlainMessage: "Totals are stored.",
 	finishSimulationMessage: "This ends the simulation. Nothing is saved.",
 	finishSimulationMissing: {
 		one: "{count} hole has no score.",
@@ -152,6 +153,7 @@ export const scorecardNl: typeof scorecardEn = {
 	finish: "Ronde afronden",
 	finishTitle: "Deze ronde afronden?",
 	finishMessage: "Totalen en je handicapdifferential worden opgeslagen.",
+	finishPlainMessage: "De totalen worden opgeslagen.",
 	finishSimulationMessage:
 		"Hiermee stopt de simulatie. Er wordt niets opgeslagen.",
 	finishSimulationMissing: {

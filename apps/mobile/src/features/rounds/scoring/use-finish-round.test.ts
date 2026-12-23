@@ -68,6 +68,17 @@ describe("finishing a round early (APP-2061)", () => {
 		);
 	});
 
+	it("promises no differential for a full round with a pick-up (review)", () => {
+		const scores = played(18);
+		scores[3] = { holeIndex: 3, playerIndex: 0, nr: true } as never;
+		expect(finishQuestion(active(scores), en, "en").message).toBe(
+			en.scorecard.finishPlainMessage,
+		);
+		expect(finishQuestion(active(played(18)), en, "en").message).toBe(
+			en.scorecard.finishMessage,
+		);
+	});
+
 	it("names one hole in the singular", () => {
 		expect(finishLabel(active(played(1)), en, "en")).toBe("Finish with 1 hole");
 	});

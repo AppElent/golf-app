@@ -1,4 +1,4 @@
-import { type HoleScore, hasResult, playedHoles } from "@fairway/core/round";
+import { type HoleScore, hasResult } from "@fairway/core/round";
 import { fmt, plural } from "../../i18n";
 import type { Messages } from "../../i18n/messages/en";
 import type { ActiveRound } from "./use-active-round";
@@ -53,7 +53,8 @@ export function newRoundQuestion(
 		message: [
 			fmt(t.home.newRoundMessage, {
 				course: course.name,
-				n: playedHoles(holes.length, scores).length,
+				// The same count the discard line names.
+				n: scoredHoleCount(scores),
 				total: holes.length,
 			}),
 			discardLine(scores, t, locale),
