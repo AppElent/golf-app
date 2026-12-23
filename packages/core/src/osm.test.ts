@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import oosterhoutse from "./__fixtures__/oosterhoutse.overpass.json";
 import welderen from "./__fixtures__/welderen.overpass.json";
-import { normalizeCourse, parseHoleRef, toCardRefs } from "./osm";
+import { normalizeCourse, parseHoleRef, withCardRefs } from "./osm";
 
 describe("parseHoleRef", () => {
 	it("reads a plain number", () => {
@@ -384,19 +384,32 @@ describe("normalizeCourse — features", () => {
 	});
 });
 
-describe("toCardRefs", () => {
-	it("renames OSM refs to the card's and keeps the rest", () => {
-		const holes = [{ ref: "1a" }, { ref: "2" }];
-		expect(toCardRefs(holes, { "1a": "1" }).map((h) => h.ref)).toEqual([
-			"1",
-			"2",
-		]);
-		expect(toCardRefs(holes).map((h) => h.ref)).toEqual(["1a", "2"]);
+describe("withCardRefs", () => {
+	const hole = (id: number, ref: string, from: number) => ({
+		type: "way",
+		id,
+		tags: { golf: "hole", ref },
+		geometry: [
+			{ lat: 52, lon: 5 + from },
+			{ lat: 52.002, lon: 5 + from },
+		],
+	});
+
+	it("keeps a non-numeric OSM ref the card numbers through normalization", () => {
+		const elements = [hole(1, "A", 0), hole(2, "2", 0.01)];
+		expect(normalizeCourse(elements).geometry.map((g) => g.ref)).toEqual(["2"]);
+		const mapped = withCardRefs(elements, { A: "1" });
+		expect(
+			normalizeCourse(mapped)
+				.geometry.map((g) => g.ref)
+				.sort(),
+		).toEqual(["1", "2"]);
+		expect(withCardRefs(elements)).toEqual(elements);
 	});
 
 	it("refuses two holes on one ref", () => {
 		expect(() =>
-			toCardRefs([{ ref: "1a" }, { ref: "1" }], { "1a": "1" }),
+			withCardRefs([hole(1, "1a", 0), hole(2, "1", 0.01)], { "1a": "1" }),
 		).toThrow('Two holes map to ref "1"');
 	});
 });

@@ -21,6 +21,8 @@ const coursesDir = join(root, "convex/catalog/courses");
 for (const file of readdirSync(coursesDir)) {
 	const course = JSON.parse(readFileSync(join(coursesDir, file), "utf8"));
 	if (only && course.osmRelationId !== only) continue;
+	// A course OSM has not mapped yet has no geometry to check.
+	if (course.osmRelationId === undefined) continue;
 	const { holes } = JSON.parse(
 		readFileSync(
 			join(root, `convex/catalog/geometry/${course.osmRelationId}.json`),

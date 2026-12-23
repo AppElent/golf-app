@@ -1175,7 +1175,8 @@ describe("catalog geometry from the catalogGeometry table (APP-2063)", () => {
 		const courses = await t.run((ctx) => ctx.db.query("courses").collect());
 		for (const entry of CATALOG) {
 			const course = courses.find((c) => c.catalogKey === entry.key);
-			expect(course?.holesMapped, entry.key).toBe(entry.holes.length);
+			const mapped = entry.osmRelationId === undefined ? 0 : entry.holes.length;
+			expect(course?.holesMapped, entry.key).toBe(mapped);
 		}
 	});
 

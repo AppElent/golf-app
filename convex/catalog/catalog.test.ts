@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { polygonCentroid, routeMeters } from "@fairway/core/geo";
 import { describe, expect, it } from "vitest";
 import { GEOMETRY_FILES, geometryFor } from "./geometry.files";
@@ -29,6 +29,30 @@ const CARD_DISAGREES: Record<string, number> = {
 	"welderen-par3 (7)": 35,
 };
 
+/** Every file under convex/ an entry module reaches through relative
+ *  imports, itself included. */
+function bundledFiles(entry: string): string[] {
+	const seen = new Set<string>();
+	const visit = (file: string) => {
+		if (seen.has(file)) return;
+		seen.add(file);
+		if (!file.endsWith(".ts")) return;
+		const source = readFileSync(file, "utf8");
+		for (const [, spec] of source.matchAll(
+			/(?:from|import)\s*\(?\s*["'](\.[^"']+)["']/g,
+		)) {
+			const target = join(dirname(file), spec);
+			const candidates = [target, `${target}.ts`, join(target, "index.ts")];
+			const found = candidates.find(
+				(c) => existsSync(c) && statSync(c).isFile(),
+			);
+			if (found) visit(found);
+		}
+	};
+	visit(join(convexDir, entry));
+	return [...seen];
+}
+
 describe("course catalog", () => {
 	// APP-2063: the geometry ships through `convex import`, not the bundle.
 	// Convex bundles every module whose name has one dot, and what it imports.
@@ -37,9 +61,9 @@ describe("course catalog", () => {
 			(path) => (path.split("/").pop()?.match(/\./g) ?? []).length === 1,
 		);
 		expect(entryPoints).toContain("courseCatalog.ts");
-		const offenders = entryPoints.filter((path) =>
-			/from\s+["'][^"']*(geometry\/|geometry\.files)/.test(
-				readFileSync(join(convexDir, path), "utf8"),
+		const offenders = entryPoints.filter((entry) =>
+			bundledFiles(entry).some((file) =>
+				file.startsWith(join(convexDir, "catalog/geometry")),
 			),
 		);
 		expect(offenders).toEqual([]);

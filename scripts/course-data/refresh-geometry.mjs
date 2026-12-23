@@ -6,7 +6,7 @@
  * Reads the OSM relations named by convex/catalog/courses/*.json (or the ids
  * given), fetches their golf features and water from Overpass, normalizes them
  * with packages/core/src/osm.ts, applies scripts/course-data/overrides/<id>.json
- * (per-hole corrections keyed by OSM ref, then `refs`: OSM ref → card ref) and
+ * (`refs`: OSM ref → card ref first, then per-hole corrections by card ref) and
  * writes convex/catalog/geometry/<id>.json. Only geometry comes from OSM:
  * par, stroke index, lengths and tees are curated by hand in the course files.
  * Commit the result. No function module imports it (it stays out of the
@@ -19,7 +19,7 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeCourse, toCardRefs } from "../../packages/core/src/osm.ts";
+import { normalizeCourse, withCardRefs } from "../../packages/core/src/osm.ts";
 
 const root = join(import.meta.dirname, "../..");
 const coursesDir = join(root, "convex/catalog/courses");
@@ -101,11 +101,9 @@ for (const id of ids) {
 	const { holes: overrides = {}, refs = {} } = existsSync(overridesFile)
 		? JSON.parse(readFileSync(overridesFile, "utf8"))
 		: {};
-	const { geometry } = normalizeCourse(elements, overrides);
+	const { geometry } = normalizeCourse(withCardRefs(elements, refs), overrides);
 	const sorted = round(
-		toCardRefs(geometry, refs).sort((a, b) =>
-			a.ref.localeCompare(b.ref, "en", { numeric: true }),
-		),
+		[...geometry].sort((a, b) => a.ref.localeCompare(b.ref, "en", { numeric: true })),
 	);
 	writeFileSync(
 		join(geometryDir, `${id}.json`),

@@ -49,7 +49,8 @@ at deploy time.
 ### Way back
 
 A revert of APP-2063 restores the bundled geometry and the old mutation, and
-keeps `catalogGeometry` and `courses.holesMapped` declared in the schema: rows
+keeps `catalogGeometry` and `courses.holesMapped` declared in the schema, with
+`catalogGeometry`'s `shared` entry in `USER_DATA` (`convex/userData.ts`): rows
 that hold them would otherwise fail validation on push. `holeGeometry` is
 unchanged, so Play never notices. Dropping them is a later cleanup that first
 empties them.
@@ -149,10 +150,11 @@ Tees, water and bunkers are assigned by where the feature lies along the hole, n
 
 ## Corrections on top of OpenStreetMap
 
-`scripts/course-data/overrides/<osmRelationId>.json` holds per-hole corrections
-under `holes`, keyed by OSM ref, that `pnpm courses:geometry` applies after OSM:
-`holeLine`, `teeBoxes`, `green`, `water`, `bunkers` and `dropBunkers`. Its
-optional `refs` then renames OSM refs to the card's. Trace them from PDOK aerial imagery (CC BY
+`scripts/course-data/overrides/<osmRelationId>.json` holds corrections that
+`pnpm courses:geometry` applies to OSM. Its optional `refs` first renames OSM
+hole refs to the card's (`{ "A": "1" }`). Then per-hole corrections under
+`holes`, keyed by card ref: `holeLine`, `teeBoxes`, `green`, `water`,
+`bunkers` and `dropBunkers`. Trace them from PDOK aerial imagery (CC BY
 4.0), and state what you saw and what you inferred in the file. Corrected `teeBoxes`
 also drop OSM tee rings more than 30 m from every box. `dropBunkers` removes the OSM
 bunker within 5 m of each point: if OSM later moves it further, it comes back. Prefer fixing OSM itself when the

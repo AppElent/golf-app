@@ -76,7 +76,7 @@ interface OverpassMember {
 	role?: string;
 	geometry?: OverpassGeom[];
 }
-interface OverpassElement {
+export interface OverpassElement {
 	type: string;
 	id: number;
 	tags?: Tags;
@@ -514,19 +514,27 @@ export function normalizeCourse(
 
 /**
  * Rename OSM hole refs to the card's (`refs` in an override file, OSM ref →
- * card ref), so generated geometry joins a catalog course by the refs its
- * rounds store. Per-hole overrides stay keyed by the OSM ref. Throws when two
- * holes would share a ref.
+ * card ref) before `normalizeCourse`, so generated geometry joins a catalog
+ * course by the refs its rounds store, and a non-numeric OSM ref ("A") that the
+ * card numbers survives normalization. Per-hole overrides then use card refs.
+ * Throws when a renamed hole would share its ref with another hole.
  */
-export function toCardRefs<T extends { ref: string }>(
-	geometry: readonly T[],
+export function withCardRefs<T extends OverpassElement>(
+	elements: readonly T[],
 	refs: Readonly<Record<string, string>> = {},
 ): T[] {
-	const renamed = geometry.map((g) => ({ ...g, ref: refs[g.ref] ?? g.ref }));
-	const seen = new Set<string>();
-	for (const { ref } of renamed) {
-		if (seen.has(ref)) throw new Error(`Two holes map to ref "${ref}"`);
-		seen.add(ref);
+	const renamed = elements.map((el) => {
+		const ref = el.tags?.golf === "hole" ? el.tags.ref : undefined;
+		if (ref === undefined || refs[ref] === undefined) return el;
+		return { ...el, tags: { ...el.tags, ref: refs[ref] } };
+	});
+	const holeRefs = renamed.flatMap((el) =>
+		el.tags?.golf === "hole" && el.tags.ref !== undefined ? [el.tags.ref] : [],
+	);
+	for (const target of new Set(Object.values(refs))) {
+		if (holeRefs.filter((ref) => ref === target).length > 1) {
+			throw new Error(`Two holes map to ref "${target}"`);
+		}
 	}
 	return renamed;
 }
