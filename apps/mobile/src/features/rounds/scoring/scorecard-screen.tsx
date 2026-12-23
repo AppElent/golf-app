@@ -130,7 +130,7 @@ export function ScorecardScreen() {
 					label: finish.label(active),
 					onPress: () => void finish.finishRound(active, scores),
 					loading: finish.pending,
-					disabled: pending,
+					disabled: pending || !finish.canFinish(active),
 				}}
 			>
 				<View style={styles.heading}>

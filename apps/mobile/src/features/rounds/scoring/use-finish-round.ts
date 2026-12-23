@@ -1,5 +1,9 @@
 import { noDifferentialReason } from "@fairway/core/handicap";
-import { completedHoles, type HoleScore } from "@fairway/core/round";
+import {
+	completedHoles,
+	type HoleScore,
+	OWNER_INDEX,
+} from "@fairway/core/round";
 import { sideCount } from "@fairway/core/round-formats";
 import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
@@ -35,11 +39,38 @@ export function finishProgress({ round, holes, scores }: FinishRound) {
 export function finishLabel(
 	active: FinishRound,
 	t: Pick<Messages, "scorecard">,
+	locale: string,
 ): string {
 	const { complete, early } = finishProgress(active);
 	return early && complete > 0 && !active.round.simulated
-		? fmt(t.scorecard.finishWith, { n: complete })
+		? plural(locale, complete, t.scorecard.finishWith)
 		: t.scorecard.finish;
+}
+
+/** A real round with no hole every player finished has nothing to store. */
+export function canFinish(active: FinishRound): boolean {
+	return active.round.simulated === true || finishProgress(active).complete > 0;
+}
+
+/**
+ * Whether the owner's differential can fill the holes not played: the same
+ * conditions `roundDifferential` needs, an index and a score on every
+ * complete hole (a pick-up has none).
+ */
+function fillsWithExpected({ round, holes, scores }: FinishRound): boolean {
+	const owner = round.players[OWNER_INDEX];
+	if (owner?.handicapIndex === undefined || owner.playingHandicap === undefined)
+		return false;
+	const played = completedHoles(holes.length, scores, sideCount(round));
+	return played.every((holeIndex) =>
+		scores.some(
+			(s) =>
+				s.holeIndex === holeIndex &&
+				s.playerIndex === OWNER_INDEX &&
+				s.strokes !== undefined &&
+				!s.nr,
+		),
+	);
 }
 
 /** The confirmation before finishing: what is stored, and what counts. */
@@ -79,10 +110,10 @@ export function finishQuestion(
 			? copy.finishEarlyTeamMessage
 			: noDifferentialReason(total, complete)
 				? copy.finishTooShort
-				: total === 18
+				: total === 18 && fillsWithExpected(active)
 					? copy.finishEarlyMessage
 					: copy.finishEarlyPlain,
-		confirmLabel: finishLabel(active, t),
+		confirmLabel: finishLabel(active, t, locale),
 	};
 }
 
@@ -127,7 +158,8 @@ export function useFinishRound() {
 
 	return {
 		finishRound,
-		label: (active: FinishRound) => finishLabel(active, t),
+		label: (active: FinishRound) => finishLabel(active, t, locale),
+		canFinish,
 		pending: submit.pending,
 		error: submit.error,
 	};

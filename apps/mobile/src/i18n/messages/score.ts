@@ -56,7 +56,10 @@ export const scorecardEn = {
 		other: "{count} holes have no score.",
 	},
 	/** The finish button and confirm label when some holes are not complete. */
-	finishWith: "Finish with {n} holes",
+	finishWith: {
+		one: "Finish with {count} hole",
+		other: "Finish with {count} holes",
+	},
 	finishEarlyTitle: "Finish with {n} of {total} holes?",
 	finishEarlyMessage:
 		"The other holes count as not played. Your differential fills them with your expected score.",
@@ -74,7 +77,7 @@ export const scorecardEn = {
 		one: "Deletes {count} scored hole.",
 		other: "Deletes {count} scored holes.",
 	},
-	abandonNothing: "Nothing is scored yet, so nothing is lost.",
+	abandonNothing: "No holes are scored yet.",
 	abandonError: "Could not discard the round. Check your connection.",
 	editHole: "Edit hole {n}",
 	missing: "{name}: no score",
@@ -155,7 +158,10 @@ export const scorecardNl: typeof scorecardEn = {
 		one: "{count} hole heeft geen score.",
 		other: "{count} holes hebben geen score.",
 	},
-	finishWith: "Afronden met {n} holes",
+	finishWith: {
+		one: "Afronden met {count} hole",
+		other: "Afronden met {count} holes",
+	},
 	finishEarlyTitle: "Afronden met {n} van {total} holes?",
 	finishEarlyMessage:
 		"De andere holes tellen als niet gespeeld. Je differential vult ze aan met je verwachte score.",
@@ -173,7 +179,7 @@ export const scorecardNl: typeof scorecardEn = {
 		one: "Verwijdert {count} gescoorde hole.",
 		other: "Verwijdert {count} gescoorde holes.",
 	},
-	abandonNothing: "Er is nog niets gescoord, dus je verliest niets.",
+	abandonNothing: "Er is nog geen hole gescoord.",
 	abandonError: "Ronde verwijderen mislukt. Controleer je verbinding.",
 	editHole: "Hole {n} bewerken",
 	missing: "{name}: geen score",

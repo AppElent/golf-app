@@ -36,16 +36,20 @@ export function RoundNotes({
 	const toast = useToast();
 	const amend = useMutation(api.rounds.amend);
 	const [text, setText] = useState(notes ?? "");
-	// What the server holds, as far as this screen knows.
-	const saved = useRef(notesToSave(notes ?? ""));
+	// The last value sent, so a save still in flight counts: reverting to the
+	// old text then sends it again. Mutations from one client run in order.
+	const sent = useRef(notesToSave(notes ?? ""));
 
 	async function save() {
 		const next = notesToSave(text);
-		if (next === saved.current) return;
+		const before = sent.current;
+		if (next === before) return;
+		sent.current = next;
 		try {
 			await amend({ operationId: operationId(roundId), roundId, notes: next });
-			saved.current = next;
 		} catch (e) {
+			// Leaving the field again retries.
+			if (sent.current === next) sent.current = before;
 			toast.error(convexErrorMessage(e, t.rounds.notesError));
 		}
 	}

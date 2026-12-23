@@ -113,6 +113,8 @@ export function RoundDetailScreen() {
 	const notCounting =
 		round.status === "finished" &&
 		countsForPlayer(round.format) &&
+		// A round finished before APP-2061 may hold a differential anyway.
+		round.scoreDifferential == null &&
 		noDifferentialReason(holes.length, complete) !== null;
 	const compared = text.comparedTotal(OWNER_INDEX);
 	const tiles = roundTiles({

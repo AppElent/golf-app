@@ -31,6 +31,7 @@ jest.mock("./use-finish-round", () => ({
 		pending: false,
 		error: null,
 		label: () => "Finish round",
+		canFinish: () => true,
 	}),
 }));
 jest.mock("../../simulation/mode/use-end-simulation", () => ({

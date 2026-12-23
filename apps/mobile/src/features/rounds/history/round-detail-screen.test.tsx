@@ -106,6 +106,35 @@ describe("RoundDetailScreen", () => {
 		);
 	});
 
+	it("saves a revert made while the first save is still in flight", async () => {
+		let settle = () => {};
+		mockAmend.mockImplementationOnce(
+			() =>
+				new Promise<null>((resolve) => {
+					settle = () => resolve(null);
+				}),
+		);
+		await open({ notes: "A" }, played(holes.map(() => 5)));
+		const field = screen.getByDisplayValue("A");
+		await fireEvent.changeText(field, "B");
+		await fireEvent(field, "blur");
+		await fireEvent.changeText(field, "A");
+		await fireEvent(field, "blur");
+		settle();
+		expect(mockAmend.mock.calls.map(([args]) => args.notes)).toEqual([
+			"B",
+			"A",
+		]);
+	});
+
+	it("keeps a stored differential over the under-9 explanation", async () => {
+		await open(
+			{ scoreDifferential: 20.1 },
+			played(holes.slice(0, 8).map(() => 5)),
+		);
+		expect(screen.queryByText(/minder dan 9 holes/)).toBeNull();
+	});
+
 	it("does not save notes that did not change", async () => {
 		await open({ notes: "wind" }, played(holes.map(() => 5)));
 		await fireEvent(screen.getByDisplayValue("wind"), "blur");
