@@ -287,3 +287,39 @@ it("reuses a photo the server refused the draft without attaching", async () => 
 	expect(second.photoId).toBe("photo-1");
 	expect(second.submissionKey).not.toBe(first.submissionKey);
 });
+
+it("uploads again after an unchanged retry whose outcome is unknown", async () => {
+	await open("GC A");
+	mocks.pick.mockResolvedValue({ uri: "file:///card.jpg", uploadKey: "up-1" });
+	await act(async () => fireEvent.press(screen.getByText("Choose photo")));
+	mocks.upload
+		.mockResolvedValueOnce("photo-1")
+		.mockResolvedValueOnce("photo-2");
+	mocks.suggest
+		.mockRejectedValueOnce(new ConvexError({ code: "suggestionLimit" }))
+		.mockRejectedValueOnce(new Error("offline"));
+	await act(async () => fireEvent.press(sendButton()));
+	// The retry may have attached photo-1 before the connection dropped.
+	await act(async () => fireEvent.press(sendButton()));
+	await act(async () =>
+		fireEvent.changeText(screen.getByDisplayValue("GC A"), "GC B"),
+	);
+	mocks.suggest.mockResolvedValueOnce("s3");
+	await act(async () => fireEvent.press(sendButton()));
+	expect(mocks.upload).toHaveBeenCalledTimes(2);
+	expect(mocks.suggest.mock.calls[2][0].photoId).toBe("photo-2");
+});
+
+it("locks the form while a send is under way", async () => {
+	await open("GC A");
+	let finish: (id: string) => void = () => {};
+	mocks.suggest.mockReturnValueOnce(
+		new Promise<string>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	await act(async () => fireEvent.press(sendButton()));
+	expect(screen.getByDisplayValue("GC A").props.editable).toBe(false);
+	await act(async () => finish("s1"));
+	expect(screen.getByText(/We ask GC A/)).toBeTruthy();
+});

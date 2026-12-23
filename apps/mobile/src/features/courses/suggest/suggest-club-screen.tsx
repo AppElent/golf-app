@@ -134,6 +134,10 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 		free: boolean;
 	} | null>(null);
 	const [sending, setSending] = useState(false);
+	// The form is locked while a send is under way: the send carries the
+	// draft as it was, and its success replaces the form. The ref covers
+	// what lands after the lock: a fix, or a photo picked just before.
+	const sendingRef = useRef(false);
 	const [failed, setFailed] = useState(false);
 	const [refusal, setRefusal] = useState<MissingCourseError | null>(null);
 	const [sentClub, setSentClub] = useState<string | null>(null);
@@ -147,7 +151,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	// "Show my location" pressed before there was a fix: go there once it comes.
 	const locateWanted = useRef(false);
 	useEffect(() => {
-		if (!here) return;
+		if (!here || sendingRef.current) return;
 		if (locateWanted.current) {
 			locateWanted.current = false;
 			centred.current = true;
@@ -200,7 +204,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 	const pick = async (source: "camera" | "library") => {
 		try {
 			const photo = await pickScorecardPhoto(source);
-			if (photo) {
+			if (photo && !sendingRef.current) {
 				update({ photo });
 				if (refusal === "suggestionPhoto") setRefusal(null);
 			}
@@ -228,6 +232,8 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 			retry.current = { key: Crypto.randomUUID(), content };
 		}
 		const submissionKey = retry.current.key;
+		locateWanted.current = false;
+		sendingRef.current = true;
 		setSending(true);
 		const abort = new AbortController();
 		const deliver = async () => {
@@ -264,6 +270,8 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 					upload.id = id as Id<"suggestionPhotos">;
 				}
 				photoId = upload.id;
+				// Free only until this attempt: it may attach the photo.
+				upload.free = false;
 			}
 			try {
 				await suggestMissing({ club, location, photoId, submissionKey });
@@ -292,6 +300,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 			if (code) setRefusal(code);
 			else setFailed(true);
 		} finally {
+			sendingRef.current = false;
 			setSending(false);
 		}
 	};
@@ -386,6 +395,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 						label={t.courses.suggestClubLabel}
 						placeholder={t.courses.suggestClubPlaceholder}
 						value={draft.club}
+						editable={!sending}
 						onChangeText={(club) => {
 							update({ club });
 							if (refusal === "suggestionClub") setRefusal(null);
@@ -402,7 +412,10 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 
 				<View style={styles.block}>
 					<AppText variant="label">{t.courses.suggestWhere}</AppText>
-					<View style={[styles.map, { height: mapHeight }]}>
+					<View
+						pointerEvents={sending ? "none" : "auto"}
+						style={[styles.map, { height: mapHeight }]}
+					>
 						<View
 							style={StyleSheet.absoluteFill}
 							onTouchStart={() => {
@@ -485,6 +498,7 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 							<Pressable
 								accessibilityRole="button"
 								onPress={() => update({ photo: null })}
+								disabled={sending}
 								hitSlop={8}
 							>
 								<AppText variant="control" style={styles.remove}>
@@ -498,11 +512,13 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 								<GhostButton
 									label={t.courses.suggestTakePhoto}
 									onPress={() => void pick("camera")}
+									disabled={sending}
 									style={styles.flex}
 								/>
 								<GhostButton
 									label={t.courses.suggestChoosePhoto}
 									onPress={() => void pick("library")}
+									disabled={sending}
 									style={styles.flex}
 								/>
 							</View>
