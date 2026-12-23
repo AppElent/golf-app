@@ -102,6 +102,14 @@ Play is a Produced Work of it, so ODbL 4.4 and 4.6 apply:
 - **Suggest a correction** (`courses.suggest`) stores a free-text note, with
   the user's copy attached when sent from one, in `courseSuggestions` with
   status `open`.
+- **Course not listed?** (phone, end of the course picker, `courses.suggestMissing`)
+  stores a `missing-course` suggestion with no `courseId`: the club's name, a
+  location picked on a map, and optionally a scorecard photo. The photo is a
+  `suggestionPhotos` row with its file in Convex file storage, uploaded to
+  `POST /suggestions/photo` on the deployment's `.convex.site` host. Only its
+  owner can download it; export embeds it, account deletion deletes it. A user
+  keeps at most five open missing-course suggestions and five unattached
+  photos; a daily cron deletes photos never attached after 24 hours.
 
 ## Handle a suggestion
 
@@ -112,6 +120,17 @@ Play is a Produced Work of it, so ODbL 4.4 and 4.6 apply:
 3. Edit `convex/catalog/courses/<key>.json`, add the source to `sources`, open
    a PR. The preview syncs it; merging syncs production.
 4. Set the suggestion's status to `applied` or `dismissed`.
+
+For a `missing-course` suggestion (no `courseId`):
+
+1. Look up the `leisure=golf_course` relation near `location`; `club` is the
+   name the user typed. A photo's `photoId` points at `suggestionPhotos`; open
+   its `storageId` under File storage in the dashboard.
+2. The photo is the user's, not a source. Get the club's consent and follow
+   Add a course; never copy values from the photo alone.
+3. Close it with `pnpm exec convex run courseCatalog:resolveSuggestion
+   '{"id":"<id>","status":"applied"}'` (or `dismissed`), not by editing the
+   row: it also deletes the photo and its file.
 
 ## Add a course
 
