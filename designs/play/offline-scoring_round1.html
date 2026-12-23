@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Fairway — Offline scoren (APP-1244), ronde 1</title>
+<style>
+	:root { font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; }
+	body { margin: 0; padding: 24px; background: #d9dcd4; color: #16241c; }
+	h1 { font-size: 20px; margin: 0 0 4px; }
+	p.lead { margin: 0 0 24px; max-width: 78ch; color: #3c4a41; }
+	.theme { display: flex; flex-wrap: wrap; gap: 24px; margin-bottom: 32px; }
+	.theme h2 { width: 100%; font-size: 15px; margin: 0; }
+	.light {
+		--bg: #f3f4ef; --surface: #ffffff; --surface2: #e7ebe3; --accentFill: #1a7348; --onAccent: #ffffff;
+		--accent: #1a7348; --accentDim: rgba(26,115,72,.10);
+		--text: #16241c; --muted: #506157; --sep: rgba(60,62,50,.10); --danger: #b42332; --tint: #1a7348;
+		--warn: #865500; --warnSoft: rgba(134,85,0,.09); --warnBorder: rgba(134,85,0,.25);
+		--alert: rgba(242,242,242,.96); --scrim: rgba(0,0,0,.4); --toast: #16241c; --onToast: #f1f5f0;
+	}
+	.dark {
+		--bg: #08130d; --surface: #11201a; --surface2: #1a2c23; --accentFill: #3fbf7a; --onAccent: #06110b;
+		--accent: #3fbf7a; --accentDim: rgba(63,191,122,.14);
+		--text: #f1f5f0; --muted: #9aaa9f; --sep: rgba(255,255,255,.14); --danger: #ff6b6b; --tint: #3fbf7a;
+		--warn: #fbbf24; --warnSoft: rgba(251,191,36,.12); --warnBorder: rgba(251,191,36,.25);
+		--alert: rgba(44,44,46,.96); --scrim: rgba(0,0,0,.6); --toast: #f1f5f0; --onToast: #16241c;
+	}
+	figure { margin: 0; }
+	figcaption { font-size: 12px; color: #3c4a41; margin-top: 6px; max-width: 320px; }
+	/* iPhone SE: the small screen the issue asks for. */
+	.phone {
+		position: relative; width: 320px; height: 568px; border-radius: 28px; overflow: hidden;
+		background: var(--bg); color: var(--text); box-shadow: 0 0 0 8px #1b1b1b;
+	}
+	.screen { padding: 52px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+	.title { font-size: 28px; font-weight: 700; }
+
+	/* Play: the map is not themed (course tokens). */
+	.map { position: absolute; inset: 0; background: linear-gradient(160deg, #233b22 0%, #2f5a2b 45%, #3c7a35 70%, #24411f 100%); }
+	.fairway { position: absolute; left: 120px; top: 120px; width: 70px; height: 330px; border-radius: 40px; background: #4f9a44; transform: rotate(8deg); }
+	.green { position: absolute; left: 140px; top: 105px; width: 48px; height: 40px; border-radius: 50%; background: #6cc25c; }
+	.ring { position: absolute; left: 146px; top: 230px; width: 40px; height: 40px; border-radius: 50%; border: 3px solid #ffd60a; }
+	.hud { position: absolute; background: rgba(20,24,22,.62); color: #fff; border-radius: 16px; backdrop-filter: blur(8px); }
+	.holeTitle { left: 12px; right: 12px; top: 44px; padding: 8px 12px; }
+	.holeTitle b { font-size: 17px; display: block; }
+	.holeTitle span { font-size: 13px; opacity: .85; }
+	.holeTitle .notice { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; font-weight: 600; }
+	.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+	.notice.queued { color: #fbbf24; }
+	.notice.queued .dot { background: #fbbf24; }
+	.notice.synced { color: #8be0b0; }
+	.notice.synced .dot { background: #8be0b0; }
+	.rail { left: 12px; top: 150px; width: 56px; padding: 8px 0; text-align: center; font-size: 13px; line-height: 2; }
+	.pill { position: absolute; left: 50%; transform: translateX(-50%); bottom: 28px; background: #ffd60a; color: #1a1a00; font-weight: 700; padding: 12px 22px; border-radius: 999px; font-size: 16px; white-space: nowrap; }
+
+	.banner { margin: -52px -16px 0; padding: 48px 16px 6px; text-align: center; font-size: 12px; font-weight: 600; border-bottom: 1px solid; }
+	.banner.queued { background: var(--warnSoft); color: var(--warn); border-color: var(--warnBorder); }
+	.banner.synced { background: var(--accentDim); color: var(--accent); border-color: transparent; }
+
+	.sheetTop { margin-top: 24px; background: var(--surface); border-radius: 14px 14px 0 0; flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-height: 420px; }
+	.sheetHead { text-align: center; }
+	.sheetHead b { display: block; font-size: 17px; }
+	.sheetHead span { font-size: 12px; color: var(--muted); }
+	.player { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 12px; background: var(--surface2); font-size: 15px; }
+	.stepper { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+	.stepper i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; background: var(--surface); display: inline-flex; align-items: center; justify-content: center; font-size: 18px; color: var(--tint); }
+	.save { margin-top: auto; background: var(--accentFill); color: var(--onAccent); border-radius: 999px; padding: 13px; text-align: center; font-weight: 600; font-size: 17px; }
+	.hint { text-align: center; font-size: 12px; color: var(--muted); }
+
+	.list { background: var(--surface); border-radius: 12px; }
+	.row { padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--sep); font-size: 15px; }
+	.row:first-child { border-top: 0; }
+	.row small { color: var(--muted); display: block; font-size: 12px; }
+	.row.danger { color: var(--danger); justify-content: center; }
+	.section { font-size: 12px; text-transform: uppercase; color: var(--muted); margin: 4px 4px -6px; }
+
+	.card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--accentFill); color: var(--onAccent); }
+	.card .text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+	.badge { align-self: flex-start; padding: 2px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--onAccent); color: var(--accentFill); font-variant-numeric: tabular-nums; }
+	.card .course { font-size: 17px; font-weight: 600; }
+	.card .hole { font-size: 13px; }
+
+	.grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; padding: 10px; }
+	.grid .h { color: var(--muted); font-size: 11px; }
+	.grid .q { position: relative; }
+	.grid .q::after { content: ""; position: absolute; right: 3px; top: 0; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
+
+	.notes { padding: 12px 14px; font-size: 15px; color: var(--muted); min-height: 60px; }
+	.notes small { display: block; margin-top: 8px; color: var(--warn); font-weight: 600; font-size: 12px; }
+
+	.toast { position: absolute; left: 12px; right: 12px; bottom: 96px; background: var(--toast); color: var(--onToast); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.35; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+	.toast b { display: block; }
+
+	.scrim { position: absolute; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; }
+	.alert { width: 270px; border-radius: 14px; background: var(--alert); text-align: center; overflow: hidden; color: var(--text); }
+	.alert .body { padding: 18px 16px 16px; }
+	.alert b { display: block; font-size: 17px; margin-bottom: 4px; }
+	.alert span { font-size: 13px; }
+	.alert .btn { border-top: 1px solid var(--sep); padding: 11px; font-size: 17px; color: var(--tint); }
+	.alert .btn.destructive { color: var(--danger); }
+	.alert .btn.bold { font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Offline scoren (APP-1244), ronde 1</h1>
+<p class="lead">Een ronde die de telefoon al geladen heeft, blijft zonder bereik scoorbaar. De Watch en de telefoon schrijven in één wachtrij op de telefoon, en die wordt doorgestuurd zodra er weer bereik is. Waar een melding komt, volgt dat het design system: op het Play-scherm staat de melding als één regel in de holetitel, nooit los over de kaart (<code>hole-view_final.md</code>). Elders gebruiken we de bestaande offline-balk, met het aantal erbij. De Oosterhoutse is voorbeelddata. Kleine telefoon (iPhone SE), licht en donker.</p>
+
+<div class="theme light" id="light">
+	<h2>Licht</h2>
+
+	<figure>
+		<div class="phone">
+			<div class="map"><div class="fairway"></div><div class="green"></div><div class="ring"></div></div>
+			<div class="hud holeTitle"><b>Hole 8 · Par 4</b><span>SI 5 · 342 m</span>
+				<div class="notice queued"><span class="dot"></span>Offline · 3 holes wachten op sync</div></div>
+			<div class="hud rail">142<br>118<br>96</div>
+			<div class="pill">Score hole 8</div>
+		</div>
+		<figcaption>1 · Play zonder bereik. Scoren en shots markeren werken gewoon. De holetitel telt de holes die nog in de wachtrij staan. Dit vervangt "Offline · opgeslagen kopie".</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone">
+			<div class="map"><div class="fairway"></div><div class="green"></div><div class="ring"></div></div>
+			<div class="hud holeTitle"><b>Hole 8 · Par 4</b><span>SI 5 · 342 m</span>
+				<div class="notice synced"><span class="dot"></span>Gesynchroniseerd</div></div>
+			<div class="hud rail">142<br>118<br>96</div>
+			<div class="pill">Score hole 8</div>
+		</div>
+		<figcaption>2 · Het bereik is terug. De regel telt af tot 0, toont 2 seconden "Gesynchroniseerd" en verdwijnt dan. VoiceOver leest beide meldingen één keer voor.</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="banner queued">Offline · 3 holes wachten op sync</div>
+			<div class="sheetTop">
+				<div class="sheetHead"><b>Hole 8</b><span>Par 4 · SI 5 · 342 m</span></div>
+				<div class="player">Eric<span class="stepper"><i>−</i>5<i>+</i></span></div>
+				<div class="player">Sanne<span class="stepper"><i>−</i>4<i>+</i></span></div>
+				<div class="save">Opslaan</div>
+				<div class="hint">Wordt verstuurd zodra je bereik hebt.</div>
+			</div>
+		</div></div>
+		<figcaption>3 · Scoreblad offline. Opslaan sluit het blad meteen. Scorekaart, stand en game-rijen rekenen met de lokale kopie. De regel onder Opslaan staat er alleen als je offline bent.</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="banner queued">Offline · 3 holes wachten op sync</div>
+			<div class="title">Scorekaart</div>
+			<div class="list">
+				<div class="grid">
+					<span class="h">1</span><span class="h">2</span><span class="h">3</span><span class="h">4</span><span class="h">5</span><span class="h">6</span><span class="h">7</span><span class="h">8</span><span class="h">9</span>
+					<span>4</span><span>5</span><span>3</span><span>4</span><span>6</span><span class="q">4</span><span class="q">5</span><span class="q">5</span><span>·</span>
+				</div>
+			</div>
+			<div class="list"><div class="row">Afronden met 8 holes</div></div>
+		</div></div>
+		<figcaption>4 · Scorekaart. Een hole die nog in de wachtrij staat krijgt een stipje (warn). Afronden werkt ook offline: de ronde gaat dan naar "Wacht op sync" (zie 6).</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone">
+			<div class="map"><div class="fairway"></div><div class="green"></div><div class="ring"></div></div>
+			<div class="hud holeTitle"><b>Hole 9 · Par 3</b><span>SI 17 · 151 m</span></div>
+			<div class="hud rail">151<br>132</div>
+			<div class="toast"><b>Hole 7 is elders aangepast</b>Die score is bewaard, de jouwe niet.</div>
+			<div class="pill">Score hole 9</div>
+		</div>
+		<figcaption>5 · Conflict. Iemand anders (de web-app of een tweede telefoon) heeft hole 7 aangepast terwijl jij offline was. De server wint, en een toast noemt de hole. Een hole per toast; bij meer holes: "Holes 6 en 7 zijn elders aangepast".</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="banner queued">Offline · 9 holes wachten op sync</div>
+			<div class="title">Home</div>
+			<div class="card"><div class="text">
+				<span class="badge">Wacht op sync · 18/18 · +4</span>
+				<span class="course">De Oosterhoutse</span>
+				<span class="hole">Afgerond · wordt verstuurd zodra je bereik hebt</span>
+			</div></div>
+			<div class="section">Recent</div>
+			<div class="list"><div class="row">Prise d'Eau<small>14 dec · 87</small></div><div class="row">De Oosterhoutse<small>8 dec · 91</small></div></div>
+		</div></div>
+		<figcaption>6 · Offline afgerond. Zolang de wachtrij nog holes van deze ronde heeft, staat de ronde als open-rondekaart met "Wacht op sync". Een tik opent de scorekaart, alleen-lezen. Na de sync staat hij gewoon in de geschiedenis.</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="title">Ronde</div>
+			<div class="section">Notities</div>
+			<div class="list"><div class="notes">Wind uit het westen, greens snel.<small>Wacht op sync · aanpassen kan daarna</small></div></div>
+		</div></div>
+		<figcaption>7 · Rondedetail. Zolang er voor deze ronde nog iets in de wachtrij staat, is aanpassen (notities en scores corrigeren) uitgeschakeld en staat er "Wacht op sync". Een aanpassing van elders (web) verhoogt de revisie, dus de latere sync van die hole wordt een conflict en die aanpassing blijft staan.</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="title">Profiel</div>
+			<div class="list"><div class="row">Account</div><div class="row">Mijn tas</div></div>
+			<div class="list"><div class="row danger">Uitloggen</div></div>
+			<div class="scrim"><div class="alert">
+				<div class="body"><b>3 holes nog niet verstuurd</b><span>Ze staan alleen op deze telefoon. Als je uitlogt, ben je ze kwijt.</span></div>
+				<div class="btn bold">Annuleren</div>
+				<div class="btn destructive">3 niet-verstuurde holes weggooien</div>
+			</div></div>
+		</div></div>
+		<figcaption>8 · Uitloggen met een volle wachtrij. Annuleren is de voorkeur. Weggooien logt uit en wist de wachtrij. Een lege wachtrij geeft de gewone uitlogvraag. Er is geen "Cache wissen"-knop op de telefoon, dus alleen uitloggen en account verwijderen waarschuwen.</figcaption>
+	</figure>
+</div>
+
+<div class="theme dark" id="dark">
+	<h2>Donker</h2>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="banner queued">Offline · 3 holes wachten op sync</div>
+			<div class="sheetTop">
+				<div class="sheetHead"><b>Hole 8</b><span>Par 4 · SI 5 · 342 m</span></div>
+				<div class="player">Eric<span class="stepper"><i>−</i>5<i>+</i></span></div>
+				<div class="player">Sanne<span class="stepper"><i>−</i>4<i>+</i></span></div>
+				<div class="save">Opslaan</div>
+				<div class="hint">Wordt verstuurd zodra je bereik hebt.</div>
+			</div>
+		</div></div>
+		<figcaption>3 · Scoreblad offline (donker).</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="banner synced">Gesynchroniseerd</div>
+			<div class="title">Scorekaart</div>
+			<div class="list">
+				<div class="grid">
+					<span class="h">1</span><span class="h">2</span><span class="h">3</span><span class="h">4</span><span class="h">5</span><span class="h">6</span><span class="h">7</span><span class="h">8</span><span class="h">9</span>
+					<span>4</span><span>5</span><span>3</span><span>4</span><span>6</span><span>4</span><span>5</span><span>5</span><span>·</span>
+				</div>
+			</div>
+		</div></div>
+		<figcaption>4b · Gesynchroniseerd (donker): de balk wordt 2 seconden groen en verdwijnt dan.</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="banner queued">Offline · 9 holes wachten op sync</div>
+			<div class="title">Home</div>
+			<div class="card"><div class="text">
+				<span class="badge">Wacht op sync · 18/18 · +4</span>
+				<span class="course">De Oosterhoutse</span>
+				<span class="hole">Afgerond · wordt verstuurd zodra je bereik hebt</span>
+			</div></div>
+		</div></div>
+		<figcaption>6 · Wacht op sync (donker).</figcaption>
+	</figure>
+
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="title">Profiel</div>
+			<div class="list"><div class="row">Account</div><div class="row">Mijn tas</div></div>
+			<div class="list"><div class="row danger">Uitloggen</div></div>
+			<div class="scrim"><div class="alert">
+				<div class="body"><b>3 holes nog niet verstuurd</b><span>Ze staan alleen op deze telefoon. Als je uitlogt, ben je ze kwijt.</span></div>
+				<div class="btn bold">Annuleren</div>
+				<div class="btn destructive">3 niet-verstuurde holes weggooien</div>
+			</div></div>
+		</div></div>
+		<figcaption>8 · Uitloggen (donker).</figcaption>
+	</figure>
+</div>
+</body>
+</html>
