@@ -18,13 +18,7 @@ export type DeletionChoice = "app" | "account";
  * so nothing more was deleted, and deleting again would delete that one.
  */
 export type DeletionResult =
-	| "done"
-	| "sign-in"
-	| "check"
-	| "changed"
-	| "data"
-	| "sign-out"
-	| "login";
+	"done" | "sign-in" | "check" | "changed" | "data" | "sign-out" | "login";
 
 export type DeletionSteps = {
 	/**

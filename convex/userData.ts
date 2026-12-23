@@ -54,10 +54,7 @@ export type Receipt<T extends TableNames> = {
 }[IndexOf<T>];
 
 export type Treatment<T extends TableNames> =
-	| Owned<T>
-	| Child<T>
-	| Receipt<T>
-	| { kind: "shared"; reason: string };
+	Owned<T> | Child<T> | Receipt<T> | { kind: "shared"; reason: string };
 
 export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 	userSettings: {
