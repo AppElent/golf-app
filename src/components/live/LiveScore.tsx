@@ -510,6 +510,11 @@ function Card({
 		// Sent: a second press must not replay these over a later correction.
 		setTouched(new Set());
 		setBlank(new Set());
+		// Offline, there is no end to wait for: send and stay on the card.
+		if (offline) {
+			void send(holeIndex, changes);
+			return;
+		}
 		// The last hole waits for every save, with the card locked, so no edit
 		// is lost and a failure stays on this card with its retry.
 		setFinishing(true);

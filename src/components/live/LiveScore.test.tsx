@@ -328,6 +328,65 @@ it("unlocks the card and offers the leaderboard when the connection drops", asyn
 	expect(mocks.navigate).not.toHaveBeenCalled();
 });
 
+it("saves the last hole without locking the card while offline", async () => {
+	mocks.connected = false;
+	mocks.save.mockReturnValue(new Promise(() => {}));
+	await open();
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /save and view/i })),
+	);
+	const more = screen.getByRole("button", {
+		name: "More strokes for Anna",
+	}) as HTMLButtonElement;
+	expect(mocks.save).toHaveBeenCalledTimes(1);
+	expect(more.closest("fieldset")?.disabled).toBe(false);
+	expect(screen.getByText("View leaderboard")).toBeTruthy();
+});
+
+it("does not retry a score a newer save of the hole replaced", async () => {
+	mocks.flight = flight([
+		[null, null],
+		[null, null],
+	]);
+	mocks.competition = competition({ flights: [mocks.flight] });
+	let failFirst = (_: Error) => {};
+	mocks.save
+		.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				failFirst = reject;
+			}),
+		)
+		.mockResolvedValue(null);
+	await open();
+	// Hole 1: Anna 5, sent and hanging; back on hole 1, Anna 6, saved.
+	const anna = () =>
+		screen.getByRole("button", { name: "More strokes for Anna" });
+	await act(async () => fireEvent.click(anna()));
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /go to hole 2/i })),
+	);
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: "Previous hole" })),
+	);
+	await act(async () => fireEvent.click(anna()));
+	await act(async () => fireEvent.click(anna()));
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /go to hole 2/i })),
+	);
+	await act(async () => failFirst(new Error("offline")));
+
+	// Only Bas's par is left to retry; Anna's 5 would overwrite her 6.
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: "Try again" })),
+	);
+	expect(mocks.save).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			holeIndex: 0,
+			changes: [{ player: 1, result: 4, ifEmpty: true }],
+		}),
+	);
+});
+
 it("does not replay a sent last hole when Save is pressed again", async () => {
 	mocks.save.mockResolvedValue(null);
 	// An earlier failure keeps the scorer on the card after the last save.
