@@ -57,7 +57,7 @@ import {
 import { OfflineWaitingRound } from "../features/play/offline/offline-waiting-round";
 import { finishWaits } from "../features/rounds/outbox/outbox-model";
 import { readOutbox } from "../features/rounds/outbox/outbox-store";
-import { reminderJustOpened } from "../features/rounds/reminder/round-reminder";
+import { useReminderOpening } from "../features/rounds/reminder/round-reminder";
 import { type Tokens, useThemedStyles } from "../theme";
 
 /** Where to go once Convex is back: play, or a waiting round's detail. */
@@ -157,8 +157,12 @@ export function ResumePlayAfterOffline() {
 	const { resume, done } = useContext(ResumePlayContext);
 	const router = useRouter();
 	const pathname = usePathname();
+	// A tapped open-round reminder is still opening the scorecard: wait for
+	// it, however long the launch takes, rather than push Play over it.
+	const reminderOpening = useReminderOpening();
+	const waitForScorecard = reminderOpening && pathname !== "/scorecard";
 	useEffect(() => {
-		if (!resume) return;
+		if (!resume || waitForScorecard) return;
 		const frame = requestAnimationFrame(() => {
 			done();
 			if (resume.pathname === "/rounds/[roundId]") {
@@ -168,16 +172,12 @@ export function ResumePlayAfterOffline() {
 			}
 			// Already there (a notification opened it): no second copy. The
 			// open-round reminder opened the scorecard to finish: stay there.
-			if (
-				pathname !== "/play" &&
-				pathname !== "/scorecard" &&
-				!reminderJustOpened()
-			) {
+			if (pathname !== "/play" && pathname !== "/scorecard") {
 				router.push("/play");
 			}
 		});
 		return () => cancelAnimationFrame(frame);
-	}, [resume, done, router, pathname]);
+	}, [resume, done, router, pathname, waitForScorecard]);
 	return null;
 }
 

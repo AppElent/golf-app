@@ -3,7 +3,7 @@
  * saved hole once the permission is granted, cancelled on finish, discard,
  * resume, sign-out or when Profile turns it off, and tied to its round.
  */
-import { act, render } from "@testing-library/react-native";
+import { act, render, renderHook } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
 import Storage from "expo-sqlite/kv-store";
 import { AppState, type AppStateStatus, Platform } from "react-native";
@@ -22,17 +22,19 @@ import {
 	REMINDER_DELAY_MS,
 	REMINDER_ID,
 	readReminderPermission,
-	reminderJustOpened,
+	reminderOpeningDone,
 	reminderTime,
 	reminderUrl,
 	requestReminderPermission,
 	setRemindersOn,
 	syncReminder,
+	useReminderOpening,
 } from "./round-reminder";
 import { RoundReminderBridge } from "./round-reminder-bridge";
 import { useRoundReminderOnPlay } from "./use-round-reminder-on-play";
 
 const mockPush = jest.fn();
+let mockPathname = "/";
 let mockActive: ActiveRound | null | undefined;
 // Play is in front for as long as it is mounted, unless a test says otherwise.
 const mockFocus = jest.fn();
@@ -44,6 +46,7 @@ let mockSimulating = false;
 const mockSetSimulating = jest.fn();
 jest.mock("expo-router", () => ({
 	useRouter: () => ({ push: mockPush }),
+	usePathname: () => mockPathname,
 	useFocusEffect: (effect: () => undefined | (() => void)) =>
 		jest
 			.requireActual<typeof import("react")>("react")
@@ -155,6 +158,8 @@ beforeEach(async () => {
 	mockSimulating = false;
 	mockFocus.mockImplementation(focusWhileMounted);
 	allowRoundReminder();
+	reminderOpeningDone();
+	mockPathname = "/";
 });
 
 afterEach(() => {
@@ -376,8 +381,46 @@ describe("RoundReminderBridge", () => {
 		expect(mockPush).toHaveBeenCalledWith("/scorecard?finish=round_1");
 		expect(N.clearLastNotificationResponse).toHaveBeenCalled();
 		expect(mockSetSimulating).not.toHaveBeenCalled();
-		expect(reminderJustOpened()).toBe(true);
 		N.useLastNotificationResponse.mockReturnValue(undefined);
+	});
+
+	it("keeps the scorecard pending, however slow the launch, until it opens (APP-2135)", async () => {
+		mockActive = round([30]);
+		N.useLastNotificationResponse.mockReturnValue(tapped());
+		await mount();
+		N.useLastNotificationResponse.mockReturnValue(undefined);
+		const pending = await renderHook(() => useReminderOpening());
+		expect(pending.result.current).toBe(true);
+		// A cold start that takes far longer than the old 5-second window.
+		clock = NOW + 60_000;
+		await settle();
+		await pending.rerender({});
+		expect(pending.result.current).toBe(true);
+		// The scorecard mounted: the recovery may run again.
+		await act(async () => reminderOpeningDone());
+		expect(pending.result.current).toBe(false);
+	});
+
+	it("leaves nothing pending for a tap while the scorecard is already open", async () => {
+		mockActive = round([30]);
+		mockPathname = "/scorecard";
+		N.useLastNotificationResponse.mockReturnValue(tapped());
+		await mount();
+		N.useLastNotificationResponse.mockReturnValue(undefined);
+		expect(mockPush).toHaveBeenCalledWith("/scorecard?finish=round_1");
+		const pending = await renderHook(() => useReminderOpening());
+		expect(pending.result.current).toBe(false);
+	});
+
+	it("drops a pending scorecard on sign-out, so it holds nothing back", async () => {
+		mockActive = round([30]);
+		N.useLastNotificationResponse.mockReturnValue(tapped());
+		await mount();
+		N.useLastNotificationResponse.mockReturnValue(undefined);
+		const pending = await renderHook(() => useReminderOpening());
+		expect(pending.result.current).toBe(true);
+		await act(async () => forgetRoundReminder());
+		expect(pending.result.current).toBe(false);
 	});
 
 	it("leaves a practice round first, so the tap finishes the real round", async () => {
