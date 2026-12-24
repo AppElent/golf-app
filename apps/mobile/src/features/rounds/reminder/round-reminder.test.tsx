@@ -319,7 +319,7 @@ describe("RoundReminderBridge", () => {
 		saved.scores[0] = { ...saved.scores[0], updatedAt: NOW - 100 * MIN };
 		mockActive = saved;
 		const view = await mount();
-		// Corrected elsewhere at 11:10, seen here 30 minutes later.
+		// Corrected elsewhere at 11:10, seen here an hour later.
 		clock = NOW + 30 * MIN;
 		const edited = round([100], {}, 6);
 		edited.scores[0] = { ...edited.scores[0], updatedAt: NOW - 30 * MIN };
