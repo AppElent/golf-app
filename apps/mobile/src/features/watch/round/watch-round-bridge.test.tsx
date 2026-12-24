@@ -49,7 +49,12 @@ jest.mock("convex/react", () => ({
 		if (name === "rounds:saveHole") return mockSaveHole;
 		if (name === "rounds:setCurrentHole") return mockSetCurrentHole;
 		// The other round writes `useRoundWrites` holds; the watch sends none.
-		if (name === "shots:mark" || name === "rounds:finish") return jest.fn();
+		if (
+			name === "shots:mark" ||
+			name === "shots:markQueued" ||
+			name === "rounds:finish"
+		)
+			return jest.fn();
 		throw new Error(`Unexpected mutation ${name}`);
 	},
 	useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),

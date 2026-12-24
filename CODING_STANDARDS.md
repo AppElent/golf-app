@@ -78,10 +78,13 @@ Project decisions below select implementations and explain deviations from share
   `revision` it read (a replay applies only over that, else the server's
   value wins and the golfer is told; later queued saves of that row go too).
   Writes go through `useRoundWrites`: live with signal, queued without, a
-  simulated round always live. A live hole save takes its place in the list
-  before it is sent (held, not counted) and carries its revision, so a
-  handoff after 4 s without an answer keeps both its order and the
-  compare-and-set. Keep it one list: no local database or schema (Eric: "zo
+  simulated round always live. A live write takes its place in the list
+  before it is sent (held, not counted; a hole save carries its revision),
+  so a handoff after 4 s without an answer keeps both its order and the
+  compare-and-set. When Convex drops its auth offline (a failed token
+  refresh), the session gate keeps the confirmed account's screens while
+  the socket is down, and `convex/reauth.tsx` signs Convex in again once
+  it is back. Keep it one list: no local database or schema (Eric: "zo
   best effort mogelijk").
 - **Convex query caching: `last-known`** (Layers 1 and 2), adopted for
   APP-146 under [convex-query-caching](docs/standards/convex-query-caching.md)

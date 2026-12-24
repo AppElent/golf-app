@@ -50,7 +50,7 @@ it("signs out without asking when nothing waits", async () => {
 	const { result } = await renderHook(() => useConfirmUnsynced(), {
 		wrapper: wrapper([]),
 	});
-	await expect(result.current()).resolves.toBe(true);
+	await expect(result.current()).resolves.toEqual(expect.any(Function));
 	expect(mockConfirm).not.toHaveBeenCalled();
 });
 
@@ -60,17 +60,19 @@ it("asks with the number of holes, and discards them when confirmed", async () =
 	const { result } = await renderHook(() => useConfirmUnsynced(), {
 		wrapper: wrapper(entries),
 	});
-	let ok = false;
+	let discard: (() => void) | null = null;
 	await act(async () => {
-		ok = await result.current();
+		discard = await result.current();
 	});
-	expect(ok).toBe(true);
 	expect(mockConfirm).toHaveBeenCalledWith({
 		title: "2 holes not sent yet",
 		message: "They are only on this phone. Signing out loses them.",
 		confirmLabel: "Discard 2 unsynced holes",
 		destructive: true,
 	});
+	// Kept until sign-out succeeded: a failed sign-out loses nothing.
+	expect(readOutbox("u1")).toHaveLength(3);
+	(discard as unknown as () => void)();
 	expect(readOutbox("u1")).toEqual([]);
 });
 
@@ -80,10 +82,10 @@ it("keeps them and stays signed in when cancelled", async () => {
 	const { result } = await renderHook(() => useConfirmUnsynced(), {
 		wrapper: wrapper([save("a", 0)]),
 	});
-	let ok = true;
+	let discard: unknown = "unset";
 	await act(async () => {
-		ok = await result.current();
+		discard = await result.current();
 	});
-	expect(ok).toBe(false);
+	expect(discard).toBeNull();
 	expect(readOutbox("u1")).toHaveLength(1);
 });

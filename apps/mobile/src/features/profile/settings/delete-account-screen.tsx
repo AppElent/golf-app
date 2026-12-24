@@ -121,10 +121,12 @@ export function DeleteAccountScreen() {
 			// As Profile's own sign-out: writes still waiting on this phone are
 			// discarded only when the golfer says so. Once the data is deleted
 			// they have no round to go to (APP-1244).
-			if (finishing) clearOutbox(user.id);
-			else if (!(await confirmUnsynced())) return;
+			const discard = finishing
+				? () => clearOutbox(user.id)
+				: await confirmUnsynced();
+			if (!discard) return;
 			// The auth stack replaces this screen.
-			void signOut();
+			signOut().then(discard, () => toast.error(t.outbox.signOutFailed));
 			return;
 		}
 		toast.error(

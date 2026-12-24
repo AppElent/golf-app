@@ -134,6 +134,16 @@ export function removeEntry(account: string, id: string): boolean {
 	return true;
 }
 
+/** A round the golfer discarded: its waiting writes have nowhere to go. */
+export function removeRound(account: string, roundId: string) {
+	const entries = readOutbox(account);
+	if (!entries.some((entry) => entry.roundId === roundId)) return;
+	save(
+		account,
+		entries.filter((entry) => entry.roundId !== roundId),
+	);
+}
+
 /** Sign-out after the user chose to discard them. */
 export function clearOutbox(account: string) {
 	save(account, EMPTY);

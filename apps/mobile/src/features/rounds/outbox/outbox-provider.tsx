@@ -70,20 +70,40 @@ export function OutboxProvider({
 	const [retryAt, setRetryAt] = useState(0);
 	const failures = useRef(new Map<string, number>());
 	const running = useRef(false);
-
-	const labels = useCallback(
-		(entry: OutboxEntry, holeIndexes: readonly number[]) => {
-			const round = activeRef.current;
-			const named = [...new Set(holeIndexes)].map((index) =>
-				round && round.round._id === entry.roundId && round.holes[index]
-					? holeLabel(round.holes[index].ref)
-					: String(index + 1),
-			);
-			return named.length > 1
-				? `${named.slice(0, -1).join(", ")} ${t.outbox.and} ${named.at(-1)}`
-				: (named[0] ?? "");
+	// Signed out or switched account mid-replay: the run ends, sending nothing.
+	const mounted = useRef(true);
+	useEffect(
+		() => () => {
+			mounted.current = false;
 		},
-		[t],
+		[],
+	);
+
+	/** One toast for the holes that kept another device's value. */
+	const tellConflicts = useCallback(
+		(lost: ReadonlyArray<{ roundId: string; holeIndex: number }>) => {
+			const round = activeRef.current;
+			const named = [
+				...new Set(
+					lost.map(({ roundId, holeIndex }) =>
+						round && round.round._id === roundId && round.holes[holeIndex]
+							? holeLabel(round.holes[holeIndex].ref)
+							: String(holeIndex + 1),
+					),
+				),
+			];
+			if (named.length === 0) return;
+			const holes =
+				named.length > 1
+					? `${named.slice(0, -1).join(", ")} ${t.outbox.and} ${named.at(-1)}`
+					: named[0];
+			toast.error(
+				fmt(named.length > 1 ? t.outbox.conflictMany : t.outbox.conflict, {
+					holes,
+				}),
+			);
+		},
+		[t, toast],
 	);
 
 	const headHeld = all[0]?.held === true;
@@ -95,21 +115,11 @@ export function OutboxProvider({
 		> => ({
 			entries: () => readOutbox(account),
 			change: (changes) => changeEntries(account, changes),
-			onConflict: (entry, conflicts) => {
-				const holes = labels(
-					entry,
-					conflicts.map((c) => c.holeIndex),
-				);
-				toast.error(
-					fmt(
-						conflicts.length > 1 ? t.outbox.conflictMany : t.outbox.conflict,
-						{ holes },
-					),
-				);
-			},
+			onConflict: (entry, conflicts) =>
+				tellConflicts(conflicts.map((c) => ({ roundId: entry.roundId, ...c }))),
 			onRefused: () => toast.error(t.outbox.refused),
 		}),
-		[account, labels, t, toast],
+		[account, tellConflicts, t, toast],
 	);
 
 	useEffect(() => {
@@ -128,6 +138,8 @@ export function OutboxProvider({
 		}
 		running.current = true;
 		setSending(true);
+		const lost: { roundId: string; holeIndex: number }[] = [];
+		let refusedAny = false;
 		const send = (entry: OutboxEntry) => {
 			const id = operationId(entry);
 			switch (entry.kind) {
@@ -155,9 +167,17 @@ export function OutboxProvider({
 		};
 		void replayOutbox({
 			send,
+			entries: () => (mounted.current ? readOutbox(account) : []),
 			remove: (id) => removeEntry(account, id),
 			failures: failures.current,
-			...notices,
+			change: notices.change,
+			// The toast holds one message: told once, when the run ends.
+			onConflict: (entry, conflicts) => {
+				for (const c of conflicts) lost.push({ roundId: entry.roundId, ...c });
+			},
+			onRefused: () => {
+				refusedAny = true;
+			},
 			onRejected: (entry, error) => {
 				const failure = classifyFailure(error);
 				reportOutboxRejected(
@@ -175,6 +195,8 @@ export function OutboxProvider({
 			.finally(() => {
 				running.current = false;
 				setSending(false);
+				if (refusedAny) toast.error(t.outbox.refused);
+				tellConflicts(lost);
 			});
 	}, [
 		account,
@@ -187,6 +209,7 @@ export function OutboxProvider({
 		markQueued,
 		finish,
 		notices,
+		tellConflicts,
 		t,
 		toast,
 	]);
@@ -212,6 +235,9 @@ export function OutboxProvider({
 					at: Date.now(),
 				} as OutboxEntry;
 				const added = appendEntry(account, full);
+				if (added === "failed") {
+					reportError(new Error("The outbox could not be stored."));
+				}
 				if (added !== "added") {
 					toast.error(added === "full" ? t.outbox.full : t.outbox.notKept);
 					return null;

@@ -19,14 +19,15 @@ import { useHoleState } from "./use-hole-state";
  */
 export function useShotMarking({
 	roundId,
-	simulated = false,
+	simulated,
 	holeIndex,
 	holeKey,
 	fix,
 	onMarked,
 }: {
 	roundId: Id<"rounds">;
-	simulated?: boolean;
+	/** A simulated round always writes live (APP-1244). */
+	simulated: boolean;
 	holeIndex: number;
 	holeKey: string;
 	fix: LatLng | null;

@@ -1,7 +1,8 @@
 /**
  * Before sign-out (APP-1244): writes still in the outbox exist only on this
- * phone, so the golfer chooses to discard them. True when nothing waits or
- * they chose to; the outbox is then empty.
+ * phone, so the golfer chooses to discard them. Null when they kept them;
+ * otherwise `discard`, to call once sign-out succeeded: a sign-out that
+ * fails (no signal, the usual case here) keeps them.
  */
 import { plural, useI18n } from "../../../i18n";
 import { useConfirm } from "../../../ui/confirm-dialog";
@@ -14,8 +15,12 @@ export function useConfirmUnsynced() {
 	const confirm = useConfirm();
 	const outbox = useOptionalOutbox();
 
-	return async function confirmUnsynced(): Promise<boolean> {
-		if (!outbox || outbox.entries.length === 0) return true;
+	return async function confirmUnsynced(): Promise<(() => void) | null> {
+		const account = outbox?.account;
+		const discard = () => {
+			if (account) clearOutbox(account);
+		};
+		if (!outbox || outbox.entries.length === 0) return discard;
 		const holes = waitingHoles(outbox.entries);
 		const ok = await confirm({
 			title:
@@ -29,7 +34,6 @@ export function useConfirmUnsynced() {
 					: t.outbox.discardOther,
 			destructive: true,
 		});
-		if (ok) clearOutbox(outbox.account);
-		return ok;
+		return ok ? discard : null;
 	};
 }

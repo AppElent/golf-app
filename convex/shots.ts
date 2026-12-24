@@ -1,6 +1,6 @@
 import type { LatLng } from "@fairway/core/geo";
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { getOptionalUserId, getUserId } from "./lib";
@@ -112,8 +112,8 @@ export const markQueued = mutation({
 	handler: async (
 		ctx,
 		{ roundId, operationId, ...shot },
-	): Promise<{ refused?: Refused }> => {
-		const { refused } = await replayed(
+	): Promise<{ refused?: Refused; shotId?: Id<"shots"> }> => {
+		const { refused, value } = await replayed(
 			ctx,
 			roundId,
 			operationId,
@@ -124,7 +124,7 @@ export const markQueued = mutation({
 					markedAt: Math.min(shot.markedAt, Date.now()),
 				}),
 		);
-		return refused ? { refused } : {};
+		return refused ? { refused } : value ? { shotId: value } : {};
 	},
 });
 

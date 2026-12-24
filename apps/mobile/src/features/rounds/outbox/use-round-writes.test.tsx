@@ -9,6 +9,9 @@ const mockSaveHole = jest.fn(
 	async (_args: unknown): Promise<unknown> => ({ conflicts: [] }),
 );
 const mockFinish = jest.fn(async (_args: unknown): Promise<unknown> => ({}));
+const mockMarkQueued = jest.fn(
+	async (_args: unknown): Promise<unknown> => ({ shotId: "s1" }),
+);
 jest.mock("convex/react", () => ({
 	useMutation: (mutation: never) => {
 		const { getFunctionName } =
@@ -16,6 +19,7 @@ jest.mock("convex/react", () => ({
 		const name = getFunctionName(mutation);
 		if (name === "rounds:saveHole") return mockSaveHole;
 		if (name === "rounds:finish") return mockFinish;
+		if (name === "shots:markQueued") return mockMarkQueued;
 		return jest.fn();
 	},
 }));
@@ -163,4 +167,41 @@ it("always writes a simulated round live", async () => {
 	).resolves.toEqual({ queued: false });
 	expect(mockFinish).toHaveBeenCalledWith({ roundId: "r1" });
 	expect(outbox.enqueue).not.toHaveBeenCalled();
+});
+
+it("marks live under an operation id, with the shot's id back", async () => {
+	const { outbox, wrapper } = setup(false);
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	const shot = { holeIndex: 0, position: { lat: 52, lng: 5 } };
+	await expect(result.current.mark(round, shot)).resolves.toEqual({
+		queued: false,
+		shotId: "s1",
+	});
+	expect(mockMarkQueued).toHaveBeenCalledWith(
+		expect.objectContaining({ ...shot, operationId: "phone:uuid-1" }),
+	);
+	expect(outbox.enqueue).toHaveBeenCalledWith(
+		expect.objectContaining({ kind: "mark", held: true }),
+	);
+});
+
+it("hands a finish with no answer to the outbox, like a hole save", async () => {
+	jest.useFakeTimers();
+	mockFinish.mockImplementationOnce(() => new Promise(() => {}));
+	const { outbox, wrapper } = setup(false);
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	let outcome: unknown;
+	const pending = result.current.finish(round).then((value) => {
+		outcome = value;
+	});
+	await act(async () => {
+		jest.advanceTimersByTime(HANDOFF_MS);
+		await pending;
+	});
+	expect(outcome).toEqual({ queued: true });
+	expect(mockFinish).toHaveBeenCalledWith({
+		roundId: "r1",
+		operationId: "phone:uuid-1",
+	});
+	expect(outbox.update).toHaveBeenCalledWith("uuid-1", expect.any(Function));
 });

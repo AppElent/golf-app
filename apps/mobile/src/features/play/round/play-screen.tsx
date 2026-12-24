@@ -255,6 +255,7 @@ export function PlayHole({
 	const [holesOpen, setHolesOpen] = useState(false);
 	const { holeShots, pendingShot, marking, onMarkShot, pickClub } = useMarking({
 		roundId: round._id,
+		simulated,
 		holeIndex,
 		holeKey,
 		fix,

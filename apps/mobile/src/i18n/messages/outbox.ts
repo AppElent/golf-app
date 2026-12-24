@@ -25,6 +25,7 @@ export const outboxEn = {
 	rejected: "A change made without signal could not be saved.",
 	full: "Too many changes without signal. This one was not kept.",
 	notKept: "This change could not be kept on the phone. Try again.",
+	signOutFailed: "Could not sign out. Your waiting changes are kept.",
 	/** The open-round card and round detail while the finish waits. */
 	waitingBadge: "Waiting to sync",
 	finishedWaiting: "Finished · sends when you have signal",
@@ -63,6 +64,7 @@ export const outboxNl: typeof outboxEn = {
 	full: "Te veel wijzigingen zonder bereik. Deze is niet bewaard.",
 	notKept:
 		"Deze wijziging kon niet op de telefoon worden bewaard. Probeer het opnieuw.",
+	signOutFailed: "Uitloggen lukte niet. Je wachtende wijzigingen zijn bewaard.",
 	waitingBadge: "Wacht op sync",
 	finishedWaiting: "Afgerond · wordt verstuurd zodra je bereik hebt",
 	signOutTitle: {

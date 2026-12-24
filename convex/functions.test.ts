@@ -4705,9 +4705,11 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 			markedAt: Date.now() - 60_000,
 			operationId: "phone:mark",
 		};
-		await alice.mutation(api.shots.markQueued, mark);
-		await alice.mutation(api.shots.markQueued, mark);
-		expect(await alice.query(api.shots.forRound, { roundId })).toHaveLength(1);
+		const first = await alice.mutation(api.shots.markQueued, mark);
+		// A repeat answers with the same shot, so a live mark keeps its id.
+		expect(await alice.mutation(api.shots.markQueued, mark)).toEqual(first);
+		const shots = await alice.query(api.shots.forRound, { roundId });
+		expect(shots?.map((shot) => shot._id)).toEqual([first.shotId]);
 		// The same key for another write is refused.
 		await expect(
 			alice.mutation(api.rounds.saveHole, { ...save, scores: [score(6, 0)] }),

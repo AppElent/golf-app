@@ -292,7 +292,8 @@ export function ProfileScreen() {
 					destructive
 					onPress={async () => {
 						// Scores still waiting to sync are only on this phone.
-						if (!(await confirmUnsynced())) return;
+						const discard = await confirmUnsynced();
+						if (!discard) return;
 						// Confirmed sign-out: delete the saved round copy and the
 						// account marker (convex-query-caching, offline copy), and
 						// the watch forgets the round.
@@ -300,7 +301,7 @@ export function ProfileScreen() {
 						clearWatchRound();
 						forgetRoundReminder();
 						forgetTraces();
-						void signOut();
+						signOut().then(discard, () => toast.error(t.outbox.signOutFailed));
 					}}
 				/>
 				<InsetRow
