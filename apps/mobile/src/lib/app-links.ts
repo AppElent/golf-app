@@ -231,16 +231,20 @@ export const APP_LINK_SCHEMES = [
 	"fairway-dev",
 ] as const;
 
-/** `CODE_ALPHABET` and `CODE_LENGTH` in `@fairway/core/competition`. */
-const COMPETITION_CODE = /^[2-9A-HJ-NP-Z]{6}$/;
+/**
+ * `CODE_ALPHABET` and `CODE_LENGTH` in `@fairway/core/competition`, either
+ * case: the web's `normalizeCode` accepts a typed lowercase code, so a link
+ * that works in the browser keeps working with the app installed.
+ */
+const COMPETITION_CODE = /^[2-9A-HJ-NP-Z]{6}$/i;
 
 export const APP_LINKS: readonly AppLink[] = [
 	{
 		path: "/live/*",
 		param: COMPETITION_CODE,
 		// `app/live/[code].tsx`: the organiser's manage screen, or the board
-		// in the in-app browser for everyone else (APP-124).
-		route: (code: string) => `/live/${code}`,
+		// in Safari for everyone else (APP-124).
+		route: (code: string) => `/live/${code.toUpperCase()}`,
 		comment: "Competitions: the live leaderboard of a competition code",
 	},
 ];
@@ -256,17 +260,36 @@ export const AASA_PATHS: Readonly<Record<string, string>> = {
 	"/live/*": `/live/${"?".repeat(6)}`,
 };
 
-/** The `apple-app-site-association` JSON, with the narrower AASA paths. */
+/**
+ * The query that keeps a board link in Safari: the app opens the board there
+ * for anyone but its organiser, and a scorer's flight key lives in Safari's
+ * storage, which the in-app browser does not share (APP-124). AASA leaves a
+ * link with this query to the browser, so the app does not take it back.
+ */
+export const WEB_BOARD_QUERY = { open: "web" } as const;
+
+/**
+ * The `apple-app-site-association` JSON, with the narrower AASA paths. The
+ * first matching component wins, so the excluded web-board link comes first.
+ */
 export function fairwayAasa() {
 	const { applinks, webcredentials } = buildAasa(APP_LINK_APP_IDS, APP_LINKS);
 	return {
 		applinks: {
 			details: applinks.details.map(({ appIDs, components }) => ({
 				appIDs,
-				components: components.map((component) => ({
-					...component,
-					"/": AASA_PATHS[component["/"]] ?? component["/"],
-				})),
+				components: [
+					{
+						"/": AASA_PATHS["/live/*"] as string,
+						"?": { ...WEB_BOARD_QUERY },
+						exclude: true,
+						comment: "Competitions: the board the app opens in Safari",
+					},
+					...components.map((component) => ({
+						...component,
+						"/": AASA_PATHS[component["/"]] ?? component["/"],
+					})),
+				],
 			})),
 		},
 		webcredentials,

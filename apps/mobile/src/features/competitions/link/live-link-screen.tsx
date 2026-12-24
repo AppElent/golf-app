@@ -1,32 +1,51 @@
+import { useAuth } from "@clerk/expo";
 import { livePath, normalizeCode } from "@fairway/core/competition";
 import { FAIRWAY_WEB_URL } from "@fairway/core/web-app";
 import { useConvex, useConvexAuth } from "convex/react";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Linking, StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useI18n } from "../../../i18n";
+import { WEB_BOARD_QUERY } from "../../../lib/app-links";
+import { rememberPendingLink } from "../../../lib/pending-link";
+import { showAlert } from "../../../monitoring/native-presentation";
 import { spacing, useTokens } from "../../../theme";
 import { GhostButton } from "../../../ui/button";
 import { EmptyState } from "../../../ui/empty-state";
 import { AppText } from "../../../ui/text";
-import { openInBrowser } from "../../profile/open-in-browser";
-import { liveLinkTarget } from "./live-link-target";
+import { type LiveLinkTarget, liveLinkTarget } from "./live-link-target";
+
+/** The board in Safari, on a link the app leaves to the browser. */
+export function webBoardUrl(code: string): string {
+	const query = new URLSearchParams(WEB_BOARD_QUERY).toString();
+	return `${FAIRWAY_WEB_URL}${livePath(code)}?${query}`;
+}
 
 /**
  * A tapped `https://fairway.appelent.nl/live/<code>` link (APP-124). The
- * board is a web page (ADR 0001), so the app opens it in the in-app browser,
- * signed in or not. Only the organiser, who runs the competition from the
- * app, lands on its manage screen. Outside the signed-in group: nobody has to
- * sign in to follow a leaderboard.
+ * board is a web page (ADR 0001), so the app hands it to Safari, signed in or
+ * not: Safari keeps a scorer's flight key, the in-app browser does not. Only
+ * the organiser, who runs the competition from the app, lands on its manage
+ * screen. Outside the signed-in group: nobody has to sign in to follow a
+ * leaderboard. Signed out, the link is held until sign-in, so an organiser
+ * who signs in next still reaches their competition.
  */
-export function LiveLinkScreen({ code: param }: { code: string | undefined }) {
+export function LiveLinkScreen({
+	code: param,
+	resume = false,
+}: {
+	code: string | undefined;
+	/** Reopened after sign-in by `pending-link.ts`. */
+	resume?: boolean;
+}) {
 	const { t } = useI18n();
 	const c = t.competitions;
 	const colors = useTokens();
 	const router = useRouter();
 	// `+native-intent` already checked it; any other way in is checked again.
 	const code = param ? normalizeCode(param) : null;
+	const { isSignedIn } = useAuth();
 	const auth = useConvexAuth();
 	const convex = useConvex();
 	// One answer decides where the link goes, so a one-off read: this route
@@ -34,7 +53,7 @@ export function LiveLinkScreen({ code: param }: { code: string | undefined }) {
 	// "not yours": the board still opens.
 	const [mine, setMine] = useState<Id<"competitions"> | null | undefined>();
 	useEffect(() => {
-		if (!code || !auth.isAuthenticated) return;
+		if (!code || !isSignedIn || !auth.isAuthenticated) return;
 		let live = true;
 		convex.query(api.competitions.mineByCode, { code }).then(
 			(id) => live && setMine(id),
@@ -43,20 +62,50 @@ export function LiveLinkScreen({ code: param }: { code: string | undefined }) {
 		return () => {
 			live = false;
 		};
-	}, [convex, code, auth.isAuthenticated]);
-	const target = liveLinkTarget({ code, auth, mine });
+	}, [convex, code, isSignedIn, auth.isAuthenticated]);
 
-	const opened = useRef(false);
+	// The first answer is final: a session that recovers later never sends
+	// an open link somewhere else.
+	const [decided, setDecided] = useState<LiveLinkTarget | null>(null);
+	const current = liveLinkTarget({
+		code,
+		signedIn: isSignedIn,
+		auth,
+		mine,
+		resume,
+	});
+	const target = decided ?? current;
+	if (!decided && current.kind !== "waiting" && current.kind !== "invalid") {
+		setDecided(current);
+	}
+
 	useEffect(() => {
-		if (target.kind !== "browser" || !code || opened.current) return;
-		opened.current = true;
-		// Resolves when the sheet closes; the app then shows home (sign-in
-		// when signed out) rather than this empty screen.
-		void openInBrowser(`${FAIRWAY_WEB_URL}${livePath(code)}`, {
-			title: c.openBoard,
-			message: t.profile.browserFailed,
-		}).finally(() => router.replace("/"));
-	}, [target.kind, code, c.openBoard, t.profile.browserFailed, router]);
+		if (resume) rememberPendingLink(null);
+	}, [resume]);
+
+	const left = useRef(false);
+	useEffect(() => {
+		if (left.current || !code) return;
+		if (target.kind === "home") {
+			left.current = true;
+			router.replace("/");
+		}
+		if (target.kind !== "browser") return;
+		left.current = true;
+		if (!isSignedIn) rememberPendingLink(`/live/${code}?resume=1`);
+		Linking.openURL(webBoardUrl(code)).catch(() =>
+			showAlert(c.openBoard, t.profile.browserFailed),
+		);
+		// Back in the app: home (sign-in when signed out), not this screen.
+		router.replace("/");
+	}, [
+		target.kind,
+		code,
+		isSignedIn,
+		c.openBoard,
+		t.profile.browserFailed,
+		router,
+	]);
 
 	if (target.kind === "manage") {
 		return (

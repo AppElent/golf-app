@@ -630,16 +630,24 @@ competition's leaderboard ([app links standard](../standards/app-links.md),
 APP-124). Development claims nothing.
 
 - **What opens.** The organiser lands on the competition's manage screen; anyone
-  else, signed out included, gets the board in the in-app browser, then home
-  (`app/live/[code].tsx`, `competitions.mineByCode`). The scorer's card
-  (`/live/<code>/score`) and the code form (`/live/`) stay in Safari: the card's
-  flight key lives in the browser that opened it.
+  else, signed out included, gets the board in Safari, then home
+  (`app/live/[code].tsx`, `competitions.mineByCode`). Safari, not the in-app
+  browser: a scorer's flight key lives in Safari's storage, which the in-app
+  browser does not share. The app opens `/live/<code>?open=web`, which the AASA
+  excludes, so iOS does not hand it back. A lowercase code opens too, as on the
+  web. The scorer's card (`/live/<code>/score`) and the code form (`/live/`)
+  are never claimed.
+- **Signed out.** The board is public, so it opens at once, without sign-in.
+  The link is also held in memory (`src/lib/pending-link.ts`): an organiser who
+  signs in next lands on their competition; anyone else goes home, without the
+  board a second time.
 - **One list.** `src/lib/app-links.ts` holds the links, the host, the schemes and
   the AASA. `app.config.ts`, `app/+native-intent.tsx` and
   `scripts/app-links.test.ts` read it. After a change, rewrite
   `public/.well-known/apple-app-site-association` from `fairwayAasa()`; the test
   fails until the file matches. The AASA claims `/live/??????`, exactly a code,
-  because `*` would also match `/live/` and `/live/<code>/score`.
+  because `*` would also match `/live/` and `/live/<code>/score`, and excludes
+  it first with `?open=web`.
 - **Logins.** The same association (`webcredentials`) lets password managers
   offer the website's saved Fairway login in the app.
 - **First claiming build.** The Associated Domains capability must be on each App

@@ -363,6 +363,9 @@ export const FEATURES = defineFeatures([
 		kind: "share-target",
 		status: "exclusive",
 		platforms: ["web"],
+		// A tapped board link opens the phone app when installed (APP-124),
+		// which takes the organiser to `competitions` and hands everyone else
+		// this page in Safari.
 		reason: `A share target (${ADR}): opened from a code or QR code by golfers and spectators who may not have the app; the organiser sees the same board.`,
 		layout: "large-screen",
 		layoutReason:
@@ -384,7 +387,7 @@ export const FEATURES = defineFeatures([
 		platforms: ["mobile"],
 		reason: `Organisers create, share (QR code) and manage a competition in the app, like every round feature (${ADR}); the web shows only its public pages.`,
 		// live/[code]: a tapped board link (APP-124) opens the organiser's
-		// manage screen, and the web board for everyone else.
+		// manage screen, and the web board in Safari for everyone else.
 		routes: { mobile: ["(app)/competitions/**", "live/[code]"] },
 	},
 	{

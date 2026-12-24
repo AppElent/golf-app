@@ -83,10 +83,13 @@ the phone, not a link. The first web page meant to be sent to someone is live
 scoring for competitions (APP-1731, amended 24 Dec 2026): the organiser runs
 the competition from the phone, and golfers and spectators without the app open
 `/live`, `/live/<code>` and `/live/<code>/score` from a code, a QR code or a
-link (`live-leaderboard`, `live-scoring`). Fairway still claims no `https` path
-with iOS universal links or Android app links, so these links open in the
-browser; opening them in the app (APP-124) adds the `.well-known` files,
-`associatedDomains` and intent filters in one native build.
+link (`live-leaderboard`, `live-scoring`). Since APP-124 (24 Dec 2026) iOS
+builds claim exactly the board link, `/live/<code>`: the organiser lands on
+the competition's manage screen, and the app hands everyone else the board in
+Safari, on a link the AASA leaves to the browser (`?open=web`). The board stays
+a web page; the scorer's card `/live/<code>/score` is never claimed, because
+its flight key lives in Safari's storage. Android app links wait for Android
+builds (APP-2187).
 
 **One web client.** Expo web is not a deploy target. `apps/mobile` sets no
 `platforms`, so `expo config` still lists `web` by default. Removing it changes

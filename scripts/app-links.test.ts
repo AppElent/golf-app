@@ -11,7 +11,8 @@ import {
 	scoreLink,
 } from "@fairway/core/competition";
 import { FAIRWAY_WEB_URL } from "@fairway/core/web-app";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import appConfig from "../apps/mobile/app.config";
 import {
 	AASA_PATHS,
 	APP_LINK_APP_IDS,
@@ -22,6 +23,7 @@ import {
 	appLinks,
 	fairwayAasa,
 	iosAssociatedDomains,
+	WEB_BOARD_QUERY,
 } from "../apps/mobile/src/lib/app-links";
 
 const AASA = "public/.well-known/apple-app-site-association";
@@ -39,9 +41,26 @@ function aasaMatches(pattern: string, path: string): boolean {
 	return new RegExp(`^${re}$`).test(path);
 }
 
-function claimed(path: string): boolean {
+/**
+ * Whether iOS hands `url` (path and query) to the app: the first component
+ * whose path and query keys match decides, and an `exclude` one says no.
+ */
+function claimed(url: string): boolean {
+	const [path, query = ""] = url.split("?");
+	const values = new URLSearchParams(query);
 	const [detail] = fairwayAasa().applinks.details;
-	return detail.components.some((component) => aasaMatches(component["/"], path));
+	for (const component of detail.components) {
+		const keys: Record<string, string> =
+			"?" in component ? (component["?"] as Record<string, string>) : {};
+		const queryMatches = Object.entries(keys).every(
+			([key, pattern]) =>
+				values.has(key) && aasaMatches(pattern, values.get(key) ?? ""),
+		);
+		if (aasaMatches(component["/"], path) && queryMatches) {
+			return !("exclude" in component && component.exclude);
+		}
+	}
+	return false;
 }
 
 describe("site files", () => {
@@ -68,8 +87,16 @@ describe("site files", () => {
 });
 
 describe("claimed paths", () => {
-	it("claims a competition's leaderboard", () => {
+	it("claims a competition's leaderboard, in either case and any query", () => {
 		expect(claimed(livePath(CODE))).toBe(true);
+		expect(claimed(livePath(CODE.toLowerCase()))).toBe(true);
+		expect(claimed(`${livePath(CODE)}?utm=qr`)).toBe(true);
+	});
+
+	it("leaves the board the app opens in Safari to Safari", () => {
+		const query = new URLSearchParams(WEB_BOARD_QUERY).toString();
+		expect(claimed(`${livePath(CODE)}?${query}`)).toBe(false);
+		expect(claimed(`${livePath(CODE)}?utm=qr&${query}`)).toBe(false);
 	});
 
 	it.each([
@@ -111,12 +138,14 @@ describe("copied values", () => {
 		for (const ch of CODE_ALPHABET) {
 			expect(live.param.test(ch.repeat(CODE_LENGTH))).toBe(true);
 		}
+		for (const ch of CODE_ALPHABET.toLowerCase()) {
+			expect(live.param.test(ch.repeat(CODE_LENGTH))).toBe(true);
+		}
 		for (const ch of "01IOio") {
 			expect(live.param.test(ch.repeat(CODE_LENGTH))).toBe(false);
 		}
 		expect(live.param.test(CODE.slice(1))).toBe(false);
 		expect(live.param.test(`${CODE}2`)).toBe(false);
-		expect(live.param.test(CODE.toLowerCase())).toBe(false);
 	});
 });
 
@@ -128,13 +157,14 @@ describe("link routing", () => {
 		`fairway://live/${CODE}`,
 		`fairway-preview:///live/${CODE}`,
 		`/live/${CODE}`,
+		// The web's `normalizeCode` takes a lowercase code; so does the app.
+		`https://${HOST}/live/k7m4qp`,
 	])("opens %s", (url) => {
 		expect(appLinks.routeFromUrl(url)).toBe(`/live/${CODE}`);
 		expect(appLinks.systemPath(url)).toBe(`/live/${CODE}`);
 	});
 
 	it.each([
-		`https://${HOST}/live/k7m4qp`,
 		`https://${HOST}/live/K7M4Q0`,
 		`https://${HOST}/live/`,
 		`https://${HOST}/Live/${CODE}`,
@@ -158,7 +188,7 @@ describe("link routing", () => {
 		);
 	});
 
-	it("adds associated domains only to variants that claim links", () => {
+	it("adds associated domains only to the helper's claiming variants", () => {
 		expect(iosAssociatedDomains(HOST, true)).toEqual({
 			associatedDomains: [`applinks:${HOST}`, `webcredentials:${HOST}`],
 		});
@@ -166,4 +196,41 @@ describe("link routing", () => {
 			"associatedDomains",
 		);
 	});
+});
+
+describe("app config", () => {
+	const variant = process.env.APP_VARIANT;
+	afterEach(() => {
+		if (variant === undefined) delete process.env.APP_VARIANT;
+		else process.env.APP_VARIANT = variant;
+	});
+	const evaluate = (value: string | undefined) => {
+		if (value === undefined) delete process.env.APP_VARIANT;
+		else process.env.APP_VARIANT = value;
+		return appConfig({ config: {} } as never);
+	};
+
+	it.each([
+		["production", "com.appelent.fairway"],
+		["preview", "com.appelent.fairway.preview"],
+	])("%s claims the links the AASA lists for it", (value, bundle) => {
+		const { ios } = evaluate(value);
+		expect(ios?.appleTeamId).toBe(APPLE_TEAM_ID);
+		expect(ios?.bundleIdentifier).toBe(bundle);
+		expect(ios?.associatedDomains).toEqual([
+			`applinks:${HOST}`,
+			`webcredentials:${HOST}`,
+		]);
+		const ids = fairwayAasa().applinks.details.flatMap((d) => d.appIDs);
+		expect(ids).toContain(`${APPLE_TEAM_ID}.${bundle}`);
+	});
+
+	it.each([["development"], [undefined]])(
+		"%s claims nothing",
+		(value) => {
+			const { ios } = evaluate(value);
+			expect(ios?.bundleIdentifier).toBe("com.appelent.fairway.dev");
+			expect(ios).not.toHaveProperty("associatedDomains");
+		},
+	);
 });
