@@ -49,6 +49,9 @@ export type Child<T extends TableNames> = {
 		parent: TableNames;
 		index: I;
 		field: LeadField<T, I>;
+		/** The row as the export serves it, when not the whole row: leaves
+		 *  secrets out. */
+		exportRow?: (doc: Doc<T>) => Record<string, unknown>;
 	};
 }[IndexOf<T>];
 
@@ -147,6 +150,21 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		parent: "courses",
 		index: "by_course",
 		field: "courseId",
+	},
+	// Live scoring (APP-1731). Flights are the scorers' cards under the
+	// organiser's competition; their write key stays out of the export.
+	competitions: {
+		kind: "owned",
+		index: "by_owner",
+		field: "ownerId",
+		pageSize: 20,
+	},
+	competitionFlights: {
+		kind: "child",
+		parent: "competitions",
+		index: "by_competition",
+		field: "competitionId",
+		exportRow: ({ key: _key, ...rest }) => rest,
 	},
 	catalogGeometry: {
 		kind: "shared",

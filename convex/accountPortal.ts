@@ -41,6 +41,7 @@ export const COUNT_KEYS: readonly { table: TableNames; key: string }[] = [
 	{ table: "courses", key: "courseCopies" },
 	{ table: "courseSuggestions", key: "courseSuggestions" },
 	{ table: "suggestionPhotos", key: "suggestionPhotos" },
+	{ table: "competitions", key: "competitions" },
 	{ table: "userSettings", key: "settings" },
 ];
 

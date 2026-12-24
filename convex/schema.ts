@@ -1,7 +1,10 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
+	competitionFormat,
+	competitionScoring,
 	formatOptions,
+	holeResult,
 	holeScoreFields,
 	latLng,
 	roundFormat,
@@ -279,6 +282,55 @@ export default defineSchema({
 	})
 		.index("by_round", ["roundId"])
 		.index("by_user", ["userId"]),
+
+	// Live scoring (APP-1731): a competition an organiser runs from the app.
+	// Holes and tees are copied at creation, so a later course edit cannot
+	// change a result. Anyone with `code` reads it; only the organiser changes
+	// its settings.
+	competitions: defineTable({
+		ownerId: v.string(),
+		name: v.string(),
+		date: v.string(),
+		code: v.string(),
+		courseName: v.string(),
+		holes: v.array(
+			v.object({ ref: v.string(), par: v.number(), strokeIndex: v.number() }),
+		),
+		// Index 0 is the default tee.
+		tees: v.array(
+			v.object({
+				name: v.string(),
+				courseRating: v.number(),
+				slopeRating: v.number(),
+			}),
+		),
+		format: competitionFormat,
+		scoring: competitionScoring,
+		signupOpen: v.boolean(),
+		// Set: scores are final. Reopening clears it.
+		finishedAt: v.optional(v.number()),
+	})
+		.index("by_owner", ["ownerId"])
+		.index("by_code", ["code"]),
+
+	// One flight's card. `key` lets its scorer write it without an account;
+	// it never leaves Convex in a public response or the export.
+	competitionFlights: defineTable({
+		competitionId: v.id("competitions"),
+		number: v.number(),
+		key: v.string(),
+		startHoleIndex: v.number(),
+		players: v.array(
+			v.object({
+				name: v.string(),
+				handicapIndex: v.optional(v.number()),
+				playingHandicap: v.optional(v.number()),
+				tee: v.number(),
+				// One per hole: strokes, "nr" (picked up) or null.
+				results: v.array(holeResult),
+			}),
+		),
+	}).index("by_competition", ["competitionId"]),
 
 	// convex/jobFailures.ts (APP-1032): how far `report` has read
 	// `_scheduled_functions`, one row.

@@ -17,6 +17,7 @@ import {
 	OWNED_TABLES,
 	type Owned,
 	purgeUserData,
+	type Treatment,
 	USER_DATA,
 } from "./userData";
 
@@ -154,8 +155,11 @@ export async function exportStep(
 		),
 	};
 	for (const child of childTables(OWNED_TABLES[at])) {
-		const treatment = USER_DATA[child];
+		const treatment = USER_DATA[child] as Treatment<TableNames>;
 		if (treatment.kind !== "child") continue;
+		const exportRow = treatment.exportRow as
+			| ((doc: Doc<TableNames>) => Record<string, unknown>)
+			| undefined;
 		const rows = await Promise.all(
 			page.page.map((parent) =>
 				loose(ctx, child)
@@ -163,7 +167,9 @@ export async function exportStep(
 					.collect(),
 			),
 		);
-		tables[child] = rows.flat();
+		tables[child] = rows
+			.flat()
+			.map((row) => (exportRow ? exportRow(row) : row));
 	}
 
 	const refs = page.page.map((doc) => owned.references?.(doc) ?? {});
