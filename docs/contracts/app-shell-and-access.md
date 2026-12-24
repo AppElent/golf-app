@@ -74,8 +74,11 @@ signing in with Clerk.
   function goes through `getUserId` or `getOptionalUserId` and answers
   `notFound` for someone else's competition; connected apps may read the
   organiser's list but write nothing, and cannot read a flight key
-  (`flightKey` is a mutation). Account deletion purges the competitions and
-  their flights; the export carries them without flight keys.
+  (`flightKey` is a mutation). `mineByCode` gives the organiser their own
+  competition's id for a code and anyone else `null`, so a tapped board link
+  opens the manage screen only for the organiser (APP-124). Account deletion
+  purges the competitions and their flights; the export carries them without
+  flight keys.
 - **Privacy and support:** the shared policy and support page live on
   appelent.nl (APP-630). `/privacy` and `/support` answer a 301 there from the
   Worker (`src/server.ts`, `src/lib/legal-redirect.ts`), in the visitor's

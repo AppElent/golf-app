@@ -4824,12 +4824,30 @@ describe("competitions (APP-1731)", () => {
 		expect(await register({ startHoleIndex: 8 })).toBe("ok");
 	});
 
+	it("finds the organiser's own competition by its code, for nobody else", async () => {
+		const { alice, anon, code, competitionId } = await withCompetition();
+		expect(await alice.query(api.competitions.mineByCode, { code })).toBe(
+			competitionId,
+		);
+		// A typed code ("k7m 4qp") resolves too; an unknown one is null.
+		expect(
+			await alice.query(api.competitions.mineByCode, {
+				code: `${code.slice(0, 3).toLowerCase()} ${code.slice(3)}`,
+			}),
+		).toBe(competitionId);
+		expect(
+			await alice.query(api.competitions.mineByCode, { code: "ZZZZZZ" }),
+		).toBeNull();
+		expect(await anon.query(api.competitions.mineByCode, { code })).toBeNull();
+	});
+
 	it("keeps another user's competition away from them", async () => {
-		const { bob, competitionId, alice } = await withCompetition();
+		const { bob, code, competitionId, alice } = await withCompetition();
 		const detail = await alice.query(api.competitions.get, { competitionId });
 		const flightId = detail?.flights[0]._id as Id<"competitionFlights">;
 		expect(await bob.query(api.competitions.get, { competitionId })).toBeNull();
 		expect(await bob.query(api.competitions.mine, {})).toEqual([]);
+		expect(await bob.query(api.competitions.mineByCode, { code })).toBeNull();
 		for (const call of [
 			bob.mutation(api.competitions.setSignup, { competitionId, open: false }),
 			bob.mutation(api.competitions.setFinished, {
