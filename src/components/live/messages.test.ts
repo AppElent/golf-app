@@ -58,5 +58,6 @@ describe("parseIndex", () => {
 		expect(parseIndex("55")).toBeNull();
 		expect(parseIndex("abc")).toBeNull();
 		expect(parseIndex("18.45")).toBeNull();
+		expect(parseIndex("+11")).toBeNull();
 	});
 });

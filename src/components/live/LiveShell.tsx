@@ -20,7 +20,7 @@ export function LiveHeader({
 	const state = competition.finished ? t.final : offline ? t.offline : t.live;
 	return (
 		<header className="bg-pine-fill px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-4 text-cream md:rounded-b-2xl">
-			<p className="font-display text-caption font-semibold tracking-[0.14em] text-mint uppercase">
+			<p className="font-display text-caption font-semibold tracking-[0.14em] text-cream uppercase">
 				{t.appName}
 			</p>
 			<h1 className="mt-1 font-display text-title-sm font-bold tracking-tight [overflow-wrap:anywhere] md:text-3xl">
@@ -32,7 +32,7 @@ export function LiveHeader({
 				{competition.scoring === "net" ? t.net : t.gross} ·{" "}
 				{formatDay(competition.date, locale)}
 			</p>
-			<p className="mt-2 flex items-center gap-1.5 text-label font-semibold text-mint">
+			<p className="mt-2 flex items-center gap-1.5 text-label font-semibold text-cream">
 				<span
 					aria-hidden
 					className={`size-2 rounded-full ${offline && !competition.finished ? "bg-flag" : "bg-mint"}`}

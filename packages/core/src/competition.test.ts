@@ -8,10 +8,12 @@ import {
 	formatCode,
 	formatPosition,
 	type HoleResult,
+	isValidDay,
 	isValidKey,
 	isValidResult,
 	keyFromBytes,
 	keyFromFragment,
+	mergeHole,
 	nextHoleIndex,
 	normalizeCode,
 	playerStanding,
@@ -268,5 +270,58 @@ describe("play order", () => {
 		expect(nextHoleIndex(0, 18, players)).toBe(1);
 		const done = [{ results: HOLES.map(() => 4) }];
 		expect(nextHoleIndex(5, 18, done)).toBe(5);
+	});
+});
+
+describe("rankStandings countback is independent of order (review)", () => {
+	const holes18 = Array.from({ length: 18 }, (_, i) => ({
+		ref: String(i + 1),
+		par: 4,
+		strokeIndex: i + 1,
+	}));
+	const finished = (backNine: number) => ({
+		thru: 18,
+		relative: 0,
+		total: 36,
+		countback: [backNine, 12, 6, 2],
+	});
+	const partial = { thru: 1, relative: 0, total: 2, countback: [0, 0, 0, 0] };
+	it("splits a level score by countback only when all on it finished", () => {
+		const a = { entry: "a", standing: finished(20) };
+		const b = { entry: "b", standing: finished(18) };
+		const c = { entry: "c", standing: partial };
+		const orders = [
+			[a, b, c],
+			[c, b, a],
+			[b, c, a],
+			[a, c, b],
+		];
+		for (const order of orders) {
+			const ranked = rankStandings("stableford", holes18.length, order);
+			expect(ranked.map((r) => formatPosition(r))).toEqual(["T1", "T1", "T1"]);
+		}
+		const done = rankStandings("stableford", 18, [b, a]);
+		expect(done.map((r) => [r.entry, formatPosition(r)])).toEqual([
+			["a", "1"],
+			["b", "2"],
+		]);
+	});
+});
+
+describe("mergeHole", () => {
+	it("keeps others' saved results for players the editor did not touch", () => {
+		expect(mergeHole([4, 5, null], [3, null, 4], new Set([0]))).toEqual([
+			3, 5, 4,
+		]);
+		expect(mergeHole([4, "nr"], [6, 4], new Set([0, 1]))).toEqual([6, 4]);
+	});
+});
+
+describe("isValidDay", () => {
+	it("accepts real days only", () => {
+		expect(isValidDay("2026-12-26")).toBe(true);
+		expect(isValidDay("2028-02-29")).toBe(true);
+		expect(isValidDay("2026-02-31")).toBe(false);
+		expect(isValidDay("2026-2-3")).toBe(false);
 	});
 });

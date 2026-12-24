@@ -10,6 +10,7 @@ const mockState = {
 	share: jest.fn(),
 	back: jest.fn(),
 	competition: undefined as unknown,
+	live: undefined as unknown,
 };
 jest.mock("expo-router", () => ({
 	Stack: { Screen: () => null },
@@ -22,6 +23,7 @@ jest.mock("../../../convex/api", () => {
 });
 jest.mock("../../../convex/query-cache", () => ({
 	useQuery: () => mockState.competition,
+	useLiveQuery: () => mockState.live ?? mockState.competition,
 }));
 jest.mock("convex/react", () => ({
 	useMutation: (ref: unknown) => {
@@ -71,14 +73,14 @@ const competition = {
 	],
 };
 
-const open = () =>
-	render(
-		<AppearanceProvider>
-			<LocaleProvider>
-				<CompetitionManageScreen competitionId={"comp" as never} />
-			</LocaleProvider>
-		</AppearanceProvider>,
-	);
+const tree = () => (
+	<AppearanceProvider>
+		<LocaleProvider>
+			<CompetitionManageScreen competitionId={"comp" as never} />
+		</LocaleProvider>
+	</AppearanceProvider>
+);
+const open = () => render(tree());
 
 beforeEach(() => {
 	mockState.mutation = {};
@@ -86,6 +88,7 @@ beforeEach(() => {
 	mockState.share.mockReset().mockResolvedValue(undefined);
 	mockState.back.mockReset();
 	mockState.competition = competition;
+	mockState.live = undefined;
 });
 
 it("shows the code, QR code and link, and each flight", async () => {
@@ -124,6 +127,34 @@ it("corrects a hole for the flight", async () => {
 		flightId: "f1",
 		holeIndex: 1,
 		results: [5, 4],
+	});
+});
+
+it("keeps a score the flight saved while the organiser corrected", async () => {
+	const view = await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Hole 2"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	// Anna's scorer saves hole 2 again before the organiser taps Save.
+	const [f1] = competition.flights;
+	mockState.live = {
+		...competition,
+		flights: [
+			{
+				...f1,
+				players: [
+					{ ...f1.players[0], results: [4, 6, ...Array(7).fill(null)] },
+					f1.players[1],
+				],
+			},
+		],
+	};
+	await view.rerender(tree());
+	await fireEvent.press(screen.getByText("Save hole"));
+	expect(mockState.mutation["competitions:correctHole"]).toHaveBeenCalledWith({
+		flightId: "f1",
+		holeIndex: 1,
+		results: [6, 4],
 	});
 });
 

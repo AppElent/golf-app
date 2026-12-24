@@ -1,9 +1,10 @@
 import type { CompetitionHole, HoleResult } from "@fairway/core/competition";
-import { MAX_STROKES } from "@fairway/core/competition";
+import { MAX_STROKES, mergeHole } from "@fairway/core/competition";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
+import { useLiveQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
 import { spacing } from "../../../theme";
 import { PrimaryButton } from "../../../ui/button";
@@ -21,10 +22,12 @@ interface Flight {
 
 /** The organiser sets one hole of a flight: strokes, picked up or not played. */
 export function FlightCorrection({
+	competitionId,
 	flight,
 	holes,
 	onDone,
 }: {
+	competitionId: Id<"competitions">;
 	flight: Flight;
 	holes: ReadonlyArray<CompetitionHole>;
 	onDone: () => void;
@@ -37,20 +40,35 @@ export function FlightCorrection({
 	const [draft, setDraft] = useState<HoleResult[]>(() =>
 		correctionDraft(flight, 0),
 	);
+	// Players the organiser changed on this hole. Only they are overwritten:
+	// a score the flight saved meanwhile stays for the others.
+	const [touched, setTouched] = useState<ReadonlySet<number>>(() => new Set());
 	const [busy, setBusy] = useState(false);
 	const hole = holes[holeIndex];
+	// The save merges against the live flight, never a cached copy.
+	const live = useLiveQuery(api.competitions.get, { competitionId });
+	const latest = live?.flights.find((f) => f._id === flight._id);
 
 	const pickHole = (index: number) => {
 		setHoleIndex(index);
-		setDraft(correctionDraft(flight, index));
+		setDraft(correctionDraft(latest ?? flight, index));
+		setTouched(new Set());
 	};
-	const set = (player: number, result: HoleResult) =>
+	const set = (player: number, result: HoleResult) => {
 		setDraft((d) => d.map((r, i) => (i === player ? result : r)));
+		setTouched((s) => new Set(s).add(player));
+	};
 
 	async function save() {
+		if (!latest) return;
 		setBusy(true);
 		try {
-			await correct({ flightId: flight._id, holeIndex, results: draft });
+			const results = mergeHole(
+				correctionDraft(latest, holeIndex),
+				draft,
+				touched,
+			);
+			await correct({ flightId: flight._id, holeIndex, results });
 			toast.success(c.saved);
 			onDone();
 		} catch (e) {
@@ -109,7 +127,11 @@ export function FlightCorrection({
 					</View>
 				);
 			})}
-			<PrimaryButton label={c.saveHole} loading={busy} onPress={save} />
+			<PrimaryButton
+				label={c.saveHole}
+				loading={busy || !latest}
+				onPress={save}
+			/>
 		</View>
 	);
 }

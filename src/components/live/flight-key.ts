@@ -1,5 +1,5 @@
 import { isValidKey, keyFromFragment } from "@fairway/core/competition";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /**
  * The scorer's flight key on this device (APP-1731), per competition code.
@@ -47,9 +47,12 @@ export function useFlightKey(code: string) {
 		}
 		setKey(fromLink ?? readFlightKey(code));
 	}, [code]);
-	const update = (next: string | null) => {
-		writeFlightKey(code, next);
-		setKey(next);
-	};
+	const update = useCallback(
+		(next: string | null) => {
+			writeFlightKey(code, next);
+			setKey(next);
+		},
+		[code],
+	);
 	return [key, update] as const;
 }

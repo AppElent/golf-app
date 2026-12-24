@@ -4955,4 +4955,55 @@ describe("competitions (APP-1731)", () => {
 			),
 		).toBe("readOnly");
 	});
+
+	it("keeps the public writes for browsers: connected apps are refused, sessions are not", async () => {
+		const { t, alice, code, flight } = await withCompetition();
+		for (const scope of ["fairway:read", "fairway:read fairway:write"]) {
+			const app = t.withIdentity({
+				...ALICE,
+				client_id: "client_claude",
+				scope,
+			});
+			expect(
+				await refusal(
+					app.mutation(api.competitions.register, {
+						code,
+						startHoleIndex: 0,
+						players: [{ name: "Bot", tee: 0 }],
+					}),
+				),
+			).toBe("readOnly");
+			expect(
+				await refusal(
+					app.mutation(api.competitions.saveHole, {
+						code,
+						key: flight.key,
+						holeIndex: 0,
+						results: [4, 5],
+					}),
+				),
+			).toBe("readOnly");
+		}
+		expect(
+			await refusal(
+				alice.mutation(api.competitions.register, {
+					code,
+					startHoleIndex: 0,
+					players: [{ name: "Alice", tee: 0 }],
+				}),
+			),
+		).toBe("ok");
+	});
+
+	it("refuses a date that is not a real day", async () => {
+		const { alice, course } = await withCompetition();
+		expect(
+			await refusal(
+				alice.mutation(
+					api.competitions.create,
+					competitionArgs(course, { date: "2026-02-31" }),
+				),
+			),
+		).toBe("invalid");
+	});
 });

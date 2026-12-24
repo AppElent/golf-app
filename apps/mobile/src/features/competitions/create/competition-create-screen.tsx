@@ -8,7 +8,7 @@ import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Id } from "../../../convex/api";
-import { useQuery } from "../../../convex/query-cache";
+import { useLiveQuery, useQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
 import { ChoiceGrid, ChoiceTile } from "../../../ui/choice-tile";
 import {
@@ -50,7 +50,12 @@ export function CompetitionCreateScreen() {
 	const [scoring, setScoring] = useState<CompetitionScoring>("net");
 	const [tried, setTried] = useState(false);
 	const [busy, setBusy] = useState(false);
-	const detail = useQuery(api.courses.get, courseId ? { courseId } : "skip");
+	// Live only: the tees and holes seed the competition, so a cached copy
+	// would copy an outdated scorecard into it.
+	const detail = useLiveQuery(
+		api.courses.get,
+		courseId ? { courseId } : "skip",
+	);
 
 	const tees = useMemo(() => (detail ? ratedTees(detail.tees) : []), [detail]);
 	const loops = useMemo(

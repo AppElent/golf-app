@@ -217,8 +217,8 @@ export interface RankedEntry<T> {
 /**
  * Order players for the leaderboard. Players who have not started go last,
  * without a position. The rest sort by their score against handicap. Two
- * players who both finished and are level split by countback; otherwise a
- * level score is a shared position ("T3").
+ * players level on score split by countback when every player on that score
+ * has finished; otherwise a level score is a shared position ("T3").
  */
 export function rankStandings<T>(
 	format: CompetitionFormat,
@@ -227,12 +227,19 @@ export function rankStandings<T>(
 ): RankedEntry<T>[] {
 	const better = format === "stableford" ? -1 : 1;
 	const done = (s: PlayerStanding) => s.thru === holeCount;
+	// Countback splits a level score only when everyone on it has finished, so
+	// the order never depends on who registered first.
+	const allDone = new Map<number, boolean>();
+	for (const { standing: s } of entries) {
+		if (s.thru === 0) continue;
+		allDone.set(s.relative, (allDone.get(s.relative) ?? true) && done(s));
+	}
 	// Negative when `a` ranks above `b`.
 	const compare = (a: PlayerStanding, b: PlayerStanding): number => {
 		const unstarted = Number(a.thru === 0) - Number(b.thru === 0);
 		if (unstarted !== 0 || a.thru === 0) return unstarted;
 		if (a.relative !== b.relative) return better * (a.relative - b.relative);
-		if (done(a) && done(b)) {
+		if (allDone.get(a.relative)) {
 			for (let i = 0; i < a.countback.length; i++) {
 				const diff = a.countback[i] - b.countback[i];
 				if (diff !== 0) return better * diff;
@@ -305,5 +312,34 @@ export function playOrder(startHoleIndex: number, holeCount: number): number[] {
 	return Array.from(
 		{ length: holeCount },
 		(_, s) => (startHoleIndex + s) % holeCount,
+	);
+}
+
+/**
+ * The results to save for a hole from an editor's draft: the players the
+ * editor changed take the draft, the others keep the latest saved result, so
+ * a stale form does not wipe a score someone else entered meanwhile. A player
+ * still without a result takes the draft (the editor accepts it on save).
+ */
+export function mergeHole(
+	latest: ReadonlyArray<HoleResult>,
+	draft: ReadonlyArray<HoleResult>,
+	touched: ReadonlySet<number>,
+): HoleResult[] {
+	return draft.map((d, i) =>
+		touched.has(i) ? d : (latest[i] ?? null) === null ? d : latest[i],
+	);
+}
+
+/** A real calendar day as YYYY-MM-DD. */
+export function isValidDay(date: string): boolean {
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+	if (!m) return false;
+	const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+	const day = new Date(Date.UTC(y, mo - 1, d));
+	return (
+		day.getUTCFullYear() === y &&
+		day.getUTCMonth() === mo - 1 &&
+		day.getUTCDate() === d
 	);
 }

@@ -6,6 +6,7 @@ import {
 	codeFromBytes,
 	competitionPlayingHandicap,
 	type HoleResult,
+	isValidDay,
 	isValidKey,
 	isValidResult,
 	keyFromBytes,
@@ -21,7 +22,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { canSee } from "./courses";
-import { getOptionalUserId, getUserId } from "./lib";
+import { getOptionalUserId, getUserId, isConnectedApp } from "./lib";
 import {
 	competitionFormat,
 	competitionScoring,
@@ -52,6 +53,17 @@ const playerInput = v.object({
 	handicapIndex: v.optional(v.number()),
 	tee: v.number(),
 });
+
+/** The public writes are for people with the code in a browser, not for a
+ *  connected app acting for a signed-in golfer. */
+async function refuseConnectedApps(ctx: MutationCtx) {
+	if (await isConnectedApp(ctx)) {
+		throw new ConvexError({
+			code: "readOnly",
+			message: "Connected apps cannot sign up flights or enter scores.",
+		});
+	}
+}
 
 function randomBytes(n: number): Uint8Array {
 	return crypto.getRandomValues(new Uint8Array(n));
@@ -211,6 +223,7 @@ export const register = mutation({
 		players: v.array(playerInput),
 	},
 	handler: async (ctx, args) => {
+		await refuseConnectedApps(ctx);
 		const competition = await requireByCode(ctx, args.code);
 		if (competition.finishedAt !== undefined) refuse("finished");
 		if (!competition.signupOpen) refuse("signupClosed");
@@ -275,6 +288,7 @@ export const saveHole = mutation({
 		results: v.array(holeResult),
 	},
 	handler: async (ctx, args) => {
+		await refuseConnectedApps(ctx);
 		const competition = await requireByCode(ctx, args.code);
 		const flight = isValidKey(args.key)
 			? (await flightsOf(ctx, competition._id)).find((f) => f.key === args.key)
@@ -334,8 +348,6 @@ export const get = query({
 	},
 });
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 async function uniqueCode(ctx: QueryCtx): Promise<string> {
 	for (let attempt = 0; attempt < 8; attempt++) {
 		const code = codeFromBytes(randomBytes(CODE_LENGTH));
@@ -366,7 +378,8 @@ export const create = mutation({
 		if (name.length === 0 || name.length > NAME_MAX) {
 			refuse("invalid", "A competition needs a name of at most 60 characters.");
 		}
-		if (!DATE.test(args.date)) refuse("invalid", "Date must be YYYY-MM-DD.");
+		if (!isValidDay(args.date))
+			refuse("invalid", "Date must be a real YYYY-MM-DD day.");
 		if (args.holeRefs.length === 0)
 			refuse("invalid", "Pick at least one hole.");
 

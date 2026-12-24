@@ -3,14 +3,16 @@ import {
 	type HoleResult,
 	MAX_PLAYERS,
 	MAX_STROKES,
+	mergeHole,
 	nextHoleIndex,
 	PLAYER_NAME_MAX,
 	playOrder,
 } from "@fairway/core/competition";
+import { parseHandicapIndex } from "@fairway/core/handicap";
 import { stablefordPoints, strokesPerHole } from "@fairway/core/scoring";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { OptimisticLocalStore } from "convex/browser";
-import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { LiveCompetition } from "../../../convex/competitions";
@@ -18,6 +20,7 @@ import { CONTROL, CTA, FIELD, SURFACE } from "../classes";
 import { useFlightKey } from "./flight-key";
 import { LiveHeader, NotFound } from "./LiveShell";
 import { errorText, type LiveText, useLiveText } from "./messages";
+import { useOffline } from "./use-offline";
 
 type Flight = LiveCompetition["flights"][number];
 
@@ -33,9 +36,7 @@ export function LiveScore({ code, fresh }: { code: string; fresh: boolean }) {
 		api.competitions.myFlight,
 		key && !fresh ? { code, key } : "skip",
 	);
-	const connection = useConvexConnectionState();
-	const offline =
-		connection.hasEverConnected && !connection.isWebSocketConnected;
+	const offline = useOffline();
 
 	if (competition === undefined || key === undefined) {
 		return <p className="px-5 pt-16 text-label text-stone">{t.loading}</p>;
@@ -59,14 +60,23 @@ export function LiveScore({ code, fresh }: { code: string; fresh: boolean }) {
 	} else if (flight === undefined) {
 		body = <p className="pt-12 text-label text-stone">{t.loading}</p>;
 	} else if (flight === null) {
+		// The key on this device matches no flight: it came from another
+		// competition, or the organiser removed the flight.
 		body = (
 			<Notice
 				t={t}
 				code={code}
 				title={t.otherDeviceTitle}
 				body={t.otherDeviceBody}
+				action={
+					competition.signupOpen && !competition.finished
+						? { label: t.registerFlight, onPress: () => setKey(null) }
+						: undefined
+				}
 			/>
 		);
+	} else if (competition.finished) {
+		body = <Notice t={t} code={code} title={t.finishedNote} />;
 	} else {
 		body = (
 			<Card
@@ -90,16 +100,27 @@ function Notice({
 	code,
 	title,
 	body,
+	action,
 }: {
 	t: LiveText;
 	code: string;
 	title: string;
 	body?: string;
+	action?: { label: string; onPress: () => void };
 }) {
 	return (
 		<div className="pt-8 text-center">
 			<h2 className="font-display text-title-sm font-bold text-ink">{title}</h2>
 			{body ? <p className="mt-2 text-body text-moss">{body}</p> : null}
+			{action ? (
+				<button
+					type="button"
+					onClick={action.onPress}
+					className={`${CTA} mt-6`}
+				>
+					{action.label}
+				</button>
+			) : null}
 			<Link
 				to="/live/$code"
 				params={{ code }}
@@ -118,14 +139,12 @@ interface PlayerDraft {
 	tee: number;
 }
 
-/** "18,4", "18.4", "+1.2" → index; "" → undefined; anything else → null. */
+/** "18,4", "18.4", "+1.2" → index; "" → undefined; anything else → null.
+ *  The app's parser, so the browser accepts what Convex accepts. */
 export function parseIndex(text: string): number | undefined | null {
-	const trimmed = text.trim().replace(",", ".");
-	if (trimmed === "") return undefined;
-	if (!/^\+?\d{1,2}(\.\d)?$/.test(trimmed)) return null;
-	const value = Number(trimmed.replace("+", ""));
-	if (value > 54) return null;
-	return trimmed.startsWith("+") ? -value : value;
+	const parsed = parseHandicapIndex(text);
+	if (!parsed.valid) return null;
+	return parsed.value ?? undefined;
 }
 
 function Register({
@@ -368,12 +387,15 @@ function Card({
 	const [draft, setDraft] = useState<HoleResult[]>(() =>
 		draftFor(flight, hole, holeIndex),
 	);
+	// Players whose strokes were changed on this hole. Only they overwrite
+	// what is saved: the rest keep a score the organiser entered meanwhile.
+	const [touched, setTouched] = useState<ReadonlySet<number>>(() => new Set());
 	const [pending, setPending] = useState(0);
-	const [failed, setFailed] = useState<{
-		holeIndex: number;
-		results: HoleResult[];
-		message: string;
-	} | null>(null);
+	const [finishing, setFinishing] = useState(false);
+	// Failed saves by hole, so one failure does not hide another.
+	const [failed, setFailed] = useState<
+		ReadonlyMap<number, { results: HoleResult[]; message: string }>
+	>(() => new Map());
 	const save = useMutation(api.competitions.saveHole).withOptimisticUpdate(
 		(store, args) =>
 			applyHole(
@@ -398,24 +420,44 @@ function Card({
 	const goTo = (index: number) => {
 		setHoleIndex(index);
 		setDraft(draftFor(flight, holes[index], index));
+		setTouched(new Set());
 	};
 
-	const send = (index: number, results: HoleResult[]) => {
+	/** Resolves true once Convex has the hole. */
+	const send = (index: number, results: HoleResult[]): Promise<boolean> => {
 		setPending((n) => n + 1);
-		setFailed(null);
-		save({ code, key: flightKey, holeIndex: index, results })
-			.catch((err) =>
-				setFailed({ holeIndex: index, results, message: errorText(t, err) }),
-			)
+		setFailed((m) => {
+			const next = new Map(m);
+			next.delete(index);
+			return next;
+		});
+		return save({ code, key: flightKey, holeIndex: index, results })
+			.then(() => true)
+			.catch((err) => {
+				setFailed((m) =>
+					new Map(m).set(index, { results, message: errorText(t, err) }),
+				);
+				return false;
+			})
 			.finally(() => setPending((n) => n - 1));
 	};
 
 	const step = order.indexOf(holeIndex);
 	const last = step === order.length - 1;
-	const submit = () => {
-		send(holeIndex, draft);
-		if (last) navigate({ to: "/live/$code", params: { code } });
-		else goTo(order[step + 1]);
+	const submit = async () => {
+		const latest = flight.players.map((p) => p.results[holeIndex] ?? null);
+		const results = mergeHole(latest, draft, touched);
+		if (!last) {
+			void send(holeIndex, results);
+			goTo(order[step + 1]);
+			return;
+		}
+		// The last hole waits for the save, so a failure stays on this card.
+		setFinishing(true);
+		const saved = await send(holeIndex, results);
+		setFinishing(false);
+		if (saved && failed.size === 0)
+			navigate({ to: "/live/$code", params: { code } });
 	};
 
 	const received = (playerIndex: number) => {
@@ -491,32 +533,39 @@ function Card({
 						received={received(i)}
 						stableford={competition.format === "stableford"}
 						result={draft[i]}
-						onChange={(r) =>
-							setDraft((d) => d.map((old, j) => (j === i ? r : old)))
-						}
+						onChange={(r) => {
+							setDraft((d) => d.map((old, j) => (j === i ? r : old)));
+							setTouched((s) => new Set(s).add(i));
+						}}
 					/>
 				))}
 			</ul>
 
-			{failed ? (
+			{[...failed].map(([index, failure]) => (
 				<div
+					key={index}
 					role="alert"
 					className="flex items-center gap-3 text-label text-flag-ink"
 				>
 					<span className="flex-1">
-						{t.saveFailed(failed.holeIndex + 1)} {failed.message}
+						{t.saveFailed(index + 1)} {failure.message}
 					</span>
 					<button
 						type="button"
-						onClick={() => send(failed.holeIndex, failed.results)}
+						onClick={() => void send(index, failure.results)}
 						className="font-semibold underline"
 					>
 						{t.retry}
 					</button>
 				</div>
-			) : null}
+			))}
 
-			<button type="button" onClick={submit} className={CTA}>
+			<button
+				type="button"
+				onClick={() => void submit()}
+				disabled={finishing}
+				className={`${CTA} disabled:opacity-60`}
+			>
 				{last ? t.saveBoard : t.saveNext(order[step + 1] + 1)}
 			</button>
 			<p role="status" className="text-center text-footnote text-stone">

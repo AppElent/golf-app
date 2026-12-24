@@ -21,26 +21,33 @@ const mockHoles = Array.from({ length: 18 }, (_, i) => ({
 	strokeIndex: i + 1,
 }));
 jest.mock("../../../convex/query-cache", () => ({
-	useQuery: (query: unknown, args?: unknown) => {
-		if (args === "skip") return undefined;
-		switch (mockFunctionName(query as never)) {
-			case "courses:list":
-				return [{ _id: "course", name: "Oude Maas", city: "Rhoon" }];
-			case "settings:get":
-				return {};
-			case "courses:get":
-				return {
-					course: { _id: "course", name: "Oude Maas" },
-					tees: [
-						{ _id: "tee", name: "Geel", courseRating: 71.2, slopeRating: 128 },
-					],
-					holes: mockHoles,
-				};
-			default:
-				return undefined;
-		}
-	},
+	// The course detail seeds the form, so it must come from the live query:
+	// the cached hook has no copy of it here.
+	useQuery: (query: unknown, args?: unknown) =>
+		mockFunctionName(query as never) === "courses:get"
+			? undefined
+			: mockLive(query, args),
+	useLiveQuery: (query: unknown, args?: unknown) => mockLive(query, args),
 }));
+function mockLive(query: unknown, args?: unknown) {
+	if (args === "skip") return undefined;
+	switch (mockFunctionName(query as never)) {
+		case "courses:list":
+			return [{ _id: "course", name: "Oude Maas", city: "Rhoon" }];
+		case "settings:get":
+			return {};
+		case "courses:get":
+			return {
+				course: { _id: "course", name: "Oude Maas" },
+				tees: [
+					{ _id: "tee", name: "Geel", courseRating: 71.2, slopeRating: 128 },
+				],
+				holes: mockHoles,
+			};
+		default:
+			return undefined;
+	}
+}
 jest.mock("convex/react", () => ({ useMutation: () => mockCreate }));
 jest.mock("../../../ui/toast", () => ({
 	useToast: () => ({ error: jest.fn(), success: jest.fn() }),

@@ -1,7 +1,7 @@
 import { formatCode, nextHoleIndex } from "@fairway/core/competition";
 import { Link } from "@tanstack/react-router";
-import { useConvexConnectionState, useQuery } from "convex/react";
-import { Fragment, useState } from "react";
+import { useQuery } from "convex/react";
+import { Fragment, useEffect, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { LiveCompetition } from "../../../convex/competitions";
 import { SURFACE } from "../classes";
@@ -14,19 +14,23 @@ import {
 	type LiveText,
 	useLiveText,
 } from "./messages";
+import { useOffline } from "./use-offline";
 
 /** `/live/<code>`: the live leaderboard, for a phone or a clubhouse screen. */
 export function LiveBoard({ code }: { code: string }) {
 	const { t, locale } = useLiveText();
 	const competition = useQuery(api.competitions.live, { code });
-	const [key] = useFlightKey(code);
+	const [key, setKey] = useFlightKey(code);
 	const mine = useQuery(
 		api.competitions.myFlight,
 		key ? { code, key } : "skip",
 	);
-	const connection = useConvexConnectionState();
-	const offline =
-		connection.hasEverConnected && !connection.isWebSocketConnected;
+	const offline = useOffline();
+	// A key that matches no flight (the organiser removed it) would send this
+	// device to "another device" for good: forget it, so sign-up is offered.
+	useEffect(() => {
+		if (key && mine === null) setKey(null);
+	}, [key, mine, setKey]);
 
 	if (competition === undefined) {
 		return <p className="px-5 pt-16 text-label text-stone">{t.loading}</p>;

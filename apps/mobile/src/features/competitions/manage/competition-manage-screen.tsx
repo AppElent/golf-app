@@ -219,6 +219,7 @@ export function CompetitionManageScreen({
 						</View>
 						{correcting === flight._id && !competition.finished ? (
 							<FlightCorrection
+								competitionId={competitionId}
 								flight={flight}
 								holes={competition.holes}
 								onDone={() => setCorrecting(null)}
