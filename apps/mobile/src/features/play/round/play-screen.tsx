@@ -6,7 +6,7 @@
 
 import { type Club, effectiveBag } from "@fairway/core/club-suggest";
 import { holeLabel, type Units } from "@fairway/core/format";
-import type { LatLng } from "@fairway/core/geo";
+import { bearingDegrees, type LatLng } from "@fairway/core/geo";
 import { stepAlongPlay } from "@fairway/core/hole-view";
 import { isScorecardCourse } from "@fairway/core/scorecard";
 import { learnedBag } from "@fairway/core/shots";
@@ -57,6 +57,7 @@ import {
 	playStatus,
 	scoreSoFar,
 	weakAccuracy,
+	windDisplay,
 } from "./play-model";
 import { PlayNextTeeOffer } from "./play-next-tee-offer";
 import { playNotice } from "./play-notice";
@@ -71,6 +72,7 @@ import { useHoleState } from "./use-hole-state";
 import { useHoleTarget } from "./use-hole-target";
 import { useLockScreenHole } from "./use-lock-screen-hole";
 import { useNextTeeOffer } from "./use-next-tee-offer";
+import { usePlayConditions, usePlaysLikeSetting } from "./use-play-conditions";
 import { usePreview } from "./use-preview";
 import { useShotMarking } from "./use-shot-marking";
 import {
@@ -252,6 +254,18 @@ export function PlayHole({
 	const [cameraMoved, setCameraMoved] = useHoleState(holeKey, () => false);
 	const [frame, setFrame] = useState(0);
 	const { ringZoom, setRingZoom } = useRingZoom();
+	const { playsLikeOn, setPlaysLikeOn } = usePlaysLikeSetting();
+	const conditions = usePlayConditions(
+		anchors && geometry
+			? {
+					key: holeKey,
+					holeLine: geometry.holeLine ?? [anchors.tee, anchors.green],
+					green: anchors.green,
+				}
+			: null,
+		playsLikeOn && !offline,
+	);
+	const hasConditions = !!(conditions.samples || conditions.wind);
 	const [holesOpen, setHolesOpen] = useState(false);
 	const { holeShots, pendingShot, marking, onMarkShot, pickClub } = useMarking({
 		roundId: round._id,
@@ -327,7 +341,7 @@ export function PlayHole({
 					geometry,
 					player,
 					target,
-					legs: aimLegs(player, target, anchors.green, bag, units),
+					legs: aimLegs(player, target, anchors.green, bag, units, conditions),
 				}
 			: null;
 
@@ -388,6 +402,7 @@ export function PlayHole({
 					insets={layout.frame}
 					cover={layout.cover}
 					creditBottom={layout.creditBottom}
+					weatherCredit={hasConditions}
 				/>
 			) : (
 				<PlayNoMap
@@ -409,6 +424,16 @@ export function PlayHole({
 				}}
 				ringZoom={ringZoom}
 				onRingZoom={setRingZoom}
+				playsLike={{ on: playsLikeOn, setOn: setPlaysLikeOn }}
+				wind={
+					anchors
+						? windDisplay(
+								conditions.wind,
+								bearingDegrees(anchors.tee, anchors.green),
+								units,
+							)
+						: null
+				}
 				lockedGps={simulated ? undefined : lockedGps}
 				notice={notice}
 				offline={offline}

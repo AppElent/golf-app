@@ -7,6 +7,7 @@ import type { LatLng } from "@fairway/core/geo";
 import type { Point, Projector } from "@fairway/core/hole-projection";
 import type { ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { fmt, useI18n } from "../../../i18n";
 import { course } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { isLargeHudText } from "../hud/hud-layout";
@@ -56,15 +57,22 @@ export function AimOverlay({
 				<View style={styles.ringDot} />
 			</View>
 			<LegLabel
-				position={legLabelPosition({ ...label, end: from, withClub: true })}
+				position={legLabelPosition({
+					...label,
+					end: from,
+					withClub: true,
+					playsLine: legs.playsLike !== null,
+				})}
 				distance={legs.toTarget}
 				club={legs.club}
+				playsLike={legs.playsLike}
 			/>
 			{legs.toGreen === null ? null : (
 				<LegLabel
 					position={legLabelPosition({ ...label, end: flag, withClub: false })}
 					distance={legs.toGreen}
 					club={null}
+					playsLike={null}
 				/>
 			)}
 			{finger ? <Finger at={finger} ring={ring} /> : null}
@@ -140,11 +148,15 @@ function LegLabel({
 	position,
 	distance,
 	club,
+	playsLike,
 }: {
 	position: Point;
 	distance: string;
 	club: string | null;
+	/** "speelt 168" under the distance (APP-237). */
+	playsLike: string | null;
 }) {
+	const { t } = useI18n();
 	return (
 		<View style={[styles.label, { left: position.x, top: position.y }]}>
 			<AppText
@@ -161,6 +173,16 @@ function LegLabel({
 					>{` · ${club}`}</AppText>
 				) : null}
 			</AppText>
+			{playsLike ? (
+				<AppText
+					variant="caption"
+					numberOfLines={1}
+					maxFontSizeMultiplier={hudTextCap.leg}
+					style={styles.labelPlays}
+				>
+					{fmt(t.play.playsLike, { d: playsLike })}
+				</AppText>
+			) : null}
 		</View>
 	);
 }
@@ -254,6 +276,11 @@ const styles = StyleSheet.create({
 		fontVariant: ["tabular-nums"],
 	},
 	labelClub: { color: course.labelClub },
+	labelPlays: {
+		color: course.target,
+		fontWeight: "700",
+		fontVariant: ["tabular-nums"],
+	},
 	stem: {
 		position: "absolute",
 		height: 1.5,
