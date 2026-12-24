@@ -101,17 +101,29 @@ export function CompetitionManageScreen({
 	// Closing an editor with unsaved corrections, or opening another flight's,
 	// asks first: its edits live only in the editor.
 	async function toggleCorrecting(flightId: string) {
-		if (correcting !== null && correctionDirty.current) {
-			const ok = await confirm({
-				title: c.discardTitle,
-				message: c.discardMessage,
-				confirmLabel: c.discard,
-				destructive: true,
-			});
-			if (!ok) return;
-		}
+		if (!(await discardCorrection())) return;
 		correctionDirty.current = false;
 		setCorrecting((id) => (id === flightId ? null : flightId));
+	}
+
+	/** Asks before discarding an open editor's unsaved corrections. */
+	async function discardCorrection(): Promise<boolean> {
+		if (correcting === null || !correctionDirty.current) return true;
+		return confirm({
+			title: c.discardTitle,
+			message: c.discardMessage,
+			confirmLabel: c.discard,
+			destructive: true,
+		});
+	}
+
+	async function onFinish() {
+		if (!competition) return;
+		// Finishing closes the editor.
+		if (!competition.finished && !(await discardCorrection())) return;
+		await run(() =>
+			setFinished({ competitionId, finished: !competition.finished }),
+		);
 	}
 
 	async function onRemoveFlight(
@@ -257,11 +269,7 @@ export function CompetitionManageScreen({
 			<FormSection footer={competition.finished ? undefined : c.finishHint}>
 				<TextAction
 					label={competition.finished ? c.reopen : c.finish}
-					onPress={() =>
-						void run(() =>
-							setFinished({ competitionId, finished: !competition.finished }),
-						)
-					}
+					onPress={() => void onFinish()}
 				/>
 				<TextAction
 					label={c.remove}

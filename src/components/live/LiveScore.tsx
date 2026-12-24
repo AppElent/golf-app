@@ -523,16 +523,20 @@ function Card({
 			openHole(order[step + 1]);
 			return;
 		}
+		await sendAndLeave(changes);
+	};
+
+	/** Send this hole, wait for every save with the card locked, then open
+	 *  the leaderboard, so no edit is lost and a failure stays here with its
+	 *  retry. Offline there is no end to wait for: send and stay. */
+	const sendAndLeave = async (changes: HoleChange[]) => {
 		// Sent: a second press must not replay these over a later correction.
 		setTouched(new Set());
 		setBlank(new Set());
-		// Offline, there is no end to wait for: send and stay on the card.
 		if (offline) {
 			void send(holeIndex, changes);
 			return;
 		}
-		// The last hole waits for every save, with the card locked, so no edit
-		// is lost and a failure stays on this card with its retry.
 		setFinishing(true);
 		const run = ++finishRun.current;
 		await send(holeIndex, changes);
@@ -686,10 +690,12 @@ function Card({
 				<Link
 					to="/live/$code"
 					params={{ code }}
-					// Changes made here and not saved yet go out first.
-					onClick={() => {
-						if (touched.size > 0)
-							void send(holeIndex, holeChanges(draft, touched, new Set()));
+					// Changes made here and not saved yet go out first, as with
+					// the last hole's Save.
+					onClick={(e) => {
+						if (touched.size === 0) return;
+						e.preventDefault();
+						void sendAndLeave(holeChanges(draft, touched, new Set()));
 					}}
 					className="text-center text-label font-semibold text-pine-ink underline"
 				>

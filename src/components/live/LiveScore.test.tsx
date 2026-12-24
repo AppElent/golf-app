@@ -49,13 +49,13 @@ vi.mock("@tanstack/react-router", () => ({
 		onClick,
 	}: {
 		children: React.ReactNode;
-		onClick?: () => void;
+		onClick?: (e: React.MouseEvent) => void;
 	}) => (
 		<a
 			href="/"
 			onClick={(e) => {
+				onClick?.(e);
 				e.preventDefault();
-				onClick?.();
 			}}
 		>
 			{children}
@@ -477,6 +477,24 @@ it("sends a changed hole when the scorer opens the leaderboard", async () => {
 			changes: [{ player: 0, result: 4 }],
 		}),
 	);
+	// Once Convex has it, as with the last hole's Save.
+	expect(mocks.navigate).toHaveBeenCalledWith({
+		to: "/live/$code",
+		params: { code: "K7M4QP" },
+	});
+});
+
+it("stays on the card when a save on the way to the leaderboard fails", async () => {
+	mocks.save.mockRejectedValue(new Error("down"));
+	await open();
+	await act(async () =>
+		fireEvent.click(
+			screen.getByRole("button", { name: "More strokes for Anna" }),
+		),
+	);
+	await act(async () => fireEvent.click(screen.getByText("View leaderboard")));
+	expect(mocks.navigate).not.toHaveBeenCalled();
+	expect(screen.getByRole("alert").textContent).toContain("Hole 2");
 });
 
 it("names holes by the course's numbers", async () => {

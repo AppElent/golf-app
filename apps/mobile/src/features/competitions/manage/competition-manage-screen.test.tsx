@@ -279,6 +279,23 @@ it("asks before closing a correction with unsaved changes", async () => {
 	expect(mockState.confirm).toHaveBeenCalledTimes(2);
 });
 
+it("asks before finishing over unsaved corrections", async () => {
+	mockState.mutation["competitions:setFinished"] = jest.fn();
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	mockState.confirm.mockResolvedValue(false);
+	await fireEvent.press(screen.getByText("Finish competition"));
+	expect(mockState.confirm).toHaveBeenCalledTimes(1);
+	expect(mockState.mutation["competitions:setFinished"]).not.toHaveBeenCalled();
+	mockState.confirm.mockResolvedValue(true);
+	await fireEvent.press(screen.getByText("Finish competition"));
+	expect(mockState.mutation["competitions:setFinished"]).toHaveBeenCalledWith({
+		competitionId: "comp",
+		finished: true,
+	});
+});
+
 it("deletes the competition only after the confirm", async () => {
 	await open();
 	mockState.confirm.mockResolvedValue(false);
