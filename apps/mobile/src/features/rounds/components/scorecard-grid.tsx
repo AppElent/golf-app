@@ -90,12 +90,17 @@ export function ScorecardGrid({
 			name: players[p].name,
 		});
 	};
-	const spokenScore = (p: number, i: number) => {
+	const spokenCell = (p: number, i: number) => {
 		const { nr, missing, strokes } = rows[p].cells[i];
 		if (nr) return t.scorecard.pickedUp;
 		if (missing) return fmt(t.scorecard.missing, { name: players[p].name });
 		return strokes?.toString() ?? t.scorecard.notPlayed;
 	};
+	// Read-only, the header with the waiting dot is hidden: the row says it.
+	const spokenScore = (p: number, i: number) =>
+		waitingHoles?.has(i)
+			? `${spokenCell(p, i)}, ${t.outbox.waitingBadge}`
+			: spokenCell(p, i);
 	const spokenRow = (p: number, nine: number, indices: readonly number[]) =>
 		fmt(t.scorecard.rowSpoken, {
 			name: players[p].name,
@@ -116,7 +121,7 @@ export function ScorecardGrid({
 			fmt(t.scorecard.editHole, { n: label(i) }),
 			// A missing score already names its player.
 			rows[p].cells[i].missing ? null : players[p].name,
-			spokenScore(p, i),
+			spokenCell(p, i),
 		]
 			.filter(Boolean)
 			.join(", ");

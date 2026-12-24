@@ -55,6 +55,8 @@ import {
 	type OfflineWaitingRound as WaitingRound,
 } from "../features/play/offline/offline-round";
 import { OfflineWaitingRound } from "../features/play/offline/offline-waiting-round";
+import { finishWaits } from "../features/rounds/outbox/outbox-model";
+import { readOutbox } from "../features/rounds/outbox/outbox-store";
 import { reminderJustOpened } from "../features/rounds/reminder/round-reminder";
 import { type Tokens, useThemedStyles } from "../theme";
 
@@ -62,6 +64,18 @@ import { type Tokens, useThemedStyles } from "../theme";
 type ResumeTarget =
 	| { pathname: "/play" }
 	| { pathname: "/rounds/[roundId]"; params: { roundId: string } };
+
+/**
+ * Where the held round goes, read again from the outbox now: with the auth
+ * lapsed the real screens stayed up, and the golfer may have finished the
+ * round on them since the copy was held.
+ */
+function resumeTarget(held: OfflineRound | WaitingRound): ResumeTarget {
+	const roundId = held.active.round._id;
+	return held.waiting || finishWaits(readOutbox(held.account), roundId)
+		? { pathname: "/rounds/[roundId]", params: { roundId } }
+		: { pathname: "/play" };
+}
 
 const ResumePlayContext = createContext<{
 	resume: ResumeTarget | null;
@@ -79,7 +93,10 @@ export function ConvexSessionGate({ children }: { children: ReactNode }) {
 	const stalled = useStalledOffline();
 	const styles = useThemedStyles(createStyles);
 	const [held, setHeld] = useState<OfflineRound | WaitingRound | null>(null);
-	const [resume, setResume] = useState<ResumeTarget | null>(null);
+	const [resume, setResume] = useState<{
+		account: string;
+		target: ResumeTarget;
+	} | null>(null);
 
 	// Read once per offline spell, not on every render.
 	const copy = useMemo(
@@ -89,19 +106,15 @@ export function ConvexSessionGate({ children }: { children: ReactNode }) {
 	// Hold the copy through a reconnect until Convex authenticates, so the
 	// screen does not blank while the handshake runs; drop it if the account
 	// changed.
-	if (copy && !held) setHeld(copy);
-	if (held && held.account !== userId) setHeld(null);
-	if (isAuthenticated && held) {
+	const mine = held?.account === userId ? held : null;
+	if (held && !mine) setHeld(null);
+	else if (copy && !held) setHeld(copy);
+	if (isAuthenticated && mine) {
 		setHeld(null);
-		setResume(
-			held.waiting
-				? {
-						pathname: "/rounds/[roundId]",
-						params: { roundId: held.active.round._id },
-					}
-				: { pathname: "/play" },
-		);
+		setResume({ account: mine.account, target: resumeTarget(mine) });
 	}
+	// A resume is for the account it was held for.
+	if (resume && resume.account !== userId) setResume(null);
 
 	if (isAuthenticated && userId && confirmed !== userId) setConfirmed(userId);
 	const keep =
@@ -111,8 +124,11 @@ export function ConvexSessionGate({ children }: { children: ReactNode }) {
 		!isWebSocketConnected;
 
 	const resumeValue = useMemo(
-		() => ({ resume, done: () => setResume(null) }),
-		[resume],
+		() => ({
+			resume: resume && resume.account === userId ? resume.target : null,
+			done: () => setResume(null),
+		}),
+		[resume, userId],
 	);
 
 	if (isAuthenticated || keep) {

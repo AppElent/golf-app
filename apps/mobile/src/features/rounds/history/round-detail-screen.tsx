@@ -18,7 +18,7 @@ import { ScorecardGrid } from "../components/scorecard-grid";
 import { formatName } from "../formats/game-text";
 import { GameResultCard } from "../formats/game-totals";
 import { useOptionalOutbox } from "../outbox/outbox-context";
-import { queuedHoles } from "../outbox/outbox-model";
+import { finishWaits, queuedHoles, withOutbox } from "../outbox/outbox-model";
 import { useFinishWaitingRound } from "../outbox/use-finish-waiting-round";
 import { RoundDetailSkeleton } from "./round-detail-skeleton";
 import { RoundNotes } from "./round-notes";
@@ -39,12 +39,30 @@ export function RoundDetailScreen() {
 	});
 	// Finished without signal, its finish still queued (APP-2152): the round
 	// as it will be, with its queued holes, read-only until the outbox drains.
-	// Offline the server's answer may never come; this needs none.
+	// Offline the server's answer may never come: the active round's last
+	// copy needs none. Finished elsewhere meanwhile, the server's detail
+	// takes the queued writes the same way, and stays read-only too.
 	const outbox = useOptionalOutbox();
+	const entries = outbox?.entries ?? [];
+	const pending = finishWaits(entries, roundId);
 	const finishWaiting = useFinishWaitingRound();
-	const waiting = finishWaiting?.round._id === roundId ? finishWaiting : null;
-	const [wasWaiting, setWasWaiting] = useState(false);
-	if (waiting && !wasWaiting) setWasWaiting(true);
+	const live = finishWaiting?.round._id === roundId ? finishWaiting : null;
+	const waiting =
+		live ?? (pending && detail ? withOutbox(detail, entries) : null);
+	// "Synced" once, for this round's own finish landing: not for a refused
+	// finish (the round stays active) or a later drain of other writes.
+	const synced = !!outbox?.synced;
+	const [phase, setPhase] = useState<"idle" | "pending" | "landed" | "shown">(
+		"idle",
+	);
+	if (pending && phase !== "pending") setPhase("pending");
+	if (!pending && phase === "pending") setPhase("landed");
+	if (phase === "landed" && synced) setPhase("shown");
+	if (phase === "shown" && !synced) setPhase("idle");
+	const landed =
+		(phase === "landed" || phase === "shown") &&
+		synced &&
+		detail?.round.status === "finished";
 	const header = <NavHeader title={t.rounds.detailTitle} />;
 
 	if (waiting) {
@@ -52,7 +70,7 @@ export function RoundDetailScreen() {
 			<RoundDetailBody
 				detail={waiting}
 				sync="waiting"
-				waitingHoles={queuedHoles(outbox?.entries ?? [], roundId)}
+				waitingHoles={queuedHoles(entries, roundId)}
 			/>
 		);
 	}
@@ -84,12 +102,7 @@ export function RoundDetailScreen() {
 		);
 	}
 
-	return (
-		<RoundDetailBody
-			detail={detail}
-			sync={wasWaiting && outbox?.synced ? "synced" : null}
-		/>
-	);
+	return <RoundDetailBody detail={detail} sync={landed ? "synced" : null} />;
 }
 
 /**
@@ -139,8 +152,12 @@ export function RoundDetailBody({
 			: null;
 	// A finished round's scores are fixed on the score sheet (APP-2065),
 	// after "Scores wijzigen": until then the card reads as one row per nine.
+	const waiting = sync === "waiting";
+	// Waiting, the server has not got the finish (or these scores): nothing
+	// to amend, annotate or delete until the outbox has drained.
+	const settled = finished && !waiting;
 	const editHole =
-		finished && editing
+		settled && editing
 			? (hole: number) =>
 					router.push({
 						pathname: "/score",
@@ -148,7 +165,6 @@ export function RoundDetailBody({
 					})
 			: undefined;
 	const onShare = () => shareRound(cardRef, summary.message, summary.fileName);
-	const waiting = sync === "waiting";
 
 	return (
 		<ScrollView
@@ -223,16 +239,16 @@ export function RoundDetailBody({
 							onHolePress={editHole}
 						/>
 					}
-					footer={finished ? <RoundLeakLine roundId={round._id} /> : null}
+					footer={settled ? <RoundLeakLine roundId={round._id} /> : null}
 				/>
 			</InsetSection>
-			{finished ? (
+			{settled ? (
 				<GhostButton
 					label={editing ? t.common.done : t.rounds.editScores}
 					onPress={() => setEditing((on) => !on)}
 				/>
 			) : null}
-			{finished && round.qualifying ? (
+			{settled && round.qualifying ? (
 				<QualifyingSection
 					detail={detail}
 					scores={rows[OWNER_INDEX].cells.map((c) => ({
@@ -260,7 +276,7 @@ export function RoundDetailBody({
 					{remove.error}
 				</AppText>
 			) : null}
-			{round.status === "finished" ? (
+			{settled ? (
 				<GhostButton
 					label={t.rounds.delete}
 					onPress={() => void remove.deleteRound(round._id)}

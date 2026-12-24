@@ -152,6 +152,9 @@ describe("RoundDetailScreen", () => {
 		expect(screen.getByTestId("waiting-2", hidden)).toBeTruthy();
 		expect(screen.queryByTestId("waiting-1", hidden)).toBeNull();
 		expect(screen.getByLabelText(/^Eric, Uit 12: /)).toBeTruthy();
+		// A screen reader hears which hole waits, as the dot shows.
+		expect(screen.getByLabelText(/3, Wacht op sync/)).toBeTruthy();
+		expect(screen.queryByLabelText(/4, Wacht op sync/)).toBeNull();
 		// Amend, notes and delete wait for the server to finish it.
 		expect(screen.queryByText("Scores wijzigen")).toBeNull();
 		expect(screen.queryByText("Ronde verwijderen")).toBeNull();
@@ -180,6 +183,60 @@ describe("RoundDetailScreen", () => {
 		);
 		expect(screen.queryByText(/Wacht op sync/)).toBeNull();
 		expect(screen.getByText("Scores wijzigen")).toBeTruthy();
+	});
+
+	it("stays read-only while its finish waits, though the server finished it elsewhere", async () => {
+		mockOutbox = {
+			synced: false,
+			entries: [
+				{
+					kind: "saveHole",
+					roundId: "round",
+					args: {
+						holeIndex: 0,
+						scores: [{ playerIndex: 0, strokes: 7 }],
+					},
+				},
+				{ kind: "finish", roundId: "round", args: {} },
+			],
+		};
+		await open({}, played([4, 5, 3]));
+		expect(screen.getByText(/· Wacht op sync/)).toBeTruthy();
+		// The queued score is drawn over the server's.
+		expect(screen.getByLabelText(/^Eric, Uit 15: /)).toBeTruthy();
+		expect(screen.queryByText("Scores wijzigen")).toBeNull();
+		expect(screen.queryByText("Ronde verwijderen")).toBeNull();
+		expect(screen.queryByLabelText("Notities")).toBeNull();
+	});
+
+	it("says nothing is synced when its finish was refused, nor at a later drain", async () => {
+		mockOutbox = {
+			synced: false,
+			entries: [{ kind: "finish", roundId: "round", args: {} }],
+		};
+		const view = await open({ status: "active" }, played([4]));
+		mockWaiting = {
+			...jest.mocked(useQuery).mock.results.at(-1)?.value,
+			finishWaiting: true,
+		};
+		await view.rerender(tree());
+		expect(screen.getByText(/· Wacht op sync/)).toBeTruthy();
+		// Refused: the replay drops it and drains; the round stays active.
+		mockWaiting = null;
+		mockOutbox = { synced: true, entries: [] };
+		await view.rerender(tree());
+		expect(screen.queryByTestId("round-sync")).toBeNull();
+		mockOutbox = { synced: false, entries: [] };
+		await view.rerender(tree());
+		// Finished later from the play screen, other writes drain.
+		const before = jest.mocked(useQuery).mock.results.at(-1)?.value;
+		jest.mocked(useQuery).mockReturnValue({
+			...before,
+			round: { ...before.round, status: "finished" },
+		});
+		mockOutbox = { synced: true, entries: [] };
+		await view.rerender(tree());
+		expect(screen.queryByTestId("round-sync")).toBeNull();
 	});
 
 	it("says when a finished round's scores were changed (APP-2065)", async () => {

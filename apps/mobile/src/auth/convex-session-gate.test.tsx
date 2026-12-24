@@ -41,6 +41,10 @@ jest.mock("../features/play/offline/offline-waiting-round", () => ({
 jest.mock("../features/play/offline/offline-round", () => ({
 	offlineRound: () => mockCopy,
 }));
+let mockOutbox: object[] = [];
+jest.mock("../features/rounds/outbox/outbox-store", () => ({
+	readOutbox: () => mockOutbox,
+}));
 jest.mock("../features/rounds/reminder/round-reminder", () => ({
 	reminderJustOpened: () => false,
 }));
@@ -60,6 +64,7 @@ beforeEach(() => {
 	mockUserId = "u1";
 	mockStalled = false;
 	mockCopy = null;
+	mockOutbox = [];
 	mockPush.mockClear();
 });
 
@@ -135,5 +140,48 @@ it("still reopens play after a cold start mid-round", async () => {
 		jest.runOnlyPendingTimers();
 	});
 	expect(mockPush).toHaveBeenCalledWith("/play");
+	jest.useRealTimers();
+});
+
+it("opens the round's detail when it was finished after the copy was held", async () => {
+	jest.useFakeTimers();
+	mockAuth = { isAuthenticated: false };
+	mockConnected = false;
+	mockStalled = true;
+	mockCopy = { account: "u1", active: { round: { _id: "r1" } } };
+	const view = await render(app());
+	expect(screen.getByText("offline play")).toBeTruthy();
+	// Finished on the real screens while the auth was lapsed.
+	mockOutbox = [{ id: "e1", roundId: "r1", kind: "finish", args: {} }];
+	mockAuth = { isAuthenticated: true };
+	mockConnected = true;
+	await view.rerender(app());
+	await act(async () => {
+		jest.runOnlyPendingTimers();
+	});
+	expect(mockPush).toHaveBeenCalledWith({
+		pathname: "/rounds/[roundId]",
+		params: { roundId: "r1" },
+	});
+	jest.useRealTimers();
+});
+
+it("resumes nothing for another account signing in", async () => {
+	jest.useFakeTimers();
+	mockAuth = { isAuthenticated: false };
+	mockConnected = false;
+	mockStalled = true;
+	mockCopy = { account: "u1", waiting: true, active: { round: { _id: "r1" } } };
+	const view = await render(app());
+	expect(screen.getByText("waiting round")).toBeTruthy();
+	mockCopy = null;
+	mockUserId = "u2";
+	mockAuth = { isAuthenticated: true };
+	mockConnected = true;
+	await view.rerender(app());
+	await act(async () => {
+		jest.runOnlyPendingTimers();
+	});
+	expect(mockPush).not.toHaveBeenCalled();
 	jest.useRealTimers();
 });
