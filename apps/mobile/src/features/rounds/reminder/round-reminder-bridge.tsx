@@ -5,7 +5,7 @@
  * account Convex confirmed.
  */
 import * as Notifications from "expo-notifications";
-import { type Href, useRouter } from "expo-router";
+import { type Href, usePathname, useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
 import { api } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
@@ -14,7 +14,7 @@ import { reportError } from "../../../monitoring/report";
 import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
 import {
 	allowRoundReminder,
-	noteReminderOpened,
+	noteReminderOpening,
 	noteScoresChanged,
 	reminderTime,
 	syncReminder,
@@ -59,6 +59,7 @@ function unstampedChange(last: string, next: readonly WatchedScore[]): boolean {
 export function RoundReminderBridge() {
 	const { t } = useI18n();
 	const router = useRouter();
+	const pathname = usePathname();
 	const { simulating, setSimulating } = useSimulationMode();
 	// The real round, also while a practice round is simulated.
 	const active = useLiveQuery(api.rounds.active, {});
@@ -115,12 +116,14 @@ export function RoundReminderBridge() {
 		if (handled.current === id) return;
 		handled.current = id;
 		Notifications.clearLastNotificationResponse();
-		noteReminderOpened();
+		// Already on the scorecard, the push may land in place without a new
+		// mount to end the wait: nothing is pending then.
+		if (pathname !== "/scorecard") noteReminderOpening();
 		// The reminder is for the real round: leave a practice round first, so
 		// the scorecard finishes the round the reminder was for.
 		if (simulating) setSimulating(false);
 		router.push(url as Href);
-	}, [response, router, simulating, setSimulating]);
+	}, [response, router, pathname, simulating, setSimulating]);
 
 	return null;
 }

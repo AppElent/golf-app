@@ -104,20 +104,6 @@ export function allowRoundReminder() {
 	forgotten = false;
 }
 
-// When a tapped reminder last asked for the scorecard, so the offline
-// recovery does not push Play over it while that navigation is still queued.
-let openedAt = 0;
-
-/** Note that a tapped reminder is opening its round's scorecard. */
-export function noteReminderOpened(now = Date.now()) {
-	openedAt = now;
-}
-
-/** A tapped reminder opened the scorecard in the last few seconds. */
-export function reminderJustOpened(now = Date.now()): boolean {
-	return now - openedAt < 5000;
-}
-
 /** Replaces the reminder there is with one for `roundId` at `at`, if any. */
 export function syncReminder(
 	plan: { roundId: string; at: number } | null,
@@ -151,6 +137,7 @@ export function forgetRoundReminder() {
 	forgotten = true;
 	writePreference(PREFERENCE_KEYS.roundReminderMarks, "");
 	notify(marksListeners);
+	reminderOpeningDone();
 	serial(clear).catch(() => {});
 }
 
@@ -177,6 +164,35 @@ function subscriber(listeners: Set<() => void>) {
 			listeners.delete(listener);
 		};
 	};
+}
+
+// A tapped reminder asked for the scorecard and it has not opened yet. The
+// offline recovery waits for it rather than push Play over that queued
+// navigation, however slow the launch (APP-2135). The scorecard ends it when
+// it mounts, also for a round already finished; a sign-out ends it too, so
+// it cannot hold the recovery back for the rest of the session.
+
+let opening = false;
+const openingListeners = new Set<() => void>();
+const subscribeOpening = subscriber(openingListeners);
+
+/** A tapped reminder is opening its round's scorecard. */
+export function noteReminderOpening() {
+	if (opening) return;
+	opening = true;
+	notify(openingListeners);
+}
+
+/** The scorecard opened (or the tap is dropped): nothing is pending. */
+export function reminderOpeningDone() {
+	if (!opening) return;
+	opening = false;
+	notify(openingListeners);
+}
+
+/** Whether a tapped reminder's scorecard is still on its way. */
+export function useReminderOpening(): boolean {
+	return useSyncExternalStore(subscribeOpening, () => opening);
 }
 
 // The round's marks, one round at a time.

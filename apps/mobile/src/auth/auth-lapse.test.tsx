@@ -44,7 +44,7 @@ jest.mock("../features/play/offline/offline-round", () => ({
 	offlineRound: () => null,
 }));
 jest.mock("../features/rounds/reminder/round-reminder", () => ({
-	reminderJustOpened: () => false,
+	useReminderOpening: () => false,
 }));
 
 /** A score sheet's unsaved draft: lost if the subtree remounts. */

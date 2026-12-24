@@ -18,8 +18,9 @@ jest.mock("convex/react", () => ({
 }));
 let mockUserId: string | null = "u1";
 jest.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: mockUserId }) }));
+let mockPathname = "/";
 jest.mock("expo-router", () => ({
-	usePathname: () => "/",
+	usePathname: () => mockPathname,
 	useRouter: () => ({ push: mockPush }),
 }));
 jest.mock("../convex/offline-banner", () => ({
@@ -42,11 +43,12 @@ jest.mock("../features/play/offline/offline-round", () => ({
 	offlineRound: () => mockCopy,
 }));
 let mockOutbox: object[] = [];
+let mockOpening = false;
 jest.mock("../features/rounds/outbox/outbox-store", () => ({
 	readOutbox: () => mockOutbox,
 }));
 jest.mock("../features/rounds/reminder/round-reminder", () => ({
-	reminderJustOpened: () => false,
+	useReminderOpening: () => mockOpening,
 }));
 
 const app = () => (
@@ -65,6 +67,8 @@ beforeEach(() => {
 	mockStalled = false;
 	mockCopy = null;
 	mockOutbox = [];
+	mockOpening = false;
+	mockPathname = "/";
 	mockPush.mockClear();
 });
 
@@ -184,4 +188,81 @@ it("resumes nothing for another account signing in", async () => {
 	});
 	expect(mockPush).not.toHaveBeenCalled();
 	jest.useRealTimers();
+});
+
+describe("a tapped open-round reminder (APP-2135)", () => {
+	/** Cold start mid-round without signal, then signal back. */
+	async function reconnect() {
+		mockAuth = { isAuthenticated: false };
+		mockConnected = false;
+		mockStalled = true;
+		mockCopy = { account: "u1", active: { round: { _id: "r1" } } };
+		const view = await render(app());
+		expect(screen.getByText("offline play")).toBeTruthy();
+		mockAuth = { isAuthenticated: true };
+		mockConnected = true;
+		mockStalled = false;
+		await view.rerender(app());
+		await act(async () => {
+			jest.runOnlyPendingTimers();
+		});
+		return view;
+	}
+
+	beforeEach(() => jest.useFakeTimers());
+	afterEach(() => jest.useRealTimers());
+
+	it("never pushes Play while its scorecard is pending, however long that takes", async () => {
+		mockOpening = true;
+		const view = await reconnect();
+		// Far past the old 5-second window, the scorecard still queued.
+		await act(async () => {
+			jest.advanceTimersByTime(30_000);
+		});
+		await view.rerender(app());
+		await act(async () => {
+			jest.runOnlyPendingTimers();
+		});
+		expect(mockPush).not.toHaveBeenCalled();
+		// The scorecard opened: the recovery stays there.
+		mockOpening = false;
+		mockPathname = "/scorecard";
+		await view.rerender(app());
+		await act(async () => {
+			jest.runOnlyPendingTimers();
+		});
+		expect(mockPush).not.toHaveBeenCalled();
+	});
+
+	it("stays on the scorecard once it is in front, though the wait has not ended", async () => {
+		mockOpening = true;
+		const view = await reconnect();
+		mockPathname = "/scorecard";
+		await view.rerender(app());
+		await act(async () => {
+			jest.runOnlyPendingTimers();
+		});
+		expect(mockPush).not.toHaveBeenCalled();
+		// Consumed: a later end of the wait elsewhere pushes nothing.
+		mockOpening = false;
+		mockPathname = "/";
+		await view.rerender(app());
+		await act(async () => {
+			jest.runOnlyPendingTimers();
+		});
+		expect(mockPush).not.toHaveBeenCalled();
+	});
+
+	it("reopens Play as before once the pending scorecard is dropped elsewhere", async () => {
+		mockOpening = true;
+		const view = await reconnect();
+		expect(mockPush).not.toHaveBeenCalled();
+		mockOpening = false;
+		await view.rerender(app());
+		await act(async () => {
+			jest.runOnlyPendingTimers();
+		});
+		expect(mockPush).toHaveBeenCalledTimes(1);
+		expect(mockPush).toHaveBeenCalledWith("/play");
+	});
 });
