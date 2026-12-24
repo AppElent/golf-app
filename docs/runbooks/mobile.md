@@ -630,9 +630,10 @@ competition's leaderboard ([app links standard](../standards/app-links.md),
 APP-124). Development claims nothing.
 
 - **What opens.** The organiser lands on the competition's manage screen; anyone
-  else, signed out included, gets the board in Safari, then home
-  (`app/live/[code].tsx`, `competitions.mineByCode`). Safari, not the in-app
-  browser: a scorer's flight key lives in Safari's storage, which the in-app
+  else, signed out included, gets the board in the default browser (Safari unless
+  the user picked another), then home
+  (`app/live/[code].tsx`, `competitions.mineByCode`). The browser, not the in-app
+  browser: a scorer's flight key lives in the browser's storage, which the in-app
   browser does not share. The app opens `/live/<code>?open=web`, which the AASA
   excludes, so iOS does not hand it back. A lowercase code opens too, as on the
   web. The scorer's card (`/live/<code>/score`) and the code form (`/live/`)

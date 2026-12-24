@@ -86,9 +86,9 @@ the competition from the phone, and golfers and spectators without the app open
 link (`live-leaderboard`, `live-scoring`). Since APP-124 (24 Dec 2026) iOS
 builds claim exactly the board link, `/live/<code>`: the organiser lands on
 the competition's manage screen, and the app hands everyone else the board in
-Safari, on a link the AASA leaves to the browser (`?open=web`). The board stays
+the default browser, on a link the AASA leaves to the browser (`?open=web`). The board stays
 a web page; the scorer's card `/live/<code>/score` is never claimed, because
-its flight key lives in Safari's storage. Android app links wait for Android
+its flight key lives in the browser's storage. Android app links wait for Android
 builds (APP-2187).
 
 **One web client.** Expo web is not a deploy target. `apps/mobile` sets no

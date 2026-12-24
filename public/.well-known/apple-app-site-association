@@ -12,7 +12,7 @@
 							"open": "web"
 						},
 						"exclude": true,
-						"comment": "Competitions: the board the app opens in Safari"
+						"comment": "Competitions: the board the app opens in the browser"
 					},
 					{
 						"/": "/live/??????",
@@ -31,7 +31,7 @@
 							"open": "web"
 						},
 						"exclude": true,
-						"comment": "Competitions: the board the app opens in Safari"
+						"comment": "Competitions: the board the app opens in the browser"
 					},
 					{
 						"/": "/live/??????",

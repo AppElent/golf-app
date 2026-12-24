@@ -243,7 +243,7 @@ export const APP_LINKS: readonly AppLink[] = [
 		path: "/live/*",
 		param: COMPETITION_CODE,
 		// `app/live/[code].tsx`: the organiser's manage screen, or the board
-		// in Safari for everyone else (APP-124).
+		// in the default browser for everyone else (APP-124).
 		route: (code: string) => `/live/${code.toUpperCase()}`,
 		comment: "Competitions: the live leaderboard of a competition code",
 	},
@@ -261,8 +261,8 @@ export const AASA_PATHS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The query that keeps a board link in Safari: the app opens the board there
- * for anyone but its organiser, and a scorer's flight key lives in Safari's
+ * The query that keeps a board link in the browser: the app opens the board there
+ * for anyone but its organiser, and a scorer's flight key lives in the browser's
  * storage, which the in-app browser does not share (APP-124). AASA leaves a
  * link with this query to the browser, so the app does not take it back.
  */
@@ -283,7 +283,7 @@ export function fairwayAasa() {
 						"/": AASA_PATHS["/live/*"] as string,
 						"?": { ...WEB_BOARD_QUERY },
 						exclude: true,
-						comment: "Competitions: the board the app opens in Safari",
+						comment: "Competitions: the board the app opens in the browser",
 					},
 					...components.map((component) => ({
 						...component,

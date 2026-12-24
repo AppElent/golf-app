@@ -2,8 +2,8 @@ import { useAuth } from "@clerk/expo";
 import { livePath, normalizeCode } from "@fairway/core/competition";
 import { FAIRWAY_WEB_URL } from "@fairway/core/web-app";
 import { useConvex, useConvexAuth } from "convex/react";
-import { Redirect, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useI18n } from "../../../i18n";
@@ -16,7 +16,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { AppText } from "../../../ui/text";
 import { type LiveLinkTarget, liveLinkTarget } from "./live-link-target";
 
-/** The board in Safari, on a link the app leaves to the browser. */
+/** The board in the default browser, on a link the AASA leaves to it. */
 export function webBoardUrl(code: string): string {
 	const query = new URLSearchParams(WEB_BOARD_QUERY).toString();
 	return `${FAIRWAY_WEB_URL}${livePath(code)}?${query}`;
@@ -24,8 +24,8 @@ export function webBoardUrl(code: string): string {
 
 /**
  * A tapped `https://fairway.appelent.nl/live/<code>` link (APP-124). The
- * board is a web page (ADR 0001), so the app hands it to Safari, signed in or
- * not: Safari keeps a scorer's flight key, the in-app browser does not. Only
+ * board is a web page (ADR 0001), so the app hands it to the default browser, signed in or
+ * not: the browser keeps a scorer's flight key, the in-app browser does not. Only
  * the organiser, who runs the competition from the app, lands on its manage
  * screen. Outside the signed-in group: nobody has to sign in to follow a
  * leaderboard. Signed out, the link is held until sign-in, so an organiser
@@ -50,19 +50,22 @@ export function LiveLinkScreen({
 	const convex = useConvex();
 	// One answer decides where the link goes, so a one-off read: this route
 	// is outside the signed-in group and its query cache. A failed read is
-	// "not yours": the board still opens.
+	// "not yours": the board still opens. Only while focused: a newer link
+	// on top must not be overtaken by this one's late answer.
 	const [mine, setMine] = useState<Id<"competitions"> | null | undefined>();
-	useEffect(() => {
-		if (!code || !isSignedIn || !auth.isAuthenticated) return;
-		let live = true;
-		convex.query(api.competitions.mineByCode, { code }).then(
-			(id) => live && setMine(id),
-			() => live && setMine(null),
-		);
-		return () => {
-			live = false;
-		};
-	}, [convex, code, isSignedIn, auth.isAuthenticated]);
+	useFocusEffect(
+		useCallback(() => {
+			if (!code || !isSignedIn || !auth.isAuthenticated) return;
+			let live = true;
+			convex.query(api.competitions.mineByCode, { code }).then(
+				(id) => live && setMine(id),
+				() => live && setMine(null),
+			);
+			return () => {
+				live = false;
+			};
+		}, [convex, code, isSignedIn, auth.isAuthenticated]),
+	);
 
 	// The first answer is final: a session that recovers later never sends
 	// an open link somewhere else.
@@ -83,29 +86,32 @@ export function LiveLinkScreen({
 		if (resume) rememberPendingLink(null);
 	}, [resume]);
 
+	// It leaves only while focused, for the same reason.
 	const left = useRef(false);
-	useEffect(() => {
-		if (left.current || !code) return;
-		if (target.kind === "home") {
+	useFocusEffect(
+		useCallback(() => {
+			if (left.current || !code) return;
+			if (target.kind === "home") {
+				left.current = true;
+				router.replace("/");
+			}
+			if (target.kind !== "browser") return;
 			left.current = true;
+			if (!isSignedIn) rememberPendingLink(`/live/${code}?resume=1`);
+			Linking.openURL(webBoardUrl(code)).catch(() =>
+				showAlert(c.openBoard, t.profile.browserFailed),
+			);
+			// Back in the app: home (sign-in when signed out), not this screen.
 			router.replace("/");
-		}
-		if (target.kind !== "browser") return;
-		left.current = true;
-		if (!isSignedIn) rememberPendingLink(`/live/${code}?resume=1`);
-		Linking.openURL(webBoardUrl(code)).catch(() =>
-			showAlert(c.openBoard, t.profile.browserFailed),
-		);
-		// Back in the app: home (sign-in when signed out), not this screen.
-		router.replace("/");
-	}, [
-		target.kind,
-		code,
-		isSignedIn,
-		c.openBoard,
-		t.profile.browserFailed,
-		router,
-	]);
+		}, [
+			target.kind,
+			code,
+			isSignedIn,
+			c.openBoard,
+			t.profile.browserFailed,
+			router,
+		]),
+	);
 
 	if (target.kind === "manage") {
 		return (

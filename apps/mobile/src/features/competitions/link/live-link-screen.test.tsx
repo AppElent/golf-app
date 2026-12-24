@@ -11,9 +11,16 @@ const mockQuery = jest.fn();
 const mockAlert = jest.fn();
 let mockAuth = { isLoading: false, isAuthenticated: true };
 let mockSignedIn: boolean | undefined = true;
+let mockFocused = true;
 
 jest.mock("expo-router", () => ({
 	useRouter: () => ({ replace: mockReplace }),
+	// Runs while focused, and again on focus, like Expo Router's.
+	useFocusEffect: (effect: () => undefined | (() => void)) => {
+		const { useEffect } = jest.requireActual<typeof import("react")>("react");
+		const focused = mockFocused;
+		useEffect(() => (focused ? effect() : undefined), [effect, focused]);
+	},
 	Redirect: ({ href }: { href: unknown }) => {
 		const { Text } = jest.requireActual("react-native");
 		return <Text>{`redirect ${JSON.stringify(href)}`}</Text>;
@@ -56,6 +63,7 @@ beforeEach(() => {
 	mockAlert.mockReset();
 	mockAuth = { isLoading: false, isAuthenticated: true };
 	mockSignedIn = true;
+	mockFocused = true;
 	rememberPendingLink(null);
 	openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 });
@@ -69,7 +77,7 @@ it("opens the organiser's own competition on its manage screen", async () => {
 	expect(openURL).not.toHaveBeenCalled();
 });
 
-it("opens someone else's board in Safari, then goes home", async () => {
+it("opens someone else's board in the browser, then goes home", async () => {
 	mockQuery.mockResolvedValue(null);
 	await open("K7M4QP");
 	await act(async () => {});
@@ -107,6 +115,36 @@ it("does not reopen the board after sign-in for anyone else", async () => {
 	expect(pendingLink()).toBeNull();
 });
 
+it("does nothing while another screen is on top, and acts on focus", async () => {
+	mockFocused = false;
+	mockQuery.mockResolvedValue(null);
+	await open("K7M4QP");
+	await act(async () => {});
+	expect(mockQuery).not.toHaveBeenCalled();
+	expect(openURL).not.toHaveBeenCalled();
+	expect(mockReplace).not.toHaveBeenCalled();
+	mockFocused = true;
+	await screen.rerender(tree("K7M4QP"));
+	await act(async () => {});
+	expect(openURL).toHaveBeenCalledWith(BOARD);
+});
+
+it("ignores a late answer once it loses focus", async () => {
+	let answer: (id: string | null) => void = () => {};
+	mockQuery.mockReturnValue(
+		new Promise((resolve) => {
+			answer = resolve;
+		}),
+	);
+	await open("K7M4QP");
+	// A newer link opens on top before this one's answer arrives.
+	mockFocused = false;
+	await screen.rerender(tree("K7M4QP"));
+	await act(async () => answer(null));
+	expect(openURL).not.toHaveBeenCalled();
+	expect(mockReplace).not.toHaveBeenCalled();
+});
+
 it("opens the board when the check fails", async () => {
 	mockQuery.mockRejectedValue(new Error("offline"));
 	await open("K7M4QP");
@@ -114,7 +152,7 @@ it("opens the board when the check fails", async () => {
 	expect(openURL).toHaveBeenCalledTimes(1);
 });
 
-it("says so when Safari cannot open the board", async () => {
+it("says so when the browser cannot open the board", async () => {
 	mockQuery.mockResolvedValue(null);
 	openURL.mockRejectedValue(new Error("no browser"));
 	await open("K7M4QP");
@@ -168,7 +206,7 @@ it("says so for a code that is not one, with a way home", async () => {
 	expect(mockReplace).toHaveBeenCalledWith("/");
 });
 
-it("builds the board link the app leaves to Safari", () => {
+it("builds the board link the app leaves to the browser", () => {
 	expect(webBoardUrl("K7M4QP")).toBe(BOARD);
 });
 

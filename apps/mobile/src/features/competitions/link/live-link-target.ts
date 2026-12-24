@@ -9,13 +9,13 @@ export type LiveLinkTarget =
 
 /**
  * Where a tapped `/live/<code>` link goes (APP-124): the organiser's manage
- * screen for their own competition, the web board in Safari for anyone else.
+ * screen for their own competition, the web board in the default browser for anyone else.
  *
  * Signed out is Clerk's answer, never Convex's: while Clerk is signed in and
  * Convex is still checking the session (the first handshake, or a lapse
  * `ReauthOnReconnect` is repairing), it waits, so the organiser is never sent
  * to the browser by a race. `resume` is the same link reopened after sign-in
- * (`pending-link.ts`): it was already shown in Safari, so anyone but the
+ * (`pending-link.ts`): it was already shown in the browser, so anyone but the
  * organiser goes home instead of seeing it twice.
  */
 export function liveLinkTarget({
