@@ -361,6 +361,28 @@ describe("the foreground wake (APP-2146)", () => {
 		await auth.result.current.getToken({ template: "convex" });
 	});
 
+	it("watches again when the socket drops later in front", async () => {
+		jest.useFakeTimers();
+		mockClerkToken.mockResolvedValue("jwt");
+		mockConnection = { isWebSocketConnected: true };
+		const auth = await renderHook(() => useAuthWithReauth());
+		const gate = await render(<WakeOnForeground />);
+		await foreground();
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS + RETRY_MS);
+		});
+		const before = auth.result.current.sessionId;
+		// Up at the checks; then a rejected token leaves it stopped.
+		mockConnection = { isWebSocketConnected: false };
+		await gate.rerender(<WakeOnForeground />);
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).not.toBe(before);
+		await auth.result.current.getToken({ template: "convex" });
+	});
+
 	it("leaves another session alone when the probe answers after a switch", async () => {
 		jest.useFakeTimers();
 		mockConnection = { isWebSocketConnected: false };

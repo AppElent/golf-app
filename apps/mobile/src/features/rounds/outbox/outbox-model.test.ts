@@ -164,6 +164,25 @@ describe("a save the server stored, its answer lost (APP-2146)", () => {
 		expect(shown.scores[0]).toMatchObject({ strokes: 3, revision: 4 });
 	});
 
+	it("skips a resent Watch save alone, never the phone's newer saves before it", () => {
+		// The Watch's save stored, its answer lost; the phone then queued a
+		// newer score offline, and the Watch resent its save after it.
+		const phone = entry({
+			kind: "saveHole",
+			args: { holeIndex: 1, scores: [{ playerIndex: 0, strokes: 2 }] },
+		});
+		const watch = { ...save(4, 2), id: "watch-w1" } as OutboxEntry;
+		const shown = withOutbox(stored(watch, 4, 3), [phone, watch]);
+		expect(shown.scores.find((r) => r.holeIndex === 0)).toMatchObject({
+			strokes: 4,
+			revision: 3,
+		});
+		expect(shown.scores.find((r) => r.holeIndex === 1)).toMatchObject({
+			strokes: 2,
+			revision: 1,
+		});
+	});
+
 	it("does not move Play back to its hole, but keeps the moves after it", () => {
 		const first = {
 			...save(4, 2),

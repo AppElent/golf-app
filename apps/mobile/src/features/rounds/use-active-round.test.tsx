@@ -13,6 +13,11 @@ import type { OutboxEntry } from "./outbox/outbox-model";
 import { type ActiveRound, useActiveRound } from "./use-active-round";
 
 let mockAuthenticated = true;
+// A new account per test: what is held outlasts a mount.
+let mockUser = 0;
+jest.mock("@clerk/expo", () => ({
+	useAuth: () => ({ userId: `u${mockUser}` }),
+}));
 jest.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: mockAuthenticated }),
 }));
@@ -52,6 +57,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 beforeEach(() => {
+	mockUser += 1;
 	mockAuthenticated = true;
 	real = round;
 	simulated = null;
@@ -109,4 +115,27 @@ it("does not end a simulation because a lapse answers null", async () => {
 	await rerender({});
 	expect(result.current?.round._id).toBe("r1");
 	expect(setSimulating).not.toHaveBeenCalled();
+});
+
+it("keeps the round when the screens mount again during the lapse", async () => {
+	const first = await renderHook(() => useActiveRound(), { wrapper });
+	expect(first.result.current?.round._id).toBe("r1");
+	// The session gate unmounts the screens through the connected lapse...
+	await first.unmount();
+	mockAuthenticated = false;
+	real = null;
+	// ...and mounts them again on the next disconnect, still not signed in.
+	const again = await renderHook(() => useActiveRound(), { wrapper });
+	expect(again.result.current?.round._id).toBe("r1");
+});
+
+it("holds nothing for another account", async () => {
+	const first = await renderHook(() => useActiveRound(), { wrapper });
+	expect(first.result.current?.round._id).toBe("r1");
+	await first.unmount();
+	mockUser += 1;
+	mockAuthenticated = false;
+	real = null;
+	const other = await renderHook(() => useActiveRound(), { wrapper });
+	expect(other.result.current).toBeNull();
 });

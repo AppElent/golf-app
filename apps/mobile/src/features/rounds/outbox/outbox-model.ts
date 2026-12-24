@@ -194,20 +194,24 @@ function applyScore(
 	};
 }
 
+/** A Watch write's outbox id: `watch-` and the Watch's own id. */
+export const WATCH_ID_PREFIX = "watch-";
+
 const rowKey = (holeIndex: number, playerIndex: number) =>
 	`${holeIndex}:${playerIndex}`;
 
 /**
- * The position in `mine` of the last queued save the server already stored
- * (its answer lost): a score row names it as its last write. The outbox
- * sends in order, so it and every entry before it are in the server's answer
- * already, scores and hole moves alike, and are not laid over it again
- * (APP-2146). -1 when none is.
+ * The queued entries the server already holds (their answer lost), not to be
+ * laid over its answer again (APP-2146). A score row names the save that
+ * last wrote it. The phone's outbox sends in order, so a stored phone save
+ * proves every entry before it stored too, scores and hole moves alike: the
+ * result is the positions up to it. A Watch save keeps its own id and may be
+ * resent after newer phone writes, so it proves only itself.
  */
-function storedThrough(
+function storedAlready(
 	scores: ActiveRound["scores"],
 	mine: readonly OutboxEntry[],
-): number {
+): (position: number) => boolean {
 	const last = new Map<string, string>();
 	for (const row of scores) {
 		if (row.operationId !== undefined) {
@@ -215,18 +219,21 @@ function storedThrough(
 		}
 	}
 	let through = -1;
-	if (last.size === 0) return through;
-	mine.forEach((entry, position) => {
-		if (entry.kind !== "saveHole") return;
-		const id = operationId(entry);
-		const { holeIndex, scores: updates } = entry.args;
-		if (
-			updates.some((u) => last.get(rowKey(holeIndex, u.playerIndex)) === id)
-		) {
-			through = position;
-		}
-	});
-	return through;
+	const alone = new Set<number>();
+	if (last.size > 0) {
+		mine.forEach((entry, position) => {
+			if (entry.kind !== "saveHole") return;
+			const id = operationId(entry);
+			const { holeIndex, scores: updates } = entry.args;
+			const named = updates.some(
+				(u) => last.get(rowKey(holeIndex, u.playerIndex)) === id,
+			);
+			if (!named) return;
+			if (entry.id.startsWith(WATCH_ID_PREFIX)) alone.add(position);
+			else through = position;
+		});
+	}
+	return (position) => position <= through || alone.has(position);
 }
 
 /**
@@ -243,9 +250,9 @@ export function withOutbox(
 	let scores = active.scores;
 	let currentHoleIndex = active.round.currentHoleIndex;
 	let finishWaiting = false;
-	const stored = storedThrough(scores, mine);
+	const stored = storedAlready(scores, mine);
 	for (const [position, entry] of mine.entries()) {
-		if (position <= stored) continue;
+		if (stored(position)) continue;
 		if (entry.kind === "saveHole") {
 			const { holeIndex, scores: updates, advanceTo } = entry.args;
 			const par = active.holes[holeIndex]?.par;

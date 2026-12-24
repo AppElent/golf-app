@@ -38,7 +38,7 @@
  * Clerk past its cache, never while Convex has a token request out (setting
  * auth then would drop that one too), and only for the session it probed
  * for. It checks again every `RETRY_MS` while the app stays in front with
- * the socket down.
+ * the socket down, and starts over when the socket drops while in front.
  */
 import { useAuth } from "@clerk/expo";
 import {
@@ -263,18 +263,29 @@ export function WakeOnForeground() {
 	const auth = useAuth();
 	const latest = useRef(auth);
 	latest.current = auth;
-	// When the app last came to the foreground; 0 until it first does.
-	const [foregroundAt, setForegroundAt] = useState(0);
+	const { isWebSocketConnected } = useConvexConnectionState();
+	// When the app last came to the foreground, or the socket last went down
+	// while it was there; 0 until it first comes to the foreground.
+	const [armedAt, setArmedAt] = useState(0);
 	const [active, setActive] = useState(AppState.currentState === "active");
 	useEffect(() => {
 		const listener = AppState.addEventListener("change", (state) => {
 			setActive(state === "active");
-			if (state === "active") setForegroundAt(Date.now());
+			if (state === "active") setArmedAt(Date.now());
 		});
 		return () => listener.remove();
 	}, []);
+	// A socket that drops later in front (a token rejected after the first
+	// checks) is watched again, with the same grace.
+	const wasUp = useRef(isWebSocketConnected);
+	if (wasUp.current !== isWebSocketConnected) {
+		wasUp.current = isWebSocketConnected;
+		if (!isWebSocketConnected && active && armedAt !== 0) {
+			setArmedAt(Date.now());
+		}
+	}
 	useEffect(() => {
-		if (!active || foregroundAt === 0) return;
+		if (!active || armedAt === 0) return;
 		let stopped = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const check = async () => {
@@ -304,6 +315,6 @@ export function WakeOnForeground() {
 			stopped = true;
 			clearTimeout(timer);
 		};
-	}, [active, foregroundAt]);
+	}, [active, armedAt]);
 	return null;
 }
