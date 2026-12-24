@@ -383,7 +383,9 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["mobile"],
 		reason: `Organisers create, share (QR code) and manage a competition in the app, like every round feature (${ADR}); the web shows only its public pages.`,
-		routes: { mobile: ["(app)/competitions/**"] },
+		// live/[code]: a tapped board link (APP-124) opens the organiser's
+		// manage screen, and the web board for everyone else.
+		routes: { mobile: ["(app)/competitions/**", "live/[code]"] },
 	},
 	{
 		id: "problem-report",

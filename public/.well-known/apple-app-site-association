@@ -1,0 +1,34 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "D8AMB5N29A.com.appelent.fairway.preview"
+        ],
+        "components": [
+          {
+            "/": "/live/??????",
+            "comment": "Competitions: the live leaderboard of a competition code"
+          }
+        ]
+      },
+      {
+        "appIDs": [
+          "D8AMB5N29A.com.appelent.fairway"
+        ],
+        "components": [
+          {
+            "/": "/live/??????",
+            "comment": "Competitions: the live leaderboard of a competition code"
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "D8AMB5N29A.com.appelent.fairway.preview",
+      "D8AMB5N29A.com.appelent.fairway"
+    ]
+  }
+}

@@ -623,6 +623,36 @@ Store screenshots are 1320×2868 (iPhone 6.9"), one set per locale. Upload with
 `asc screenshots upload --app 6833832527 --version <v> --locale <l> --path <dir> --device-type IPHONE_69`
 after reading the contact sheets; never `--replace` an existing set without Eric's go.
 
+## App links
+
+Production and Preview claim `https://fairway.appelent.nl/live/<code>`, a
+competition's leaderboard ([app links standard](../standards/app-links.md),
+APP-124). Development claims nothing.
+
+- **What opens.** The organiser lands on the competition's manage screen; anyone
+  else, signed out included, gets the board in the in-app browser, then home
+  (`app/live/[code].tsx`, `competitions.mineByCode`). The scorer's card
+  (`/live/<code>/score`) and the code form (`/live/`) stay in Safari: the card's
+  flight key lives in the browser that opened it.
+- **One list.** `src/lib/app-links.ts` holds the links, the host, the schemes and
+  the AASA. `app.config.ts`, `app/+native-intent.tsx` and
+  `scripts/app-links.test.ts` read it. After a change, rewrite
+  `public/.well-known/apple-app-site-association` from `fairwayAasa()`; the test
+  fails until the file matches. The AASA claims `/live/??????`, exactly a code,
+  because `*` would also match `/live/` and `/live/<code>/score`.
+- **Logins.** The same association (`webcredentials`) lets password managers
+  offer the website's saved Fairway login in the app.
+- **First claiming build.** The Associated Domains capability must be on each App
+  ID first. Eric runs, signed in to Apple, once per profile:
+  `eas credentials -p ios` (pick `preview-internal`, then `production`), from
+  `apps/mobile`. A build before that fails at signing with "doesn't include the
+  Associated Domains capability".
+- **Verify.** `curl -sI https://fairway.appelent.nl/.well-known/apple-app-site-association`
+  answers `200` and `application/json`. On the phone, tap a board link in Notes
+  or Messages (Safari's address bar never opens an app). iOS reads the AASA
+  through Apple's CDN, up to a day late:
+  `https://app-site-association.cdn-apple.com/a/v1/fairway.appelent.nl`.
+
 ## Runtime notes
 
 - Online first: Convex is the source of truth; a write counts as saved when the
