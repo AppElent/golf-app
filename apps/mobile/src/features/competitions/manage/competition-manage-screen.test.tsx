@@ -293,6 +293,23 @@ it("a late save does not close the same flight's reopened correction", async () 
 	expect(screen.getByLabelText("Increase Strokes for Anna")).toBeTruthy();
 });
 
+it("asks before Back while a correction is saving", async () => {
+	let finish = () => {};
+	mockState.mutation["competitions:correctHole"] = jest.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	await fireEvent.press(screen.getByText("Save hole"));
+	expect(mockState.guard.prevent).toBe(true);
+	await act(async () => finish());
+	expect(mockState.guard.prevent).toBe(false);
+});
+
 it("waits for a closed editor's save before finishing", async () => {
 	const [f1] = competition.flights;
 	mockState.competition = {

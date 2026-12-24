@@ -54,8 +54,10 @@ export function CompetitionManageScreen({
 	const correctionDirty = useRef(false);
 	// Saves still on their way, also from an editor that has since closed.
 	const correctionSaves = useRef(0);
+	const [savingShown, setSavingShown] = useState(false);
 	const setCorrectionSaving = useCallback((saving: boolean) => {
 		correctionSaves.current += saving ? 1 : -1;
+		setSavingShown(correctionSaves.current > 0);
 	}, []);
 	// A ref for the handlers that await, state for the leave guard.
 	const [correctionDirtyShown, setCorrectionDirtyShown] = useState(false);
@@ -68,14 +70,16 @@ export function CompetitionManageScreen({
 	useEffect(() => {
 		setCorrectionDirty(false);
 	}, [correcting, setCorrectionDirty]);
-	// Back or swipe-back over unsaved corrections asks first.
+	// Back or swipe-back over unsaved corrections asks first, and so does
+	// one over a save on its way: if it fails, its retry is on this screen.
 	const [leaving, setLeaving] = useState(false);
 	usePreventRemove(
-		correcting !== null && correctionDirtyShown && !leaving,
+		((correcting !== null && correctionDirtyShown) || savingShown) && !leaving,
 		async ({ repeat }) => {
+			const saving = correctionSaves.current > 0;
 			const ok = await confirm({
-				title: c.discardTitle,
-				message: c.discardMessage,
+				title: saving ? c.leaveSavingTitle : c.discardTitle,
+				message: saving ? c.leaveSavingMessage : c.discardMessage,
 				confirmLabel: c.discard,
 				destructive: true,
 			});
