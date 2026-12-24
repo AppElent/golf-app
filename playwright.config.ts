@@ -20,8 +20,12 @@ export default defineConfig({
 	projects: [
 		{ name: "sign-in", testMatch: /sign-in\.setup\.ts/ },
 		{
-			// Signs in and out in a session of its own (no stored state).
+			// Signs in and out in a session of its own (no stored state). After
+			// the sign-in setup, not beside it: two sign-ins of the same test
+			// user at once make Clerk refuse one code ("You need to send a
+			// verification code before attempting to verify").
 			name: "sign-out",
+			dependencies: ["sign-in"],
 			testMatch: /sign-out\.spec\.ts/,
 			use: { viewport: { width: 390, height: 844 } },
 		},
