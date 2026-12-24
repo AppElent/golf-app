@@ -1,20 +1,22 @@
 import {
+	applyHoleChanges,
 	CODE_LENGTH,
 	type CompetitionHole,
 	type CompetitionTee,
 	cleanName,
 	codeFromBytes,
 	competitionPlayingHandicap,
+	type HoleChange,
 	type HoleResult,
 	isValidDay,
 	isValidKey,
-	isValidResult,
 	keyFromBytes,
 	MAX_FLIGHTS,
 	MAX_PLAYERS,
 	NAME_MAX,
 	normalizeCode,
 	PLAYER_NAME_MAX,
+	validHoleChanges,
 } from "@fairway/core/competition";
 import { checkHoleRefs } from "@fairway/core/loops";
 import { ConvexError, v } from "convex/values";
@@ -257,7 +259,7 @@ async function writeHole(
 	competition: Doc<"competitions">,
 	flight: Doc<"competitionFlights">,
 	holeIndex: number,
-	results: HoleResult[],
+	changes: HoleChange[],
 ) {
 	if (competition.finishedAt !== undefined) refuse("finished");
 	if (
@@ -267,10 +269,15 @@ async function writeHole(
 	) {
 		refuse("invalid", "Hole out of range.");
 	}
-	if (results.length !== flight.players.length) {
-		refuse("invalid", "One result per player.");
+	if (!validHoleChanges(changes, flight.players.length)) {
+		refuse("invalid", "Invalid change.");
 	}
-	if (!results.every(isValidResult)) refuse("invalid", "Invalid result.");
+	// Applied to the flight as it is now, so a late or retried save keeps
+	// what someone else entered for the players it does not name.
+	const results = applyHoleChanges(
+		flight.players.map((p) => p.results[holeIndex] ?? null),
+		changes,
+	);
 	await ctx.db.patch(flight._id, {
 		players: flight.players.map((p, i) => ({
 			...p,
@@ -279,13 +286,19 @@ async function writeHole(
 	});
 }
 
+const holeChange = v.object({
+	player: v.number(),
+	result: holeResult,
+	ifEmpty: v.optional(v.boolean()),
+});
+
 /** The scorer saves a hole with the flight's key. */
 export const saveHole = mutation({
 	args: {
 		code: v.string(),
 		key: v.string(),
 		holeIndex: v.number(),
-		results: v.array(holeResult),
+		changes: v.array(holeChange),
 	},
 	handler: async (ctx, args) => {
 		await refuseConnectedApps(ctx);
@@ -294,7 +307,7 @@ export const saveHole = mutation({
 			? (await flightsOf(ctx, competition._id)).find((f) => f.key === args.key)
 			: undefined;
 		if (!flight) refuse("wrongKey");
-		await writeHole(ctx, competition, flight, args.holeIndex, args.results);
+		await writeHole(ctx, competition, flight, args.holeIndex, args.changes);
 	},
 });
 
@@ -486,11 +499,11 @@ export const correctHole = mutation({
 	args: {
 		flightId: v.id("competitionFlights"),
 		holeIndex: v.number(),
-		results: v.array(holeResult),
+		changes: v.array(holeChange),
 	},
 	handler: async (ctx, args) => {
 		const { flight, competition } = await requireOwnFlight(ctx, args.flightId);
-		await writeHole(ctx, competition, flight, args.holeIndex, args.results);
+		await writeHole(ctx, competition, flight, args.holeIndex, args.changes);
 	},
 });
 

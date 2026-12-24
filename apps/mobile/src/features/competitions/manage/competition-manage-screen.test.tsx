@@ -73,14 +73,14 @@ const competition = {
 	],
 };
 
-const tree = () => (
-	<AppearanceProvider>
-		<LocaleProvider>
-			<CompetitionManageScreen competitionId={"comp" as never} />
-		</LocaleProvider>
-	</AppearanceProvider>
-);
-const open = () => render(tree());
+const open = () =>
+	render(
+		<AppearanceProvider>
+			<LocaleProvider>
+				<CompetitionManageScreen competitionId={"comp" as never} />
+			</LocaleProvider>
+		</AppearanceProvider>,
+	);
 
 beforeEach(() => {
 	mockState.mutation = {};
@@ -126,16 +126,12 @@ it("corrects a hole for the flight", async () => {
 	expect(mockState.mutation["competitions:correctHole"]).toHaveBeenCalledWith({
 		flightId: "f1",
 		holeIndex: 1,
-		results: [5, 4],
+		changes: [{ player: 1, result: 4 }],
 	});
 });
 
-it("keeps a score the flight saved while the organiser corrected", async () => {
-	const view = await open();
-	await fireEvent.press(screen.getByText("Correct a hole"));
-	await fireEvent.press(screen.getByLabelText("Hole 2"));
-	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
-	// Anna's scorer saves hole 2 again before the organiser taps Save.
+it("opens a hole on the live flight and sends only the players changed", async () => {
+	// The cached copy is behind: the live flight has Anna's 6 on hole 2.
 	const [f1] = competition.flights;
 	mockState.live = {
 		...competition,
@@ -149,12 +145,15 @@ it("keeps a score the flight saved while the organiser corrected", async () => {
 			},
 		],
 	};
-	await view.rerender(tree());
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Hole 2"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Anna"));
 	await fireEvent.press(screen.getByText("Save hole"));
 	expect(mockState.mutation["competitions:correctHole"]).toHaveBeenCalledWith({
 		flightId: "f1",
 		holeIndex: 1,
-		results: [6, 4],
+		changes: [{ player: 0, result: 7 }],
 	});
 });
 

@@ -1,9 +1,10 @@
 import {
+	applyHoleChanges,
 	type CompetitionHole,
+	type HoleChange,
 	type HoleResult,
 	MAX_PLAYERS,
 	MAX_STROKES,
-	mergeHole,
 	nextHoleIndex,
 	PLAYER_NAME_MAX,
 	playOrder,
@@ -338,15 +339,21 @@ function applyHole(
 	key: string,
 	flightNumber: number,
 	holeIndex: number,
-	results: HoleResult[],
+	changes: HoleChange[],
 ) {
-	const setHole = (flight: Flight): Flight => ({
-		...flight,
-		players: flight.players.map((p, i) => ({
-			...p,
-			results: p.results.map((r, h) => (h === holeIndex ? results[i] : r)),
-		})),
-	});
+	const setHole = (flight: Flight): Flight => {
+		const results = applyHoleChanges(
+			flight.players.map((p) => p.results[holeIndex] ?? null),
+			changes,
+		);
+		return {
+			...flight,
+			players: flight.players.map((p, i) => ({
+				...p,
+				results: p.results.map((r, h) => (h === holeIndex ? results[i] : r)),
+			})),
+		};
+	};
 	const mine = store.getQuery(api.competitions.myFlight, { code, key });
 	if (mine)
 		store.setQuery(api.competitions.myFlight, { code, key }, setHole(mine));
@@ -387,15 +394,21 @@ function Card({
 	const [draft, setDraft] = useState<HoleResult[]>(() =>
 		draftFor(flight, hole, holeIndex),
 	);
-	// Players whose strokes were changed on this hole. Only they overwrite
-	// what is saved: the rest keep a score the organiser entered meanwhile.
+	// Players changed on this hole, and those without a result when it opened
+	// (their par is only accepted). See holeChanges.
 	const [touched, setTouched] = useState<ReadonlySet<number>>(() => new Set());
+	const [blank, setBlank] = useState(() => blankPlayers(flight, holeIndex));
 	const [pending, setPending] = useState(0);
 	const [finishing, setFinishing] = useState(false);
-	// Failed saves by hole, so one failure does not hide another.
-	const [failed, setFailed] = useState<
-		ReadonlyMap<number, { results: HoleResult[]; message: string }>
-	>(() => new Map());
+	// Failed saves by hole, so one failure does not hide another. The ref is
+	// the current value for code that awaited.
+	const [failed, setFailedState] = useState<Failures>(() => new Map());
+	const failedRef = useRef<Failures>(failed);
+	const setFailed = (update: (m: Failures) => Failures) => {
+		failedRef.current = update(failedRef.current);
+		setFailedState(failedRef.current);
+	};
+	const inflight = useRef(new Set<Promise<boolean>>());
 	const save = useMutation(api.competitions.saveHole).withOptimisticUpdate(
 		(store, args) =>
 			applyHole(
@@ -404,7 +417,7 @@ function Card({
 				flightKey,
 				flight.number,
 				args.holeIndex,
-				args.results,
+				args.changes,
 			),
 	);
 
@@ -421,42 +434,54 @@ function Card({
 		setHoleIndex(index);
 		setDraft(draftFor(flight, holes[index], index));
 		setTouched(new Set());
+		setBlank(blankPlayers(flight, index));
 	};
 
 	/** Resolves true once Convex has the hole. */
-	const send = (index: number, results: HoleResult[]): Promise<boolean> => {
+	const send = (index: number, changes: HoleChange[]): Promise<boolean> => {
 		setPending((n) => n + 1);
 		setFailed((m) => {
 			const next = new Map(m);
 			next.delete(index);
 			return next;
 		});
-		return save({ code, key: flightKey, holeIndex: index, results })
+		const request: Promise<boolean> = save({
+			code,
+			key: flightKey,
+			holeIndex: index,
+			changes,
+		})
 			.then(() => true)
 			.catch((err) => {
 				setFailed((m) =>
-					new Map(m).set(index, { results, message: errorText(t, err) }),
+					new Map(m).set(index, { changes, message: errorText(t, err) }),
 				);
 				return false;
 			})
-			.finally(() => setPending((n) => n - 1));
+			.finally(() => {
+				inflight.current.delete(request);
+				setPending((n) => n - 1);
+			});
+		inflight.current.add(request);
+		return request;
 	};
 
 	const step = order.indexOf(holeIndex);
 	const last = step === order.length - 1;
 	const submit = async () => {
-		const latest = flight.players.map((p) => p.results[holeIndex] ?? null);
-		const results = mergeHole(latest, draft, touched);
+		const changes = holeChanges(draft, touched, blank);
 		if (!last) {
-			void send(holeIndex, results);
+			void send(holeIndex, changes);
 			goTo(order[step + 1]);
 			return;
 		}
-		// The last hole waits for the save, so a failure stays on this card.
+		// The last hole waits for every save, with the card locked, so no edit
+		// is lost and a failure stays on this card with its retry.
 		setFinishing(true);
-		const saved = await send(holeIndex, results);
+		await send(holeIndex, changes);
+		while (inflight.current.size > 0) await Promise.all([...inflight.current]);
 		setFinishing(false);
-		if (saved && failed.size === 0)
+		if (failedRef.current.size === 0)
 			navigate({ to: "/live/$code", params: { code } });
 	};
 
@@ -468,78 +493,85 @@ function Card({
 
 	return (
 		<div className="flex flex-col gap-4">
-			<nav aria-label={t.holes} className="-mx-4 overflow-x-auto px-4">
-				<ol className="flex gap-2 p-1">
-					{order.map((i) => {
-						const filled = flight.players.every(
-							(p) => (p.results[i] ?? null) !== null,
-						);
-						const current = i === holeIndex;
-						return (
-							<li key={holes[i].ref + String(i)}>
-								<button
-									type="button"
-									onClick={() => goTo(i)}
-									aria-current={current ? "step" : undefined}
-									aria-label={filled ? t.holeFilled(i + 1) : t.hole(i + 1)}
-									className={`flex size-10 items-center justify-center rounded-full border font-display text-label font-bold tabular-nums ${
-										filled
-											? "border-pine-fill bg-pine-fill text-cream"
-											: `${CONTROL} text-moss`
-									} ${current ? "ring-2 ring-pine-ink ring-offset-2 ring-offset-canvas" : ""}`}
-								>
-									{i + 1}
-								</button>
-							</li>
-						);
-					})}
-				</ol>
-			</nav>
+			<fieldset
+				disabled={finishing}
+				className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
+			>
+				<nav aria-label={t.holes} className="-mx-4 overflow-x-auto px-4">
+					<ol className="flex gap-2 p-1">
+						{order.map((i) => {
+							const filled = flight.players.every(
+								(p) => (p.results[i] ?? null) !== null,
+							);
+							const current = i === holeIndex;
+							return (
+								<li key={holes[i].ref + String(i)}>
+									<button
+										type="button"
+										onClick={() => goTo(i)}
+										aria-current={current ? "step" : undefined}
+										aria-label={filled ? t.holeFilled(i + 1) : t.hole(i + 1)}
+										className={`flex size-10 items-center justify-center rounded-full border font-display text-label font-bold tabular-nums ${
+											filled
+												? "border-pine-fill bg-pine-fill text-cream"
+												: `${CONTROL} text-moss`
+										} ${current ? "ring-2 ring-pine-ink ring-offset-2 ring-offset-canvas" : ""}`}
+									>
+										{i + 1}
+									</button>
+								</li>
+							);
+						})}
+					</ol>
+				</nav>
 
-			<div className="flex items-center justify-between">
-				<button
-					type="button"
-					onClick={() => goTo(order[(step - 1 + order.length) % order.length])}
-					aria-label={t.prevHole}
-					className={`size-11 rounded-full border text-title-sm text-moss ${CONTROL}`}
-				>
-					‹
-				</button>
-				<div className="text-center">
-					<h2 className="font-display text-2xl font-bold text-ink">
-						{t.hole(holeIndex + 1)}
-					</h2>
-					<p className="text-label text-moss">
-						{t.parSi(hole.par, hole.strokeIndex)}
-					</p>
+				<div className="flex items-center justify-between">
+					<button
+						type="button"
+						onClick={() =>
+							goTo(order[(step - 1 + order.length) % order.length])
+						}
+						aria-label={t.prevHole}
+						className={`size-11 rounded-full border text-title-sm text-moss ${CONTROL}`}
+					>
+						‹
+					</button>
+					<div className="text-center">
+						<h2 className="font-display text-2xl font-bold text-ink">
+							{t.hole(holeIndex + 1)}
+						</h2>
+						<p className="text-label text-moss">
+							{t.parSi(hole.par, hole.strokeIndex)}
+						</p>
+					</div>
+					<button
+						type="button"
+						onClick={() => goTo(order[(step + 1) % order.length])}
+						aria-label={t.nextHole}
+						className={`size-11 rounded-full border text-title-sm text-moss ${CONTROL}`}
+					>
+						›
+					</button>
 				</div>
-				<button
-					type="button"
-					onClick={() => goTo(order[(step + 1) % order.length])}
-					aria-label={t.nextHole}
-					className={`size-11 rounded-full border text-title-sm text-moss ${CONTROL}`}
-				>
-					›
-				</button>
-			</div>
 
-			<ul className="flex flex-col gap-3">
-				{flight.players.map((player, i) => (
-					<PlayerRow
-						key={`${player.name}-${String(i)}`}
-						t={t}
-						name={player.name}
-						hole={hole}
-						received={received(i)}
-						stableford={competition.format === "stableford"}
-						result={draft[i]}
-						onChange={(r) => {
-							setDraft((d) => d.map((old, j) => (j === i ? r : old)));
-							setTouched((s) => new Set(s).add(i));
-						}}
-					/>
-				))}
-			</ul>
+				<ul className="flex flex-col gap-3">
+					{flight.players.map((player, i) => (
+						<PlayerRow
+							key={`${player.name}-${String(i)}`}
+							t={t}
+							name={player.name}
+							hole={hole}
+							received={received(i)}
+							stableford={competition.format === "stableford"}
+							result={draft[i]}
+							onChange={(r) => {
+								setDraft((d) => d.map((old, j) => (j === i ? r : old)));
+								setTouched((s) => new Set(s).add(i));
+							}}
+						/>
+					))}
+				</ul>
+			</fieldset>
 
 			{[...failed].map(([index, failure]) => (
 				<div
@@ -552,7 +584,8 @@ function Card({
 					</span>
 					<button
 						type="button"
-						onClick={() => void send(index, failure.results)}
+						onClick={() => void send(index, failure.changes)}
+						disabled={finishing}
 						className="font-semibold underline"
 					>
 						{t.retry}
@@ -569,16 +602,48 @@ function Card({
 				{last ? t.saveBoard : t.saveNext(order[step + 1] + 1)}
 			</button>
 			<p role="status" className="text-center text-footnote text-stone">
-				{pending > 0 ? t.unsent(pending) : t.allSent}
+				{pending > 0 ? t.unsent(pending) : failed.size > 0 ? "" : t.allSent}
 			</p>
-			<Link
-				to="/live/$code"
-				params={{ code }}
-				className="text-center text-label font-semibold text-pine-ink underline"
-			>
-				{t.viewBoard}
-			</Link>
+			{finishing ? null : (
+				<Link
+					to="/live/$code"
+					params={{ code }}
+					className="text-center text-label font-semibold text-pine-ink underline"
+				>
+					{t.viewBoard}
+				</Link>
+			)}
 		</div>
+	);
+}
+
+type Failures = ReadonlyMap<number, { changes: HoleChange[]; message: string }>;
+
+/** Players without a result on a hole: the card shows them par. */
+function blankPlayers(flight: Flight, holeIndex: number): ReadonlySet<number> {
+	return new Set(
+		flight.players.flatMap((p, i) =>
+			(p.results[holeIndex] ?? null) === null ? [i] : [],
+		),
+	);
+}
+
+/**
+ * What a save of the card means: the players changed here take their value;
+ * a par shown on an empty hole only fills it; the rest are not sent, so a
+ * score the organiser entered or cleared meanwhile stays.
+ */
+export function holeChanges(
+	draft: ReadonlyArray<HoleResult>,
+	touched: ReadonlySet<number>,
+	blank: ReadonlySet<number>,
+): HoleChange[] {
+	return draft.flatMap((result, player): HoleChange[] =>
+		touched.has(player)
+			? [{ player, result }]
+			: blank.has(player)
+				? [{ player, result, ifEmpty: true }]
+				: [],
 	);
 }
 

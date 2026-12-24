@@ -45,7 +45,7 @@ vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => mocks.navigate,
 }));
 
-import { LiveScore } from "./LiveScore";
+import { holeChanges, LiveScore } from "./LiveScore";
 
 // This jsdom build has no Web Storage; the card only needs get/set/remove.
 const store = new Map<string, string>();
@@ -141,18 +141,12 @@ it("goes to the leaderboard once the last hole is saved", async () => {
 	});
 });
 
-it("keeps a score the organiser entered meanwhile for a player not changed here", async () => {
+it("sends what the scorer changed, and an untouched par only as a fill", async () => {
 	mocks.save.mockResolvedValue(null);
-	const view = await open();
+	await open();
 	fireEvent.click(
 		screen.getByRole("button", { name: "More strokes for Anna" }),
 	);
-	// The organiser corrects Bas on hole 2 before Anna's scorer saves.
-	mocks.flight = flight([
-		[4, null],
-		[5, 6],
-	]);
-	view.rerender(<LiveScore code="K7M4QP" fresh={false} />);
 	await act(async () =>
 		fireEvent.click(screen.getByRole("button", { name: /save and view/i })),
 	);
@@ -160,8 +154,53 @@ it("keeps a score the organiser entered meanwhile for a player not changed here"
 		code: "K7M4QP",
 		key: KEY,
 		holeIndex: 1,
-		results: [4, 6],
+		changes: [
+			{ player: 0, result: 4 },
+			{ player: 1, result: 3, ifEmpty: true },
+		],
 	});
+});
+
+it("never sends a saved score the scorer did not change", () => {
+	// Bas had 5 when the hole opened; the organiser may have cleared it since.
+	expect(holeChanges([3, 5], new Set([0]), new Set())).toEqual([
+		{ player: 0, result: 3 },
+	]);
+});
+
+it("locks the card until the last save and every earlier one settle", async () => {
+	mocks.flight = flight([
+		[null, null],
+		[null, null],
+	]);
+	mocks.competition = competition({ flights: [mocks.flight] });
+	let failFirst = (_: Error) => {};
+	mocks.save
+		.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				failFirst = reject;
+			}),
+		)
+		.mockResolvedValueOnce(null);
+	await open();
+	// Hole 1 goes out and hangs; hole 2 is the last.
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /go to hole 2/i })),
+	);
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /save and view/i })),
+	);
+	const more = screen.getByRole("button", {
+		name: "More strokes for Anna",
+	}) as HTMLButtonElement;
+	expect(more.closest("fieldset")?.disabled).toBe(true);
+	expect(screen.queryByText("View leaderboard")).toBeNull();
+	expect(mocks.navigate).not.toHaveBeenCalled();
+
+	await act(async () => failFirst(new Error("offline")));
+	expect(mocks.navigate).not.toHaveBeenCalled();
+	expect(screen.getByRole("alert").textContent).toContain("Hole 1");
+	expect(more.closest("fieldset")?.disabled).toBe(false);
 });
 
 it("offers sign-up when the flight on this device was removed", async () => {

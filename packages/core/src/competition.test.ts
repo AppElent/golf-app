@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	applyHoleChanges,
 	CODE_ALPHABET,
 	type CompetitionHole,
 	codeFromBytes,
@@ -13,13 +14,13 @@ import {
 	isValidResult,
 	keyFromBytes,
 	keyFromFragment,
-	mergeHole,
 	nextHoleIndex,
 	normalizeCode,
 	playerStanding,
 	playOrder,
 	rankStandings,
 	scoreLink,
+	validHoleChanges,
 } from "./competition";
 
 /** 18 holes, par 4, stroke index 1–18 in order. */
@@ -308,12 +309,53 @@ describe("rankStandings countback is independent of order (review)", () => {
 	});
 });
 
-describe("mergeHole", () => {
-	it("keeps others' saved results for players the editor did not touch", () => {
-		expect(mergeHole([4, 5, null], [3, null, 4], new Set([0]))).toEqual([
-			3, 5, 4,
+describe("applyHoleChanges", () => {
+	it("changes only the players named, against what is saved now", () => {
+		expect(applyHoleChanges([4, 5, null], [{ player: 0, result: 3 }])).toEqual([
+			3,
+			5,
+			null,
 		]);
-		expect(mergeHole([4, "nr"], [6, 4], new Set([0, 1]))).toEqual([6, 4]);
+		// A correction to "not played" stays: nobody named that player.
+		expect(applyHoleChanges([4, null], [{ player: 0, result: 5 }])).toEqual([
+			5,
+			null,
+		]);
+		expect(applyHoleChanges([4, "nr"], [{ player: 1, result: null }])).toEqual([
+			4,
+			null,
+		]);
+	});
+
+	it("fills an accepted par only where the hole is still empty", () => {
+		expect(
+			applyHoleChanges(
+				[null, 6],
+				[
+					{ player: 0, result: 4, ifEmpty: true },
+					{ player: 1, result: 4, ifEmpty: true },
+				],
+			),
+		).toEqual([4, 6]);
+	});
+});
+
+describe("validHoleChanges", () => {
+	it("takes each player once, in range, with a valid result", () => {
+		expect(validHoleChanges([{ player: 0, result: 4 }], 2)).toBe(true);
+		expect(validHoleChanges([], 2)).toBe(true);
+		expect(validHoleChanges([{ player: 2, result: 4 }], 2)).toBe(false);
+		expect(validHoleChanges([{ player: 0.5, result: 4 }], 2)).toBe(false);
+		expect(
+			validHoleChanges(
+				[
+					{ player: 0, result: 4 },
+					{ player: 0, result: 5 },
+				],
+				2,
+			),
+		).toBe(false);
+		expect(validHoleChanges([{ player: 0, result: 0 }], 2)).toBe(false);
 	});
 });
 

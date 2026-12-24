@@ -6,7 +6,7 @@ import { api } from "../../../convex/_generated/api";
 import type { LiveCompetition } from "../../../convex/competitions";
 import { SURFACE } from "../classes";
 import { type BoardRow, boardRows, cellClass, signed } from "./board";
-import { useFlightKey } from "./flight-key";
+import { nextFlightKey, useFlightKey } from "./flight-key";
 import { LiveHeader, NotFound } from "./LiveShell";
 import {
 	formatIndex,
@@ -28,9 +28,10 @@ export function LiveBoard({ code }: { code: string }) {
 	const offline = useOffline();
 	// A key that matches no flight (the organiser removed it) would send this
 	// device to "another device" for good: forget it, so sign-up is offered.
+	// Another tab may have stored a newer key meanwhile: take that one instead.
 	useEffect(() => {
-		if (key && mine === null) setKey(null);
-	}, [key, mine, setKey]);
+		if (key && mine === null) setKey(nextFlightKey(code, key));
+	}, [code, key, mine, setKey]);
 
 	if (competition === undefined) {
 		return <p className="px-5 pt-16 text-label text-stone">{t.loading}</p>;

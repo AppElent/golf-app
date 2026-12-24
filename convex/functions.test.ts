@@ -6,6 +6,7 @@
  * history, and the catalog sync's idempotence.
  */
 
+import type { HoleResult } from "@fairway/core/competition";
 import { collectExport, type DataExport } from "@fairway/core/data-export";
 import { roundDifferential, wouldBeFromHistory } from "@fairway/core/handicap";
 import { matchStanding } from "@fairway/core/match-play";
@@ -4613,6 +4614,10 @@ describe("competitions (APP-1731)", () => {
 	const codeOf = (e: unknown) => (e as ConvexError<{ code: string }>).data.code;
 	const refusal = (p: Promise<unknown>) => p.then(() => "ok", codeOf);
 
+	/** A hole change for every player, in order. */
+	const all = (...results: HoleResult[]) =>
+		results.map((result, player) => ({ player, result }));
+
 	async function withCompetition() {
 		const env = await setup();
 		const { competitionId, code } = await env.alice.mutation(
@@ -4672,7 +4677,7 @@ describe("competitions (APP-1731)", () => {
 					code,
 					key: flight.key,
 					holeIndex: 0,
-					results: [4, 5],
+					changes: all(4, 5),
 				}),
 			),
 		).toBe("notFound");
@@ -4694,7 +4699,7 @@ describe("competitions (APP-1731)", () => {
 				code,
 				key: flight.key,
 				holeIndex: 2,
-				results: [5, "nr"],
+				changes: all(5, "nr"),
 			});
 		await save();
 		await save();
@@ -4720,15 +4725,15 @@ describe("competitions (APP-1731)", () => {
 					code,
 					key: flight.key,
 					holeIndex: 0,
-					results: [4, 4],
+					changes: all(4, 4),
 					...args,
 				}),
 			);
 		expect(await save({ key: "0".repeat(32) })).toBe("wrongKey");
 		expect(await save({ key: "nope" })).toBe("wrongKey");
 		expect(await save({ code: other.code })).toBe("wrongKey");
-		expect(await save({ results: [4] })).toBe("invalid");
-		expect(await save({ results: [0, 4] })).toBe("invalid");
+		expect(await save({ changes: [{ player: 2, result: 4 }] })).toBe("invalid");
+		expect(await save({ changes: all(0, 4) })).toBe("invalid");
 		expect(await save({ holeIndex: 9 })).toBe("invalid");
 		expect(
 			await anon.query(api.competitions.myFlight, {
@@ -4772,7 +4777,7 @@ describe("competitions (APP-1731)", () => {
 					code,
 					key: flight.key,
 					holeIndex: 0,
-					results: [4, 4],
+					changes: all(4, 4),
 				}),
 			);
 		expect(await save()).toBe("finished");
@@ -4836,11 +4841,57 @@ describe("competitions (APP-1731)", () => {
 			bob.mutation(api.competitions.correctHole, {
 				flightId,
 				holeIndex: 0,
-				results: [4, 4],
+				changes: all(4, 4),
 			}),
 		]) {
 			expect(await refusal(call)).toBe("notFound");
 		}
+	});
+
+	it("applies a late scorer save to the flight as it is now", async () => {
+		const { alice, anon, code, competitionId, flight } =
+			await withCompetition();
+		const detail = await alice.query(api.competitions.get, { competitionId });
+		const flightId = detail?.flights[0]._id as Id<"competitionFlights">;
+		await anon.mutation(api.competitions.saveHole, {
+			code,
+			key: flight.key,
+			holeIndex: 0,
+			changes: all(4, 5),
+		});
+		// The organiser sets Bas to "not played" and enters hole 2 for him.
+		await alice.mutation(api.competitions.correctHole, {
+			flightId,
+			holeIndex: 0,
+			changes: [{ player: 1, result: null }],
+		});
+		await alice.mutation(api.competitions.correctHole, {
+			flightId,
+			holeIndex: 1,
+			changes: [{ player: 1, result: 6 }],
+		});
+		// The scorer's offline saves arrive late: Anna changed on hole 1,
+		// par only accepted on hole 2.
+		await anon.mutation(api.competitions.saveHole, {
+			code,
+			key: flight.key,
+			holeIndex: 0,
+			changes: [{ player: 0, result: 3 }],
+		});
+		await anon.mutation(api.competitions.saveHole, {
+			code,
+			key: flight.key,
+			holeIndex: 1,
+			changes: [
+				{ player: 0, result: 4, ifEmpty: true },
+				{ player: 1, result: 4, ifEmpty: true },
+			],
+		});
+		const live = await anon.query(api.competitions.live, { code });
+		expect(live?.flights[0].players.map((p) => p.results.slice(0, 2))).toEqual([
+			[3, 4],
+			[null, 6],
+		]);
 	});
 
 	it("lets the organiser correct, resend, remove a flight and delete", async () => {
@@ -4852,7 +4903,7 @@ describe("competitions (APP-1731)", () => {
 		await alice.mutation(api.competitions.correctHole, {
 			flightId,
 			holeIndex: 0,
-			results: [3, 6],
+			changes: all(3, 6),
 		});
 		expect(await alice.mutation(api.competitions.flightKey, { flightId })).toBe(
 			flight.key,
@@ -4868,7 +4919,7 @@ describe("competitions (APP-1731)", () => {
 					code,
 					key: flight.key,
 					holeIndex: 0,
-					results: [4, 4],
+					changes: all(4, 4),
 				}),
 			),
 		).toBe("wrongKey");
@@ -4979,7 +5030,7 @@ describe("competitions (APP-1731)", () => {
 						code,
 						key: flight.key,
 						holeIndex: 0,
-						results: [4, 5],
+						changes: all(4, 5),
 					}),
 				),
 			).toBe("readOnly");

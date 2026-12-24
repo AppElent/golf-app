@@ -1,4 +1,4 @@
-import { NAME_MAX } from "@fairway/core/competition";
+import { isValidDay, NAME_MAX } from "@fairway/core/competition";
 
 /** Today on the phone's calendar, as the YYYY-MM-DD the competition stores. */
 export function localDay(now: Date): string {
@@ -6,17 +6,8 @@ export function localDay(now: Date): string {
 	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** Whether a typed date is a real YYYY-MM-DD day. */
-export function isDay(text: string): boolean {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-	const [y, m, d] = text.split("-").map(Number);
-	const date = new Date(Date.UTC(y, m - 1, d));
-	return (
-		date.getUTCFullYear() === y &&
-		date.getUTCMonth() === m - 1 &&
-		date.getUTCDate() === d
-	);
-}
+/** Whether a typed date is a real YYYY-MM-DD day: the check Convex makes. */
+export const isDay = isValidDay;
 
 interface RatedTee {
 	retired?: boolean;

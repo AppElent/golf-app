@@ -1,5 +1,5 @@
 import type { CompetitionHole, HoleResult } from "@fairway/core/competition";
-import { MAX_STROKES, mergeHole } from "@fairway/core/competition";
+import { MAX_STROKES } from "@fairway/core/competition";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -40,12 +40,13 @@ export function FlightCorrection({
 	const [draft, setDraft] = useState<HoleResult[]>(() =>
 		correctionDraft(flight, 0),
 	);
-	// Players the organiser changed on this hole. Only they are overwritten:
-	// a score the flight saved meanwhile stays for the others.
+	// Players the organiser changed on this hole. Only they are sent, and
+	// Convex applies them to the flight as it is then, so a score the flight
+	// saved meanwhile stays for the others.
 	const [touched, setTouched] = useState<ReadonlySet<number>>(() => new Set());
 	const [busy, setBusy] = useState(false);
 	const hole = holes[holeIndex];
-	// The save merges against the live flight, never a cached copy.
+	// A hole opens on the live flight, never a cached copy.
 	const live = useLiveQuery(api.competitions.get, { competitionId });
 	const latest = live?.flights.find((f) => f._id === flight._id);
 
@@ -60,15 +61,13 @@ export function FlightCorrection({
 	};
 
 	async function save() {
-		if (!latest) return;
 		setBusy(true);
 		try {
-			const results = mergeHole(
-				correctionDraft(latest, holeIndex),
-				draft,
-				touched,
-			);
-			await correct({ flightId: flight._id, holeIndex, results });
+			const changes = [...touched].map((player) => ({
+				player,
+				result: draft[player],
+			}));
+			await correct({ flightId: flight._id, holeIndex, changes });
 			toast.success(c.saved);
 			onDone();
 		} catch (e) {

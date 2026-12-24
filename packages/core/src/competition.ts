@@ -316,19 +316,47 @@ export function playOrder(startHoleIndex: number, holeCount: number): number[] {
 }
 
 /**
- * The results to save for a hole from an editor's draft: the players the
- * editor changed take the draft, the others keep the latest saved result, so
- * a stale form does not wipe a score someone else entered meanwhile. A player
- * still without a result takes the draft (the editor accepts it on save).
+ * One player's result on a hole, as an editor means it. `ifEmpty` is a
+ * value the editor only accepted (par shown on an empty hole): it fills the
+ * hole but never replaces a result someone else entered.
  */
-export function mergeHole(
-	latest: ReadonlyArray<HoleResult>,
-	draft: ReadonlyArray<HoleResult>,
-	touched: ReadonlySet<number>,
+export interface HoleChange {
+	player: number;
+	result: HoleResult;
+	ifEmpty?: boolean;
+}
+
+/**
+ * A hole's results after `changes`, applied to what is saved now. Convex
+ * applies them when the save arrives, so a save sent offline, or retried,
+ * keeps what someone else entered meanwhile for the other players.
+ */
+export function applyHoleChanges(
+	current: ReadonlyArray<HoleResult>,
+	changes: ReadonlyArray<HoleChange>,
 ): HoleResult[] {
-	return draft.map((d, i) =>
-		touched.has(i) ? d : (latest[i] ?? null) === null ? d : latest[i],
-	);
+	const next = current.map((r) => r ?? null);
+	for (const c of changes) {
+		if (c.ifEmpty && next[c.player] !== null) continue;
+		next[c.player] = c.result;
+	}
+	return next;
+}
+
+/** Whether `changes` fit a flight of `players`: each player once, in range,
+ *  with a valid result. */
+export function validHoleChanges(
+	changes: ReadonlyArray<HoleChange>,
+	players: number,
+): boolean {
+	const seen = new Set<number>();
+	for (const c of changes) {
+		if (!Number.isInteger(c.player) || c.player < 0 || c.player >= players)
+			return false;
+		if (seen.has(c.player) || !isValidResult(c.result)) return false;
+		seen.add(c.player);
+	}
+	return true;
 }
 
 /** A real calendar day as YYYY-MM-DD. */

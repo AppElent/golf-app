@@ -19,12 +19,19 @@ export function readFlightKey(code: string): string | null {
 	}
 }
 
+/** After Convex rejected `rejected`: the key stored now if another tab
+ *  replaced it, else none. */
+export function nextFlightKey(code: string, rejected: string): string | null {
+	const stored = readFlightKey(code);
+	return stored === rejected ? null : stored;
+}
+
 export function writeFlightKey(code: string, key: string | null) {
 	try {
 		if (key) localStorage.setItem(storageKey(code), key);
 		else localStorage.removeItem(storageKey(code));
 	} catch {
-		// Private mode without storage: the key lasts as long as the tab.
+		// Private mode without storage: the key lasts only while this card stays open.
 	}
 }
 
