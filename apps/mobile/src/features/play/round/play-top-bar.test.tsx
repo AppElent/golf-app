@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react-native";
+import type { ComponentProps } from "react";
 import { Platform } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import {
@@ -27,6 +28,13 @@ async function renderBar(
 	lockedGps?: LockedGps,
 	offline = false,
 	notice: PlayNotice | null = null,
+	{
+		playsLike = { on: true, setOn: jest.fn() },
+		wind = null,
+	}: {
+		playsLike?: { on: boolean; setOn: (on: boolean) => void };
+		wind?: ComponentProps<typeof PlayTopBar>["wind"];
+	} = {},
 ) {
 	writePreference(PREFERENCE_KEYS.locale, "nl");
 	return render(
@@ -43,6 +51,8 @@ async function renderBar(
 					onOpenHoles={jest.fn()}
 					ringZoom={1.5}
 					onRingZoom={jest.fn()}
+					playsLike={playsLike}
+					wind={wind}
 					lockedGps={lockedGps}
 					notice={notice}
 					offline={offline}
@@ -109,5 +119,42 @@ describe("PlayTopBar's notice", () => {
 	it("has none without a notice", async () => {
 		const { queryByRole } = await renderBar();
 		expect(queryByRole("status")).toBeNull();
+	});
+});
+
+describe("PlayTopBar's plays-like (APP-237)", () => {
+	const plays = () => mockMenu.find((action) => action.id === "plays-like");
+
+	it.each([true, false])("switches it from the menu (%s)", async (on) => {
+		const setOn = jest.fn();
+		await renderBar(undefined, false, null, { playsLike: { on, setOn } });
+		expect(plays()).toMatchObject({
+			title: "Speelt als (hoogte en wind)",
+			selected: on,
+		});
+		plays()?.onPress?.();
+		expect(setOn).toHaveBeenCalledWith(!on);
+	});
+
+	it("offers the switch offline too", async () => {
+		await renderBar(undefined, true);
+		expect(plays()).toBeDefined();
+	});
+
+	it("shows the wind in the title and speaks where it comes from", async () => {
+		const { getByText, getByRole } = await renderBar(undefined, false, null, {
+			wind: { speed: 18, rotateDegrees: 180, relation: "head" },
+		});
+		expect(getByText("18 km/u")).toBeTruthy();
+		expect(
+			getByRole("button", {
+				name: "Hole 1, par 4. Alle holes tonen. Wind 18 kilometer per uur, tegen.",
+			}),
+		).toBeTruthy();
+	});
+
+	it("has no wind without one", async () => {
+		const { queryByTestId } = await renderBar();
+		expect(queryByTestId("hole-wind")).toBeNull();
 	});
 });

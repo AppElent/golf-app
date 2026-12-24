@@ -27,6 +27,8 @@ export const PREFERENCE_KEYS = {
 	alwaysLocationAsked: "fairway:always-location-asked",
 	/** How much the target ring on Play magnifies the map. */
 	ringZoom: "fairway:ring-zoom",
+	/** "off" when Play's menu turned plays-like distances off (APP-237). */
+	playsLike: "fairway:plays-like",
 	/** The release "What's new" last showed after an update (`seenReleaseKey`). */
 	whatsNewSeen: "fairway:whats-new-seen",
 	/** "off" when Profile turned the open-round reminder off (APP-2062). */

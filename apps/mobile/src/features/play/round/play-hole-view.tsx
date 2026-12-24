@@ -10,8 +10,13 @@ import { hudStyles } from "../hud/hud-styles";
 
 export function PlayHoleView({
 	creditBottom,
+	weatherCredit = false,
 	...props
-}: HoleCanvasProps & { creditBottom: number }) {
+}: HoleCanvasProps & {
+	creditBottom: number;
+	/** Open-Meteo's data is on screen: its licence asks for the credit too. */
+	weatherCredit?: boolean;
+}) {
 	const { t } = useI18n();
 	return (
 		<>
@@ -24,7 +29,9 @@ export function PlayHoleView({
 				pointerEvents="none"
 				style={[hudStyles.onHud, styles.credit, { bottom: creditBottom }]}
 			>
-				{t.play.osmCredit}
+				{weatherCredit
+					? `${t.play.osmCredit} · ${t.play.weatherCredit}`
+					: t.play.osmCredit}
 			</AppText>
 		</>
 	);

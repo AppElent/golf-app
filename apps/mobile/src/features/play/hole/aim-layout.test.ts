@@ -100,4 +100,17 @@ describe("aim layout", () => {
 			y: 387,
 		});
 	});
+
+	it("lifts a bottom label higher for its plays-like line, more with large text", () => {
+		const bottom = (playsLine: boolean, largeText = false) =>
+			legLabelPosition({
+				...label,
+				largeText,
+				playsLine,
+				ring: { x: 200, y: 749 },
+				end: { x: 200, y: 749 },
+			}).y;
+		expect(bottom(false) - bottom(true)).toBe(16);
+		expect(bottom(false, true) - bottom(true, true)).toBe(26);
+	});
 });
