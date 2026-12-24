@@ -51,6 +51,8 @@ export function PlayNoticeLine({
 			</AppText>
 			{sync ? (
 				// The count stays whole; the GPS notice beside it shrinks first.
+				// A cloud and a number keep both on one line at 375 pt, large
+				// text included; VoiceOver hears the full sentence.
 				<View testID={`notice-sync-${sync.kind}`} style={styles.sync}>
 					<SymbolView
 						name={SYMBOLS[sync.kind]}
@@ -63,7 +65,7 @@ export function PlayNoticeLine({
 						maxFontSizeMultiplier={hudTextCap.chip}
 						style={hudStyles.onHud}
 					>
-						{sync.text}
+						{sync.holes}
 					</AppText>
 				</View>
 			) : null}

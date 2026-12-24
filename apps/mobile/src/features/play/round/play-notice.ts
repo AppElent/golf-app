@@ -11,9 +11,9 @@ export interface PlayNotice {
 	spoken: string;
 	/**
 	 * Holes waiting for signal while a GPS notice holds the line (APP-2163):
-	 * drawn after it, whole, so neither is lost.
+	 * a cloud and the count after it, whole, so neither is lost.
 	 */
-	sync?: { kind: "waiting" | "sending"; text: string };
+	sync?: { kind: "waiting" | "sending"; holes: number };
 }
 
 /**
@@ -44,11 +44,11 @@ export function playNotice(
 		return standing ? { kind: "game", text: standing, spoken: standing } : null;
 	}
 	const notice = statusNotice(status, t);
-	if (sync?.short && sync.kind !== "synced") {
+	if (sync?.holes && sync.kind !== "synced") {
 		return {
 			...notice,
 			spoken: `${notice.spoken}. ${sync.text}.`,
-			sync: { kind: sync.kind, text: sync.short },
+			sync: { kind: sync.kind, holes: sync.holes },
 		};
 	}
 	return notice;

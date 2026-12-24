@@ -126,14 +126,14 @@ describe("PlayTopBar's notice", () => {
 				kind: "noGps",
 				text: "Geen GPS · vanaf de tee",
 				spoken,
-				sync: { kind: "waiting", text: "3 holes" },
+				sync: { kind: "waiting", holes: 3 },
 			},
 		);
 		expect(getByTestId("notice-noGps")).toBeTruthy();
 		const hidden = { includeHiddenElements: true };
 		expect(getByText("Geen GPS · vanaf de tee", hidden)).toBeTruthy();
 		expect(getByTestId("notice-sync-waiting", hidden)).toBeTruthy();
-		expect(getByText("3 holes", hidden)).toBeTruthy();
+		expect(getByText("3", hidden)).toBeTruthy();
 		expect(getByRole("status", { name: spoken })).toBeTruthy();
 	});
 

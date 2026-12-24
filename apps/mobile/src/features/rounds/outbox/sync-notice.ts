@@ -9,8 +9,8 @@ import { type OutboxEntry, waitingHoles } from "./outbox-model";
 export type SyncNotice = {
 	kind: "waiting" | "sending" | "synced";
 	text: string;
-	/** Just the waiting holes ("3 holes"), for beside another notice. */
-	short?: string;
+	/** How many holes wait, for a badge beside another notice. */
+	holes?: number;
 };
 
 export function syncNotice(
@@ -30,15 +30,15 @@ export function syncNotice(
 		return synced ? { kind: "synced", text: t.synced } : null;
 	}
 	const holes = waitingHoles(entries);
-	const short = holes > 0 ? { short: plural(locale, holes, t.count) } : {};
+	const count = holes > 0 ? { holes } : {};
 	if (!connected) {
 		return {
 			kind: "waiting",
 			text: holes > 0 ? plural(locale, holes, t.waiting) : t.waitingOther,
-			...short,
+			...count,
 		};
 	}
 	return holes > 0
-		? { kind: "sending", text: plural(locale, holes, t.sending), ...short }
+		? { kind: "sending", text: plural(locale, holes, t.sending), ...count }
 		: null;
 }

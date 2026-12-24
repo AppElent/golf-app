@@ -62,7 +62,7 @@ describe("playNotice", () => {
 				kind: "noGps",
 				text: "Geen GPS · vanaf de tee",
 				spoken: `${playNl.noGps}. Offline · 3 holes wachten op sync.`,
-				sync: { kind: "waiting", text: "3 holes" },
+				sync: { kind: "waiting", holes: 3 },
 			});
 		});
 
@@ -77,7 +77,7 @@ describe("playNotice", () => {
 					},
 					playNl,
 				)?.sync,
-			).toEqual({ kind: "sending", text: "1 hole" });
+			).toEqual({ kind: "sending", holes: 1 });
 		});
 
 		it("adds no count when only other changes wait", () => {

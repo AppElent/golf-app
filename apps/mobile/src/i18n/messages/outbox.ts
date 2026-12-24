@@ -13,8 +13,6 @@ export const outboxEn = {
 		other: "{count} holes waiting to sync",
 	},
 	synced: "Synced",
-	/** Beside a GPS notice in the hole title, which keeps its place (APP-2163). */
-	count: { one: "1 hole", other: "{count} holes" },
 	/** Under Save on the score sheet, offline only. */
 	sheetHint: "Sends when you have signal.",
 	conflict:
@@ -56,7 +54,6 @@ export const outboxNl: typeof outboxEn = {
 		other: "{count} holes wachten op sync",
 	},
 	synced: "Gesynchroniseerd",
-	count: { one: "1 hole", other: "{count} holes" },
 	sheetHint: "Wordt verstuurd zodra je bereik hebt.",
 	conflict:
 		"Hole {holes} is elders aangepast. Die score is bewaard, de jouwe niet.",
