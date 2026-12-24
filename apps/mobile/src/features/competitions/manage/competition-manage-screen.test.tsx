@@ -9,12 +9,22 @@ const mockState = {
 	confirm: jest.fn(),
 	share: jest.fn(),
 	back: jest.fn(),
+	guard: {
+		prevent: false,
+		callback: (_: { repeat: () => void }) => {},
+	},
 	competition: undefined as unknown,
 	live: undefined as unknown,
 };
 jest.mock("expo-router", () => ({
 	Stack: { Screen: () => null },
 	useRouter: () => ({ back: mockState.back }),
+	usePreventRemove: (
+		prevent: boolean,
+		callback: (e: { repeat: () => void }) => void,
+	) => {
+		mockState.guard = { prevent, callback };
+	},
 }));
 jest.mock("../../../convex/api", () => {
 	const { anyApi } =
@@ -307,6 +317,22 @@ it("does not finish while a correction is being saved", async () => {
 	await fireEvent.press(screen.getByText("Save hole"));
 	await fireEvent.press(screen.getByText("Finish competition"));
 	expect(mockState.mutation["competitions:setFinished"]).not.toHaveBeenCalled();
+});
+
+it("asks before Back leaves unsaved corrections", async () => {
+	await open();
+	expect(mockState.guard.prevent).toBe(false);
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	expect(mockState.guard.prevent).toBe(true);
+	const repeat = jest.fn();
+	mockState.confirm.mockResolvedValue(false);
+	await act(async () => mockState.guard.callback({ repeat }));
+	expect(repeat).not.toHaveBeenCalled();
+	mockState.confirm.mockResolvedValue(true);
+	await act(async () => mockState.guard.callback({ repeat }));
+	expect(repeat).toHaveBeenCalled();
+	expect(mockState.guard.prevent).toBe(false);
 });
 
 it("deletes the competition only after the confirm", async () => {

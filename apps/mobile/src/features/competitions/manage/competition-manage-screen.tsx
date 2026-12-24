@@ -1,8 +1,8 @@
 import { formatCode, scoreLink } from "@fairway/core/competition";
 import { FAIRWAY_WEB_URL } from "@fairway/core/web-app";
 import { useMutation } from "convex/react";
-import { Stack, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { Stack, usePreventRemove, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useQuery } from "../../../convex/query-cache";
@@ -52,9 +52,33 @@ export function CompetitionManageScreen({
 	const setCorrectionSaving = useCallback((saving: boolean) => {
 		correctionSaving.current = saving;
 	}, []);
+	// A ref for the handlers that await, state for the leave guard.
+	const [correctionDirtyShown, setCorrectionDirtyShown] = useState(false);
 	const setCorrectionDirty = useCallback((dirty: boolean) => {
 		correctionDirty.current = dirty;
+		setCorrectionDirtyShown(dirty);
 	}, []);
+	// Another editor, or none: it reports its own state.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on change
+	useEffect(() => {
+		setCorrectionDirty(false);
+	}, [correcting, setCorrectionDirty]);
+	// Back or swipe-back over unsaved corrections asks first.
+	const [leaving, setLeaving] = useState(false);
+	usePreventRemove(
+		correcting !== null && correctionDirtyShown && !leaving,
+		async ({ repeat }) => {
+			const ok = await confirm({
+				title: c.discardTitle,
+				message: c.discardMessage,
+				confirmLabel: c.discard,
+				destructive: true,
+			});
+			if (!ok) return;
+			setLeaving(true);
+			repeat();
+		},
+	);
 
 	const run = async (action: () => Promise<unknown>) => {
 		try {
@@ -106,7 +130,6 @@ export function CompetitionManageScreen({
 	// asks first: its edits live only in the editor.
 	async function toggleCorrecting(flightId: string) {
 		if (!(await discardCorrection())) return;
-		correctionDirty.current = false;
 		setCorrecting((id) => (id === flightId ? null : flightId));
 	}
 
@@ -156,6 +179,8 @@ export function CompetitionManageScreen({
 		if (!ok) return;
 		await run(async () => {
 			await remove({ competitionId });
+			// Deleted: nothing left to keep.
+			setLeaving(true);
 			router.back();
 		});
 	}
@@ -261,11 +286,7 @@ export function CompetitionManageScreen({
 								// Only if this flight is still the one open: a late save
 								// must not close another flight's editor.
 								onDone={() =>
-									setCorrecting((id) => {
-										if (id !== flight._id) return id;
-										correctionDirty.current = false;
-										return null;
-									})
+									setCorrecting((id) => (id === flight._id ? null : id))
 								}
 							/>
 						) : null}
