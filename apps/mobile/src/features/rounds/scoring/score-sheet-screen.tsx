@@ -206,11 +206,25 @@ function ScoreSheet({
 				!scoreAt(scores, holeIndex, side),
 		);
 
-	const update = (playerIndex: number, patch: ScoreDraftPatch) =>
+	const rowAt = (playerIndex: number) =>
+		scores.find(
+			(row) => row.holeIndex === holeIndex && row.playerIndex === playerIndex,
+		);
+	// The revision each edited row was read at when its edit began: a newer
+	// score arriving while the sheet is open must not be overwritten by this
+	// draft; the server keeps it and the golfer is told (APP-1244).
+	const [readAt, setReadAt] = useState<Record<number, number>>({});
+	const update = (playerIndex: number, patch: ScoreDraftPatch) => {
+		setReadAt((all) =>
+			playerIndex in all
+				? all
+				: { ...all, [playerIndex]: readRevision(rowAt(playerIndex)) },
+		);
 		setEdits((all) => ({
 			...all,
 			[playerIndex]: { ...all[playerIndex], ...patch },
 		}));
+	};
 
 	// Playing out a decided match is the players' choice.
 	const askToPlayOut = (winner: string, left: number) =>
@@ -246,13 +260,9 @@ function ScoreSheet({
 						teams,
 					}).map((update) => ({
 						...update,
-						revision: readRevision(
-							scores.find(
-								(row) =>
-									row.holeIndex === holeIndex &&
-									row.playerIndex === update.playerIndex,
-							),
-						),
+						revision:
+							readAt[update.playerIndex] ??
+							readRevision(rowAt(update.playerIndex)),
 					})),
 					...(advanceTo === null ? {} : { advanceTo }),
 				}),

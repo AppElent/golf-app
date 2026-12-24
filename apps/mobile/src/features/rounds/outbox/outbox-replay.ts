@@ -31,9 +31,14 @@ export type ReplayDeps = {
 	/** The outbox as it is now; read again after every write. */
 	entries: () => readonly OutboxEntry[];
 	send: (entry: OutboxEntry) => Promise<SendResult>;
-	/** True when the entry was still there: then this replay reports it. */
-	remove: (id: string) => boolean;
-	change: (changes: ReadonlyMap<string, OutboxEntry | null>) => void;
+	/**
+	 * Removes the entry and applies `changes` in one write. True when the
+	 * entry was still there: then this replay reports it.
+	 */
+	settle: (
+		id: string,
+		changes?: ReadonlyMap<string, OutboxEntry | null>,
+	) => boolean;
 	onConflict: (
 		entry: OutboxEntry,
 		conflicts: NonNullable<SendResult["conflicts"]>,
@@ -60,7 +65,7 @@ export async function replayOutbox(
 				failure.kind === "server" ? (deps.failures.get(entry.id) ?? 0) + 1 : 0;
 			if (failure.kind === "deterministic" || faults >= MAX_SERVER_FAILURES) {
 				deps.failures.delete(entry.id);
-				if (deps.remove(entry.id)) deps.onRejected(entry, error);
+				if (deps.settle(entry.id)) deps.onRejected(entry, error);
 				continue;
 			}
 			if (failure.kind === "server") deps.failures.set(entry.id, faults);
@@ -68,21 +73,35 @@ export async function replayOutbox(
 		}
 		deps.failures.delete(entry.id);
 		// Gone already: its live request settled it and told the user.
-		if (!deps.remove(entry.id)) continue;
+		if (!deps.settle(entry.id, outcomeChanges(deps.entries(), entry, result))) {
+			continue;
+		}
 		reportOutcome(deps, entry, result);
 	}
 }
 
-/** What the user hears about a stored write, and what it changes behind it. */
+/** What a stored write's outcome changes behind it in the outbox. */
+export function outcomeChanges(
+	entries: readonly OutboxEntry[],
+	entry: OutboxEntry,
+	{ refused, conflicts }: SendResult,
+): Map<string, OutboxEntry | null> {
+	return !refused && conflicts && conflicts.length > 0
+		? afterConflict(entries, entry, conflicts)
+		: new Map();
+}
+
+/** What the user hears about a stored write. */
 export function reportOutcome(
-	deps: Pick<ReplayDeps, "entries" | "change" | "onConflict" | "onRefused">,
+	deps: Pick<ReplayDeps, "onConflict" | "onRefused">,
 	entry: OutboxEntry,
 	{ refused, conflicts }: SendResult,
 ) {
-	if (refused && !(entry.kind === "finish" && refused === "finished")) {
-		deps.onRefused(entry, refused);
+	if (refused) {
+		if (!(entry.kind === "finish" && refused === "finished")) {
+			deps.onRefused(entry, refused);
+		}
 	} else if (conflicts && conflicts.length > 0) {
-		deps.change(afterConflict(deps.entries(), entry, conflicts));
 		deps.onConflict(entry, conflicts);
 	}
 }

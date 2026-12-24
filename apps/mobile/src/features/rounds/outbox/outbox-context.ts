@@ -25,10 +25,13 @@ export type OutboxApi = {
 	/** True for `SYNCED_MS` after the outbox drained. */
 	synced: boolean;
 	/**
-	 * The entry's id, or null when it was not kept (the outbox is full, or
-	 * the disk refused it): the user is told.
+	 * Takes a new write in. `live` when the socket is up and nothing waits
+	 * (read at this moment): the entry is held at the head while the caller
+	 * sends it live. Otherwise it queues behind the rest. `id` null when it
+	 * was not kept (the outbox is full, or the disk refused it); a queued
+	 * write's loss is told to the user.
 	 */
-	enqueue: (entry: NewEntry) => string | null;
+	admit: (entry: NewEntry) => { live: boolean; id: string | null };
 	update: (id: string, change: (entry: OutboxEntry) => OutboxEntry) => void;
 	/**
 	 * A write's answer from its live request: the entry goes and, when it

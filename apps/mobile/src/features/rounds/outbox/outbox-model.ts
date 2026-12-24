@@ -247,7 +247,11 @@ export function afterConflict(
 			continue;
 		}
 		const { holeIndex, scores, advanceTo } = entry.args;
-		const kept = scores.filter((s) => !lost(holeIndex, s.playerIndex));
+		// Only saves that read a revision read the lost one: a Watch save
+		// carries none and was told "saved"; it still goes, last write wins.
+		const kept = scores.filter(
+			(s) => s.revision === undefined || !lost(holeIndex, s.playerIndex),
+		);
 		if (kept.length === scores.length) continue;
 		if (kept.length > 0) {
 			changes.set(entry.id, {

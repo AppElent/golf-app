@@ -6,8 +6,8 @@ import {
 	appendEntry,
 	clearOutbox,
 	readOutbox,
-	removeEntry,
 	resetOutboxMemory,
+	settleEntry,
 	updateEntry,
 } from "./outbox-store";
 
@@ -53,12 +53,32 @@ it("updates, removes and clears, also on disk", () => {
 	appendEntry("u1", entry("a"));
 	appendEntry("u1", entry("b"));
 	updateEntry("u1", "a", (e) => ({ ...e, at: 9 }));
-	removeEntry("u1", "b");
+	expect(settleEntry("u1", "b")).toBe(true);
+	expect(settleEntry("u1", "b")).toBe(false);
 	resetOutboxMemory();
 	expect(readOutbox("u1")).toEqual([{ ...entry("a"), at: 9 }]);
 	clearOutbox("u1");
 	resetOutboxMemory();
 	expect(readOutbox("u1")).toEqual([]);
+});
+
+it("removes a settled entry and changes the ones behind it in one write", () => {
+	appendEntry("u1", entry("a"));
+	appendEntry("u1", entry("b"));
+	appendEntry("u1", entry("c"));
+	const spy = jest.spyOn(Storage, "setItemSync");
+	settleEntry(
+		"u1",
+		"a",
+		new Map([
+			["b", null],
+			["c", { ...entry("c"), at: 7 }],
+		]),
+	);
+	expect(spy).toHaveBeenCalledTimes(1);
+	spy.mockRestore();
+	resetOutboxMemory();
+	expect(readOutbox("u1")).toEqual([{ ...entry("c"), at: 7 }]);
 });
 
 it("reads a damaged list as empty", () => {

@@ -16,7 +16,6 @@
  * A simulated round always writes live: it is never on a course.
  */
 import { useMutation } from "convex/react";
-import * as Crypto from "expo-crypto";
 import { api, type Id } from "../../../convex/api";
 import { type NewEntry, useOptionalOutbox } from "./outbox-context";
 import { type MarkArgs, operationId, type SaveHoleArgs } from "./outbox-model";
@@ -43,30 +42,30 @@ export function useRoundWrites() {
 	const markOnce = useMutation(api.shots.markQueued);
 	const finishLive = useMutation(api.rounds.finish);
 
-	const queues = (target: Target) =>
-		!!outbox && !target.simulated && outbox.queueing;
-
-	/** Queued now: null when the outbox did not keep it (the user was told). */
-	function enqueue(entry: NewEntry) {
-		if (!outbox) return null;
-		const id = outbox.enqueue(entry);
-		if (id === null) throw new Error("Outbox not kept.");
-		return id;
-	}
-
 	/**
-	 * Sends `entry` live under its own `operationId`, its place held in the
-	 * outbox. Null when there is no outbox to hold it (the caller then writes
-	 * as before). Answered within `HANDOFF_MS`: that answer, a refusal
-	 * thrown. Otherwise "queued": the replay or the late answer settles it.
+	 * Admits `entry` to the outbox and, when it may go live, sends it under
+	 * its own `operationId`, its place held. "plain" when there is no outbox
+	 * to hold it (a simulated round, tests, a live write the disk refused):
+	 * the caller then writes as before. Answered within `HANDOFF_MS`: that
+	 * answer, a refusal thrown. Otherwise "queued": the replay or the late
+	 * answer settles it.
 	 */
-	async function handOff<R extends SendResult>(
-		entry: NewEntry & { id: string },
+	async function dispatch<R extends SendResult>(
+		target: Target,
+		entry: NewEntry,
 		send: (operationId: string) => Promise<R>,
-	): Promise<R | "queued" | null> {
-		if (!outbox) return null;
-		const id = outbox.enqueue({ ...entry, held: true });
-		if (id === null) return null;
+	): Promise<
+		| { kind: "plain" }
+		| { kind: "queued"; id: string }
+		| { kind: "live"; result: R }
+	> {
+		if (!outbox || target.simulated) return { kind: "plain" };
+		const { live, id } = outbox.admit(entry);
+		if (id === null) {
+			if (live) return { kind: "plain" };
+			throw new Error("Outbox not kept.");
+		}
+		if (!live) return { kind: "queued", id };
 		const request = send(operationId({ id }));
 		// Settled either way, so a late failure is never an unhandled rejection.
 		const settled = request.then(
@@ -86,7 +85,7 @@ export function useRoundWrites() {
 			outbox.settle(id, first.ok && !first.result.refused ? first.result : {});
 			if (!first.ok) throw first.error;
 			refusedLive(first.result);
-			return first.result;
+			return { kind: "live", result: first.result };
 		}
 		outbox.update(id, ({ held: _held, ...rest }) => rest);
 		// The replay sends it again if this fails; on success this answer
@@ -94,7 +93,7 @@ export function useRoundWrites() {
 		void settled.then((outcome) => {
 			if (outcome.ok) outbox.settle(id, outcome.result);
 		});
-		return "queued";
+		return { kind: "queued", id };
 	}
 
 	/**
@@ -107,17 +106,12 @@ export function useRoundWrites() {
 		{ id }: { id?: string } = {},
 	): Promise<WriteResult> {
 		const roundId = target._id;
-		if (queues(target)) {
-			enqueue({ id, kind: "saveHole", roundId, args });
-			return { queued: true };
-		}
-		if (!target.simulated) {
-			const sent = await handOff(
-				{ id: id ?? Crypto.randomUUID(), kind: "saveHole", roundId, args },
-				(operationId) => saveHoleLive({ roundId, ...args, operationId }),
-			);
-			if (sent !== null) return { queued: sent === "queued" };
-		}
+		const sent = await dispatch(
+			target,
+			{ id, kind: "saveHole", roundId, args },
+			(operationId) => saveHoleLive({ roundId, ...args, operationId }),
+		);
+		if (sent.kind !== "plain") return { queued: sent.kind === "queued" };
 		// No replay here, so no revision: last write wins, as before.
 		const scores = args.scores.map(({ revision: _read, ...score }) => score);
 		refusedLive(await saveHoleLive({ roundId, ...args, scores }));
@@ -130,24 +124,12 @@ export function useRoundWrites() {
 		{ id }: { id?: string } = {},
 	): Promise<WriteResult> {
 		const roundId = target._id;
-		const args = { holeIndex };
-		if (queues(target)) {
-			enqueue({ id, kind: "setCurrentHole", roundId, args });
-			return { queued: true };
-		}
-		if (!target.simulated) {
-			const sent = await handOff(
-				{
-					id: id ?? Crypto.randomUUID(),
-					kind: "setCurrentHole",
-					roundId,
-					args,
-				},
-				(operationId) =>
-					setCurrentHoleLive({ roundId, holeIndex, operationId }),
-			);
-			if (sent !== null) return { queued: sent === "queued" };
-		}
+		const sent = await dispatch(
+			target,
+			{ id, kind: "setCurrentHole", roundId, args: { holeIndex } },
+			(operationId) => setCurrentHoleLive({ roundId, holeIndex, operationId }),
+		);
+		if (sent.kind !== "plain") return { queued: sent.kind === "queued" };
 		await setCurrentHoleLive({ roundId, holeIndex });
 		return { queued: false };
 	}
@@ -159,18 +141,16 @@ export function useRoundWrites() {
 	): Promise<{ queued: boolean; shotId: string | null }> {
 		const roundId = target._id;
 		const args = { ...shot, markedAt: Date.now() };
-		if (queues(target)) {
-			const id = enqueue({ kind: "mark", roundId, args });
-			return { queued: true, shotId: id === null ? null : `queued:${id}` };
+		const sent = await dispatch(
+			target,
+			{ kind: "mark", roundId, args },
+			(operationId) => markOnce({ roundId, ...args, operationId }),
+		);
+		if (sent.kind === "queued") {
+			return { queued: true, shotId: `queued:${sent.id}` };
 		}
-		if (!target.simulated) {
-			const id = Crypto.randomUUID();
-			const sent = await handOff(
-				{ id, kind: "mark", roundId, args },
-				(operationId) => markOnce({ roundId, ...args, operationId }),
-			);
-			if (sent === "queued") return { queued: true, shotId: `queued:${id}` };
-			if (sent !== null) return { queued: false, shotId: sent.shotId ?? null };
+		if (sent.kind === "live") {
+			return { queued: false, shotId: sent.result.shotId ?? null };
 		}
 		const shotId = await markLive({ roundId, ...shot });
 		return { queued: false, shotId };
@@ -190,17 +170,12 @@ export function useRoundWrites() {
 
 	async function finish(target: Target): Promise<WriteResult> {
 		const roundId = target._id;
-		if (queues(target)) {
-			enqueue({ kind: "finish", roundId, args: {} });
-			return { queued: true };
-		}
-		if (!target.simulated) {
-			const sent = await handOff(
-				{ id: Crypto.randomUUID(), kind: "finish", roundId, args: {} },
-				(operationId) => finishLive({ roundId, operationId }),
-			);
-			if (sent !== null) return { queued: sent === "queued" };
-		}
+		const sent = await dispatch(
+			target,
+			{ kind: "finish", roundId, args: {} },
+			(operationId) => finishLive({ roundId, operationId }),
+		);
+		if (sent.kind !== "plain") return { queued: sent.kind === "queued" };
 		await finishLive({ roundId });
 		return { queued: false };
 	}

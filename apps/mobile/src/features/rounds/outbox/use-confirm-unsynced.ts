@@ -8,7 +8,7 @@ import { plural, useI18n } from "../../../i18n";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import { useOptionalOutbox } from "./outbox-context";
 import { waitingHoles } from "./outbox-model";
-import { clearOutbox } from "./outbox-store";
+import { clearOutbox, readOutbox } from "./outbox-store";
 
 export function useConfirmUnsynced() {
 	const { t, locale } = useI18n();
@@ -20,8 +20,11 @@ export function useConfirmUnsynced() {
 		const discard = () => {
 			if (account) clearOutbox(account);
 		};
-		if (!outbox || outbox.entries.length === 0) return discard;
-		const holes = waitingHoles(outbox.entries);
+		// Read now and in full: a write whose live request is still out
+		// (held) exists only here too.
+		const entries = readOutbox(account);
+		if (entries.length === 0) return discard;
+		const holes = waitingHoles(entries);
 		const ok = await confirm({
 			title:
 				holes > 0

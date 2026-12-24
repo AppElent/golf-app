@@ -53,8 +53,11 @@ export const mine = query({
 	},
 });
 
-/** A club id from the bag (`@fairway/core` clubs); bounds the free string. */
-const MAX_CLUB_LENGTH = 40;
+/**
+ * The club is the bag's club name, a free string: bounded here by cutting it,
+ * never by refusing the shot, so a queued mark is never lost to it.
+ */
+const MAX_CLUB_LENGTH = 120;
 
 async function insertShot(
 	ctx: MutationCtx,
@@ -67,15 +70,12 @@ async function insertShot(
 	}: { holeIndex: number; position: LatLng; club?: string; markedAt: number },
 ) {
 	assertHoleOfRound(round, holeIndex);
-	if (club !== undefined && club.length > MAX_CLUB_LENGTH) {
-		throw new Error("Club name too long.");
-	}
 	return await ctx.db.insert("shots", {
 		userId: round.userId,
 		roundId: round._id,
 		holeIndex,
 		position,
-		club,
+		club: club?.slice(0, MAX_CLUB_LENGTH),
 		markedAt,
 		...(round.simulated ? { simulated: true } : {}),
 	});

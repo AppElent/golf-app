@@ -4868,18 +4868,18 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 		).rejects.toThrow("Not signed in.");
 	});
 
-	it("bounds a marked shot's club", async () => {
-		const { alice, course } = await setup();
+	it("bounds a marked shot's club by cutting it, keeping the shot", async () => {
+		const { t, alice, course } = await setup();
 		const roundId = await startRound(alice, course);
-		await expect(
-			alice.mutation(api.shots.markQueued, {
-				roundId,
-				holeIndex: 0,
-				position: { lat: 52, lng: 5 },
-				club: "x".repeat(41),
-				markedAt: Date.now(),
-				operationId: "phone:club",
-			}),
-		).rejects.toThrow("Club name too long.");
+		const { shotId } = await alice.mutation(api.shots.markQueued, {
+			roundId,
+			holeIndex: 0,
+			position: { lat: 52, lng: 5 },
+			club: "x".repeat(500),
+			markedAt: Date.now(),
+			operationId: "phone:club",
+		});
+		const shot = await t.run((ctx) => ctx.db.get(shotId as Id<"shots">));
+		expect(shot?.club).toHaveLength(120);
 	});
 });

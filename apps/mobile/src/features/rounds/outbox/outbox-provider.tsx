@@ -4,7 +4,7 @@
  * Convex is connected again. Mounted once, inside the session gate.
  */
 import { holeLabel } from "@fairway/core/format";
-import { useConvexConnectionState, useMutation } from "convex/react";
+import { useConvex, useConvexConnectionState, useMutation } from "convex/react";
 import * as Crypto from "expo-crypto";
 import {
 	type ReactNode,
@@ -24,12 +24,16 @@ import { useToast } from "../../../ui/toast";
 import { classifyFailure } from "../../watch/round/watch-entry-runner";
 import { type OutboxApi, OutboxContext } from "./outbox-context";
 import { type OutboxEntry, operationId } from "./outbox-model";
-import { type ReplayDeps, replayOutbox, reportOutcome } from "./outbox-replay";
+import {
+	outcomeChanges,
+	type ReplayDeps,
+	replayOutbox,
+	reportOutcome,
+} from "./outbox-replay";
 import {
 	appendEntry,
-	changeEntries,
 	readOutbox,
-	removeEntry,
+	settleEntry,
 	subscribeOutbox,
 	updateEntry,
 } from "./outbox-store";
@@ -56,6 +60,7 @@ export function OutboxProvider({
 		[all],
 	);
 	const { isWebSocketConnected } = useConvexConnectionState();
+	const convex = useConvex();
 	const saveHole = useMutation(api.rounds.saveHole);
 	const setCurrentHole = useMutation(api.rounds.setCurrentHole);
 	const markQueued = useMutation(api.shots.markQueued);
@@ -79,9 +84,15 @@ export function OutboxProvider({
 		[],
 	);
 
-	/** One toast for the holes that kept another device's value. */
-	const tellConflicts = useCallback(
-		(lost: ReadonlyArray<{ roundId: string; holeIndex: number }>) => {
+	/**
+	 * One toast for the holes that kept another device's value and for writes
+	 * refused: the toast holds one message, so both go in it.
+	 */
+	const tell = useCallback(
+		(
+			lost: ReadonlyArray<{ roundId: string; holeIndex: number }>,
+			refused: boolean,
+		) => {
 			const round = activeRef.current;
 			const named = [
 				...new Set(
@@ -92,16 +103,22 @@ export function OutboxProvider({
 					),
 				),
 			];
-			if (named.length === 0) return;
 			const holes =
 				named.length > 1
 					? `${named.slice(0, -1).join(", ")} ${t.outbox.and} ${named.at(-1)}`
 					: named[0];
-			toast.error(
-				fmt(named.length > 1 ? t.outbox.conflictMany : t.outbox.conflict, {
-					holes,
-				}),
-			);
+			const parts = [
+				...(named.length > 0
+					? [
+							fmt(
+								named.length > 1 ? t.outbox.conflictMany : t.outbox.conflict,
+								{ holes },
+							),
+						]
+					: []),
+				...(refused ? [t.outbox.refused] : []),
+			];
+			if (parts.length > 0) toast.error(parts.join(" "));
 		},
 		[t, toast],
 	);
@@ -109,17 +126,15 @@ export function OutboxProvider({
 	const headHeld = all[0]?.held === true;
 
 	const notices = useMemo(
-		(): Pick<
-			ReplayDeps,
-			"entries" | "change" | "onConflict" | "onRefused"
-		> => ({
-			entries: () => readOutbox(account),
-			change: (changes) => changeEntries(account, changes),
+		(): Pick<ReplayDeps, "onConflict" | "onRefused"> => ({
 			onConflict: (entry, conflicts) =>
-				tellConflicts(conflicts.map((c) => ({ roundId: entry.roundId, ...c }))),
-			onRefused: () => toast.error(t.outbox.refused),
+				tell(
+					conflicts.map((c) => ({ roundId: entry.roundId, ...c })),
+					false,
+				),
+			onRefused: () => tell([], true),
 		}),
-		[account, tellConflicts, t, toast],
+		[tell],
 	);
 
 	useEffect(() => {
@@ -168,9 +183,8 @@ export function OutboxProvider({
 		void replayOutbox({
 			send,
 			entries: () => (mounted.current ? readOutbox(account) : []),
-			remove: (id) => removeEntry(account, id),
+			settle: (id, changes) => settleEntry(account, id, changes),
 			failures: failures.current,
-			change: notices.change,
 			// The toast holds one message: told once, when the run ends.
 			onConflict: (entry, conflicts) => {
 				for (const c of conflicts) lost.push({ roundId: entry.roundId, ...c });
@@ -195,8 +209,7 @@ export function OutboxProvider({
 			.finally(() => {
 				running.current = false;
 				setSending(false);
-				if (refusedAny) toast.error(t.outbox.refused);
-				tellConflicts(lost);
+				tell(lost, refusedAny);
 			});
 	}, [
 		account,
@@ -208,8 +221,7 @@ export function OutboxProvider({
 		setCurrentHole,
 		markQueued,
 		finish,
-		notices,
-		tellConflicts,
+		tell,
 		t,
 		toast,
 	]);
@@ -228,27 +240,40 @@ export function OutboxProvider({
 			queueing: !isWebSocketConnected || all.length > 0,
 			sending: sending && entries.length > 0,
 			synced: synced && entries.length === 0,
-			enqueue: (entry) => {
+			admit: (entry) => {
+				// Read now, not from the last render: a write admitted after a
+				// suspended confirm must not overtake one queued meanwhile.
+				const live =
+					convex.connectionState().isWebSocketConnected &&
+					readOutbox(account).length === 0;
 				const full = {
 					...entry,
 					id: entry.id ?? Crypto.randomUUID(),
 					at: Date.now(),
+					...(live ? { held: true } : {}),
 				} as OutboxEntry;
 				const added = appendEntry(account, full);
 				if (added === "failed") {
 					reportError(new Error("The outbox could not be stored."));
 				}
 				if (added !== "added") {
-					toast.error(added === "full" ? t.outbox.full : t.outbox.notKept);
-					return null;
+					// Live, it can still go as before; queued, it is lost: say so.
+					if (!live) {
+						toast.error(added === "full" ? t.outbox.full : t.outbox.notKept);
+					}
+					return { live, id: null };
 				}
-				if (!full.held) setSynced(false);
-				return full.id;
+				if (!live) setSynced(false);
+				return { live, id: full.id };
 			},
 			update: (id, change) => updateEntry(account, id, change),
 			settle: (id, result) => {
-				const entry = readOutbox(account).find((e) => e.id === id);
-				if (!entry || !removeEntry(account, id)) return false;
+				const entries = readOutbox(account);
+				const entry = entries.find((e) => e.id === id);
+				if (!entry) return false;
+				if (!settleEntry(account, id, outcomeChanges(entries, entry, result))) {
+					return false;
+				}
 				reportOutcome(notices, entry, result);
 				return true;
 			},
@@ -256,6 +281,7 @@ export function OutboxProvider({
 		[
 			all,
 			account,
+			convex,
 			entries,
 			isWebSocketConnected,
 			notices,

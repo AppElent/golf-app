@@ -76,16 +76,20 @@ Project decisions below select implementations and explain deviations from share
   account deletion clears it. Each entry carries an `operationId` (a
   receipt in `mcpReceipts`, so a replay stores once) and a hole save the row
   `revision` it read (a replay applies only over that, else the server's
-  value wins and the golfer is told; later queued saves of that row go too).
-  Writes go through `useRoundWrites`: live with signal, queued without, a
-  simulated round always live. A live write takes its place in the list
-  before it is sent (held, not counted; a hole save carries its revision),
-  so a handoff after 4 s without an answer keeps both its order and the
-  compare-and-set. When Convex drops its auth offline (a failed token
-  refresh), the session gate keeps the confirmed account's screens while
-  the socket is down, and `convex/reauth.tsx` signs Convex in again once
-  it is back. Keep it one list: no local database or schema (Eric: "zo
-  best effort mogelijk").
+  value wins and the golfer is told; later queued saves of that row that read
+  a revision go too, in the same list write). Writes go through
+  `useRoundWrites`: the outbox admits each one at the moment of the write,
+  live when the socket is up and nothing waits, else queued; a simulated
+  round always live. A live write takes its place in the list before it is
+  sent (held, not counted, but counted by the sign-out warning; a hole save
+  carries the revision its row had when the edit began), so a handoff after
+  4 s without an answer keeps both its order and the compare-and-set.
+  Offline, Convex's token request waits for the network while Clerk is
+  signed in (`convex/reauth.tsx`), so Convex keeps its auth; if it drops it
+  anyway, the session gate and the query cache keep the confirmed account's
+  screens while the socket is down, and `reauth.tsx` signs Convex in again
+  on a timer once it is back. Keep it one list: no local database or
+  schema (Eric: "zo best effort mogelijk").
 - **Convex query caching: `last-known`** (Layers 1 and 2), adopted for
   APP-146 under [convex-query-caching](docs/standards/convex-query-caching.md)
   1.4.0 and [auth](docs/standards/auth.md) 3.2.0, copied by hand from

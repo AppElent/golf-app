@@ -106,30 +106,26 @@ export function updateEntry(
 	);
 }
 
-/** Replaces or (null) removes entries by id, in one write. */
-export function changeEntries(
+/**
+ * Removes a sent entry and applies what its outcome changes behind it, in one
+ * write, so an app kill between the two cannot replay a save that read the
+ * lost revision. True when it was there: whoever settles it reports it.
+ */
+export function settleEntry(
 	account: string,
-	changes: ReadonlyMap<string, OutboxEntry | null>,
-) {
-	if (changes.size === 0) return;
-	const entries = readOutbox(account);
-	save(
-		account,
-		entries.flatMap((entry) => {
-			if (!changes.has(entry.id)) return [entry];
-			const next = changes.get(entry.id);
-			return next ? [next] : [];
-		}),
-	);
-}
-
-/** True when it was there: whoever removes it reports its outcome. */
-export function removeEntry(account: string, id: string): boolean {
+	id: string,
+	changes: ReadonlyMap<string, OutboxEntry | null> = new Map(),
+): boolean {
 	const entries = readOutbox(account);
 	if (!entries.some((entry) => entry.id === id)) return false;
 	save(
 		account,
-		entries.filter((entry) => entry.id !== id),
+		entries.flatMap((entry) => {
+			if (entry.id === id) return [];
+			if (!changes.has(entry.id)) return [entry];
+			const next = changes.get(entry.id);
+			return next ? [next] : [];
+		}),
 	);
 	return true;
 }

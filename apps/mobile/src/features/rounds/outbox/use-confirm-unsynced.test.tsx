@@ -29,7 +29,7 @@ function wrapper(entries: OutboxEntry[]) {
 		queueing: true,
 		sending: false,
 		synced: false,
-		enqueue: jest.fn(),
+		admit: jest.fn(() => ({ live: false, id: null })),
 		update: jest.fn(),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
@@ -88,4 +88,16 @@ it("keeps them and stays signed in when cancelled", async () => {
 	});
 	expect(discard).toBeNull();
 	expect(readOutbox("u1")).toHaveLength(1);
+});
+
+it("asks about a write whose live request is still out", async () => {
+	// Held: the screens don't count it, but it exists only on this phone.
+	appendEntry("u1", { ...save("w", 0), held: true });
+	const { result } = await renderHook(() => useConfirmUnsynced(), {
+		wrapper: wrapper([]),
+	});
+	await act(async () => {
+		await result.current();
+	});
+	expect(mockConfirm).toHaveBeenCalledTimes(1);
 });

@@ -30,18 +30,19 @@ function setup(
 	const deps = {
 		entries: () => list,
 		send: jest.fn(send),
-		remove: jest.fn((id: string) => {
-			const had = list.some((e) => e.id === id);
-			list = list.filter((e) => e.id !== id);
-			return had;
-		}),
-		change: jest.fn((changes: ReadonlyMap<string, OutboxEntry | null>) => {
-			list = list.flatMap((e) => {
-				if (!changes.has(e.id)) return [e];
-				const next = changes.get(e.id);
-				return next ? [next] : [];
-			});
-		}),
+		settle: jest.fn(
+			(id: string, changes?: ReadonlyMap<string, OutboxEntry | null>) => {
+				const had = list.some((e) => e.id === id);
+				if (!had) return false;
+				list = list.flatMap((e) => {
+					if (e.id === id) return [];
+					if (!changes?.has(e.id)) return [e];
+					const next = changes.get(e.id);
+					return next ? [next] : [];
+				});
+				return true;
+			},
+		),
 		onConflict: jest.fn(),
 		onRefused: jest.fn(),
 		onRejected: jest.fn(),
@@ -128,7 +129,13 @@ it("drops a later queued correction of a row that kept the server's value", asyn
 			advanceTo: 1,
 		},
 	};
-	const later = save("c");
+	const later: OutboxEntry = {
+		...save("c"),
+		args: {
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 2, revision: 4 }],
+		},
+	};
 	const sent: OutboxEntry[] = [];
 	const { deps, left } = setup([first, correction, later], async (entry) => {
 		sent.push(entry);
@@ -145,6 +152,18 @@ it("drops a later queued correction of a row that kept the server's value", asyn
 		args: { scores: [{ playerIndex: 1, strokes: 5 }] },
 	});
 	expect(deps.onConflict).toHaveBeenCalledTimes(1);
+});
+
+it("still sends a later Watch save of that row: it read no revision", async () => {
+	const sent: OutboxEntry[] = [];
+	const { deps } = setup([save("a"), save("watch-1")], async (entry) => {
+		sent.push(entry);
+		return entry.id === "a"
+			? { conflicts: [{ holeIndex: 0, playerIndex: 0 }] }
+			: {};
+	});
+	await replayOutbox(deps);
+	expect(sent.map((e) => e.id)).toEqual(["a", "watch-1"]);
 });
 
 it("keeps only the hole move of a correction left with no score", async () => {
@@ -185,7 +204,7 @@ it("waits behind a held entry, keeping the order", async () => {
 
 it("says nothing about an entry its live request settled meanwhile", async () => {
 	const { deps } = setup([save("a")], async () => {
-		deps.remove("a");
+		deps.settle("a");
 		return { conflicts: [{ holeIndex: 0, playerIndex: 0 }] };
 	});
 	expect(await replayOutbox(deps)).toBe("drained");

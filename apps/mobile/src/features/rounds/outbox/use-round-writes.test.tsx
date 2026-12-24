@@ -23,7 +23,6 @@ jest.mock("convex/react", () => ({
 		return jest.fn();
 	},
 }));
-jest.mock("expo-crypto", () => ({ randomUUID: () => "uuid-1" }));
 
 const round = { _id: "r1" as Id<"rounds"> };
 const args = {
@@ -39,7 +38,12 @@ function setup(queueing: boolean) {
 		queueing,
 		sending: false,
 		synced: false,
-		enqueue: jest.fn((entry: { id?: string }) => entry.id ?? "q1"),
+		admit: jest.fn(
+			(entry: { id?: string }): { live: boolean; id: string | null } => ({
+				live: !queueing,
+				id: entry.id ?? (queueing ? "q1" : "uuid-1"),
+			}),
+		),
 		update: jest.fn(),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
@@ -61,7 +65,7 @@ it("queues a hole save without signal, with the revision it read", async () => {
 		queued: true,
 	});
 	expect(mockSaveHole).not.toHaveBeenCalled();
-	expect(outbox.enqueue).toHaveBeenCalledWith({
+	expect(outbox.admit).toHaveBeenCalledWith({
 		kind: "saveHole",
 		roundId: "r1",
 		args,
@@ -74,12 +78,10 @@ it("saves live with signal and the revision, its place held in the outbox", asyn
 	await expect(result.current.saveHole(round, args)).resolves.toEqual({
 		queued: false,
 	});
-	expect(outbox.enqueue).toHaveBeenCalledWith({
-		id: "uuid-1",
+	expect(outbox.admit).toHaveBeenCalledWith({
 		kind: "saveHole",
 		roundId: "r1",
 		args,
-		held: true,
 	});
 	expect(mockSaveHole).toHaveBeenCalledWith({
 		roundId: "r1",
@@ -134,14 +136,14 @@ it("sends a Watch entry under the Watch's own id", async () => {
 	const { outbox, wrapper } = setup(true);
 	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
 	await result.current.saveHole(round, args, { id: "watch-1" });
-	expect(outbox.enqueue).toHaveBeenCalledWith(
+	expect(outbox.admit).toHaveBeenCalledWith(
 		expect.objectContaining({ id: "watch-1" }),
 	);
 });
 
 it("refuses to answer for a write the outbox did not keep", async () => {
 	const { outbox, wrapper } = setup(true);
-	outbox.enqueue.mockReturnValueOnce(null as never);
+	outbox.admit.mockReturnValueOnce({ live: false, id: null });
 	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
 	await expect(result.current.setCurrentHole(round, 3)).rejects.toThrow(
 		"Outbox not kept.",
@@ -166,7 +168,7 @@ it("always writes a simulated round live", async () => {
 		result.current.finish({ ...round, simulated: true }),
 	).resolves.toEqual({ queued: false });
 	expect(mockFinish).toHaveBeenCalledWith({ roundId: "r1" });
-	expect(outbox.enqueue).not.toHaveBeenCalled();
+	expect(outbox.admit).not.toHaveBeenCalled();
 });
 
 it("marks live under an operation id, with the shot's id back", async () => {
@@ -180,8 +182,8 @@ it("marks live under an operation id, with the shot's id back", async () => {
 	expect(mockMarkQueued).toHaveBeenCalledWith(
 		expect.objectContaining({ ...shot, operationId: "phone:uuid-1" }),
 	);
-	expect(outbox.enqueue).toHaveBeenCalledWith(
-		expect.objectContaining({ kind: "mark", held: true }),
+	expect(outbox.admit).toHaveBeenCalledWith(
+		expect.objectContaining({ kind: "mark" }),
 	);
 });
 
@@ -204,4 +206,26 @@ it("hands a finish with no answer to the outbox, like a hole save", async () => 
 		operationId: "phone:uuid-1",
 	});
 	expect(outbox.update).toHaveBeenCalledWith("uuid-1", expect.any(Function));
+});
+
+it("queues a write admitted behind one that waits, though it once looked live", async () => {
+	// The confirm opened with signal and an empty outbox; at admission a Watch
+	// save waits: the finish goes behind it, never live past it.
+	const { outbox, wrapper } = setup(false);
+	outbox.admit.mockReturnValueOnce({ live: false, id: "f1" });
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	await expect(result.current.finish(round)).resolves.toEqual({
+		queued: true,
+	});
+	expect(mockFinish).not.toHaveBeenCalled();
+});
+
+it("writes plainly live when the disk refuses a live write's hold", async () => {
+	const { outbox, wrapper } = setup(false);
+	outbox.admit.mockReturnValueOnce({ live: true, id: null });
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	await expect(result.current.finish(round)).resolves.toEqual({
+		queued: false,
+	});
+	expect(mockFinish).toHaveBeenCalledWith({ roundId: "r1" });
 });

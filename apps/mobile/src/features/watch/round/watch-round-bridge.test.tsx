@@ -216,7 +216,7 @@ describe("WatchRoundBridge", () => {
 	});
 
 	it("puts a watch score in the outbox without signal and answers saved", async () => {
-		const enqueue = jest.fn(() => "q1");
+		const admit = jest.fn(() => ({ live: false, id: "q1" }));
 		const outbox = {
 			account: "u1",
 			entries: [],
@@ -224,7 +224,7 @@ describe("WatchRoundBridge", () => {
 			queueing: true,
 			sending: false,
 			synced: false,
-			enqueue,
+			admit,
 			update: jest.fn(),
 			settle: jest.fn(() => true),
 		} satisfies OutboxApi;
@@ -239,7 +239,7 @@ describe("WatchRoundBridge", () => {
 		});
 		expect(mockSaveHole).not.toHaveBeenCalled();
 		// Named by the Watch entry's id, so a resend after a restart stores once.
-		expect(enqueue).toHaveBeenCalledWith({
+		expect(admit).toHaveBeenCalledWith({
 			id: "watch-e1",
 			kind: "saveHole",
 			roundId: "r1",
