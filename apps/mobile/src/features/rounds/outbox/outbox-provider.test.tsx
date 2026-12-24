@@ -15,8 +15,10 @@ import { appendEntry, readOutbox, resetOutboxMemory } from "./outbox-store";
 const mockSetClub = jest.fn(async (_args: unknown) => null);
 let mockSocket = { isWebSocketConnected: false };
 let mockAuth = { isAuthenticated: true, isLoading: false };
+// What the client reads now, when it differs from the last render's state.
+let mockSocketNow: { isWebSocketConnected: boolean } | null = null;
 jest.mock("convex/react", () => ({
-	useConvex: () => ({ connectionState: () => mockSocket }),
+	useConvex: () => ({ connectionState: () => mockSocketNow ?? mockSocket }),
 	useConvexConnectionState: () => mockSocket,
 	useConvexAuth: () => mockAuth,
 	useMutation: (mutation: never) => {
@@ -67,6 +69,7 @@ async function render() {
 
 beforeEach(() => {
 	mockSocket = { isWebSocketConnected: false };
+	mockSocketNow = null;
 	mockAuth = { isAuthenticated: true, isLoading: false };
 	jest.clearAllMocks();
 	(Storage as unknown as { __clear: () => void }).__clear();
@@ -120,6 +123,9 @@ it("does not send a club live behind waiting writes when the disk refuses it", a
 		outbox().settle("m1", { shotId: "s1" });
 	});
 	appendEntry("u1", { ...mark, id: "m2" });
+	// Signal is back and Convex signed in (the replay has not started yet):
+	// only the waiting m2 keeps the club off the wire.
+	mockSocketNow = { isWebSocketConnected: true };
 	const spy = jest.spyOn(Storage, "setItemSync").mockImplementationOnce(() => {
 		throw new Error("disk full");
 	});
