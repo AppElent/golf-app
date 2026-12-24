@@ -17,6 +17,8 @@ import type { Id } from "../../../convex/api";
 import { reportWatchEntryRejected } from "../../../monitoring/report";
 import { useUnits } from "../../profile/use-units";
 import { useGame } from "../../rounds/formats/use-game";
+import { useOptionalOutbox } from "../../rounds/outbox/outbox-context";
+import { finishWaits } from "../../rounds/outbox/outbox-model";
 import { useRoundWrites } from "../../rounds/outbox/use-round-writes";
 import {
 	type ActiveRound,
@@ -99,7 +101,14 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 	const signedIn = isAuthenticated && !isLoading;
 	const lastKnown = useRef<ActiveRound | null | undefined>(undefined);
 	if (signedIn) lastKnown.current = active;
-	const known = signedIn ? active : lastKnown.current;
+	// A finish queued for that round since: it is no longer in progress.
+	const outbox = useOptionalOutbox();
+	const stale = lastKnown.current;
+	const known = signedIn
+		? active
+		: stale && outbox && finishWaits(outbox.entries, stale.round._id)
+			? null
+			: stale;
 	const latest = useRef({ active: known, simulating });
 	latest.current = { active: known, simulating };
 

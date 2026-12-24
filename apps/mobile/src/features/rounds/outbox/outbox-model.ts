@@ -57,9 +57,14 @@ export type OutboxEntry = Base &
 				/**
 				 * The club picked after the mark was taken in. Never sent with
 				 * the mark (it may be out already, and a resend must match):
-				 * set on the shot once the mark is stored.
+				 * once the mark is stored, a `club` entry takes its place.
 				 */
 				club?: string;
+		  }
+		| {
+				/** A club for a stored mark's shot; resending it is harmless. */
+				kind: "club";
+				args: { shotId: Id<"shots">; club: string };
 		  }
 		| { kind: "finish"; args: Record<string, never> }
 	);
@@ -220,14 +225,22 @@ export function withQueuedShots(
 						roundId,
 						holeIndex: entry.args.holeIndex,
 						position: entry.args.position,
-						club: entry.args.club,
+						club: entry.club ?? entry.args.club,
 						markedAt: entry.args.markedAt,
 					},
 				]
 			: [],
 	);
-	if (queued.length === 0) return shots;
-	return [...(shots ?? []), ...queued];
+	const clubs = new Map(
+		forRound(entries, roundId).flatMap((entry) =>
+			entry.kind === "club" ? [[entry.args.shotId, entry.args.club]] : [],
+		),
+	);
+	if (queued.length === 0 && clubs.size === 0) return shots;
+	const stored = (shots ?? []).map((shot) =>
+		clubs.has(shot._id) ? { ...shot, club: clubs.get(shot._id) } : shot,
+	);
+	return [...stored, ...queued];
 }
 
 /**

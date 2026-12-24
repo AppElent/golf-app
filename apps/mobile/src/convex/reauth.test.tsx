@@ -116,6 +116,28 @@ describe("the token request", () => {
 		expect(outcome).toBeNull();
 	});
 
+	it("gives up after a short wait when Clerk answers, the socket stopped", async () => {
+		jest.useFakeTimers();
+		const getToken = jest.fn().mockRejectedValue(
+			Object.assign(new Error("Too many requests"), {
+				clerkError: true,
+				status: 429,
+			}),
+		);
+		let outcome: unknown = "pending";
+		waitingGetToken(() => ({
+			getToken,
+			isSignedIn: true,
+			connected: false,
+		}))().then((token) => {
+			outcome = token;
+		});
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(CONNECTED_WAIT_MAX_MS + 31_000);
+		});
+		expect(outcome).toBeNull();
+	});
+
 	it("cuts off a token request that never answers, and tries again", async () => {
 		jest.useFakeTimers();
 		const getToken = jest

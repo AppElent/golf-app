@@ -26,6 +26,7 @@ const isEntry = (value: unknown): value is OutboxEntry => {
 		(kind === "saveHole" ||
 			kind === "setCurrentHole" ||
 			kind === "mark" ||
+			kind === "club" ||
 			kind === "finish") &&
 		typeof args === "object" &&
 		args !== null
@@ -123,8 +124,7 @@ export function settleEntry(
 	save(
 		account,
 		entries.flatMap((entry) => {
-			if (entry.id === id) return [];
-			if (!changes.has(entry.id)) return [entry];
+			if (!changes.has(entry.id)) return entry.id === id ? [] : [entry];
 			const next = changes.get(entry.id);
 			return next ? [next] : [];
 		}),

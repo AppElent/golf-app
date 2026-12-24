@@ -9,9 +9,12 @@
  * backoff, for as long as the dead zone lasts. Convex keeps the old token
  * meanwhile, and on reconnect it signs in again with the fresh one itself.
  *
- * Convex holds its traffic while it waits for a token, so once its socket is
- * up the wait is short: `CONNECTED_WAIT_MAX_MS` of Clerk still failing, each
- * attempt cut off after `ATTEMPT_MS`, and the request gives up.
+ * Convex holds its traffic while it waits for a token, so once there is a
+ * network the wait is short: `CONNECTED_WAIT_MAX_MS` of Clerk still failing,
+ * each attempt cut off after `ATTEMPT_MS`, and the request gives up. There
+ * is a network when the Convex socket is up or Clerk answered at all (an
+ * HTTP status, such as a 429): Convex stops its socket while it fetches a
+ * token after the server rejected one, so the socket alone can't tell.
  *
  * The backstop: if Convex dropped its auth anyway (a refusal from Clerk, the
  * wait given up), `ConvexProviderWithClerk` sets auth again only when the
@@ -81,23 +84,31 @@ type Probe = Pick<Auth, "getToken" | "isSignedIn"> & {
 	connected: boolean;
 };
 
-const REFUSED = Symbol("refused");
+type Attempt =
+	{ token: string } | { failed: "refused" | "answered" | "unreached" };
+
+/** Clerk answered with an HTTP status: the network works. */
+function answered(error: unknown) {
+	return typeof (error as { status?: unknown } | null)?.status === "number";
+}
 
 /** One token request, cut off after `ATTEMPT_MS`. */
 async function attempt(
 	getToken: Auth["getToken"],
 	options: Parameters<Auth["getToken"]>[0],
-): Promise<string | null | typeof REFUSED> {
+): Promise<Attempt> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
-		return await Promise.race([
+		const token = await Promise.race([
 			getToken(options),
 			new Promise<null>((resolve) => {
 				timer = setTimeout(() => resolve(null), ATTEMPT_MS);
 			}),
 		]);
+		return token ? { token } : { failed: "unreached" };
 	} catch (error) {
-		return refused(error) ? REFUSED : null;
+		if (refused(error)) return { failed: "refused" };
+		return { failed: answered(error) ? "answered" : "unreached" };
 	} finally {
 		clearTimeout(timer);
 	}
@@ -106,16 +117,18 @@ async function attempt(
 /**
  * `getToken` that waits through a network failure while Clerk stays signed
  * in. Null when Clerk signed out or refused, or once Clerk kept failing for
- * `CONNECTED_WAIT_MAX_MS` with the Convex socket up.
+ * `CONNECTED_WAIT_MAX_MS` with a network.
  */
 export function waitingGetToken(latest: () => Probe): Auth["getToken"] {
 	return (async (options?: Parameters<Auth["getToken"]>[0]) => {
 		let upSince: number | null = null;
+		// Clerk answered the last attempt: there is a network.
+		let reached = false;
 		// False once the wait should end.
 		const going = () => {
 			const now = latest();
 			if (!now.isSignedIn) return false;
-			if (!now.connected) {
+			if (!now.connected && !reached) {
 				upSince = null;
 				return true;
 			}
@@ -123,9 +136,10 @@ export function waitingGetToken(latest: () => Probe): Auth["getToken"] {
 			return Date.now() - upSince < CONNECTED_WAIT_MAX_MS;
 		};
 		for (let wait = 1000; ; wait = Math.min(wait * 2, TOKEN_BACKOFF_MAX_MS)) {
-			const token = await attempt(latest().getToken, options);
-			if (token === REFUSED) return null;
-			if (token) return token;
+			const tried = await attempt(latest().getToken, options);
+			if ("token" in tried) return tried.token;
+			if (tried.failed === "refused") return null;
+			reached = tried.failed === "answered";
 			for (let slept = 0; slept < wait; slept += SLICE_MS) {
 				if (!going()) return null;
 				await sleep(Math.min(SLICE_MS, wait - slept));

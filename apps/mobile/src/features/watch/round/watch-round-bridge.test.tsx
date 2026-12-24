@@ -288,4 +288,39 @@ describe("WatchRoundBridge", () => {
 		);
 		expect(mockReply).toHaveBeenCalledWith("m1", "saved", expect.any(Number));
 	});
+
+	it("refuses a watch score behind a finish queued while Convex is signed out", async () => {
+		const admit = jest.fn(() => ({ live: false, id: "q1" }));
+		const outbox = {
+			account: "u1",
+			entries: [] as OutboxApi["entries"],
+			connected: false,
+			queueing: true,
+			sending: false,
+			synced: false,
+			admit,
+			update: jest.fn(),
+			pickClub: jest.fn((): "pending" | string | null => "pending"),
+			settle: jest.fn(() => true),
+		} satisfies OutboxApi;
+		const tree = () => (
+			<OutboxContext.Provider value={{ ...outbox }}>
+				<WatchRoundBridge />
+			</OutboxContext.Provider>
+		);
+		jest.mocked(useActiveRound).mockReturnValue(round);
+		const view = await render(tree());
+		mockConvexAuth = { isAuthenticated: false, isLoading: false };
+		jest.mocked(useActiveRound).mockReturnValue(null);
+		// The golfer finished on the phone: the finish waits in the outbox.
+		outbox.entries = [
+			{ id: "f1", at: 1, roundId: "r1" as never, kind: "finish", args: {} },
+		];
+		await view.rerender(tree());
+		await act(async () => {
+			await mockListeners[0]?.({ id: "m1", message: score });
+		});
+		expect(admit).not.toHaveBeenCalled();
+		expect(mockReply).toHaveBeenCalledWith("m1", "rejected", undefined);
+	});
 });

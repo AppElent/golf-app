@@ -4516,7 +4516,8 @@ describe("score save time", () => {
 			);
 		vi.useFakeTimers();
 		try {
-			const start = Date.UTC(2026, 11, 24, 10);
+			// Ahead of the real clock: convex-test never stamps a time before it.
+			const start = Date.UTC(2099, 11, 24, 10);
 			vi.setSystemTime(start);
 			const roundId = await startRound(alice, course);
 			await alice.mutation(api.rounds.setScore, {
@@ -4881,5 +4882,12 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 		});
 		const shot = await t.run((ctx) => ctx.db.get(shotId as Id<"shots">));
 		expect(shot?.club).toHaveLength(1000);
+		// A club picked after the mark goes through setClub: cut the same way.
+		await alice.mutation(api.shots.setClub, {
+			shotId: shotId as Id<"shots">,
+			club: "y".repeat(5000),
+		});
+		const changed = await t.run((ctx) => ctx.db.get(shotId as Id<"shots">));
+		expect(changed?.club).toBe("y".repeat(1000));
 	});
 });

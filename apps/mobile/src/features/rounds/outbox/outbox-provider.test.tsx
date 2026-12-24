@@ -70,7 +70,7 @@ beforeEach(() => {
 	resetOutboxMemory();
 });
 
-it("sets a club picked while the mark waits once the mark is stored", async () => {
+it("keeps a club picked while the mark waits, as its own entry once the mark is stored", async () => {
 	appendEntry("u1", mark);
 	const outbox = await render();
 	let picked: unknown;
@@ -79,10 +79,39 @@ it("sets a club picked while the mark waits once the mark is stored", async () =
 	});
 	expect(picked).toBe("pending");
 	expect(readOutbox("u1")[0]).toMatchObject({ club: "7i" });
-	expect(mockSetClub).not.toHaveBeenCalled();
 	await act(async () => {
 		outbox().settle("m1", { shotId: "s1" });
 	});
+	// One write: the mark goes, its club stays on disk until Convex has it.
+	resetOutboxMemory();
+	expect(readOutbox("u1")).toEqual([
+		expect.objectContaining({
+			id: "m1-club",
+			kind: "club",
+			args: { shotId: "s1", club: "7i" },
+		}),
+	]);
+	// Picked again before it went: the waiting entry changes.
+	await act(async () => {
+		picked = outbox().pickClub("m1", "8i");
+	});
+	expect(picked).toBe("pending");
+	expect(readOutbox("u1")[0]).toMatchObject({
+		args: { shotId: "s1", club: "8i" },
+	});
+});
+
+it("sends a waiting club once the socket is back", async () => {
+	appendEntry("u1", {
+		id: "m1-club",
+		at: 1,
+		roundId: "r1" as OutboxEntry["roundId"],
+		kind: "club",
+		args: { shotId: "s1" as never, club: "7i" },
+	});
+	mockSocket = { isWebSocketConnected: true };
+	await render();
+	await act(async () => {});
 	expect(mockSetClub).toHaveBeenCalledWith({ shotId: "s1", club: "7i" });
 	expect(readOutbox("u1")).toEqual([]);
 });

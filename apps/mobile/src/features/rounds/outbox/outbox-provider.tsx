@@ -47,6 +47,9 @@ import {
 /** How long "Synced" stays after the outbox drains. */
 export const SYNCED_MS = 2000;
 
+/** The `club` entry a stored mark leaves when a club was picked for it. */
+const clubEntryId = (markId: string) => `${markId}-club`;
+
 /** A server fault holds the replay this long before it tries again. */
 const RETRY_MS = 30_000;
 
@@ -141,27 +144,36 @@ export function OutboxProvider({
 
 	const headHeld = all[0]?.held === true;
 
-	/** Settles `id` in one write; a stored mark then gets its picked club. */
+	/**
+	 * Settles `id` in one write. A stored mark with a picked club leaves a
+	 * `club` entry in its place, in that same write, so an app kill cannot
+	 * lose the club.
+	 */
 	const settle = useCallback(
 		(
 			id: string,
 			changes?: ReadonlyMap<string, OutboxEntry | null>,
 			result?: SendResult,
 		) => {
-			const settled = settleEntry(account, id, changes);
-			if (!settled) return false;
-			if (settled.kind === "mark" && result?.shotId) {
-				const shotId = result.shotId;
+			const entry = readOutbox(account).find((e) => e.id === id);
+			if (!entry) return false;
+			const all = new Map(changes);
+			const shotId = result?.shotId as Id<"shots"> | undefined;
+			if (entry.kind === "mark" && shotId) {
 				shots.current.set(id, shotId);
-				if (settled.club !== undefined) {
-					setClub({ shotId: shotId as Id<"shots">, club: settled.club }).catch(
-						reportError,
-					);
+				if (entry.club !== undefined) {
+					all.set(id, {
+						id: clubEntryId(id),
+						at: Date.now(),
+						roundId: entry.roundId,
+						kind: "club",
+						args: { shotId, club: entry.club },
+					});
 				}
 			}
-			return true;
+			return settleEntry(account, id, all) !== null;
 		},
-		[account, setClub],
+		[account],
 	);
 
 	const notices = useMemo(
@@ -210,6 +222,8 @@ export function OutboxProvider({
 						...entry.args,
 						operationId: id,
 					});
+				case "club":
+					return setClub(entry.args).then(() => ({}));
 				case "finish":
 					return finish({ roundId: entry.roundId, operationId: id });
 			}
@@ -255,6 +269,7 @@ export function OutboxProvider({
 		setCurrentHole,
 		markQueued,
 		finish,
+		setClub,
 		settle,
 		tell,
 		t,
@@ -304,9 +319,19 @@ export function OutboxProvider({
 			},
 			update: (id, change) => updateEntry(account, id, change),
 			pickClub: (id, club) => {
-				const entry = readOutbox(account).find((e) => e.id === id);
-				if (entry?.kind === "mark") {
-					updateEntry(account, id, (e) => ({ ...e, club }));
+				const waiting = readOutbox(account).find(
+					(e) =>
+						(e.id === id && e.kind === "mark") ||
+						(e.id === clubEntryId(id) && e.kind === "club"),
+				);
+				if (waiting?.kind === "mark") {
+					updateEntry(account, waiting.id, (e) => ({ ...e, club }));
+					return "pending";
+				}
+				if (waiting?.kind === "club") {
+					updateEntry(account, waiting.id, (e) =>
+						e.kind === "club" ? { ...e, args: { ...e.args, club } } : e,
+					);
 					return "pending";
 				}
 				return shots.current.get(id) ?? null;

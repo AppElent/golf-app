@@ -81,16 +81,18 @@ Project decisions below select implementations and explain deviations from share
   `useRoundWrites`: the outbox admits each one at the moment of the write,
   live when the socket is up, Convex is signed in and nothing waits, else
   queued; a simulated round always live. A club picked for a queued mark
-  waits on its entry and is set on the shot once the mark is stored. A live write takes its place in the list before it is
+  waits on its entry; once the mark is stored, a `club` entry takes its
+  place in the same list write, until the server has it. A live write takes its place in the list before it is
   sent (held, not counted, but counted by the sign-out warning; a hole save
   carries the revision its row had when the edit began), so a handoff after
   4 s without an answer keeps both its order and the compare-and-set.
   Offline, Convex's token request waits for the network while Clerk is
-  signed in (`convex/reauth.tsx`), as long as the socket is down and about
-  two minutes once it is up, so Convex keeps its auth; if it drops it
+  signed in (`convex/reauth.tsx`), as long as there is no network and about
+  two minutes once there is (the socket is up, or Clerk answered), so
+  Convex keeps its auth; if it drops it
   anyway, the session gate and the query cache keep the confirmed account's
   screens while the socket is down, writes (the Watch's too, on the round
-  last read) queue, and `reauth.tsx` signs Convex in again on a timer once
+  last read unless its finish waits) queue, and `reauth.tsx` signs Convex in again on a timer once
   the socket is back. Keep it one list: no local database or
   schema (Eric: "zo best effort mogelijk").
 - **Convex query caching: `last-known`** (Layers 1 and 2), adopted for
