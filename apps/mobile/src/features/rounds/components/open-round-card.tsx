@@ -11,7 +11,8 @@ import { openRoundBadge } from "./round-row-model";
 /**
  * The open round on Home and Rounds (APP-2061): its "In progress · 2/18"
  * badge with the running score, the course and the hole. A tap opens Play.
- * Finished without signal, it waits for sync and opens nothing (APP-1244).
+ * Finished without signal, it waits for sync (APP-1244) and a tap opens its
+ * scorecard, read-only, in round detail (APP-2152).
  */
 export function OpenRoundCard({
 	active,
@@ -56,10 +57,19 @@ export function OpenRoundCard({
 			]
 				.filter(Boolean)
 				.join(". ")}
-			accessibilityHint={finishWaiting ? undefined : t.rounds.openRoundHint}
-			disabled={disabled || finishWaiting}
-			accessibilityState={{ disabled: disabled || finishWaiting }}
-			onPress={() => router.push("/play")}
+			accessibilityHint={
+				finishWaiting ? t.rounds.openWaitingHint : t.rounds.openRoundHint
+			}
+			disabled={disabled}
+			accessibilityState={{ disabled }}
+			onPress={() =>
+				finishWaiting
+					? router.push({
+							pathname: "/rounds/[roundId]",
+							params: { roundId: active.round._id },
+						})
+					: router.push("/play")
+			}
 			style={({ pressed }) => [
 				styles.card,
 				stacked && styles.stacked,
@@ -90,11 +100,9 @@ export function OpenRoundCard({
 					{hole}
 				</AppText>
 			</View>
-			{finishWaiting ? null : (
-				<AppText variant="control" style={styles.onAccent}>
-					{t.home.resume}
-				</AppText>
-			)}
+			<AppText variant="control" style={styles.onAccent}>
+				{finishWaiting ? t.scorecard.title : t.home.resume}
+			</AppText>
 		</Pressable>
 	);
 }

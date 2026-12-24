@@ -10,6 +10,14 @@ import { RoundDetailScreen } from "./round-detail-screen";
 import { ShareCard } from "./share-card";
 
 jest.mock("../../../convex/query-cache", () => ({ useQuery: jest.fn() }));
+let mockWaiting: object | null = null;
+let mockOutbox: object | null = null;
+jest.mock("../outbox/use-finish-waiting-round", () => ({
+	useFinishWaitingRound: () => mockWaiting,
+}));
+jest.mock("../outbox/outbox-context", () => ({
+	useOptionalOutbox: () => mockOutbox,
+}));
 const mockAmend = jest.fn().mockResolvedValue(null);
 jest.mock("convex/react", () => ({ useMutation: () => mockAmend }));
 jest.mock("../../../ui/toast", () => ({
@@ -82,19 +90,96 @@ async function open(round: object, scores: Score[]) {
 		holes,
 		scores,
 	});
-	await render(
-		<AppearanceProvider>
-			<LocaleProvider>
-				<RoundDetailScreen />
-			</LocaleProvider>
-		</AppearanceProvider>,
-	);
+	return render(tree());
 }
+
+const tree = () => (
+	<AppearanceProvider>
+		<LocaleProvider>
+			<RoundDetailScreen />
+		</LocaleProvider>
+	</AppearanceProvider>
+);
 
 describe("RoundDetailScreen", () => {
 	beforeEach(() => {
 		mockAmend.mockClear();
 		mockPush.mockClear();
+		mockWaiting = null;
+		mockOutbox = null;
+	});
+
+	it("draws a round finished without signal from the outbox, read-only, until it syncs (APP-2152)", async () => {
+		const scores = played([4, 5, 3]);
+		mockWaiting = {
+			round: {
+				_id: "round",
+				status: "active",
+				format: "stableford",
+				startedAt: Date.UTC(2026, 11, 5, 12),
+				holeRefs: holes.map(({ ref }) => ref),
+				players: [{ name: "Eric", playingHandicap: 18 }],
+				currentHoleIndex: 2,
+			},
+			course: { name: "Golfclub De Pan" },
+			tee: { name: "Geel" },
+			holes,
+			scores,
+			finishWaiting: true,
+		};
+		const finish = { kind: "finish", roundId: "round", args: {} };
+		mockOutbox = {
+			synced: false,
+			entries: [
+				{
+					kind: "saveHole",
+					roundId: "round",
+					args: { holeIndex: 2, scores: [] },
+				},
+				finish,
+			],
+		};
+		// Offline the server's answer never comes; the outbox copy needs none.
+		const view = await open({ status: "active" }, []);
+		jest.mocked(useQuery).mockReturnValue(undefined);
+		await view.rerender(tree());
+		expect(screen.getByText(/· Wacht op sync/)).toBeTruthy();
+		expect(
+			screen.getByText("Afgerond · wordt verstuurd zodra je bereik hebt"),
+		).toBeTruthy();
+		// The dots sit in the hole row, which a screen reader skips here.
+		const hidden = { includeHiddenElements: true };
+		expect(screen.getByTestId("waiting-2", hidden)).toBeTruthy();
+		expect(screen.queryByTestId("waiting-1", hidden)).toBeNull();
+		expect(screen.getByLabelText(/^Eric, Uit 12: /)).toBeTruthy();
+		// Amend, notes and delete wait for the server to finish it.
+		expect(screen.queryByText("Scores wijzigen")).toBeNull();
+		expect(screen.queryByText("Ronde verwijderen")).toBeNull();
+		expect(screen.queryByLabelText("Notities")).toBeNull();
+
+		// Back in signal: the outbox drained and the server has it finished.
+		mockWaiting = null;
+		mockOutbox = { synced: true, entries: [] };
+		jest.mocked(useQuery).mockReturnValue({
+			round: {
+				_id: "round",
+				status: "finished",
+				format: "stableford",
+				startedAt: Date.UTC(2026, 11, 5, 12),
+				holeRefs: holes.map(({ ref }) => ref),
+				players: [{ name: "Eric", playingHandicap: 18 }],
+			},
+			course: { name: "Golfclub De Pan" },
+			tee: { name: "Geel" },
+			holes,
+			scores,
+		});
+		await view.rerender(tree());
+		expect(screen.getByTestId("round-sync")).toHaveTextContent(
+			"Gesynchroniseerd",
+		);
+		expect(screen.queryByText(/Wacht op sync/)).toBeNull();
+		expect(screen.getByText("Scores wijzigen")).toBeTruthy();
 	});
 
 	it("says when a finished round's scores were changed (APP-2065)", async () => {

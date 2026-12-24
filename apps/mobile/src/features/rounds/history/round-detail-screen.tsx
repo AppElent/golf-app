@@ -17,6 +17,9 @@ import { QualifyingSection } from "../complete/qualifying-section";
 import { ScorecardGrid } from "../components/scorecard-grid";
 import { formatName } from "../formats/game-text";
 import { GameResultCard } from "../formats/game-totals";
+import { useOptionalOutbox } from "../outbox/outbox-context";
+import { queuedHoles } from "../outbox/outbox-model";
+import { useFinishWaitingRound } from "../outbox/use-finish-waiting-round";
 import { RoundDetailSkeleton } from "./round-detail-skeleton";
 import { RoundNotes } from "./round-notes";
 import { RoundRecapCard } from "./round-recap-card";
@@ -34,7 +37,25 @@ export function RoundDetailScreen() {
 	const detail = useQuery(api.rounds.detail, {
 		roundId: roundId as Id<"rounds">,
 	});
+	// Finished without signal, its finish still queued (APP-2152): the round
+	// as it will be, with its queued holes, read-only until the outbox drains.
+	// Offline the server's answer may never come; this needs none.
+	const outbox = useOptionalOutbox();
+	const finishWaiting = useFinishWaitingRound();
+	const waiting = finishWaiting?.round._id === roundId ? finishWaiting : null;
+	const [wasWaiting, setWasWaiting] = useState(false);
+	if (waiting && !wasWaiting) setWasWaiting(true);
 	const header = <NavHeader title={t.rounds.detailTitle} />;
+
+	if (waiting) {
+		return (
+			<RoundDetailBody
+				detail={waiting}
+				sync="waiting"
+				waitingHoles={queuedHoles(outbox?.entries ?? [], roundId)}
+			/>
+		);
+	}
 
 	if (detail === undefined) {
 		return (
@@ -63,10 +84,32 @@ export function RoundDetailScreen() {
 		);
 	}
 
-	return <RoundDetailBody detail={detail} />;
+	return (
+		<RoundDetailBody
+			detail={detail}
+			sync={wasWaiting && outbox?.synced ? "synced" : null}
+		/>
+	);
 }
 
-function RoundDetailBody({ detail }: { detail: RoundDetail }) {
+/**
+ * A round's figures, scorecard and actions. `sync` says where a round
+ * finished without signal stands: `waiting` keeps it read-only (no notes, no
+ * amend: the server has not finished it yet), `synced` confirms it landed.
+ * `standalone` draws no navigator header, for the session gate's offline
+ * fallback, which sits outside the Stack.
+ */
+export function RoundDetailBody({
+	detail,
+	sync = null,
+	waitingHoles,
+	standalone = false,
+}: {
+	detail: RoundDetail;
+	sync?: "waiting" | "synced" | null;
+	waitingHoles?: ReadonlySet<number>;
+	standalone?: boolean;
+}) {
 	const { t, locale, numbers } = useI18n();
 	const router = useRouter();
 	const styles = useThemedStyles(createStyles);
@@ -105,6 +148,7 @@ function RoundDetailBody({ detail }: { detail: RoundDetail }) {
 					})
 			: undefined;
 	const onShare = () => shareRound(cardRef, summary.message, summary.fileName);
+	const waiting = sync === "waiting";
 
 	return (
 		<ScrollView
@@ -114,14 +158,16 @@ function RoundDetailBody({ detail }: { detail: RoundDetail }) {
 			automaticallyAdjustKeyboardInsets
 			keyboardShouldPersistTaps="handled"
 		>
-			<NavHeader
-				title={t.rounds.detailTitle}
-				right={
-					recap.scored > 0
-						? { label: t.rounds.share, onPress: onShare }
-						: undefined
-				}
-			/>
+			{standalone ? null : (
+				<NavHeader
+					title={t.rounds.detailTitle}
+					right={
+						recap.scored > 0
+							? { label: t.rounds.share, onPress: onShare }
+							: undefined
+					}
+				/>
+			)}
 			<View style={styles.heading}>
 				<AppText variant="heading">{course.name}</AppText>
 				<AppText variant="secondary">
@@ -130,7 +176,11 @@ function RoundDetailBody({ detail }: { detail: RoundDetail }) {
 						round.loopLabel,
 						tee.name,
 						formatName(round, t),
-						round.status === "active" ? t.rounds.inProgress : null,
+						waiting
+							? t.outbox.waitingBadge
+							: round.status === "active"
+								? t.rounds.inProgress
+								: null,
 						qualifyingStatus(round.qualifying, t.complete),
 					]
 						.filter(Boolean)
@@ -138,6 +188,15 @@ function RoundDetailBody({ detail }: { detail: RoundDetail }) {
 				</AppText>
 				{amendedText ? (
 					<AppText variant="footnote">{amendedText}</AppText>
+				) : null}
+				{sync ? (
+					<AppText
+						testID="round-sync"
+						variant="footnote"
+						accessibilityLiveRegion="polite"
+					>
+						{waiting ? t.outbox.finishedWaiting : t.outbox.synced}
+					</AppText>
 				) : null}
 			</View>
 			{result ? <GameResultCard {...result} /> : null}
@@ -160,6 +219,7 @@ function RoundDetailBody({ detail }: { detail: RoundDetail }) {
 							rows={rows}
 							received={text.standing ? text.received : undefined}
 							gameRows={text.cardRows()}
+							waitingHoles={waitingHoles}
 							onHolePress={editHole}
 						/>
 					}
@@ -181,7 +241,9 @@ function RoundDetailBody({ detail }: { detail: RoundDetail }) {
 					}))}
 				/>
 			) : null}
-			<RoundNotes key={round._id} roundId={round._id} notes={round.notes} />
+			{waiting ? null : (
+				<RoundNotes key={round._id} roundId={round._id} notes={round.notes} />
+			)}
 			{recap.scored > 0 ? (
 				<View
 					style={styles.offscreen}
