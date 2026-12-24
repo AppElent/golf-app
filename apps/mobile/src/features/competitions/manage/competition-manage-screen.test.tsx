@@ -157,6 +157,35 @@ it("opens a hole on the live flight and sends only the players changed", async (
 	});
 });
 
+it("ignores edits while a correction is being saved", async () => {
+	let finish = () => {};
+	mockState.mutation["competitions:correctHole"] = jest.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	// The save stays on its way until finish() below.
+	await fireEvent.press(screen.getByText("Save hole"));
+	await fireEvent.press(screen.getByLabelText("Hole 2"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Anna"));
+	// Still hole 1, unchanged: the edits made during the save were refused.
+	expect(screen.getByLabelText("Hole 1")).toBeChecked();
+	expect(screen.getByLabelText("Hole 2")).not.toBeChecked();
+	expect(mockState.mutation["competitions:correctHole"]).toHaveBeenCalledTimes(
+		1,
+	);
+	expect(mockState.mutation["competitions:correctHole"]).toHaveBeenCalledWith({
+		flightId: "f1",
+		holeIndex: 0,
+		changes: [{ player: 1, result: 6 }],
+	});
+	finish();
+});
+
 it("deletes the competition only after the confirm", async () => {
 	await open();
 	mockState.confirm.mockResolvedValue(false);

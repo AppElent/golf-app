@@ -50,12 +50,16 @@ export function FlightCorrection({
 	const live = useLiveQuery(api.competitions.get, { competitionId });
 	const latest = live?.flights.find((f) => f._id === flight._id);
 
+	// While a save is on its way the form is locked: an edit made then would
+	// be dropped when the save closes the editor.
 	const pickHole = (index: number) => {
+		if (busy) return;
 		setHoleIndex(index);
 		setDraft(correctionDraft(latest ?? flight, index));
 		setTouched(new Set());
 	};
 	const set = (player: number, result: HoleResult) => {
+		if (busy) return;
 		setDraft((d) => d.map((r, i) => (i === player ? result : r)));
 		setTouched((s) => new Set(s).add(player));
 	};
@@ -78,7 +82,7 @@ export function FlightCorrection({
 	}
 
 	return (
-		<View style={styles.root}>
+		<View style={styles.root} accessibilityState={{ busy }}>
 			<ScrollView
 				horizontal
 				showsHorizontalScrollIndicator={false}
@@ -129,7 +133,7 @@ export function FlightCorrection({
 			<PrimaryButton
 				label={c.saveHole}
 				loading={busy || !latest}
-				onPress={save}
+				onPress={() => void save()}
 			/>
 		</View>
 	);

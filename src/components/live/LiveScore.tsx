@@ -409,6 +409,13 @@ function Card({
 		setFailedState(failedRef.current);
 	};
 	const inflight = useRef(new Set<Promise<boolean>>());
+	const mounted = useRef(true);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
 	const save = useMutation(api.competitions.saveHole).withOptimisticUpdate(
 		(store, args) =>
 			applyHole(
@@ -437,8 +444,10 @@ function Card({
 		setBlank(blankPlayers(flight, index));
 	};
 
-	/** Resolves true once Convex has the hole. */
-	const send = (index: number, changes: HoleChange[]): Promise<boolean> => {
+	/** Resolves true once Convex has the hole. A hole that failed before
+	 *  sends its failed changes too, so a later edit does not drop them. */
+	const send = (index: number, latest: HoleChange[]): Promise<boolean> => {
+		const changes = withFailed(failedRef.current.get(index)?.changes, latest);
 		setPending((n) => n + 1);
 		setFailed((m) => {
 			const next = new Map(m);
@@ -475,11 +484,15 @@ function Card({
 			goTo(order[step + 1]);
 			return;
 		}
+		// Sent: a second press must not replay these over a later correction.
+		setTouched(new Set());
+		setBlank(new Set());
 		// The last hole waits for every save, with the card locked, so no edit
 		// is lost and a failure stays on this card with its retry.
 		setFinishing(true);
 		await send(holeIndex, changes);
 		while (inflight.current.size > 0) await Promise.all([...inflight.current]);
+		if (!mounted.current) return;
 		setFinishing(false);
 		if (failedRef.current.size === 0)
 			navigate({ to: "/live/$code", params: { code } });
@@ -604,7 +617,8 @@ function Card({
 			<p role="status" className="text-center text-footnote text-stone">
 				{pending > 0 ? t.unsent(pending) : failed.size > 0 ? "" : t.allSent}
 			</p>
-			{finishing ? null : (
+			{/* Leaving with a save on its way would drop its retry. */}
+			{finishing || pending > 0 ? null : (
 				<Link
 					to="/live/$code"
 					params={{ code }}
@@ -618,6 +632,15 @@ function Card({
 }
 
 type Failures = ReadonlyMap<number, { changes: HoleChange[]; message: string }>;
+
+/** A failed hole's changes with a newer save's on top, per player. */
+export function withFailed(
+	failed: ReadonlyArray<HoleChange> | undefined,
+	latest: ReadonlyArray<HoleChange>,
+): HoleChange[] {
+	const named = new Set(latest.map((c) => c.player));
+	return [...(failed ?? []).filter((c) => !named.has(c.player)), ...latest];
+}
 
 /** Players without a result on a hole: the card shows them par. */
 function blankPlayers(flight: Flight, holeIndex: number): ReadonlySet<number> {

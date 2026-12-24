@@ -252,8 +252,8 @@ export const register = mutation({
 	},
 });
 
-/** Set one hole for every player of a flight. A save sets the whole hole, so a
- *  retry of the same save changes nothing. */
+/** Apply one hole's per-player changes to a flight as it is now. Players a
+ *  save does not name keep what is saved, whoever entered it. */
 async function writeHole(
 	ctx: MutationCtx,
 	competition: Doc<"competitions">,

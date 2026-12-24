@@ -45,7 +45,7 @@ vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => mocks.navigate,
 }));
 
-import { holeChanges, LiveScore } from "./LiveScore";
+import { holeChanges, LiveScore, withFailed } from "./LiveScore";
 
 // This jsdom build has no Web Storage; the card only needs get/set/remove.
 const store = new Map<string, string>();
@@ -201,6 +201,52 @@ it("locks the card until the last save and every earlier one settle", async () =
 	expect(mocks.navigate).not.toHaveBeenCalled();
 	expect(screen.getByRole("alert").textContent).toContain("Hole 1");
 	expect(more.closest("fieldset")?.disabled).toBe(false);
+});
+
+it("keeps a failed edit when the hole is saved again for another player", () => {
+	expect(
+		withFailed(
+			[
+				{ player: 0, result: 3 },
+				{ player: 1, result: 5 },
+			],
+			[{ player: 1, result: 6 }],
+		),
+	).toEqual([
+		{ player: 0, result: 3 },
+		{ player: 1, result: 6 },
+	]);
+	expect(withFailed(undefined, [{ player: 0, result: 4 }])).toEqual([
+		{ player: 0, result: 4 },
+	]);
+});
+
+it("does not replay a sent last hole when Save is pressed again", async () => {
+	mocks.save.mockResolvedValue(null);
+	// An earlier failure keeps the scorer on the card after the last save.
+	mocks.save.mockRejectedValueOnce(new Error("finished"));
+	await open();
+	fireEvent.click(
+		screen.getByRole("button", { name: "More strokes for Anna" }),
+	);
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /save and view/i })),
+	);
+	expect(mocks.navigate).not.toHaveBeenCalled();
+	// Retrying sends the failed changes; a second Save adds nothing new.
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: "Try again" })),
+	);
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /save and view/i })),
+	);
+	expect(mocks.save).toHaveBeenLastCalledWith({
+		code: "K7M4QP",
+		key: KEY,
+		holeIndex: 1,
+		changes: [],
+	});
+	expect(mocks.navigate).toHaveBeenCalled();
 });
 
 it("offers sign-up when the flight on this device was removed", async () => {
