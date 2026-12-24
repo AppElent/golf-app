@@ -14,6 +14,7 @@ export {
 	darkColors,
 	metrics,
 	radius,
+	SECTION_FOOTER_INK,
 	SECTION_HEADER_INK,
 	spacing,
 	type,
