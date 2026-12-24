@@ -81,8 +81,9 @@ Project decisions below select implementations and explain deviations from share
   `operationId` of the outbox save that last wrote it (any other write
   clears it, APP-2146): a save read over a queued one names it
   (`readOperationId`), so a queued save that lost makes it a conflict too,
-  and the overlay never lays a save the row shows stored, nor anything
-  queued before it, over the round again; the export leaves it out. A hole
+  and the overlay never lays a save the row shows stored over the round
+  again, nor (for a phone save, sent in order) anything queued before it; a
+  resent Watch save proves only itself. The export leaves it out. A hole
   save the disk would not hold goes live with its revision all the same,
   its conflict told like the replay's. Writes go through
   `useRoundWrites`: the outbox admits each one at the moment of the write,
