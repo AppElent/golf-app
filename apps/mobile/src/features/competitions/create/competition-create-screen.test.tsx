@@ -6,8 +6,23 @@ import { CompetitionCreateScreen } from "./competition-create-screen";
 
 const mockCreate = jest.fn();
 const mockReplace = jest.fn();
+const mockConfirm = jest.fn();
+const mockGuard = {
+	prevent: false,
+	callback: (_: { repeat: () => void }) => {},
+};
 jest.mock("expo-router", () => ({
 	useRouter: () => ({ replace: mockReplace }),
+	usePreventRemove: (
+		prevent: boolean,
+		callback: (e: { repeat: () => void }) => void,
+	) => {
+		mockGuard.prevent = prevent;
+		mockGuard.callback = callback;
+	},
+}));
+jest.mock("../../../ui/confirm-dialog", () => ({
+	useConfirm: () => mockConfirm,
 }));
 jest.mock("../../../convex/api", () => {
 	const { anyApi } =
@@ -101,6 +116,21 @@ it("creates on the picked course with its tee and 18 holes", async () => {
 		pathname: "/competitions/[competitionId]",
 		params: { competitionId: "comp" },
 	});
+});
+
+it("asks before Back leaves a started setup", async () => {
+	await open();
+	expect(mockGuard.prevent).toBe(false);
+	await fireEvent.changeText(screen.getByLabelText("Name"), "Kerstcup");
+	expect(mockGuard.prevent).toBe(true);
+	const repeat = jest.fn();
+	mockConfirm.mockResolvedValue(false);
+	await act(async () => mockGuard.callback({ repeat }));
+	expect(repeat).not.toHaveBeenCalled();
+	mockConfirm.mockResolvedValue(true);
+	await act(async () => mockGuard.callback({ repeat }));
+	expect(repeat).toHaveBeenCalled();
+	expect(mockGuard.prevent).toBe(false);
 });
 
 it("locks the form while the competition is being created", async () => {

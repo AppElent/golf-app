@@ -5,13 +5,14 @@ import type {
 import { NAME_MAX } from "@fairway/core/competition";
 import { detectLoops, selectLoops } from "@fairway/core/loops";
 import { useMutation } from "convex/react";
-import { useRouter } from "expo-router";
+import { usePreventRemove, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useLiveQuery, useQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
 import { ChoiceGrid, ChoiceTile } from "../../../ui/choice-tile";
+import { useConfirm } from "../../../ui/confirm-dialog";
 import {
 	FormChoiceRow,
 	FormScreen,
@@ -51,6 +52,22 @@ export function CompetitionCreateScreen() {
 	const [scoring, setScoring] = useState<CompetitionScoring>("net");
 	const [tried, setTried] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const confirm = useConfirm();
+	// Back or swipe-back over a started setup asks first; a created
+	// competition or a confirmed discard lifts the guard.
+	const [leaving, setLeaving] = useState(false);
+	const dirty = !leaving && !busy && (name.trim() !== "" || courseId !== null);
+	usePreventRemove(dirty, async ({ repeat }) => {
+		const ok = await confirm({
+			title: t.competitions.discardCreateTitle,
+			message: t.competitions.discardCreateMessage,
+			confirmLabel: t.competitions.discard,
+			destructive: true,
+		});
+		if (!ok) return;
+		setLeaving(true);
+		repeat();
+	});
 	// Live only: the tees and holes seed the competition, so a cached copy
 	// would copy an outdated scorecard into it.
 	const detail = useLiveQuery(
@@ -113,6 +130,7 @@ export function CompetitionCreateScreen() {
 				format,
 				scoring,
 			});
+			setLeaving(true);
 			router.replace({
 				pathname: "/competitions/[competitionId]",
 				params: { competitionId },

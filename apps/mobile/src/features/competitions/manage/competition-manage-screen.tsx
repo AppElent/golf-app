@@ -177,10 +177,16 @@ export function CompetitionManageScreen({
 			destructive: true,
 		});
 		if (!ok) return;
+		// Deleting leaves nothing to keep: lift the leave guard first, so it is
+		// down by the time the screen goes back.
+		setLeaving(true);
 		await run(async () => {
-			await remove({ competitionId });
-			// Deleted: nothing left to keep.
-			setLeaving(true);
+			try {
+				await remove({ competitionId });
+			} catch (e) {
+				setLeaving(false);
+				throw e;
+			}
 			router.back();
 		});
 	}
