@@ -273,6 +273,26 @@ it("a late save does not close another flight's correction", async () => {
 	expect(screen.getByLabelText("Increase Strokes for Cor")).toBeTruthy();
 });
 
+it("a late save does not close the same flight's reopened correction", async () => {
+	let finish = () => {};
+	mockState.mutation["competitions:correctHole"] = jest.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	await fireEvent.press(screen.getByText("Save hole"));
+	// Closed and reopened while the first save is on its way.
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Anna"));
+	await act(async () => finish());
+	expect(screen.getByLabelText("Increase Strokes for Anna")).toBeTruthy();
+});
+
 it("waits for a closed editor's save before finishing", async () => {
 	const [f1] = competition.flights;
 	mockState.competition = {

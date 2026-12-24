@@ -47,6 +47,10 @@ export function CompetitionManageScreen({
 	const removeFlight = useMutation(api.competitions.removeFlight);
 	const flightKey = useMutation(api.competitions.flightKey);
 	const [correcting, setCorrecting] = useState<string | null>(null);
+	// Each opening of an editor is its own session: a late save closes only
+	// the editor that sent it, not one opened since for the same flight.
+	const [session, setSession] = useState(0);
+	const currentSession = useRef(0);
 	const correctionDirty = useRef(false);
 	// Saves still on their way, also from an editor that has since closed.
 	const correctionSaves = useRef(0);
@@ -131,6 +135,8 @@ export function CompetitionManageScreen({
 	// asks first: its edits live only in the editor.
 	async function toggleCorrecting(flightId: string) {
 		if (!(await discardCorrection())) return;
+		currentSession.current += 1;
+		setSession(currentSession.current);
 		setCorrecting((id) => (id === flightId ? null : flightId));
 	}
 
@@ -290,11 +296,11 @@ export function CompetitionManageScreen({
 								onDirtyChange={setCorrectionDirty}
 								onBusyChange={setCorrectionSaving}
 								holes={competition.holes}
-								// Only if this flight is still the one open: a late save
-								// must not close another flight's editor.
-								onDone={() =>
-									setCorrecting((id) => (id === flight._id ? null : id))
-								}
+								// Only if this editor is still the one open: a late save
+								// must not close another flight's, or a reopened one.
+								onDone={() => {
+									if (currentSession.current === session) setCorrecting(null);
+								}}
 							/>
 						) : null}
 					</GroupedSurface>

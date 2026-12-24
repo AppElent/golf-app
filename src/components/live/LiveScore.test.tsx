@@ -362,6 +362,20 @@ it("saves the last hole without locking the card while offline", async () => {
 	expect(screen.getByText("View leaderboard")).toBeTruthy();
 });
 
+it("asks before Back while a save is on its way, but lets the leaderboard link go offline", async () => {
+	mocks.connected = false;
+	mocks.save.mockReturnValue(new Promise(() => {}));
+	await open();
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /save and view/i })),
+	);
+	// Sent, not landed: it may still fail, and its retry lives here.
+	expect(mocks.shouldBlock()).toBe(true);
+	await act(async () => fireEvent.click(screen.getByText("View leaderboard")));
+	// Convex sends the queued save on reconnect, also from the leaderboard.
+	expect(mocks.shouldBlock()).toBe(false);
+});
+
 it("does not retry a score a newer save of the hole replaced", async () => {
 	mocks.flight = flight([
 		[null, null],

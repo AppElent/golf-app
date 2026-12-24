@@ -474,8 +474,14 @@ function Card({
 	// Strokes changed here and not saved yet are a draft: Back, a reload or a
 	// closed tab asks first. The leaderboard link sends them instead.
 	const unsaved = useRef(false);
-	// A failed save keeps its scores here for the retry: those count too.
-	unsaved.current = touched.size > 0 || failed.size > 0;
+	// A failed save keeps its scores here for the retry, and a save on its
+	// way may still fail: those count too. Offline, the leaderboard link
+	// may leave with saves queued, which Convex sends on reconnect.
+	const leaveQueued = useRef(false);
+	unsaved.current =
+		touched.size > 0 ||
+		failed.size > 0 ||
+		(pending > 0 && !leaveQueued.current);
 	const blocker = useBlocker({
 		shouldBlockFn: () => unsaved.current,
 		enableBeforeUnload: () => unsaved.current,
@@ -582,8 +588,12 @@ function Card({
 		while (inflight.current.size > 0) await Promise.all([...inflight.current]);
 		if (!mounted.current || run !== finishRun.current) return;
 		setFinishing(false);
-		if (failedRef.current.size === 0)
+		if (failedRef.current.size === 0) {
+			// Every save landed: leave without asking, before a render
+			// catches the guard up.
+			unsaved.current = false;
 			navigate({ to: "/live/$code", params: { code } });
+		}
 	};
 
 	// Offline, a save waits for the connection: unlock the card and let the
@@ -732,7 +742,14 @@ function Card({
 					// Changes made here and not saved yet go out first, as with
 					// the last hole's Save.
 					onClick={(e) => {
-						if (touched.size === 0) return;
+						if (touched.size === 0) {
+							// A failure still asks; queued saves may go along.
+							if (failed.size === 0) {
+								leaveQueued.current = true;
+								unsaved.current = false;
+							}
+							return;
+						}
 						e.preventDefault();
 						void sendAndLeave(holeChanges(draft, touched, new Set()));
 					}}
