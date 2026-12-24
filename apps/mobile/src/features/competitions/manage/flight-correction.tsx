@@ -41,7 +41,8 @@ export function FlightCorrection({
 	onDone: () => void;
 	/** Whether there are unsaved corrections, so closing can ask first. */
 	onDirtyChange?: (dirty: boolean) => void;
-	/** Whether a save is on its way, so finishing can wait for it. */
+	/** Called with true when a save starts and false once it has settled,
+	 *  even after this editor closed, so finishing can wait for it. */
 	onBusyChange?: (busy: boolean) => void;
 }) {
 	const { t } = useI18n();
@@ -68,11 +69,6 @@ export function FlightCorrection({
 	useEffect(() => {
 		onDirtyChange?.(dirty);
 	}, [dirty, onDirtyChange]);
-	useEffect(() => {
-		onBusyChange?.(busy);
-	}, [busy, onBusyChange]);
-	// A save closes this editor before its busy flag drops: say so on the way out.
-	useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 	// A hole opens on the live flight, never a cached copy.
 	const live = useLiveQuery(api.competitions.get, { competitionId });
 	const latest = live?.flights.find((f) => f._id === flight._id);
@@ -98,6 +94,7 @@ export function FlightCorrection({
 
 	async function save() {
 		setBusy(true);
+		onBusyChange?.(true);
 		const edits = new Map(stashed);
 		if (touched.size > 0) edits.set(holeIndex, { draft, touched });
 		const left = new Map(stashed);
@@ -118,6 +115,7 @@ export function FlightCorrection({
 			toast.error(competitionErrorText(c.errors, e, c.actionError));
 		} finally {
 			setBusy(false);
+			onBusyChange?.(false);
 		}
 	}
 

@@ -533,6 +533,8 @@ it("stays on the card when a save on the way to the leaderboard fails", async ()
 	await act(async () => fireEvent.click(screen.getByText("View leaderboard")));
 	expect(mocks.navigate).not.toHaveBeenCalled();
 	expect(screen.getByRole("alert").textContent).toContain("Hole 2");
+	// The failed scores live only here now: Back asks before dropping them.
+	expect(mocks.shouldBlock()).toBe(true);
 });
 
 it("names holes by the course's numbers", async () => {

@@ -48,9 +48,10 @@ export function CompetitionManageScreen({
 	const flightKey = useMutation(api.competitions.flightKey);
 	const [correcting, setCorrecting] = useState<string | null>(null);
 	const correctionDirty = useRef(false);
-	const correctionSaving = useRef(false);
+	// Saves still on their way, also from an editor that has since closed.
+	const correctionSaves = useRef(0);
 	const setCorrectionSaving = useCallback((saving: boolean) => {
-		correctionSaving.current = saving;
+		correctionSaves.current += saving ? 1 : -1;
 	}, []);
 	// A ref for the handlers that await, state for the leave guard.
 	const [correctionDirtyShown, setCorrectionDirtyShown] = useState(false);
@@ -148,7 +149,7 @@ export function CompetitionManageScreen({
 		if (!competition) return;
 		// Finishing closes the editor: not while it saves, and not over
 		// unsaved corrections without asking.
-		if (!competition.finished && correctionSaving.current) return;
+		if (!competition.finished && correctionSaves.current > 0) return;
 		if (!competition.finished && !(await discardCorrection())) return;
 		await run(() =>
 			setFinished({ competitionId, finished: !competition.finished }),

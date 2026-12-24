@@ -474,7 +474,8 @@ function Card({
 	// Strokes changed here and not saved yet are a draft: Back, a reload or a
 	// closed tab asks first. The leaderboard link sends them instead.
 	const unsaved = useRef(false);
-	unsaved.current = touched.size > 0;
+	// A failed save keeps its scores here for the retry: those count too.
+	unsaved.current = touched.size > 0 || failed.size > 0;
 	const blocker = useBlocker({
 		shouldBlockFn: () => unsaved.current,
 		enableBeforeUnload: () => unsaved.current,

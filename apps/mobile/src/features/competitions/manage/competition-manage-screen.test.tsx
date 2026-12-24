@@ -273,6 +273,34 @@ it("a late save does not close another flight's correction", async () => {
 	expect(screen.getByLabelText("Increase Strokes for Cor")).toBeTruthy();
 });
 
+it("waits for a closed editor's save before finishing", async () => {
+	const [f1] = competition.flights;
+	mockState.competition = {
+		...competition,
+		flights: [f1, { ...f1, _id: "f2", number: 2 }],
+	};
+	mockState.mutation["competitions:setFinished"] = jest.fn();
+	let finish = () => {};
+	mockState.mutation["competitions:correctHole"] = jest.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	await open();
+	await fireEvent.press(screen.getAllByText("Correct a hole")[0]);
+	await fireEvent.press(
+		screen.getAllByLabelText("Increase Strokes for Bas")[0],
+	);
+	await fireEvent.press(screen.getByText("Save hole"));
+	await fireEvent.press(screen.getAllByText("Correct a hole")[1]);
+	await fireEvent.press(screen.getByText("Finish competition"));
+	expect(mockState.mutation["competitions:setFinished"]).not.toHaveBeenCalled();
+	await act(async () => finish());
+	await fireEvent.press(screen.getByText("Finish competition"));
+	expect(mockState.mutation["competitions:setFinished"]).toHaveBeenCalled();
+});
+
 it("asks before closing a correction with unsaved changes", async () => {
 	await open();
 	await fireEvent.press(screen.getByText("Correct a hole"));
