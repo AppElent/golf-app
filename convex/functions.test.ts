@@ -4531,7 +4531,9 @@ describe("score save time", () => {
 			);
 		vi.useFakeTimers();
 		try {
-			const start = Date.UTC(2026, 11, 24, 10);
+			// Ahead of the real clock: convex-test never moves a write's time
+			// back, so a past start fails once the day passes it.
+			const start = Date.UTC(2099, 11, 24, 10);
 			vi.setSystemTime(start);
 			const roundId = await startRound(alice, course);
 			await alice.mutation(api.rounds.setScore, {
