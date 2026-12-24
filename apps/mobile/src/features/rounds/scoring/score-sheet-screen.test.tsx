@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
+import { type OutboxApi, OutboxContext } from "../outbox/outbox-context";
 import { useActiveRound } from "../use-active-round";
 import { ScoreSheetScreen } from "./score-sheet-screen";
 
@@ -64,6 +65,7 @@ jest.mock("expo-router/react-navigation", () => ({
 }));
 
 type Stored = {
+	revision?: number;
 	strokes?: number;
 	putts?: number;
 	penalties?: number;
@@ -157,6 +159,39 @@ describe("another device changing another field of a card touched here (APP-924)
 			{ playerIndex: 0, strokes: 5, nr: false, gir: true },
 		]);
 	});
+});
+
+it("saves a draft with the revision its row had when the edit began (APP-1244)", async () => {
+	const outbox = {
+		account: "u1",
+		entries: [],
+		connected: false,
+		queueing: true,
+		sending: false,
+		synced: false,
+		admit: jest.fn((_entry: unknown) => ({ live: false, id: "q1" })),
+		release: jest.fn(),
+		pickClub: jest.fn((): "pending" | string | null => "pending"),
+		settle: jest.fn(() => true),
+	} satisfies OutboxApi;
+	const withOutbox = () => (
+		<OutboxContext.Provider value={outbox}>{sheet()}</OutboxContext.Provider>
+	);
+	stored({ strokes: 4, revision: 1 });
+	const { rerender } = await render(withOutbox());
+	await fireEvent.press(screen.getByRole("radio", { name: "5" }));
+	// Another device stores a newer score while the edit is open.
+	stored({ strokes: 6, revision: 2 });
+	await rerender(withOutbox());
+	await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+	// Read at 1: the server keeps the newer score and the golfer is told.
+	expect(outbox.admit).toHaveBeenCalledWith(
+		expect.objectContaining({
+			args: expect.objectContaining({
+				scores: [expect.objectContaining({ strokes: 5, revision: 1 })],
+			}),
+		}),
+	);
 });
 
 it("saves the starting par of an untouched hole without a result", async () => {

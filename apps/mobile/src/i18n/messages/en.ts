@@ -12,6 +12,7 @@ import { feedbackEn } from "./feedback";
 import { formatsEn } from "./formats";
 import { clubsEn, profileEn, roundsEn, statsEn } from "./history";
 import { leakEn } from "./leak";
+import { outboxEn } from "./outbox";
 import { playEn } from "./play";
 import { handicapTableEn, scorecardEn, scoreEn } from "./score";
 import {
@@ -46,6 +47,7 @@ export const en = {
 	rounds: roundsEn,
 	stats: statsEn,
 	leak: leakEn,
+	outbox: outboxEn,
 	complete: completeEn,
 	profile: profileEn,
 	account: accountEn,

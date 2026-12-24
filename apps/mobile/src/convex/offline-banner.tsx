@@ -33,7 +33,8 @@ export function useStalledOffline(): boolean {
 	return stalled;
 }
 
-export function OfflineBanner() {
+/** `message` replaces the plain "Offline", e.g. with what waits to sync. */
+export function OfflineBanner({ message }: { message?: string | null }) {
 	const styles = useThemedStyles(createStyles);
 	const insets = useSafeAreaInsets();
 	const { t } = useI18n();
@@ -47,7 +48,7 @@ export function OfflineBanner() {
 			pointerEvents="none"
 		>
 			<AppText variant="caption" style={styles.text}>
-				{t.common.offline}
+				{message ?? t.common.offline}
 			</AppText>
 		</View>
 	);

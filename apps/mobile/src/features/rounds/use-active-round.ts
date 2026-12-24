@@ -1,15 +1,23 @@
+import type { FunctionReturnType } from "convex/server";
 import { useEffect } from "react";
 import { api } from "../../convex/api";
 import { useLiveQuery, useQuery } from "../../convex/query-cache";
 import { useSimulationMode } from "../simulation/mode/use-simulation-mode";
+import { useOptionalOutbox } from "./outbox/outbox-context";
+import { withOutbox } from "./outbox/outbox-model";
 
-export type ActiveRound = NonNullable<ReturnType<typeof useActiveRound>>;
+export type ActiveRound = NonNullable<
+	FunctionReturnType<typeof api.rounds.active>
+>;
 
 type RoundQuery = typeof useLiveQuery;
 
 /** The round being played: in simulation mode, the simulated one. `undefined`
  *  while loading, `null` when no round is in progress. Live: for screens that
- *  seed a form or decide a write from it (scores, scorecard, Home). */
+ *  seed a form or decide a write from it (scores, scorecard, Home).
+ *
+ *  The real round carries the writes still in the outbox (APP-1244); a round
+ *  whose finish is queued is no longer in progress. */
 export function useActiveRound() {
 	return useActiveRoundWith(useLiveQuery);
 }
@@ -20,8 +28,11 @@ export function useDisplayedActiveRound() {
 	return useActiveRoundWith(useQuery as RoundQuery);
 }
 
-function useActiveRoundWith(useRoundQuery: RoundQuery) {
+function useActiveRoundWith(
+	useRoundQuery: RoundQuery,
+): ActiveRound | null | undefined {
 	const { simulating, setSimulating } = useSimulationMode();
+	const outbox = useOptionalOutbox();
 	const real = useRoundQuery(api.rounds.active, simulating ? "skip" : {});
 	const simulated = useLiveQuery(
 		api.rounds.activeSimulation,
@@ -32,5 +43,8 @@ function useActiveRoundWith(useRoundQuery: RoundQuery) {
 	useEffect(() => {
 		if (gone) setSimulating(false);
 	}, [gone, setSimulating]);
-	return simulating ? (simulated ?? undefined) : real;
+	if (simulating) return simulated ?? undefined;
+	if (!real || !outbox || outbox.entries.length === 0) return real;
+	const overlaid = withOutbox(real, outbox.entries);
+	return overlaid.finishWaiting ? null : overlaid;
 }

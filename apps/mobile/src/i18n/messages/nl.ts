@@ -8,6 +8,7 @@ import { feedbackNl } from "./feedback";
 import { formatsNl } from "./formats";
 import { clubsNl, profileNl, roundsNl, statsNl } from "./history";
 import { leakNl } from "./leak";
+import { outboxNl } from "./outbox";
 import { playNl } from "./play";
 import { handicapTableNl, scorecardNl, scoreNl } from "./score";
 import {
@@ -42,6 +43,7 @@ export const nl = {
 	rounds: roundsNl,
 	stats: statsNl,
 	leak: leakNl,
+	outbox: outboxNl,
 	complete: completeNl,
 	profile: profileNl,
 	account: accountNl,

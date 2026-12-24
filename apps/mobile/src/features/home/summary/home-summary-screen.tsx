@@ -29,6 +29,7 @@ import { useCurrentPosition } from "../../location/position/use-current-position
 import { useAnnounceRelease } from "../../profile/whats-new/use-announce-release";
 import { OpenRoundCard } from "../../rounds/components/open-round-card";
 import { newRoundQuestion } from "../../rounds/discard-round-question";
+import { useFinishWaitingRound } from "../../rounds/outbox/use-finish-waiting-round";
 import { useAbandoning, useAbandonRound } from "../../rounds/use-abandon-round";
 import { useActiveRound } from "../../rounds/use-active-round";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
@@ -56,6 +57,7 @@ export function HomeSummaryScreen() {
 	const { fontScale } = useWindowDimensions();
 	const stacked = fontScale >= STACK_FONT_SCALE;
 	const active = useActiveRound();
+	const finishWaiting = useFinishWaitingRound();
 	const settings = useQuery(api.settings.get);
 	const clubs = useQuery(api.clubs.list, {});
 	const courses = useQuery(api.courses.list);
@@ -194,6 +196,8 @@ export function HomeSummaryScreen() {
 			<View style={styles.next}>
 				{active ? (
 					<OpenRoundCard active={active} disabled={stopping} />
+				) : finishWaiting ? (
+					<OpenRoundCard active={finishWaiting} finishWaiting />
 				) : card ? (
 					<Pressable
 						testID="home-next"

@@ -200,6 +200,9 @@ export default defineSchema({
 		operationId: v.string(),
 		payload: v.string(),
 		roundId: v.id("rounds"),
+		// A replayed phone write's outcome (APP-1244), as JSON: a repeat of
+		// its key answers with it, so a lost answer loses no conflict notice.
+		result: v.optional(v.string()),
 	}).index("by_user_and_operation", ["userId", "operationId"]),
 
 	holeScores: defineTable({
@@ -212,6 +215,9 @@ export default defineSchema({
 		// Server time of the last write, insert or edit, from any device: an
 		// edit keeps `_creationTime` (APP-2090). Absent on older rows.
 		updatedAt: v.optional(v.number()),
+		// Counts the writes to this row; absent is 0. A write replayed from the
+		// phone's outbox applies only at the revision it read (APP-1244).
+		revision: v.optional(v.number()),
 	})
 		.index("by_round", ["roundId"])
 		.index("by_round_hole_player", ["roundId", "holeIndex", "playerIndex"]),

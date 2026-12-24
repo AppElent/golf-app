@@ -29,6 +29,8 @@ import { useTraceRound } from "../../location/trace/trace-recorder";
 import { useUnits } from "../../profile/use-units";
 import { NoActiveRound } from "../../rounds/components/no-active-round";
 import { useGame } from "../../rounds/formats/use-game";
+import { useOptionalOutbox } from "../../rounds/outbox/outbox-context";
+import { syncNotice } from "../../rounds/outbox/sync-notice";
 import { useRoundReminderOnPlay } from "../../rounds/reminder/use-round-reminder-on-play";
 import {
 	type ActiveRound,
@@ -163,7 +165,8 @@ export function PlayHole({
 	/** Drawn from the saved copy without a connection: display only. */
 	offline?: boolean;
 }) {
-	const { t } = useI18n();
+	const { t, locale } = useI18n();
+	const outbox = useOptionalOutbox();
 	const insets = useSafeAreaInsets();
 	const router = useRouter();
 	const endSimulation = useEndSimulation();
@@ -252,6 +255,7 @@ export function PlayHole({
 	const [holesOpen, setHolesOpen] = useState(false);
 	const { holeShots, pendingShot, marking, onMarkShot, pickClub } = useMarking({
 		roundId: round._id,
+		simulated,
 		holeIndex,
 		holeKey,
 		fix,
@@ -295,6 +299,7 @@ export function PlayHole({
 			}),
 			standing,
 			simulated,
+			sync: outbox ? syncNotice(outbox, t.outbox, locale) : null,
 		},
 		t.play,
 	);

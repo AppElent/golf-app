@@ -40,6 +40,8 @@ import { NoActiveRound } from "../components/no-active-round";
 import { HoleResultBox, StandingBox } from "../formats/game-boxes";
 import { newlyDecided, withHole } from "../formats/game-text";
 import { useGame } from "../formats/use-game";
+import { readRevision } from "../outbox/outbox-model";
+import { useRoundWrites } from "../outbox/use-round-writes";
 import { type ActiveRound, useActiveRound } from "../use-active-round";
 import { FLIGHT_ROW_HEIGHT, FlightRow } from "./flight-row";
 import { OwnerScoreCard } from "./owner-score-card";
@@ -141,7 +143,7 @@ function ScoreSheet({
 	// The text size at which the fixed owner card left the flight no room.
 	const [crampedAt, setCrampedAt] = useState<number | null>(null);
 	const navBarHeight = useHeaderHeight();
-	const saveHole = useMutation(api.rounds.saveHole);
+	const writes = useRoundWrites();
 	const amendRound = useMutation(api.rounds.amend);
 	const { round, holes, scores } = active;
 	const hole = holes[holeIndex];
@@ -204,11 +206,25 @@ function ScoreSheet({
 				!scoreAt(scores, holeIndex, side),
 		);
 
-	const update = (playerIndex: number, patch: ScoreDraftPatch) =>
+	const rowAt = (playerIndex: number) =>
+		scores.find(
+			(row) => row.holeIndex === holeIndex && row.playerIndex === playerIndex,
+		);
+	// The revision each edited row was read at when its edit began: a newer
+	// score arriving while the sheet is open must not be overwritten by this
+	// draft; the server keeps it and the golfer is told (APP-1244).
+	const [readAt, setReadAt] = useState<Record<number, number>>({});
+	const update = (playerIndex: number, patch: ScoreDraftPatch) => {
+		setReadAt((all) =>
+			playerIndex in all
+				? all
+				: { ...all, [playerIndex]: readRevision(rowAt(playerIndex)) },
+		);
 		setEdits((all) => ({
 			...all,
 			[playerIndex]: { ...all[playerIndex], ...patch },
 		}));
+	};
 
 	// Playing out a decided match is the players' choice.
 	const askToPlayOut = (winner: string, left: number) =>
@@ -234,14 +250,20 @@ function ScoreSheet({
 		if (finish.error) return router.back();
 		await submit.run(
 			() =>
-				saveHole({
-					roundId: round._id,
+				writes.saveHole(round, {
 					holeIndex,
+					// Each score with the revision it was read at: a write that
+					// waited in the outbox stores only over that (APP-1244).
 					scores: sheetUpdates(live, edits, scores, {
 						holeIndex,
 						par: hole.par,
 						teams,
-					}),
+					}).map((update) => ({
+						...update,
+						revision:
+							readAt[update.playerIndex] ??
+							readRevision(rowAt(update.playerIndex)),
+					})),
 					...(advanceTo === null ? {} : { advanceTo }),
 				}),
 			{
@@ -344,6 +366,9 @@ function ScoreSheet({
 
 	const top = (
 		<>
+			{writes.queueing && !amend ? (
+				<AppText variant="footnote">{t.outbox.sheetHint}</AppText>
+			) : null}
 			{error ? (
 				<AppText selectable accessibilityRole="alert" style={styles.error}>
 					{error}

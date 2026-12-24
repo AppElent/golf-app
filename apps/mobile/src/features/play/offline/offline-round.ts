@@ -2,7 +2,8 @@
  * What the session gate's offline fallback may draw (APP-146): the saved copy
  * of the active round and its course for the account Clerk restored locally,
  * but only when Convex last confirmed that same account on this phone
- * (`convex/last-known.ts`). Display only.
+ * (`convex/last-known.ts`). Display only, with the writes still waiting in
+ * the outbox laid over it (APP-1244).
  *
  * The copy's key (bundle, account, function, arguments) is what makes it the
  * right shape; this only drops a copy that could not be drawn at all, so a
@@ -14,6 +15,8 @@ import type { Value } from "convex/values";
 import { readOfflineEntry } from "../../../convex/last-known";
 import { isOfflineReadable } from "../../../convex/persisted";
 import type { CourseDetail } from "../../courses/course-detail";
+import { withOutbox } from "../../rounds/outbox/outbox-model";
+import { readOutbox } from "../../rounds/outbox/outbox-store";
 import type { ActiveRound } from "../../rounds/use-active-round";
 
 export interface OfflineRound {
@@ -69,8 +72,11 @@ export function offlineRound(
 ): OfflineRound | null {
 	if (!account) return null;
 	try {
-		const active = read(account, "rounds:active", {});
-		if (!isActiveRound(active)) return null;
+		const saved = read(account, "rounds:active", {});
+		if (!isActiveRound(saved)) return null;
+		const active = withOutbox(saved, readOutbox(account));
+		// Finished on this phone: nothing left to play.
+		if (active.finishWaiting) return null;
 		const detail = read(account, "courses:get", {
 			courseId: active.round.courseId,
 		});

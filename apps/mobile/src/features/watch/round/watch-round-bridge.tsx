@@ -4,7 +4,7 @@
  * signed-in shell, so the watch follows the round from any screen; the play
  * screen adds its distances (`use-watch-distances.ts`).
  */
-import { useConvexAuth, useMutation } from "convex/react";
+import { useConvexAuth } from "convex/react";
 import { useEffect, useMemo, useRef } from "react";
 import { Platform } from "react-native";
 import {
@@ -13,10 +13,13 @@ import {
 	updateWatchContext,
 	watchSupported,
 } from "../../../../modules/watch-connectivity";
-import { api, type Id } from "../../../convex/api";
+import type { Id } from "../../../convex/api";
 import { reportWatchEntryRejected } from "../../../monitoring/report";
 import { useUnits } from "../../profile/use-units";
 import { useGame } from "../../rounds/formats/use-game";
+import { useOptionalOutbox } from "../../rounds/outbox/outbox-context";
+import { finishWaits } from "../../rounds/outbox/outbox-model";
+import { useRoundWrites } from "../../rounds/outbox/use-round-writes";
 import {
 	type ActiveRound,
 	useActiveRound,
@@ -84,13 +87,28 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 }
 
 function useWatchEntries(active: ActiveRound | null | undefined) {
-	const saveHole = useMutation(api.rounds.saveHole);
-	const setCurrentHole = useMutation(api.rounds.setCurrentHole);
+	// Without signal the watch's entries wait in the phone's outbox, and the
+	// watch is told they are saved (APP-1244).
+	const writes = useRoundWrites();
+	const writesRef = useRef(writes);
+	writesRef.current = writes;
 	const { simulating } = useSimulationMode();
 	const { isAuthenticated, isLoading } = useConvexAuth();
-	// While the session refreshes, the server sees no user and the active
-	// round reads null: entries then wait instead of being refused.
-	const known = isAuthenticated && !isLoading ? active : undefined;
+	// While Convex is signed out (a token it could not refresh), the server
+	// sees no user and the active round reads null: entries go to the round
+	// last read signed in, and the outbox holds them until auth is back.
+	// Before any such read they wait instead of being refused.
+	const signedIn = isAuthenticated && !isLoading;
+	const lastKnown = useRef<ActiveRound | null | undefined>(undefined);
+	if (signedIn) lastKnown.current = active;
+	// A finish queued for that round since: it is no longer in progress.
+	const outbox = useOptionalOutbox();
+	const stale = lastKnown.current;
+	const known = signedIn
+		? active
+		: stale && outbox && finishWaits(outbox.entries, stale.round._id)
+			? null
+			: stale;
 	const latest = useRef({ active: known, simulating });
 	latest.current = { active: known, simulating };
 
@@ -98,10 +116,26 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 		const handle = createWatchEntryRunner({
 			active: () => latest.current.active,
 			simulating: () => latest.current.simulating,
-			saveHole: (args) =>
-				saveHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
-			setCurrentHole: (args) =>
-				setCurrentHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
+			// The Watch's entry id names the write, so a resend after the phone
+			// restarted (its answer lost) stores once.
+			saveHole: ({ roundId, ...args }, id) =>
+				writesRef.current.saveHole(
+					{
+						_id: roundId as Id<"rounds">,
+						simulated: latest.current.simulating,
+					},
+					args,
+					{ id: id && `watch-${id}` },
+				),
+			setCurrentHole: ({ roundId, holeIndex }, id) =>
+				writesRef.current.setCurrentHole(
+					{
+						_id: roundId as Id<"rounds">,
+						simulated: latest.current.simulating,
+					},
+					holeIndex,
+					{ id: id && `watch-${id}` },
+				),
 			reportRejected: reportWatchEntryRejected,
 			rev: nextWatchRev,
 		});
@@ -110,5 +144,5 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 			replyToWatch(id, result, rev);
 		});
 		return () => subscription?.remove();
-	}, [saveHole, setCurrentHole]);
+	}, []);
 }

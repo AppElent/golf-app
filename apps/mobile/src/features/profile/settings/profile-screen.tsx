@@ -31,6 +31,7 @@ import { InsetSection } from "../../../ui/inset-section";
 import { useToast } from "../../../ui/toast";
 import { useLockedGps } from "../../location/background/use-locked-gps";
 import { forgetTraces } from "../../location/trace/trace-recorder";
+import { useConfirmUnsynced } from "../../rounds/outbox/use-confirm-unsynced";
 import { forgetRoundReminder } from "../../rounds/reminder/round-reminder";
 import { useRoundReminderSwitch } from "../../rounds/reminder/use-round-reminder-switch";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
@@ -52,6 +53,7 @@ export function ProfileScreen() {
 	const toast = useToast();
 	const { preference, setPreference } = useAppearance();
 	const { signOut } = useAuth();
+	const confirmUnsynced = useConfirmUnsynced();
 	const { user } = useUser();
 	const settings = useQuery(api.settings.get);
 	const units = useUnits();
@@ -294,7 +296,10 @@ export function ProfileScreen() {
 				<InsetRow
 					title={t.profile.signOut}
 					destructive
-					onPress={() => {
+					onPress={async () => {
+						// Scores still waiting to sync are only on this phone.
+						const discard = await confirmUnsynced();
+						if (!discard) return;
 						// Confirmed sign-out: delete the saved round copy and the
 						// account marker (convex-query-caching, offline copy), and
 						// the watch forgets the round.
@@ -302,7 +307,7 @@ export function ProfileScreen() {
 						clearWatchRound();
 						forgetRoundReminder();
 						forgetTraces();
-						void signOut();
+						signOut().then(discard, () => toast.error(t.outbox.signOutFailed));
 					}}
 				/>
 				<InsetRow
