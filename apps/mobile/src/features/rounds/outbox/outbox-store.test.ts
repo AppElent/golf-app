@@ -53,8 +53,8 @@ it("updates, removes and clears, also on disk", () => {
 	appendEntry("u1", entry("a"));
 	appendEntry("u1", entry("b"));
 	updateEntry("u1", "a", (e) => ({ ...e, at: 9 }));
-	expect(settleEntry("u1", "b")).toBe(true);
-	expect(settleEntry("u1", "b")).toBe(false);
+	expect(settleEntry("u1", "b")).toMatchObject({ id: "b" });
+	expect(settleEntry("u1", "b")).toBeNull();
 	resetOutboxMemory();
 	expect(readOutbox("u1")).toEqual([{ ...entry("a"), at: 9 }]);
 	clearOutbox("u1");

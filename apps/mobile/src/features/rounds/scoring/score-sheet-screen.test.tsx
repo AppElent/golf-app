@@ -171,6 +171,7 @@ it("saves a draft with the revision its row had when the edit began (APP-1244)",
 		synced: false,
 		admit: jest.fn((_entry: unknown) => ({ live: false, id: "q1" })),
 		update: jest.fn(),
+		pickClub: jest.fn((): "pending" | string | null => "pending"),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
 	const withOutbox = () => (

@@ -31,6 +31,7 @@ function wrapper(entries: OutboxEntry[]) {
 		synced: false,
 		admit: jest.fn(() => ({ live: false, id: null })),
 		update: jest.fn(),
+		pickClub: jest.fn((): "pending" | string | null => "pending"),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
 	return ({ children }: { children: ReactNode }) => (
@@ -100,4 +101,19 @@ it("asks about a write whose live request is still out", async () => {
 		await result.current();
 	});
 	expect(mockConfirm).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a write that arrived while the sign-out was under way", async () => {
+	appendEntry("u1", save("a", 0));
+	const { result } = await renderHook(() => useConfirmUnsynced(), {
+		wrapper: wrapper([save("a", 0)]),
+	});
+	let discard: (() => void) | null = null;
+	await act(async () => {
+		discard = await result.current();
+	});
+	// A Watch save lands before sign-out returns.
+	appendEntry("u1", save("w", 1));
+	(discard as unknown as () => void)();
+	expect(readOutbox("u1").map((entry) => entry.id)).toEqual(["w"]);
 });

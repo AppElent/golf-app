@@ -55,9 +55,10 @@ export const mine = query({
 
 /**
  * The club is the bag's club name, a free string: bounded here by cutting it,
- * never by refusing the shot, so a queued mark is never lost to it.
+ * never by refusing the shot, so a queued mark is never lost to it. Far above any
+ * real club name, so the name still matches the bag.
  */
-const MAX_CLUB_LENGTH = 120;
+const MAX_CLUB_LENGTH = 1000;
 
 async function insertShot(
 	ctx: MutationCtx,

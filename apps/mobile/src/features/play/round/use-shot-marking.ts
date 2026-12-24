@@ -97,8 +97,12 @@ export function useShotMarking({
 		setPendingShot(null);
 		if (!shotId || club === undefined) return;
 		haptics.selectionChanged();
-		if (writes.setQueuedClub(shotId, club)) return;
-		setShotClub({ shotId: shotId as Id<"shots">, club }).catch(() =>
+		const queued = writes.setQueuedClub(shotId, club);
+		if (queued === true) return;
+		// A queued mark lost unsaved has no shot to take the club.
+		if (queued === false && shotId.startsWith("queued:")) return;
+		const stored = queued === false ? shotId : queued;
+		setShotClub({ shotId: stored as Id<"shots">, club }).catch(() =>
 			toast.error(t.play.markError),
 		);
 	}

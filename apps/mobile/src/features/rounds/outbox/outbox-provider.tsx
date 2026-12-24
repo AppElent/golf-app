@@ -4,7 +4,12 @@
  * Convex is connected again. Mounted once, inside the session gate.
  */
 import { holeLabel } from "@fairway/core/format";
-import { useConvex, useConvexConnectionState, useMutation } from "convex/react";
+import {
+	useConvex,
+	useConvexAuth,
+	useConvexConnectionState,
+	useMutation,
+} from "convex/react";
 import * as Crypto from "expo-crypto";
 import {
 	type ReactNode,
@@ -15,7 +20,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { api } from "../../../convex/api";
+import { api, type Id } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
 import { useI18n } from "../../../i18n";
 import { fmt } from "../../../i18n/core";
@@ -29,6 +34,7 @@ import {
 	type ReplayDeps,
 	replayOutbox,
 	reportOutcome,
+	type SendResult,
 } from "./outbox-replay";
 import {
 	appendEntry,
@@ -60,11 +66,18 @@ export function OutboxProvider({
 		[all],
 	);
 	const { isWebSocketConnected } = useConvexConnectionState();
+	// Convex signed out by a token it could not refresh in time: the server
+	// would see no user, so writes wait as they do offline.
+	const { isAuthenticated } = useConvexAuth();
+	const up = isWebSocketConnected && isAuthenticated;
+	const authenticated = useRef(isAuthenticated);
+	authenticated.current = isAuthenticated;
 	const convex = useConvex();
 	const saveHole = useMutation(api.rounds.saveHole);
 	const setCurrentHole = useMutation(api.rounds.setCurrentHole);
 	const markQueued = useMutation(api.shots.markQueued);
 	const finish = useMutation(api.rounds.finish);
+	const setClub = useMutation(api.shots.setClub);
 	// For the conflict toast's hole numbers; the round being played.
 	const active = useLiveQuery(api.rounds.active, {});
 	const activeRef = useRef(active);
@@ -74,6 +87,9 @@ export function OutboxProvider({
 	const [synced, setSynced] = useState(false);
 	const [retryAt, setRetryAt] = useState(0);
 	const failures = useRef(new Map<string, number>());
+	// Marks stored in this run, by entry id: a club picked after its mark
+	// settled goes to its shot.
+	const shots = useRef(new Map<string, string>());
 	const running = useRef(false);
 	// Signed out or switched account mid-replay: the run ends, sending nothing.
 	const mounted = useRef(true);
@@ -125,6 +141,29 @@ export function OutboxProvider({
 
 	const headHeld = all[0]?.held === true;
 
+	/** Settles `id` in one write; a stored mark then gets its picked club. */
+	const settle = useCallback(
+		(
+			id: string,
+			changes?: ReadonlyMap<string, OutboxEntry | null>,
+			result?: SendResult,
+		) => {
+			const settled = settleEntry(account, id, changes);
+			if (!settled) return false;
+			if (settled.kind === "mark" && result?.shotId) {
+				const shotId = result.shotId;
+				shots.current.set(id, shotId);
+				if (settled.club !== undefined) {
+					setClub({ shotId: shotId as Id<"shots">, club: settled.club }).catch(
+						reportError,
+					);
+				}
+			}
+			return true;
+		},
+		[account, setClub],
+	);
+
 	const notices = useMemo(
 		(): Pick<ReplayDeps, "onConflict" | "onRefused"> => ({
 			onConflict: (entry, conflicts) =>
@@ -139,12 +178,7 @@ export function OutboxProvider({
 
 	useEffect(() => {
 		// A held head's live request is still out: wait for it to settle.
-		if (
-			!isWebSocketConnected ||
-			all.length === 0 ||
-			headHeld ||
-			running.current
-		) {
+		if (!up || all.length === 0 || headHeld || running.current) {
 			return;
 		}
 		if (retryAt > Date.now()) {
@@ -183,7 +217,7 @@ export function OutboxProvider({
 		void replayOutbox({
 			send,
 			entries: () => (mounted.current ? readOutbox(account) : []),
-			settle: (id, changes) => settleEntry(account, id, changes),
+			settle,
 			failures: failures.current,
 			// The toast holds one message: told once, when the run ends.
 			onConflict: (entry, conflicts) => {
@@ -215,12 +249,13 @@ export function OutboxProvider({
 		account,
 		all.length,
 		headHeld,
-		isWebSocketConnected,
+		up,
 		retryAt,
 		saveHole,
 		setCurrentHole,
 		markQueued,
 		finish,
+		settle,
 		tell,
 		t,
 		toast,
@@ -237,13 +272,14 @@ export function OutboxProvider({
 			account,
 			entries,
 			connected: isWebSocketConnected,
-			queueing: !isWebSocketConnected || all.length > 0,
+			queueing: !up || all.length > 0,
 			sending: sending && entries.length > 0,
 			synced: synced && entries.length === 0,
 			admit: (entry) => {
 				// Read now, not from the last render: a write admitted after a
 				// suspended confirm must not overtake one queued meanwhile.
 				const live =
+					authenticated.current &&
 					convex.connectionState().isWebSocketConnected &&
 					readOutbox(account).length === 0;
 				const full = {
@@ -267,11 +303,19 @@ export function OutboxProvider({
 				return { live, id: full.id };
 			},
 			update: (id, change) => updateEntry(account, id, change),
+			pickClub: (id, club) => {
+				const entry = readOutbox(account).find((e) => e.id === id);
+				if (entry?.kind === "mark") {
+					updateEntry(account, id, (e) => ({ ...e, club }));
+					return "pending";
+				}
+				return shots.current.get(id) ?? null;
+			},
 			settle: (id, result) => {
 				const entries = readOutbox(account);
 				const entry = entries.find((e) => e.id === id);
 				if (!entry) return false;
-				if (!settleEntry(account, id, outcomeChanges(entries, entry, result))) {
+				if (!settle(id, outcomeChanges(entries, entry, result), result)) {
 					return false;
 				}
 				reportOutcome(notices, entry, result);
@@ -284,8 +328,10 @@ export function OutboxProvider({
 			convex,
 			entries,
 			isWebSocketConnected,
+			up,
 			notices,
 			sending,
+			settle,
 			synced,
 			t,
 			toast,

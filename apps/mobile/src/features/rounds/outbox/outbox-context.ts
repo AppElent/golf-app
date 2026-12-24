@@ -34,6 +34,12 @@ export type OutboxApi = {
 	admit: (entry: NewEntry) => { live: boolean; id: string | null };
 	update: (id: string, change: (entry: OutboxEntry) => OutboxEntry) => void;
 	/**
+	 * A club for a mark taken in as `id`: "pending" while the mark waits (it
+	 * is set on the shot once stored), else the stored shot's id for the
+	 * caller to set it on, or null when the mark is gone unsaved.
+	 */
+	pickClub: (id: string, club: string) => "pending" | string | null;
+	/**
 	 * A write's answer from its live request: the entry goes and, when it
 	 * was still there, the user hears a conflict or refusal as from the
 	 * replay. False when the replay settled it first.

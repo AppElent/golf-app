@@ -45,6 +45,7 @@ function setup(queueing: boolean) {
 			}),
 		),
 		update: jest.fn(),
+		pickClub: jest.fn((): "pending" | string | null => "pending"),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
 	const wrapper = ({ children }: { children: ReactNode }) => (

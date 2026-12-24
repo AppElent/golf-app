@@ -109,15 +109,17 @@ export function updateEntry(
 /**
  * Removes a sent entry and applies what its outcome changes behind it, in one
  * write, so an app kill between the two cannot replay a save that read the
- * lost revision. True when it was there: whoever settles it reports it.
+ * lost revision. The entry as stored, when it was there: whoever settles it
+ * reports it.
  */
 export function settleEntry(
 	account: string,
 	id: string,
 	changes: ReadonlyMap<string, OutboxEntry | null> = new Map(),
-): boolean {
+): OutboxEntry | null {
 	const entries = readOutbox(account);
-	if (!entries.some((entry) => entry.id === id)) return false;
+	const settled = entries.find((entry) => entry.id === id);
+	if (!settled) return null;
 	save(
 		account,
 		entries.flatMap((entry) => {
@@ -127,7 +129,7 @@ export function settleEntry(
 			return next ? [next] : [];
 		}),
 	);
-	return true;
+	return settled;
 }
 
 /** A round the golfer discarded: its waiting writes have nowhere to go. */
@@ -140,7 +142,20 @@ export function removeRound(account: string, roundId: string) {
 	);
 }
 
-/** Sign-out after the user chose to discard them. */
+/**
+ * Sign-out after the golfer chose to discard these: only the ones they were
+ * warned about, so a write that arrived meanwhile (a Watch save) stays.
+ */
+export function discardEntries(account: string, ids: ReadonlySet<string>) {
+	const entries = readOutbox(account);
+	if (!entries.some((entry) => ids.has(entry.id))) return;
+	save(
+		account,
+		entries.filter((entry) => !ids.has(entry.id)),
+	);
+}
+
+/** Account deletion: nothing of the account stays. */
 export function clearOutbox(account: string) {
 	save(account, EMPTY);
 }

@@ -72,23 +72,26 @@ Project decisions below select implementations and explain deviations from share
   JSON list per account under `fairway.outbox.v1:<account>` in
   `expo-sqlite/kv-store` (`src/features/rounds/outbox/`), outside the query
   cache, until the server has them. It is the only on-device data that is not
-  disposable: sign-out warns and discards it only when the golfer confirms;
-  account deletion clears it. Each entry carries an `operationId` (a
+  disposable: sign-out warns and, only when the golfer confirms, discards the
+  entries it warned about; account deletion clears it. Each entry carries an `operationId` (a
   receipt in `mcpReceipts`, so a replay stores once) and a hole save the row
   `revision` it read (a replay applies only over that, else the server's
   value wins and the golfer is told; later queued saves of that row that read
   a revision go too, in the same list write). Writes go through
   `useRoundWrites`: the outbox admits each one at the moment of the write,
-  live when the socket is up and nothing waits, else queued; a simulated
-  round always live. A live write takes its place in the list before it is
+  live when the socket is up, Convex is signed in and nothing waits, else
+  queued; a simulated round always live. A club picked for a queued mark
+  waits on its entry and is set on the shot once the mark is stored. A live write takes its place in the list before it is
   sent (held, not counted, but counted by the sign-out warning; a hole save
   carries the revision its row had when the edit began), so a handoff after
   4 s without an answer keeps both its order and the compare-and-set.
   Offline, Convex's token request waits for the network while Clerk is
-  signed in (`convex/reauth.tsx`), so Convex keeps its auth; if it drops it
+  signed in (`convex/reauth.tsx`), as long as the socket is down and about
+  two minutes once it is up, so Convex keeps its auth; if it drops it
   anyway, the session gate and the query cache keep the confirmed account's
-  screens while the socket is down, and `reauth.tsx` signs Convex in again
-  on a timer once it is back. Keep it one list: no local database or
+  screens while the socket is down, writes (the Watch's too, on the round
+  last read) queue, and `reauth.tsx` signs Convex in again on a timer once
+  the socket is back. Keep it one list: no local database or
   schema (Eric: "zo best effort mogelijk").
 - **Convex query caching: `last-known`** (Layers 1 and 2), adopted for
   APP-146 under [convex-query-caching](docs/standards/convex-query-caching.md)

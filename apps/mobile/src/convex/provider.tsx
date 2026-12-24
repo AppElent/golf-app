@@ -14,7 +14,11 @@ import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { getFunctionName } from "convex/server";
 import type { ReactNode } from "react";
 import { reportConvexCallFailure } from "../monitoring/report";
-import { ReauthOnReconnect, useAuthWithReauth } from "./reauth";
+import {
+	ReauthOnReconnect,
+	useAuthWithReauth,
+	watchConvexSocket,
+} from "./reauth";
 
 const CONVEX_URL = process.env.EXPO_PUBLIC_CONVEX_URL;
 
@@ -35,6 +39,7 @@ reportConvexCallFailures(convex, {
 	functionName: getFunctionName,
 	report: reportConvexCallFailure,
 });
+watchConvexSocket(convex);
 
 export function AppConvexProvider({ children }: { children: ReactNode }) {
 	// `useAuth` here comes from `@clerk/expo` while the web passes

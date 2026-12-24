@@ -25,6 +25,8 @@ import { afterConflict, type OutboxEntry } from "./outbox-model";
 export type SendResult = {
 	conflicts?: ReadonlyArray<{ holeIndex: number; playerIndex: number }>;
 	refused?: "gone" | "finished";
+	/** A stored mark's shot. */
+	shotId?: string;
 };
 
 export type ReplayDeps = {
@@ -33,11 +35,13 @@ export type ReplayDeps = {
 	send: (entry: OutboxEntry) => Promise<SendResult>;
 	/**
 	 * Removes the entry and applies `changes` in one write. True when the
-	 * entry was still there: then this replay reports it.
+	 * entry was still there: then this replay reports it. `result`: what the
+	 * server answered, when it stored it.
 	 */
 	settle: (
 		id: string,
 		changes?: ReadonlyMap<string, OutboxEntry | null>,
+		result?: SendResult,
 	) => boolean;
 	onConflict: (
 		entry: OutboxEntry,
@@ -73,7 +77,13 @@ export async function replayOutbox(
 		}
 		deps.failures.delete(entry.id);
 		// Gone already: its live request settled it and told the user.
-		if (!deps.settle(entry.id, outcomeChanges(deps.entries(), entry, result))) {
+		if (
+			!deps.settle(
+				entry.id,
+				outcomeChanges(deps.entries(), entry, result),
+				result,
+			)
+		) {
 			continue;
 		}
 		reportOutcome(deps, entry, result);

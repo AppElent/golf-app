@@ -5,7 +5,8 @@
  * - a watch message reaches its mutation and is answered, also when the
  *   native module gave up on the answer first (APP-1201);
  * - without signal, a watch entry goes into the phone's outbox and is
- *   answered "saved" (APP-1244).
+ *   answered "saved" (APP-1244), also while Convex is signed out by a token
+ *   it could not refresh.
  */
 import { act, render } from "@testing-library/react-native";
 import { Platform } from "react-native";
@@ -29,6 +30,7 @@ const mockListeners: Listener[] = [];
 const mockSaveHole = jest.fn(async (_args: unknown): Promise<unknown> => null);
 const mockSetCurrentHole = jest.fn(async (_args: unknown) => null);
 let mockRev = 100;
+let mockConvexAuth = { isAuthenticated: true, isLoading: false };
 const mockNextRev = jest.fn(() => ++mockRev);
 
 jest.mock("../../../../modules/watch-connectivity", () => ({
@@ -57,7 +59,7 @@ jest.mock("convex/react", () => ({
 			return jest.fn();
 		throw new Error(`Unexpected mutation ${name}`);
 	},
-	useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
+	useConvexAuth: () => mockConvexAuth,
 }));
 jest.mock("../../rounds/use-active-round", () => ({
 	useActiveRound: jest.fn(),
@@ -97,6 +99,7 @@ const score = {
 };
 
 beforeEach(() => {
+	mockConvexAuth = { isAuthenticated: true, isLoading: false };
 	Platform.OS = "ios";
 	jest.clearAllMocks();
 });
@@ -226,6 +229,7 @@ describe("WatchRoundBridge", () => {
 			synced: false,
 			admit,
 			update: jest.fn(),
+			pickClub: jest.fn((): "pending" | string | null => "pending"),
 			settle: jest.fn(() => true),
 		} satisfies OutboxApi;
 		jest.mocked(useActiveRound).mockReturnValue(round);
@@ -248,6 +252,40 @@ describe("WatchRoundBridge", () => {
 				scores: [expect.objectContaining({ playerIndex: 0, strokes: 5 })],
 			}),
 		});
+		expect(mockReply).toHaveBeenCalledWith("m1", "saved", expect.any(Number));
+	});
+
+	it("queues a watch score on the round last read while Convex is signed out", async () => {
+		const admit = jest.fn(() => ({ live: false, id: "q1" }));
+		const outbox = {
+			account: "u1",
+			entries: [],
+			connected: true,
+			queueing: true,
+			sending: false,
+			synced: false,
+			admit,
+			update: jest.fn(),
+			pickClub: jest.fn((): "pending" | string | null => "pending"),
+			settle: jest.fn(() => true),
+		} satisfies OutboxApi;
+		const tree = () => (
+			<OutboxContext.Provider value={outbox}>
+				<WatchRoundBridge />
+			</OutboxContext.Provider>
+		);
+		jest.mocked(useActiveRound).mockReturnValue(round);
+		const view = await render(tree());
+		// The token could not be refreshed: the server sees no user.
+		mockConvexAuth = { isAuthenticated: false, isLoading: false };
+		jest.mocked(useActiveRound).mockReturnValue(null);
+		await view.rerender(tree());
+		await act(async () => {
+			await mockListeners[0]?.({ id: "m1", message: score });
+		});
+		expect(admit).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "watch-e1", roundId: "r1" }),
+		);
 		expect(mockReply).toHaveBeenCalledWith("m1", "saved", expect.any(Number));
 	});
 });

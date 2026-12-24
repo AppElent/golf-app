@@ -4,19 +4,29 @@
  * Convex asks Clerk for a fresh token shortly before the old one expires.
  * Without signal that request fails, and Convex would drop its auth: the
  * signed-in screens would give way while the golfer is scoring. So the token
- * request waits instead: while Clerk is still signed in, a request that
- * failed for want of a network is tried again with backoff until it
- * succeeds. Convex keeps the old token meanwhile, and on reconnect it signs
- * in again with the fresh one itself.
+ * request waits instead: while Clerk is still signed in and the Convex socket
+ * is down, a request that failed for want of a network is tried again with
+ * backoff, for as long as the dead zone lasts. Convex keeps the old token
+ * meanwhile, and on reconnect it signs in again with the fresh one itself.
+ *
+ * Convex holds its traffic while it waits for a token, so once its socket is
+ * up the wait is short: `CONNECTED_WAIT_MAX_MS` of Clerk still failing, each
+ * attempt cut off after `ATTEMPT_MS`, and the request gives up.
  *
  * The backstop: if Convex dropped its auth anyway (a refusal from Clerk, the
  * wait given up), `ConvexProviderWithClerk` sets auth again only when the
  * Clerk session changes. Once the socket is up with Clerk signed in and
- * Convex not, after this run had Convex signed in, an epoch in the session
- * id that provider watches makes it set auth once more, retried on a timer.
+ * Convex not, an epoch in the session id that provider watches makes it set
+ * auth once more, retried on a timer: at once when Convex had this account
+ * signed in during this run, else after `RETRY_MS` of the lapse, so a plain
+ * sign-in still gets its own first try.
  */
 import { useAuth } from "@clerk/expo";
-import { useConvexAuth, useConvexConnectionState } from "convex/react";
+import {
+	type ConvexReactClient,
+	useConvexAuth,
+	useConvexConnectionState,
+} from "convex/react";
 import {
 	useCallback,
 	useEffect,
@@ -29,8 +39,12 @@ import {
 export const RETRY_MS = 30_000;
 /** The longest wait between two token requests without a network. */
 export const TOKEN_BACKOFF_MAX_MS = 30_000;
-/** After this, a token request gives up and the backstop takes over. */
-export const TOKEN_WAIT_MAX_MS = 30 * 60_000;
+/** One token request from Clerk, before it counts as failed. */
+export const ATTEMPT_MS = 60_000;
+/** Clerk failing this long with the Convex socket up: give up. */
+export const CONNECTED_WAIT_MAX_MS = 2 * 60_000;
+/** How often a wait checks whether Clerk signed out. */
+const SLICE_MS = 1000;
 
 let epoch = 0;
 const listeners = new Set<() => void>();
@@ -62,30 +76,72 @@ function refused(error: unknown) {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Auth = ReturnType<typeof useAuth>;
+type Probe = Pick<Auth, "getToken" | "isSignedIn"> & {
+	/** The Convex socket is up. */
+	connected: boolean;
+};
+
+const REFUSED = Symbol("refused");
+
+/** One token request, cut off after `ATTEMPT_MS`. */
+async function attempt(
+	getToken: Auth["getToken"],
+	options: Parameters<Auth["getToken"]>[0],
+): Promise<string | null | typeof REFUSED> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			getToken(options),
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), ATTEMPT_MS);
+			}),
+		]);
+	} catch (error) {
+		return refused(error) ? REFUSED : null;
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /**
  * `getToken` that waits through a network failure while Clerk stays signed
- * in. Null when Clerk signed out or refused, or after `TOKEN_WAIT_MAX_MS`.
+ * in. Null when Clerk signed out or refused, or once Clerk kept failing for
+ * `CONNECTED_WAIT_MAX_MS` with the Convex socket up.
  */
-export function waitingGetToken(
-	latest: () => Pick<Auth, "getToken" | "isSignedIn">,
-): Auth["getToken"] {
+export function waitingGetToken(latest: () => Probe): Auth["getToken"] {
 	return (async (options?: Parameters<Auth["getToken"]>[0]) => {
-		const started = Date.now();
+		let upSince: number | null = null;
+		// False once the wait should end.
+		const going = () => {
+			const now = latest();
+			if (!now.isSignedIn) return false;
+			if (!now.connected) {
+				upSince = null;
+				return true;
+			}
+			upSince ??= Date.now();
+			return Date.now() - upSince < CONNECTED_WAIT_MAX_MS;
+		};
 		for (let wait = 1000; ; wait = Math.min(wait * 2, TOKEN_BACKOFF_MAX_MS)) {
-			try {
-				const token = await latest().getToken(options);
-				if (token) return token;
-			} catch (error) {
-				if (refused(error)) return null;
+			const token = await attempt(latest().getToken, options);
+			if (token === REFUSED) return null;
+			if (token) return token;
+			for (let slept = 0; slept < wait; slept += SLICE_MS) {
+				if (!going()) return null;
+				await sleep(Math.min(SLICE_MS, wait - slept));
 			}
-			if (!latest().isSignedIn || Date.now() - started >= TOKEN_WAIT_MAX_MS) {
-				return null;
-			}
-			await sleep(wait);
-			if (!latest().isSignedIn) return null;
+			if (!going()) return null;
 		}
 	}) as Auth["getToken"];
+}
+
+// Read straight from the client: the connection hook can lag while Convex
+// holds its traffic for a token.
+let socketUp = () => false;
+
+/** The client whose socket the token wait watches. */
+export function watchConvexSocket(client: ConvexReactClient) {
+	socketUp = () => client.connectionState().isWebSocketConnected;
 }
 
 /** Clerk's `useAuth` for the provider: waiting token, epoch in the session. */
@@ -94,7 +150,12 @@ export function useAuthWithReauth(): Auth {
 	const latest = useRef(auth);
 	latest.current = auth;
 	const getToken = useCallback<Auth["getToken"]>(
-		(options) => waitingGetToken(() => latest.current)(options),
+		(options) =>
+			waitingGetToken(() => ({
+				getToken: latest.current.getToken,
+				isSignedIn: latest.current.isSignedIn,
+				connected: socketUp(),
+			}))(options),
 		[],
 	);
 	const current = useSyncExternalStore(subscribe, () => epoch);
@@ -110,8 +171,8 @@ export function ReauthOnReconnect() {
 	const { isAuthenticated, isLoading } = useConvexAuth();
 	const { isSignedIn, userId } = useAuth();
 	const { isWebSocketConnected } = useConvexConnectionState();
-	// Convex had this account signed in during this run: a plain sign-in or
-	// cold start is not a lapse, and needs no second attempt.
+	// Convex had this account signed in during this run: a lapse, not a
+	// first sign-in still under way.
 	const [had, setHad] = useState<string | null>(null);
 	if (isAuthenticated && userId && had !== userId) setHad(userId);
 	const last = useRef(0);
@@ -122,13 +183,17 @@ export function ReauthOnReconnect() {
 		!!isSignedIn &&
 		!isLoading &&
 		!isAuthenticated &&
-		!!userId &&
-		had === userId;
+		!!userId;
+	const [lapsedAt, setLapsedAt] = useState<number | null>(null);
+	if (lapsed && lapsedAt === null) setLapsedAt(Date.now());
+	if (!lapsed && lapsedAt !== null) setLapsedAt(null);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: tick schedules the next try
 	useEffect(() => {
-		if (!lapsed) return;
-		const wait = last.current + RETRY_MS - Date.now();
+		if (!lapsed || lapsedAt === null) return;
+		// A lapse in this run tries at once; a first sign-in gets its own try.
+		const first = had === userId ? 0 : lapsedAt + RETRY_MS;
+		const wait = Math.max(first, last.current + RETRY_MS) - Date.now();
 		if (wait > 0) {
 			const timer = setTimeout(() => setTick((n) => n + 1), wait);
 			return () => clearTimeout(timer);
@@ -137,6 +202,6 @@ export function ReauthOnReconnect() {
 		bump();
 		const timer = setTimeout(() => setTick((n) => n + 1), RETRY_MS);
 		return () => clearTimeout(timer);
-	}, [lapsed, tick]);
+	}, [lapsed, lapsedAt, tick]);
 	return null;
 }

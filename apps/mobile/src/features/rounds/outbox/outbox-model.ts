@@ -51,7 +51,16 @@ export type OutboxEntry = Base &
 	(
 		| { kind: "saveHole"; args: SaveHoleArgs }
 		| { kind: "setCurrentHole"; args: { holeIndex: number } }
-		| { kind: "mark"; args: MarkArgs }
+		| {
+				kind: "mark";
+				args: MarkArgs;
+				/**
+				 * The club picked after the mark was taken in. Never sent with
+				 * the mark (it may be out already, and a resend must match):
+				 * set on the shot once the mark is stored.
+				 */
+				club?: string;
+		  }
 		| { kind: "finish"; args: Record<string, never> }
 	);
 

@@ -156,16 +156,16 @@ export function useRoundWrites() {
 		return { queued: false, shotId };
 	}
 
-	/** True when it changed a queued mark (it never reached the server). */
-	function setQueuedClub(shotId: string, club: string): boolean {
+	/**
+	 * A club for a mark `mark` answered as `queued:<id>`. True when the outbox
+	 * took it (set on the shot once the mark is stored); a shot id when the
+	 * mark is stored already and the caller sets it; false when there is
+	 * nothing to set it on (not a queued mark, or one lost unsaved).
+	 */
+	function setQueuedClub(shotId: string, club: string): true | string | false {
 		if (!outbox || !shotId.startsWith("queued:")) return false;
-		const id = shotId.slice("queued:".length);
-		outbox.update(id, (entry) =>
-			entry.kind === "mark"
-				? { ...entry, args: { ...entry.args, club } }
-				: entry,
-		);
-		return true;
+		const picked = outbox.pickClub(shotId.slice("queued:".length), club);
+		return picked === "pending" ? true : (picked ?? false);
 	}
 
 	async function finish(target: Target): Promise<WriteResult> {

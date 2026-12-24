@@ -4875,11 +4875,11 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 			roundId,
 			holeIndex: 0,
 			position: { lat: 52, lng: 5 },
-			club: "x".repeat(500),
+			club: "x".repeat(5000),
 			markedAt: Date.now(),
 			operationId: "phone:club",
 		});
 		const shot = await t.run((ctx) => ctx.db.get(shotId as Id<"shots">));
-		expect(shot?.club).toHaveLength(120);
+		expect(shot?.club).toHaveLength(1000);
 	});
 });

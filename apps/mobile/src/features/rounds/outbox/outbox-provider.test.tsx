@@ -1,0 +1,125 @@
+/**
+ * The outbox provider (APP-1244): a club picked for a mark still waiting
+ * follows it to its shot, and writes wait while Convex is signed out.
+ */
+import { act, renderHook } from "@testing-library/react-native";
+import Storage from "expo-sqlite/kv-store";
+import { type ReactNode, useContext } from "react";
+import { LocaleProvider } from "../../../i18n";
+import { OutboxContext } from "./outbox-context";
+import type { OutboxEntry } from "./outbox-model";
+import { OutboxProvider } from "./outbox-provider";
+import { appendEntry, readOutbox, resetOutboxMemory } from "./outbox-store";
+
+const mockSetClub = jest.fn(async (_args: unknown) => null);
+let mockSocket = { isWebSocketConnected: false };
+let mockAuth = { isAuthenticated: true, isLoading: false };
+jest.mock("convex/react", () => ({
+	useConvex: () => ({ connectionState: () => mockSocket }),
+	useConvexConnectionState: () => mockSocket,
+	useConvexAuth: () => mockAuth,
+	useMutation: (mutation: never) => {
+		const { getFunctionName } =
+			jest.requireActual<typeof import("convex/server")>("convex/server");
+		return getFunctionName(mutation) === "shots:setClub"
+			? mockSetClub
+			: jest.fn();
+	},
+}));
+jest.mock("../../../convex/query-cache", () => ({
+	useLiveQuery: () => undefined,
+}));
+jest.mock("../../../monitoring/report", () => ({
+	reportError: jest.fn(),
+	reportOutboxRejected: jest.fn(),
+}));
+jest.mock("../../../ui/toast", () => ({
+	useToast: () => ({ error: jest.fn(), success: jest.fn() }),
+}));
+
+const mark: OutboxEntry = {
+	id: "m1",
+	at: 1,
+	roundId: "r1" as OutboxEntry["roundId"],
+	kind: "mark",
+	args: { holeIndex: 0, position: { lat: 52, lng: 4 }, markedAt: 1 },
+};
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+	<LocaleProvider>
+		<OutboxProvider account="u1">{children}</OutboxProvider>
+	</LocaleProvider>
+);
+
+async function render() {
+	const { result } = await renderHook(() => useContext(OutboxContext), {
+		wrapper,
+	});
+	const outbox = () => {
+		if (!result.current) throw new Error("no outbox");
+		return result.current;
+	};
+	return outbox;
+}
+
+beforeEach(() => {
+	mockSocket = { isWebSocketConnected: false };
+	mockAuth = { isAuthenticated: true, isLoading: false };
+	jest.clearAllMocks();
+	(Storage as unknown as { __clear: () => void }).__clear();
+	resetOutboxMemory();
+});
+
+it("sets a club picked while the mark waits once the mark is stored", async () => {
+	appendEntry("u1", mark);
+	const outbox = await render();
+	let picked: unknown;
+	await act(async () => {
+		picked = outbox().pickClub("m1", "7i");
+	});
+	expect(picked).toBe("pending");
+	expect(readOutbox("u1")[0]).toMatchObject({ club: "7i" });
+	expect(mockSetClub).not.toHaveBeenCalled();
+	await act(async () => {
+		outbox().settle("m1", { shotId: "s1" });
+	});
+	expect(mockSetClub).toHaveBeenCalledWith({ shotId: "s1", club: "7i" });
+	expect(readOutbox("u1")).toEqual([]);
+});
+
+it("hands back the shot id for a club picked after the mark is stored", async () => {
+	appendEntry("u1", mark);
+	const outbox = await render();
+	await act(async () => {
+		outbox().settle("m1", { shotId: "s1" });
+	});
+	expect(mockSetClub).not.toHaveBeenCalled();
+	expect(outbox().pickClub("m1", "7i")).toBe("s1");
+});
+
+it("has nothing to set a club on for a mark it never stored", async () => {
+	const outbox = await render();
+	expect(outbox().pickClub("gone", "7i")).toBeNull();
+});
+
+it("sends live with signal and Convex signed in", async () => {
+	mockSocket = { isWebSocketConnected: true };
+	const outbox = await render();
+	let admitted: unknown;
+	await act(async () => {
+		admitted = outbox().admit(mark);
+	});
+	expect(admitted).toMatchObject({ live: true });
+});
+
+it("queues while Convex is signed out, though the socket is up", async () => {
+	mockSocket = { isWebSocketConnected: true };
+	mockAuth = { isAuthenticated: false, isLoading: false };
+	const outbox = await render();
+	expect(outbox().queueing).toBe(true);
+	let admitted: unknown;
+	await act(async () => {
+		admitted = outbox().admit(mark);
+	});
+	expect(admitted).toMatchObject({ live: false, id: "m1" });
+});

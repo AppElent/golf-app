@@ -92,9 +92,14 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 	writesRef.current = writes;
 	const { simulating } = useSimulationMode();
 	const { isAuthenticated, isLoading } = useConvexAuth();
-	// While the session refreshes, the server sees no user and the active
-	// round reads null: entries then wait instead of being refused.
-	const known = isAuthenticated && !isLoading ? active : undefined;
+	// While Convex is signed out (a token it could not refresh), the server
+	// sees no user and the active round reads null: entries go to the round
+	// last read signed in, and the outbox holds them until auth is back.
+	// Before any such read they wait instead of being refused.
+	const signedIn = isAuthenticated && !isLoading;
+	const lastKnown = useRef<ActiveRound | null | undefined>(undefined);
+	if (signedIn) lastKnown.current = active;
+	const known = signedIn ? active : lastKnown.current;
 	const latest = useRef({ active: known, simulating });
 	latest.current = { active: known, simulating };
 
