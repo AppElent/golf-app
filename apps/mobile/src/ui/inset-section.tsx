@@ -9,6 +9,7 @@ import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import {
 	metrics,
 	radius,
+	SECTION_FOOTER_INK,
 	SECTION_HEADER_INK,
 	spacing,
 	type Tokens,
@@ -78,7 +79,10 @@ const createStyles = (colors: Tokens) =>
 			color: colors[SECTION_HEADER_INK],
 		},
 		headerIos: { letterSpacing: 0, fontWeight: "600" },
-		footer: { paddingHorizontal: metrics.formGutter },
+		footer: {
+			paddingHorizontal: metrics.formGutter,
+			color: colors[SECTION_FOOTER_INK],
+		},
 		group: { ...insetGroup, backgroundColor: colors.surface },
 		padded: { padding: metrics.formGutter },
 	});

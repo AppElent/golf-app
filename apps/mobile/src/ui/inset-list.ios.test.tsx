@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react-native";
 import { Text } from "react-native";
-import { AppearanceProvider } from "../theme";
+import { AppearanceProvider, SECTION_FOOTER_INK } from "../theme";
+import { lightColors } from "../theme/tokens";
 import { InsetList, InsetRow } from "./inset-list.ios";
 import type { InsetRowProps } from "./inset-list.shared";
 
@@ -129,5 +130,51 @@ it("keeps the rows in place when the list scrolls under a bar", async () => {
 	);
 	expect(JSON.parse(JSON.stringify(view.toJSON()))).toMatchObject({
 		children: [{ props: { ignoreSafeArea: "all" } }],
+	});
+});
+
+it("draws the footer in the themed footer ink", async () => {
+	const view = await render(
+		<AppearanceProvider>
+			<InsetList footer="Een hint onder de lijst">
+				<InsetRow title={TITLE} />
+			</InsetList>
+		</AppearanceProvider>,
+	);
+	expect(JSON.parse(JSON.stringify(view.toJSON()))).toMatchObject({
+		children: [
+			{
+				children: [
+					{
+						children: [
+							expect.objectContaining({
+								children: expect.arrayContaining([
+									{
+										type: expect.any(String),
+										props: { name: "footer" },
+										children: [
+											expect.objectContaining({
+												props: {
+													text: "Een hint onder de lijst",
+													modifiers: [
+														{
+															$type: "foregroundStyle",
+															style: {
+																type: "color",
+																color: lightColors[SECTION_FOOTER_INK],
+															},
+														},
+													],
+												},
+											}),
+										],
+									},
+								]),
+							}),
+						],
+					},
+				],
+			},
+		],
 	});
 });

@@ -17,6 +17,10 @@
  * `InsetSection` beside it on every width (SwiftUI's own margin varies by
  * device).
  *
+ * Header and footer take themed inks (`SECTION_HEADER_INK`,
+ * `SECTION_FOOTER_INK`), not the system's `secondaryLabel`, which fails text
+ * contrast on light `bg`.
+ *
  * Above the default text size a row drops its line limits, so large text wraps
  * instead of ending in "…". From `STACK_FONT_SCALE` its value also goes under
  * the text.
@@ -64,6 +68,7 @@ import { Children, Fragment, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import {
 	metrics,
+	SECTION_FOOTER_INK,
 	SECTION_HEADER_INK,
 	useAppearance,
 	useTokens,
@@ -129,7 +134,13 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 								</Text>
 							) : undefined
 						}
-						footer={footer ? <Text>{footer}</Text> : undefined}
+						footer={
+							footer ? (
+								<Text modifiers={[foregroundStyle(tokens[SECTION_FOOTER_INK])]}>
+									{footer}
+								</Text>
+							) : undefined
+						}
 					>
 						{children}
 					</Section>
