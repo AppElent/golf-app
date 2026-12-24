@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before deciding which platform a feature ships on, adding or moving a web or phone route, or adding a shareable link.
-version: 1.1.0
+version: 1.2.0
 status: accepted
 date: 2026-11-14
 ---
@@ -78,11 +78,15 @@ through the same `deleteMyData` mutation, then the Clerk user.
 policy on appelent.nl, and the web's old `/privacy` and `/support` answer 301
 there. Support lives on appelent.nl too; the phone reports problems in-app through Sentry user feedback.
 
-**Share targets: none.** Sharing a round sends an image and text from the
-phone, not a link, and no web page is meant to be sent to someone. So Fairway
-claims no `https` path with iOS universal links or Android app links today. The
-first share link adds the `.well-known` files, `associatedDomains` and
-intent filters in one native build.
+**Share targets: live scoring.** Sharing a round sends an image and text from
+the phone, not a link. The first web page meant to be sent to someone is live
+scoring for competitions (APP-1731, amended 24 Dec 2026): the organiser runs
+the competition from the phone, and golfers and spectators without the app open
+`/live`, `/live/<code>` and `/live/<code>/score` from a code, a QR code or a
+link (`live-leaderboard`, `live-scoring`). Fairway still claims no `https` path
+with iOS universal links or Android app links, so these links open in the
+browser; opening them in the app (APP-124) adds the `.well-known` files,
+`associatedDomains` and intent filters in one native build.
 
 **One web client.** Expo web is not a deploy target. `apps/mobile` sets no
 `platforms`, so `expo config` still lists `web` by default. Removing it changes
