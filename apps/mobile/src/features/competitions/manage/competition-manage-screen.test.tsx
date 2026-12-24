@@ -43,6 +43,7 @@ jest.mock("convex/react", () => ({
 	},
 }));
 jest.mock("../../../monitoring/native-presentation", () => ({
+	...jest.requireActual("../../../monitoring/native-presentation"),
 	share: (...args: unknown[]) => mockState.share(...args),
 	showAlert: jest.fn(),
 }));

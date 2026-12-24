@@ -9,13 +9,15 @@
  * it (Foundry APP-216, APP-258). So the shake listener runs only while nothing
  * is presented: every sheet and modal holds a blocker for as long as it is
  * visible, and a shake during that time does nothing. Imperative native
- * presentations hold one through `native-presentation`.
+ * presentations hold one through `native-presentation`; a SwiftUI context
+ * menu holds one while its preview is on screen (`useShakeToReportHold`), and
+ * a Clerk sign-in holds one for its whole flow.
  *
  * Copied from Foundry (AppElent/workouts `src/observability/shake-to-report.ts`).
  */
 
 import * as Sentry from "@sentry/react-native";
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
 /** A sheet still animates out after it leaves state; shake waits for that. */
@@ -67,6 +69,25 @@ export function useShakeToReportBlocker(active: boolean) {
 		if (!active) return;
 		return holdShakeToReport();
 	}, [active]);
+}
+
+/**
+ * Pauses shake-to-report between `hold` and `release`, for a native
+ * presentation that only reports its own appearance, such as a SwiftUI context
+ * menu's preview (`onAppear` / `onDisappear`). Both are idempotent, and an
+ * unmount releases a hold that is still open.
+ */
+export function useShakeToReportHold() {
+	const releaseRef = useRef<(() => void) | null>(null);
+	const hold = useCallback(() => {
+		releaseRef.current ??= holdShakeToReport();
+	}, []);
+	const release = useCallback(() => {
+		releaseRef.current?.();
+		releaseRef.current = null;
+	}, []);
+	useEffect(() => release, [release]);
+	return { hold, release };
 }
 
 /** Native-stack presentations that cover the screen with a presented controller. */

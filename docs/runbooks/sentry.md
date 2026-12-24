@@ -75,7 +75,8 @@ Revisit if a surface's volume or alerting needs to diverge.
 | --- | --- | --- |
 | Errors | 100% | |
 | Transactions | 10% in `production`, 100% elsewhere | Browser navigation + Worker requests, static lifecycle so the redaction hooks run |
-| Replay, feedback, profiling, logs | Off | A replay or screenshot of a scorecard carries names. "Report a problem" exists on mobile only. |
+| Replay, profiling, logs | Off | A replay of a scorecard carries names. |
+| User feedback | Off on web, On on mobile | Mobile only: "Report a problem" and shaking the phone open Sentry's feedback form, with only a screenshot the golfer takes themselves; contact fields and query strings are stripped (`sanitizeFeedbackEvent`). See [Mobile](mobile.md). |
 
 Alerts and retention are configured in Sentry, not here.
 

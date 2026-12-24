@@ -9,6 +9,7 @@ import {
 	resetShakeToReportForTests,
 	startShakeToReport,
 	useShakeToReportBlocker,
+	useShakeToReportHold,
 } from "./shake-to-report";
 
 function Blocker({ active }: { active: boolean }) {
@@ -145,4 +146,40 @@ it("releases a hold once, however often release is called", () => {
 	second();
 	jest.advanceTimersByTime(DISMISS_SETTLE_MS);
 	expect(Sentry.enableFeedbackOnShake).toHaveBeenCalledTimes(2);
+});
+
+let handle: ReturnType<typeof useShakeToReportHold>;
+function Holder() {
+	handle = useShakeToReportHold();
+	return null;
+}
+
+describe("useShakeToReportHold", () => {
+	it("holds once however often it appears, and resumes after release", async () => {
+		startShakeToReport();
+		await render(<Holder />);
+		await act(() => {
+			handle.hold();
+			handle.hold();
+		});
+		expect(Sentry.disableFeedbackOnShake).toHaveBeenCalledTimes(1);
+		await act(() => {
+			handle.release();
+			handle.release();
+		});
+		await settle();
+		expect(Sentry.enableFeedbackOnShake).toHaveBeenCalledTimes(2);
+		// A second open holds again.
+		await act(() => handle.hold());
+		expect(Sentry.disableFeedbackOnShake).toHaveBeenCalledTimes(2);
+	});
+
+	it("releases a hold still open when the row unmounts", async () => {
+		startShakeToReport();
+		const view = await render(<Holder />);
+		await act(() => handle.hold());
+		await view.unmount();
+		await settle();
+		expect(Sentry.enableFeedbackOnShake).toHaveBeenCalledTimes(2);
+	});
 });
