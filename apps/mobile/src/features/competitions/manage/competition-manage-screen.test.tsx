@@ -209,6 +209,21 @@ it("keeps a correction when the organiser moves to another hole", async () => {
 	});
 });
 
+it("saves only the holes that were corrected", async () => {
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	await fireEvent.press(screen.getByLabelText("Hole 2"));
+	await fireEvent.press(screen.getByText("Save hole"));
+	const correct = mockState.mutation["competitions:correctHole"];
+	expect(correct).toHaveBeenCalledTimes(1);
+	expect(correct).toHaveBeenCalledWith({
+		flightId: "f1",
+		holeIndex: 0,
+		changes: [{ player: 1, result: 6 }],
+	});
+});
+
 it("deletes the competition only after the confirm", async () => {
 	await open();
 	mockState.confirm.mockResolvedValue(false);

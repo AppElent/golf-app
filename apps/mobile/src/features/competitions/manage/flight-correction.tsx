@@ -83,7 +83,7 @@ export function FlightCorrection({
 	async function save() {
 		setBusy(true);
 		const edits = new Map(stashed);
-		edits.set(holeIndex, { draft, touched });
+		if (touched.size > 0) edits.set(holeIndex, { draft, touched });
 		const left = new Map(stashed);
 		try {
 			for (const [index, edit] of edits) {

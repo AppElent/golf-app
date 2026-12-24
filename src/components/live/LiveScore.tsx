@@ -448,6 +448,7 @@ function Card({
 	// Moving to another hole sends what was changed here, so it is not lost.
 	// An untouched par is not: the scorer has not looked at that hole yet.
 	const goTo = (index: number) => {
+		if (index === holeIndex) return;
 		if (touched.size > 0)
 			void send(holeIndex, holeChanges(draft, touched, new Set()));
 		openHole(index);

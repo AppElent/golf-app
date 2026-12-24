@@ -413,6 +413,28 @@ it("sends a changed hole when the scorer moves to another one", async () => {
 	);
 });
 
+it("keeps editing when the scorer taps the hole they are on", async () => {
+	mocks.save.mockResolvedValue(null);
+	await open();
+	const anna = () =>
+		screen.getByRole("button", { name: "More strokes for Anna" });
+	await act(async () => fireEvent.click(anna()));
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: "Hole 2" })),
+	);
+	await act(async () => fireEvent.click(anna()));
+	expect(mocks.save).not.toHaveBeenCalled();
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /save and view/i })),
+	);
+	expect(mocks.save).toHaveBeenCalledWith(
+		expect.objectContaining({
+			holeIndex: 1,
+			changes: expect.arrayContaining([{ player: 0, result: 5 }]),
+		}),
+	);
+});
+
 it("names holes by the course's numbers", async () => {
 	mocks.competition = competition({
 		flights: [mocks.flight],
