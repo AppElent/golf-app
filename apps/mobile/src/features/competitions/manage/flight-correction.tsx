@@ -157,6 +157,7 @@ export function FlightCorrection({
 			<PrimaryButton
 				label={c.saveHole}
 				loading={busy || !latest}
+				disabled={touched.size === 0 && stashed.size === 0}
 				onPress={() => void save()}
 			/>
 		</View>

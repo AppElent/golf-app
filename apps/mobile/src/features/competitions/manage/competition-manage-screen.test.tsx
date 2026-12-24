@@ -224,6 +224,14 @@ it("saves only the holes that were corrected", async () => {
 	});
 });
 
+it("offers Save only once a hole was corrected", async () => {
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByText("Save hole"));
+	expect(mockState.mutation["competitions:correctHole"]).not.toHaveBeenCalled();
+	expect(screen.getByText("Save hole")).toBeTruthy();
+});
+
 it("deletes the competition only after the confirm", async () => {
 	await open();
 	mockState.confirm.mockResolvedValue(false);
