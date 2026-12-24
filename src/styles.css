@@ -44,6 +44,19 @@
 	--color-moss: #5a6a60;
 	/* stone: labels, hints, inactive tabs; 4.5:1 on the canvas, cards and bar */
 	--color-stone: #636e66;
+	/* score fills (themed): a hole result on the live leaderboard (APP-1731),
+	   the phone's scoring fills (DESIGN_SYSTEM.md). The on-* number on each
+	   keeps 4.5:1; par has no fill. */
+	--color-eagle-fill: #17683f;
+	--color-on-eagle-fill: #ffffff;
+	--color-birdie-fill: #b9e3c7;
+	--color-on-birdie-fill: #0c3a21;
+	--color-bogey-fill: #f9d6cf;
+	--color-on-bogey-fill: #6e1b12;
+	--color-double-fill: #ee8c7c;
+	--color-on-double-fill: #3f0a04;
+	--color-triple-fill: #b8302a;
+	--color-on-triple-fill: #ffffff;
 	/* type: body text in Hanken Grotesk, titles and numbers in Space Grotesk;
 	   both come from the font import above */
 	--font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -118,6 +131,16 @@
 		--color-stone: #919789;
 		--color-live-ink: #7fe0a6;
 		--color-flag-ink: #ffa48a;
+		--color-eagle-fill: #3fbf7a;
+		--color-on-eagle-fill: #03130a;
+		--color-birdie-fill: #1d5236;
+		--color-on-birdie-fill: #d6f4e2;
+		--color-bogey-fill: #5c2b26;
+		--color-on-bogey-fill: #ffd7cf;
+		--color-double-fill: #9c3a2d;
+		--color-on-double-fill: #ffffff;
+		--color-triple-fill: #e45a4b;
+		--color-on-triple-fill: #1a0402;
 	}
 }
 

@@ -355,6 +355,36 @@ export const FEATURES = defineFeatures([
 			"The web's public home: it points visitors to the phone app, and the retired round paths (/play, /card, /rounds/new, /progress) redirect to it (APP-235). The phone is the app.",
 		routes: { web: ["index"] },
 	},
+	// Live scoring for competitions (APP-1731). The organiser runs a
+	// competition from the phone; golfers without the app follow and score it
+	// on the web from a code, a QR code or a link.
+	{
+		id: "live-leaderboard",
+		kind: "share-target",
+		status: "exclusive",
+		platforms: ["web"],
+		reason: `A share target (${ADR}): opened from a code or QR code by golfers and spectators who may not have the app; the organiser sees the same board.`,
+		layout: "large-screen",
+		layoutReason:
+			"The board also runs on a clubhouse screen, where every hole of every player fits in one table.",
+		routes: { web: ["live.index", "live.$code.index"] },
+	},
+	{
+		id: "live-scoring",
+		kind: "share-target",
+		status: "exclusive",
+		platforms: ["web"],
+		reason: `A share target (${ADR}): one player per flight keeps the card in the browser from the competition's code, without an account or the app.`,
+		routes: { web: ["live.$code.score"] },
+	},
+	{
+		id: "competitions",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason: `Organisers create, share (QR code) and manage a competition in the app, like every round feature (${ADR}); the web shows only its public pages.`,
+		routes: { mobile: ["(app)/competitions/**"] },
+	},
 	{
 		id: "problem-report",
 		kind: "product",

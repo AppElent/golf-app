@@ -10,6 +10,7 @@
 		"./web-app": "./src/web-app.ts",
 		"./club-kind": "./src/club-kind.ts",
 		"./club-suggest": "./src/club-suggest.ts",
+		"./competition": "./src/competition.ts",
 		"./convex-failures": "./src/convex-failures.ts",
 		"./course-suggestion": "./src/course-suggestion.ts",
 		"./data-export": "./src/data-export.ts",

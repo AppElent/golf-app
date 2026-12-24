@@ -6,6 +6,7 @@
  * history, and the catalog sync's idempotence.
  */
 
+import type { HoleResult } from "@fairway/core/competition";
 import { collectExport, type DataExport } from "@fairway/core/data-export";
 import { roundDifferential, wouldBeFromHistory } from "@fairway/core/handicap";
 import { matchStanding } from "@fairway/core/match-play";
@@ -2660,6 +2661,15 @@ async function fillEveryTable(who: Who, course: Course, name: string) {
 		api.rounds.logPast,
 		pastRound(course, { notes: `${name}: windy` }),
 	);
+	const { code } = await who.mutation(
+		api.competitions.create,
+		competitionArgs(course, { name: `${name}'s cup` }),
+	);
+	await who.mutation(api.competitions.register, {
+		code,
+		startHoleIndex: 0,
+		players: [{ name, tee: 0 }],
+	});
 	return { roundId, copyId, pastId };
 }
 
@@ -2748,6 +2758,10 @@ describe("data export", () => {
 		}
 		// Idempotency receipts are bookkeeping, not the user's data.
 		expect(data.tables.mcpReceipts).toBeUndefined();
+		// A flight's write key never leaves Convex (APP-1731).
+		expect(data.tables.competitionFlights).toHaveLength(1);
+		expect(data.tables.competitionFlights[0]).not.toHaveProperty("key");
+		expect(data.tables.competitions[0]).not.toHaveProperty("ownerId");
 		// Two copies, one per page: the walk goes past the first page.
 		expect(data.tables.courses).toHaveLength(2);
 		expect(data.tables.rounds).toEqual(
@@ -2947,6 +2961,7 @@ describe("account portal", () => {
 				{ key: "courseCopies", count: 2, more: false },
 				{ key: "courseSuggestions", count: 2, more: false },
 				{ key: "suggestionPhotos", count: 1, more: false },
+				{ key: "competitions", count: 1, more: false },
 				{ key: "settings", count: 1, more: false },
 			],
 		});
@@ -4576,6 +4591,472 @@ describe("score save time", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+/** `competitions.create` args: 9 holes on the course's first tee, Stableford net. */
+function competitionArgs(
+	course: Course,
+	overrides: Partial<FunctionArgs<typeof api.competitions.create>> = {},
+): FunctionArgs<typeof api.competitions.create> {
+	return {
+		name: "Decembercup",
+		date: "2026-12-19",
+		courseId: course.course._id,
+		teeId: course.tees[0]._id,
+		holeRefs: course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : [])),
+		format: "stableford",
+		scoring: "net",
+		...overrides,
+	};
+}
+
+describe("competitions (APP-1731)", () => {
+	const codeOf = (e: unknown) => (e as ConvexError<{ code: string }>).data.code;
+	const refusal = (p: Promise<unknown>) => p.then(() => "ok", codeOf);
+
+	/** A hole change for every player, in order. */
+	const all = (...results: HoleResult[]) =>
+		results.map((result, player) => ({ player, result }));
+
+	async function withCompetition() {
+		const env = await setup();
+		const { competitionId, code } = await env.alice.mutation(
+			api.competitions.create,
+			competitionArgs(env.course),
+		);
+		const anon = env.t;
+		const flight = await anon.mutation(api.competitions.register, {
+			code,
+			startHoleIndex: 0,
+			players: [
+				{ name: "Anouk", handicapIndex: 8.4, tee: 0 },
+				{ name: "Joost", tee: 0 },
+			],
+		});
+		return { ...env, anon, competitionId, code, flight };
+	}
+
+	it("creates a code of 6 symbols without look-alikes", async () => {
+		const { code } = await withCompetition();
+		expect(code).toMatch(/^[2-9A-HJ-NP-Z]{6}$/);
+	});
+
+	it("serves the leaderboard to anyone, without ownerId or keys", async () => {
+		const { anon, code, flight } = await withCompetition();
+		const live = await anon.query(api.competitions.live, {
+			code: code.toLowerCase(),
+		});
+		expect(live?.flights).toHaveLength(1);
+		expect(live?.flights[0].players[0].playingHandicap).toEqual(
+			expect.any(Number),
+		);
+		const text = JSON.stringify(live);
+		expect(text).not.toContain("user_alice");
+		expect(text).not.toContain(flight.key);
+		expect(text).not.toContain('"key"');
+		expect(text).not.toContain("ownerId");
+		const mine = await anon.query(api.competitions.myFlight, {
+			code,
+			key: flight.key,
+		});
+		expect(JSON.stringify(mine)).not.toContain(flight.key);
+	});
+
+	it("answers an unknown and a deleted code the same", async () => {
+		const { anon, alice, code, competitionId, flight } =
+			await withCompetition();
+		expect(
+			await anon.query(api.competitions.live, { code: "ZZZZZZ" }),
+		).toBeNull();
+		expect(await anon.query(api.competitions.live, { code: "bad" })).toBeNull();
+		await alice.mutation(api.competitions.remove, { competitionId });
+		expect(await anon.query(api.competitions.live, { code })).toBeNull();
+		expect(
+			await refusal(
+				anon.mutation(api.competitions.saveHole, {
+					code,
+					key: flight.key,
+					holeIndex: 0,
+					changes: all(4, 5),
+				}),
+			),
+		).toBe("notFound");
+		expect(
+			await refusal(
+				anon.mutation(api.competitions.register, {
+					code: "ZZZZZZ",
+					startHoleIndex: 0,
+					players: [{ name: "X", tee: 0 }],
+				}),
+			),
+		).toBe("notFound");
+	});
+
+	it("lets the key's scorer set a hole, idempotently", async () => {
+		const { anon, code, flight } = await withCompetition();
+		const save = () =>
+			anon.mutation(api.competitions.saveHole, {
+				code,
+				key: flight.key,
+				holeIndex: 2,
+				changes: all(5, "nr"),
+			});
+		await save();
+		await save();
+		const mine = await anon.query(api.competitions.myFlight, {
+			code,
+			key: flight.key,
+		});
+		expect(mine?.players.map((p) => p.results[2])).toEqual([5, "nr"]);
+		expect(mine?.players[0].results.filter((r) => r !== null)).toHaveLength(1);
+	});
+
+	it("refuses a wrong key, another flight's key in another competition, and bad results", async () => {
+		const { anon, alice, course, code, flight } = await withCompetition();
+		const other = await alice.mutation(
+			api.competitions.create,
+			competitionArgs(course, { name: "Other" }),
+		);
+		const save = (
+			args: Partial<FunctionArgs<typeof api.competitions.saveHole>>,
+		) =>
+			refusal(
+				anon.mutation(api.competitions.saveHole, {
+					code,
+					key: flight.key,
+					holeIndex: 0,
+					changes: all(4, 4),
+					...args,
+				}),
+			);
+		expect(await save({ key: "0".repeat(32) })).toBe("wrongKey");
+		expect(await save({ key: "nope" })).toBe("wrongKey");
+		expect(await save({ code: other.code })).toBe("wrongKey");
+		expect(await save({ changes: [{ player: 2, result: 4 }] })).toBe("invalid");
+		expect(await save({ changes: all(0, 4) })).toBe("invalid");
+		expect(await save({ holeIndex: 9 })).toBe("invalid");
+		expect(
+			await anon.query(api.competitions.myFlight, {
+				code: other.code,
+				key: flight.key,
+			}),
+		).toBeNull();
+	});
+
+	it("refuses sign-up when closed, full or finished; scores when finished", async () => {
+		const { anon, alice, code, competitionId, flight } =
+			await withCompetition();
+		const register = () =>
+			refusal(
+				anon.mutation(api.competitions.register, {
+					code,
+					startHoleIndex: 0,
+					players: [{ name: "Iris", tee: 0 }],
+				}),
+			);
+		await alice.mutation(api.competitions.setSignup, {
+			competitionId,
+			open: false,
+		});
+		expect(await register()).toBe("signupClosed");
+		await alice.mutation(api.competitions.setSignup, {
+			competitionId,
+			open: true,
+		});
+		for (let i = 1; i < 36; i++) expect(await register()).toBe("ok");
+		expect(await register()).toBe("full");
+
+		await alice.mutation(api.competitions.setFinished, {
+			competitionId,
+			finished: true,
+		});
+		expect(await register()).toBe("finished");
+		const save = () =>
+			refusal(
+				anon.mutation(api.competitions.saveHole, {
+					code,
+					key: flight.key,
+					holeIndex: 0,
+					changes: all(4, 4),
+				}),
+			);
+		expect(await save()).toBe("finished");
+		expect((await anon.query(api.competitions.live, { code }))?.finished).toBe(
+			true,
+		);
+		await alice.mutation(api.competitions.setFinished, {
+			competitionId,
+			finished: false,
+		});
+		expect(await save()).toBe("ok");
+	});
+
+	it("checks a flight's players and start hole", async () => {
+		const { anon, code } = await withCompetition();
+		const register = (
+			args: Partial<FunctionArgs<typeof api.competitions.register>>,
+		) =>
+			refusal(
+				anon.mutation(api.competitions.register, {
+					code,
+					startHoleIndex: 0,
+					players: [{ name: "A", tee: 0 }],
+					...args,
+				}),
+			);
+		expect(await register({ players: [] })).toBe("invalid");
+		expect(
+			await register({
+				players: Array.from({ length: 5 }, () => ({ name: "A", tee: 0 })),
+			}),
+		).toBe("invalid");
+		expect(await register({ players: [{ name: "  ", tee: 0 }] })).toBe(
+			"invalid",
+		);
+		expect(await register({ players: [{ name: "A", tee: 99 }] })).toBe(
+			"invalid",
+		);
+		expect(
+			await register({ players: [{ name: "A", tee: 0, handicapIndex: 60 }] }),
+		).toBe("invalid");
+		expect(await register({ startHoleIndex: 9 })).toBe("invalid");
+		expect(await register({ startHoleIndex: 8 })).toBe("ok");
+	});
+
+	it("keeps another user's competition away from them", async () => {
+		const { bob, competitionId, alice } = await withCompetition();
+		const detail = await alice.query(api.competitions.get, { competitionId });
+		const flightId = detail?.flights[0]._id as Id<"competitionFlights">;
+		expect(await bob.query(api.competitions.get, { competitionId })).toBeNull();
+		expect(await bob.query(api.competitions.mine, {})).toEqual([]);
+		for (const call of [
+			bob.mutation(api.competitions.setSignup, { competitionId, open: false }),
+			bob.mutation(api.competitions.setFinished, {
+				competitionId,
+				finished: true,
+			}),
+			bob.mutation(api.competitions.remove, { competitionId }),
+			bob.mutation(api.competitions.removeFlight, { flightId }),
+			bob.mutation(api.competitions.flightKey, { flightId }),
+			bob.mutation(api.competitions.correctHole, {
+				flightId,
+				holeIndex: 0,
+				changes: all(4, 4),
+			}),
+		]) {
+			expect(await refusal(call)).toBe("notFound");
+		}
+	});
+
+	it("applies a late scorer save to the flight as it is now", async () => {
+		const { alice, anon, code, competitionId, flight } =
+			await withCompetition();
+		const detail = await alice.query(api.competitions.get, { competitionId });
+		const flightId = detail?.flights[0]._id as Id<"competitionFlights">;
+		await anon.mutation(api.competitions.saveHole, {
+			code,
+			key: flight.key,
+			holeIndex: 0,
+			changes: all(4, 5),
+		});
+		// The organiser sets Bas to "not played" and enters hole 2 for him.
+		await alice.mutation(api.competitions.correctHole, {
+			flightId,
+			holeIndex: 0,
+			changes: [{ player: 1, result: null }],
+		});
+		await alice.mutation(api.competitions.correctHole, {
+			flightId,
+			holeIndex: 1,
+			changes: [{ player: 1, result: 6 }],
+		});
+		// The scorer's offline saves arrive late: Anna changed on hole 1,
+		// par only accepted on hole 2.
+		await anon.mutation(api.competitions.saveHole, {
+			code,
+			key: flight.key,
+			holeIndex: 0,
+			changes: [{ player: 0, result: 3 }],
+		});
+		await anon.mutation(api.competitions.saveHole, {
+			code,
+			key: flight.key,
+			holeIndex: 1,
+			changes: [
+				{ player: 0, result: 4, ifEmpty: true },
+				{ player: 1, result: 4, ifEmpty: true },
+			],
+		});
+		const live = await anon.query(api.competitions.live, { code });
+		expect(live?.flights[0].players.map((p) => p.results.slice(0, 2))).toEqual([
+			[3, 4],
+			[null, 6],
+		]);
+	});
+
+	it("lets the organiser correct, resend, remove a flight and delete", async () => {
+		const { alice, anon, t, code, competitionId, flight } =
+			await withCompetition();
+		const detail = await alice.query(api.competitions.get, { competitionId });
+		expect(JSON.stringify(detail)).not.toContain(flight.key);
+		const flightId = detail?.flights[0]._id as Id<"competitionFlights">;
+		await alice.mutation(api.competitions.correctHole, {
+			flightId,
+			holeIndex: 0,
+			changes: all(3, 6),
+		});
+		expect(await alice.mutation(api.competitions.flightKey, { flightId })).toBe(
+			flight.key,
+		);
+		expect(
+			(await anon.query(api.competitions.live, { code }))?.flights[0].players[0]
+				.results[0],
+		).toBe(3);
+		await alice.mutation(api.competitions.removeFlight, { flightId });
+		expect(
+			await refusal(
+				anon.mutation(api.competitions.saveHole, {
+					code,
+					key: flight.key,
+					holeIndex: 0,
+					changes: all(4, 4),
+				}),
+			),
+		).toBe("wrongKey");
+		await alice.mutation(api.competitions.remove, { competitionId });
+		const left = await t.run(async (ctx) => ({
+			competitions: await ctx.db.query("competitions").collect(),
+			flights: await ctx.db.query("competitionFlights").collect(),
+		}));
+		expect(left).toEqual({ competitions: [], flights: [] });
+	});
+
+	it("copies the course at creation and refuses what cannot be played", async () => {
+		const { alice, bob, course, competitionId } = await withCompetition();
+		const detail = await alice.query(api.competitions.get, { competitionId });
+		expect(detail?.holes).toHaveLength(9);
+		expect(detail?.tees[0].name).toBe(course.tees[0].name);
+		expect(
+			await refusal(
+				alice.mutation(
+					api.competitions.create,
+					competitionArgs(course, { name: " " }),
+				),
+			),
+		).toBe("invalid");
+		expect(
+			await refusal(
+				alice.mutation(
+					api.competitions.create,
+					competitionArgs(course, { date: "19-12-2026" }),
+				),
+			),
+		).toBe("invalid");
+		expect(
+			await refusal(
+				alice.mutation(
+					api.competitions.create,
+					competitionArgs(course, { holeRefs: ["nope"] }),
+				),
+			),
+		).toBe("invalid");
+		// Bob cannot use Alice's private copy.
+		const copyId = await alice.mutation(api.courses.fork, {
+			courseId: course.course._id,
+		});
+		const copy = await alice.query(api.courses.get, { courseId: copyId });
+		expect(
+			await refusal(
+				bob.mutation(
+					api.competitions.create,
+					competitionArgs(course, {
+						courseId: copyId,
+						teeId: copy?.tees[0]._id as Id<"tees">,
+					}),
+				),
+			),
+		).toBe("notFound");
+	});
+
+	it("needs a session to organise and refuses connected apps any write", async () => {
+		const { t, course, competitionId } = await withCompetition();
+		await expect(
+			t.mutation(api.competitions.create, competitionArgs(course)),
+		).rejects.toThrow("Not signed in.");
+		const app = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "fairway:read fairway:write",
+		});
+		expect(await app.query(api.competitions.mine, {})).toHaveLength(1);
+		expect(
+			await refusal(
+				app.mutation(api.competitions.setFinished, {
+					competitionId,
+					finished: true,
+				}),
+			),
+		).toBe("readOnly");
+		const detail = await app.query(api.competitions.get, { competitionId });
+		expect(
+			await refusal(
+				app.mutation(api.competitions.flightKey, {
+					flightId: detail?.flights[0]._id as Id<"competitionFlights">,
+				}),
+			),
+		).toBe("readOnly");
+	});
+
+	it("keeps the public writes for browsers: connected apps are refused, sessions are not", async () => {
+		const { t, alice, code, flight } = await withCompetition();
+		for (const scope of ["fairway:read", "fairway:read fairway:write"]) {
+			const app = t.withIdentity({
+				...ALICE,
+				client_id: "client_claude",
+				scope,
+			});
+			expect(
+				await refusal(
+					app.mutation(api.competitions.register, {
+						code,
+						startHoleIndex: 0,
+						players: [{ name: "Bot", tee: 0 }],
+					}),
+				),
+			).toBe("readOnly");
+			expect(
+				await refusal(
+					app.mutation(api.competitions.saveHole, {
+						code,
+						key: flight.key,
+						holeIndex: 0,
+						changes: all(4, 5),
+					}),
+				),
+			).toBe("readOnly");
+		}
+		expect(
+			await refusal(
+				alice.mutation(api.competitions.register, {
+					code,
+					startHoleIndex: 0,
+					players: [{ name: "Alice", tee: 0 }],
+				}),
+			),
+		).toBe("ok");
+	});
+
+	it("refuses a date that is not a real day", async () => {
+		const { alice, course } = await withCompetition();
+		expect(
+			await refusal(
+				alice.mutation(
+					api.competitions.create,
+					competitionArgs(course, { date: "2026-02-31" }),
+				),
+			),
+		).toBe("invalid");
 	});
 });
 

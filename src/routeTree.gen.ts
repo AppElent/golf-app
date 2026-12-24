@@ -14,7 +14,10 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as WhatsNewRouteImport } from './routes/whats-new'
 import { Route as CoursesIndexRouteImport } from './routes/courses.index'
 import { Route as CoursesNewRouteImport } from './routes/courses.new'
+import { Route as LiveIndexRouteImport } from './routes/live.index'
 import { Route as CoursesCourseIdEditRouteImport } from './routes/courses.$courseId.edit'
+import { Route as LiveCodeIndexRouteImport } from './routes/live.$code.index'
+import { Route as LiveCodeScoreRouteImport } from './routes/live.$code.score'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,9 +44,24 @@ const CoursesNewRoute = CoursesNewRouteImport.update({
   path: '/courses/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LiveIndexRoute = LiveIndexRouteImport.update({
+  id: '/live/',
+  path: '/live/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CoursesCourseIdEditRoute = CoursesCourseIdEditRouteImport.update({
   id: '/courses/$courseId/edit',
   path: '/courses/$courseId/edit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LiveCodeIndexRoute = LiveCodeIndexRouteImport.update({
+  id: '/live/$code/',
+  path: '/live/$code/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LiveCodeScoreRoute = LiveCodeScoreRouteImport.update({
+  id: '/live/$code/score',
+  path: '/live/$code/score',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -53,7 +71,10 @@ export interface FileRoutesByFullPath {
   '/whats-new': typeof WhatsNewRoute
   '/courses/new': typeof CoursesNewRoute
   '/courses/': typeof CoursesIndexRoute
+  '/live/': typeof LiveIndexRoute
   '/courses/$courseId/edit': typeof CoursesCourseIdEditRoute
+  '/live/$code/score': typeof LiveCodeScoreRoute
+  '/live/$code/': typeof LiveCodeIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -61,7 +82,10 @@ export interface FileRoutesByTo {
   '/whats-new': typeof WhatsNewRoute
   '/courses/new': typeof CoursesNewRoute
   '/courses': typeof CoursesIndexRoute
+  '/live': typeof LiveIndexRoute
   '/courses/$courseId/edit': typeof CoursesCourseIdEditRoute
+  '/live/$code/score': typeof LiveCodeScoreRoute
+  '/live/$code': typeof LiveCodeIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -70,7 +94,10 @@ export interface FileRoutesById {
   '/whats-new': typeof WhatsNewRoute
   '/courses/new': typeof CoursesNewRoute
   '/courses/': typeof CoursesIndexRoute
+  '/live/': typeof LiveIndexRoute
   '/courses/$courseId/edit': typeof CoursesCourseIdEditRoute
+  '/live/$code/score': typeof LiveCodeScoreRoute
+  '/live/$code/': typeof LiveCodeIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -80,7 +107,10 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/courses/new'
     | '/courses/'
+    | '/live/'
     | '/courses/$courseId/edit'
+    | '/live/$code/score'
+    | '/live/$code/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -88,7 +118,10 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/courses/new'
     | '/courses'
+    | '/live'
     | '/courses/$courseId/edit'
+    | '/live/$code/score'
+    | '/live/$code'
   id:
     | '__root__'
     | '/'
@@ -96,7 +129,10 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/courses/new'
     | '/courses/'
+    | '/live/'
     | '/courses/$courseId/edit'
+    | '/live/$code/score'
+    | '/live/$code/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -105,7 +141,10 @@ export interface RootRouteChildren {
   WhatsNewRoute: typeof WhatsNewRoute
   CoursesNewRoute: typeof CoursesNewRoute
   CoursesIndexRoute: typeof CoursesIndexRoute
+  LiveIndexRoute: typeof LiveIndexRoute
   CoursesCourseIdEditRoute: typeof CoursesCourseIdEditRoute
+  LiveCodeScoreRoute: typeof LiveCodeScoreRoute
+  LiveCodeIndexRoute: typeof LiveCodeIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -145,11 +184,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CoursesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/live/': {
+      id: '/live/'
+      path: '/live'
+      fullPath: '/live/'
+      preLoaderRoute: typeof LiveIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/courses/$courseId/edit': {
       id: '/courses/$courseId/edit'
       path: '/courses/$courseId/edit'
       fullPath: '/courses/$courseId/edit'
       preLoaderRoute: typeof CoursesCourseIdEditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/live/$code/': {
+      id: '/live/$code/'
+      path: '/live/$code'
+      fullPath: '/live/$code/'
+      preLoaderRoute: typeof LiveCodeIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/live/$code/score': {
+      id: '/live/$code/score'
+      path: '/live/$code/score'
+      fullPath: '/live/$code/score'
+      preLoaderRoute: typeof LiveCodeScoreRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -161,8 +221,20 @@ const rootRouteChildren: RootRouteChildren = {
   WhatsNewRoute: WhatsNewRoute,
   CoursesNewRoute: CoursesNewRoute,
   CoursesIndexRoute: CoursesIndexRoute,
+  LiveIndexRoute: LiveIndexRoute,
   CoursesCourseIdEditRoute: CoursesCourseIdEditRoute,
+  LiveCodeScoreRoute: LiveCodeScoreRoute,
+  LiveCodeIndexRoute: LiveCodeIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}

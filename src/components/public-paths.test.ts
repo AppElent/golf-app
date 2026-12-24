@@ -7,6 +7,15 @@ describe("isPublicPath", () => {
 		expect(isPublicPath("//")).toBe(true);
 	});
 
+	it("opens live scoring and every page below it (APP-1731)", () => {
+		expect(isPublicPath("/live")).toBe(true);
+		expect(isPublicPath("/live/")).toBe(true);
+		expect(isPublicPath("/live/K7M4QP")).toBe(true);
+		expect(isPublicPath("/live/K7M4QP/score")).toBe(true);
+		expect(isPublicPath("/lively")).toBe(false);
+		expect(isPublicPath("/courses/live")).toBe(false);
+	});
+
 	it("keeps every other page behind sign-in", () => {
 		expect(isPublicPath("/profile")).toBe(false);
 		expect(isPublicPath("/courses")).toBe(false);

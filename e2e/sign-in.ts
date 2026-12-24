@@ -22,6 +22,18 @@ export async function signIn(page: Page) {
 	// "/" is public since APP-235; a protected path shows the sign-in card.
 	await page.goto("/profile");
 	await page.getByLabel(/email address/i).fill(email);
+	// Clerk can show the code field before its request to send the code has
+	// answered; a code typed then is refused ("You need to send a verification
+	// code before attempting to verify"). Watch for that answer from the start.
+	const emailCodeSent = page
+		.waitForResponse(
+			(res) =>
+				res.url().includes("/prepare_first_factor") &&
+				(res.request().postData() ?? "").includes("strategy=email_code") &&
+				res.ok(),
+			{ timeout: 15_000 },
+		)
+		.catch(() => null);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
 	if (password) {
 		await page.getByLabel(/^password/i).fill(password);
@@ -33,7 +45,8 @@ export async function signIn(page: Page) {
 		});
 		// Clerk can show the method link alongside an already prepared code field.
 		await code.or(anotherMethod).first().waitFor();
-		if (!(await code.isVisible())) {
+		if (await code.isVisible()) await emailCodeSent;
+		else {
 			await anotherMethod.click();
 			// When switching from an email link, wait for Clerk to prepare the code.
 			await Promise.all([

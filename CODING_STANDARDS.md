@@ -172,4 +172,7 @@ Project facts (identity, env, builds): [mobile runbook](docs/runbooks/mobile.md)
     (APP-399); a call without it, from installed apps that predate it, still
     deletes everything in one transaction.
   - [i18n](docs/standards/i18n.md): the web app hardcodes English; only
-    `apps/mobile` has a catalog.
+    `apps/mobile` has a catalog. Exception: the public live scoring pages
+    (`/live`, APP-1731) follow the browser's language, Dutch or English, from
+    their own dictionary (`src/components/live/messages.ts`), because golfers
+    without the app open them from a link.

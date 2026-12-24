@@ -36,11 +36,13 @@ const routeFiles = fs
 	});
 
 describe("large-screen routes", () => {
-	it("are the course authoring routes from features.ts", () => {
+	it("are course authoring and the live leaderboard, from features.ts", () => {
 		expect([...LARGE_SCREEN_ROUTE_FILES].sort()).toEqual([
 			"courses.$courseId.edit",
 			"courses.index",
 			"courses.new",
+			"live.$code.index",
+			"live.index",
 		]);
 	});
 
@@ -79,6 +81,8 @@ describe("large-screen routes", () => {
 			"/courses/",
 			"/courses/$courseId/edit",
 			"/courses/new",
+			"/live/",
+			"/live/$code/",
 		]);
 		expect(isLargeScreenRoute("__root__")).toBe(false);
 	});

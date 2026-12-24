@@ -129,6 +129,12 @@ export function ProfileScreen() {
 					onPress={() => router.push("/profile/clubs")}
 				/>
 				<InsetRow
+					leading={{ symbol: "trophy" }}
+					title={t.competitions.profileRow}
+					chevron
+					onPress={() => router.push("/competitions")}
+				/>
+				<InsetRow
 					leading={{ symbol: "location.viewfinder" }}
 					title={t.simulator.title}
 					chevron

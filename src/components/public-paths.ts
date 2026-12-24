@@ -6,7 +6,16 @@
  */
 export const PUBLIC_PATHS = ["/"] as const;
 
+/**
+ * Sections anyone can open, with every page below them: `/live` is live
+ * scoring for competitions (APP-1731), joined with a code.
+ */
+export const PUBLIC_SECTIONS = ["/live"] as const;
+
 export function isPublicPath(pathname: string): boolean {
 	const path = pathname.replace(/\/+$/, "") || "/";
-	return (PUBLIC_PATHS as readonly string[]).includes(path);
+	return (
+		(PUBLIC_PATHS as readonly string[]).includes(path) ||
+		PUBLIC_SECTIONS.some((s) => path === s || path.startsWith(`${s}/`))
+	);
 }
