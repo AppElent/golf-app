@@ -34,8 +34,11 @@
  * `FOREGROUND_GRACE_MS` to come up on its own, a socket still down while
  * Clerk answers is woken: auth is set again with the first, cached token
  * request answered empty, so Convex fetches a fresh one the way that
- * restarts a stopped socket (and only resumes one that is not). It checks
- * again every `RETRY_MS` while the app stays in front with the socket down.
+ * restarts a stopped socket (and only resumes one that is not). It probes
+ * Clerk past its cache, never while Convex has a token request out (setting
+ * auth then would drop that one too), and only for the session it probed
+ * for. It checks again every `RETRY_MS` while the app stays in front with
+ * the socket down.
  */
 import { useAuth } from "@clerk/expo";
 import {
@@ -80,12 +83,16 @@ function bump() {
 	for (const listener of listeners) listener();
 }
 
-// The next cached token request answers empty: see the wake above.
-let skipCachedOnce = false;
+// The Clerk session whose next cached token request answers empty: see the
+// wake above. Another session's request never consumes it.
+let skipCachedFor: string | null = null;
+// Token requests Convex has out: a wake waits for them, since setting auth
+// during one drops it before it restarts the socket.
+let inFlight = 0;
 
 /** Sets auth again so that Convex restarts a stopped socket. */
-function wake() {
-	skipCachedOnce = true;
+function wake(sessionId: string) {
+	skipCachedFor = sessionId;
 	bump();
 }
 
@@ -189,15 +196,19 @@ export function useAuthWithReauth(): Auth {
 	const latest = useRef(auth);
 	latest.current = auth;
 	const getToken = useCallback<Auth["getToken"]>((options) => {
-		if (skipCachedOnce && !options?.skipCache) {
-			skipCachedOnce = false;
-			return Promise.resolve(null);
+		if (skipCachedFor !== null) {
+			const mine = skipCachedFor === latest.current.sessionId;
+			if (!mine || !options?.skipCache) skipCachedFor = null;
+			if (mine && !options?.skipCache) return Promise.resolve(null);
 		}
+		inFlight += 1;
 		return waitingGetToken(() => ({
 			getToken: latest.current.getToken,
 			isSignedIn: latest.current.isSignedIn,
 			connected: socketUp(),
-		}))(options);
+		}))(options).finally(() => {
+			inFlight -= 1;
+		});
 	}, []);
 	const current = useSyncExternalStore(subscribe, () => epoch);
 	const sessionId =
@@ -267,11 +278,24 @@ export function WakeOnForeground() {
 		let stopped = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const check = async () => {
-			if (latest.current.isSignedIn && !socketUp()) {
-				// Clerk answers: there is a network, so the socket should be up.
-				const tried = await attempt(latest.current.getToken, undefined);
+			const sessionId = latest.current.sessionId;
+			if (
+				latest.current.isSignedIn &&
+				sessionId &&
+				!socketUp() &&
+				inFlight === 0
+			) {
+				// Clerk answers from the network: so the socket should be up.
+				const tried = await attempt(latest.current.getToken, {
+					skipCache: true,
+				});
 				if (stopped) return;
-				if ("token" in tried && !socketUp()) wake();
+				// Still the session it probed for, and Convex not fetching.
+				const same =
+					latest.current.isSignedIn && latest.current.sessionId === sessionId;
+				if ("token" in tried && same && !socketUp() && inFlight === 0) {
+					wake(sessionId);
+				}
 			}
 			if (!stopped && !socketUp()) timer = setTimeout(check, RETRY_MS);
 		};

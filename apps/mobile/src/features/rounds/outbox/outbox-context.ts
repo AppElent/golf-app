@@ -46,6 +46,11 @@ export type OutboxApi = {
 	 * replay. False when the replay settled it first.
 	 */
 	settle: (id: string, result: SendResult) => boolean;
+	/** Tells holes that kept another device's value, as the replay does. */
+	tellConflicts: (
+		roundId: string,
+		conflicts: ReadonlyArray<{ holeIndex: number; playerIndex: number }>,
+	) => void;
 };
 
 export const OutboxContext = createContext<OutboxApi | null>(null);

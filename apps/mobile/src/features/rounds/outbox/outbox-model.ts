@@ -198,32 +198,35 @@ const rowKey = (holeIndex: number, playerIndex: number) =>
 	`${holeIndex}:${playerIndex}`;
 
 /**
- * Per row, the position in `mine` of the queued save the server already
- * stored (its answer lost): the row names it as its last write. That save
- * and the ones before it for the row are in the server's row already, so
- * they are not laid over it again (APP-2146).
+ * The position in `mine` of the last queued save the server already stored
+ * (its answer lost): a score row names it as its last write. The outbox
+ * sends in order, so it and every entry before it are in the server's answer
+ * already, scores and hole moves alike, and are not laid over it again
+ * (APP-2146). -1 when none is.
  */
-function storedAlready(
+function storedThrough(
 	scores: ActiveRound["scores"],
 	mine: readonly OutboxEntry[],
-): Map<string, number> {
+): number {
 	const last = new Map<string, string>();
 	for (const row of scores) {
 		if (row.operationId !== undefined) {
 			last.set(rowKey(row.holeIndex, row.playerIndex), row.operationId);
 		}
 	}
-	const stored = new Map<string, number>();
-	if (last.size === 0) return stored;
+	let through = -1;
+	if (last.size === 0) return through;
 	mine.forEach((entry, position) => {
 		if (entry.kind !== "saveHole") return;
 		const id = operationId(entry);
-		for (const { playerIndex } of entry.args.scores) {
-			const key = rowKey(entry.args.holeIndex, playerIndex);
-			if (last.get(key) === id) stored.set(key, position);
+		const { holeIndex, scores: updates } = entry.args;
+		if (
+			updates.some((u) => last.get(rowKey(holeIndex, u.playerIndex)) === id)
+		) {
+			through = position;
 		}
 	});
-	return stored;
+	return through;
 }
 
 /**
@@ -240,15 +243,14 @@ export function withOutbox(
 	let scores = active.scores;
 	let currentHoleIndex = active.round.currentHoleIndex;
 	let finishWaiting = false;
-	const stored = storedAlready(scores, mine);
+	const stored = storedThrough(scores, mine);
 	for (const [position, entry] of mine.entries()) {
+		if (position <= stored) continue;
 		if (entry.kind === "saveHole") {
 			const { holeIndex, scores: updates, advanceTo } = entry.args;
 			const par = active.holes[holeIndex]?.par;
 			if (par === undefined) continue;
 			for (const update of updates) {
-				const done = stored.get(rowKey(holeIndex, update.playerIndex));
-				if (done !== undefined && position <= done) continue;
 				const index = scores.findIndex(
 					(row) =>
 						row.holeIndex === holeIndex &&

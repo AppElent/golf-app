@@ -93,6 +93,8 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		parent: "rounds",
 		index: "by_round",
 		field: "roundId",
+		// The outbox's last write on the row is bookkeeping (APP-2146).
+		exportRow: ({ operationId: _op, ...rest }) => rest,
 	},
 	shots: { kind: "owned", index: "by_user", field: "userId", pageSize: 500 },
 	// Before the suggestions that attach them (APP-2064). The file goes with

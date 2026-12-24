@@ -81,7 +81,10 @@ Project decisions below select implementations and explain deviations from share
   `operationId` of the outbox save that last wrote it (any other write
   clears it, APP-2146): a save read over a queued one names it
   (`readOperationId`), so a queued save that lost makes it a conflict too,
-  and the overlay never counts a save the row shows stored again. Writes go through
+  and the overlay never lays a save the row shows stored, nor anything
+  queued before it, over the round again; the export leaves it out. A hole
+  save the disk would not hold goes live with its revision all the same,
+  its conflict told like the replay's. Writes go through
   `useRoundWrites`: the outbox admits each one at the moment of the write,
   live when the socket is up, Convex is signed in and nothing waits, else
   queued; a simulated round always live. A club picked for a queued mark
@@ -99,8 +102,9 @@ Project decisions below select implementations and explain deviations from share
   screens while the socket is down, writes (the Watch's too, on the round
   last read unless its finish waits) queue, and `reauth.tsx` signs Convex in again on a timer once
   the socket is back. Back in the foreground, a socket still down
-  while Clerk answers is woken (Convex can leave it stopped when auth is set
-  during a pending reauth, APP-2146), and during a lapse the active round
+  while Clerk answers past its cache is woken, never while Convex has a
+  token request out and only for the session probed (Convex can leave it
+  stopped when auth is set during a pending reauth, APP-2146), and during a lapse the active round
   holds its last signed-in answer instead of Convex's `null`. Keep it one
   list: no local database or schema (Eric: "zo best effort mogelijk").
 - **Convex query caching: `last-known`** (Layers 1 and 2), adopted for

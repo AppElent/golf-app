@@ -389,6 +389,11 @@ export function OutboxProvider({
 				reportOutcome(notices, entry, result);
 				return true;
 			},
+			tellConflicts: (roundId, conflicts) =>
+				tell(
+					conflicts.map((c) => ({ roundId, ...c })),
+					false,
+				),
 		}),
 		[
 			all,
@@ -402,6 +407,7 @@ export function OutboxProvider({
 			settle,
 			synced,
 			t,
+			tell,
 			toast,
 		],
 	);

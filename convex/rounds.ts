@@ -738,9 +738,15 @@ async function writeHole(
 	operationId?: string,
 ): Promise<ScoreConflict[]> {
 	const seen = new Set<number>();
-	for (const { playerIndex } of scores) {
+	for (const { playerIndex, readOperationId } of scores) {
 		if (seen.has(playerIndex)) throw new Error("Duplicate playerIndex.");
 		seen.add(playerIndex);
+		if (readOperationId !== undefined && readOperationId.length > 200) {
+			throw new ConvexError({
+				code: "invalid",
+				message: "readOperationId must be at most 200 characters.",
+			});
+		}
 	}
 	if (advanceTo !== undefined) assertHoleOfRound(round, advanceTo);
 	const conflicts: ScoreConflict[] = [];

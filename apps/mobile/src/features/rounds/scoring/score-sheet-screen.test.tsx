@@ -173,6 +173,7 @@ it("saves a draft with the revision its row had when the edit began (APP-1244)",
 		admit: jest.fn((_entry: unknown) => ({ live: false, id: "q1" })),
 		release: jest.fn(),
 		pickClub: jest.fn((): "pending" | string | null => "pending"),
+		tellConflicts: jest.fn(),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
 	const withOutbox = () => (
@@ -504,6 +505,7 @@ it("saves a draft begun over a queued save naming that save, so its conflict win
 		admit: jest.fn((_entry: unknown) => ({ live: false, id: "q2" })),
 		release: jest.fn(),
 		pickClub: jest.fn((): "pending" | string | null => "pending"),
+		tellConflicts: jest.fn(),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
 	const withOutbox = () => (

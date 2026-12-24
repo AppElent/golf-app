@@ -5179,6 +5179,36 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 		expect(row?.operationId).toBeUndefined();
 	});
 
+	it("leaves the row's operationId out of the data export (APP-2146)", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [score(5, 0)],
+			operationId: "phone:op1",
+		});
+		const data = await collectExport((step) =>
+			alice.query(api.account.exportPage, { step }),
+		);
+		const [row] = data.tables.holeScores as Record<string, unknown>[];
+		expect(row).toMatchObject({ strokes: 5, revision: 1 });
+		expect(row).not.toHaveProperty("operationId");
+	});
+
+	it("refuses a readOperationId longer than an operation id may be", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await expect(
+			alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [{ ...score(5, 0), readOperationId: "x".repeat(201) }],
+				operationId: "phone:op1",
+			}),
+		).rejects.toThrow("200");
+	});
+
 	it("refuses a revision read over a queued save that another write replaced (APP-2146)", async () => {
 		const { t, alice, course } = await setup();
 		const roundId = await startRound(alice, course);

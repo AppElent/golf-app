@@ -230,6 +230,7 @@ describe("WatchRoundBridge", () => {
 			admit,
 			release: jest.fn(),
 			pickClub: jest.fn((): "pending" | string | null => "pending"),
+			tellConflicts: jest.fn(),
 			settle: jest.fn(() => true),
 		} satisfies OutboxApi;
 		jest.mocked(useActiveRound).mockReturnValue(round);
@@ -267,6 +268,7 @@ describe("WatchRoundBridge", () => {
 			admit,
 			release: jest.fn(),
 			pickClub: jest.fn((): "pending" | string | null => "pending"),
+			tellConflicts: jest.fn(),
 			settle: jest.fn(() => true),
 		} satisfies OutboxApi;
 		const tree = () => (
@@ -301,6 +303,7 @@ describe("WatchRoundBridge", () => {
 			admit,
 			release: jest.fn(),
 			pickClub: jest.fn((): "pending" | string | null => "pending"),
+			tellConflicts: jest.fn(),
 			settle: jest.fn(() => true),
 		} satisfies OutboxApi;
 		const tree = () => (

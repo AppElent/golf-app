@@ -37,6 +37,7 @@ function wrapper(entries: OutboxEntry[]) {
 		admit: jest.fn(() => ({ live: false, id: null })),
 		release: jest.fn(),
 		pickClub: jest.fn((): "pending" | string | null => "pending"),
+		tellConflicts: jest.fn(),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
 	return ({ children }: { children: ReactNode }) => (

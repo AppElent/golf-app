@@ -112,7 +112,18 @@ export function useRoundWrites() {
 			(operationId) => saveHoleLive({ roundId, ...args, operationId }),
 		);
 		if (sent.kind !== "plain") return { queued: sent.kind === "queued" };
-		// No replay here, so no revision: last write wins, as before.
+		if (outbox && !target.simulated) {
+			// The disk refused the hold: sent live all the same, still only
+			// over what the sheet read, and a conflict told as from the
+			// replay (APP-2146).
+			const result = await saveHoleLive({ roundId, ...args });
+			refusedLive(result);
+			if (result.conflicts.length > 0) {
+				outbox.tellConflicts(roundId, result.conflicts);
+			}
+			return { queued: false };
+		}
+		// No outbox to tell a conflict: last write wins, as before.
 		const scores = args.scores.map(
 			({ revision: _read, readOperationId: _readOp, ...score }) => score,
 		);

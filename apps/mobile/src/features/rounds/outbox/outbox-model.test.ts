@@ -163,6 +163,27 @@ describe("a save the server stored, its answer lost (APP-2146)", () => {
 		const shown = withOutbox(stored(second, 3, 4), [first, second]);
 		expect(shown.scores[0]).toMatchObject({ strokes: 3, revision: 4 });
 	});
+
+	it("does not move Play back to its hole, but keeps the moves after it", () => {
+		const first = {
+			...save(4, 2),
+			args: { ...save(4, 2).args, advanceTo: 1 },
+		} as OutboxEntry;
+		// Another device moved the round on since.
+		const moved = (round: ActiveRound) =>
+			({
+				...round,
+				round: { ...round.round, currentHoleIndex: 5 },
+			}) as ActiveRound;
+		expect(
+			withOutbox(moved(stored(first, 4, 3)), [first]).round.currentHoleIndex,
+		).toBe(5);
+		const next = entry({ kind: "setCurrentHole", args: { holeIndex: 6 } });
+		expect(
+			withOutbox(moved(stored(first, 4, 3)), [first, next]).round
+				.currentHoleIndex,
+		).toBe(6);
+	});
 });
 
 describe("readRow", () => {
