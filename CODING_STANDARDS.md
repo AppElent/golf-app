@@ -77,7 +77,11 @@ Project decisions below select implementations and explain deviations from share
   receipt in `mcpReceipts`, so a replay stores once) and a hole save the row
   `revision` it read (a replay applies only over that, else the server's
   value wins and the golfer is told; later queued saves of that row that read
-  a revision go too, in the same list write). Writes go through
+  a revision go too, in the same list write). A score row keeps the
+  `operationId` of the outbox save that last wrote it (any other write
+  clears it, APP-2146): a save read over a queued one names it
+  (`readOperationId`), so a queued save that lost makes it a conflict too,
+  and the overlay never counts a save the row shows stored again. Writes go through
   `useRoundWrites`: the outbox admits each one at the moment of the write,
   live when the socket is up, Convex is signed in and nothing waits, else
   queued; a simulated round always live. A club picked for a queued mark
@@ -94,8 +98,11 @@ Project decisions below select implementations and explain deviations from share
   anyway, the session gate and the query cache keep the confirmed account's
   screens while the socket is down, writes (the Watch's too, on the round
   last read unless its finish waits) queue, and `reauth.tsx` signs Convex in again on a timer once
-  the socket is back. Keep it one list: no local database or
-  schema (Eric: "zo best effort mogelijk").
+  the socket is back. Back in the foreground, a socket still down
+  while Clerk answers is woken (Convex can leave it stopped when auth is set
+  during a pending reauth, APP-2146), and during a lapse the active round
+  holds its last signed-in answer instead of Convex's `null`. Keep it one
+  list: no local database or schema (Eric: "zo best effort mogelijk").
 - **Convex query caching: `last-known`** (Layers 1 and 2), adopted for
   APP-146 under [convex-query-caching](docs/standards/convex-query-caching.md)
   1.4.0 and [auth](docs/standards/auth.md) 3.2.0, copied by hand from

@@ -66,6 +66,7 @@ jest.mock("expo-router/react-navigation", () => ({
 
 type Stored = {
 	revision?: number;
+	operationId?: string;
 	strokes?: number;
 	putts?: number;
 	penalties?: number;
@@ -490,4 +491,45 @@ it("hides the direction on a hit or without putts", async () => {
 	expect(
 		screen.getByRole("radio", { name: "Green missed, Short" }),
 	).toBeTruthy();
+});
+
+it("saves a draft begun over a queued save naming that save, so its conflict wins (APP-2146)", async () => {
+	const outbox = {
+		account: "u1",
+		entries: [],
+		connected: false,
+		queueing: true,
+		sending: false,
+		synced: false,
+		admit: jest.fn((_entry: unknown) => ({ live: false, id: "q2" })),
+		release: jest.fn(),
+		pickClub: jest.fn((): "pending" | string | null => "pending"),
+		settle: jest.fn(() => true),
+	} satisfies OutboxApi;
+	const withOutbox = () => (
+		<OutboxContext.Provider value={outbox}>{sheet()}</OutboxContext.Provider>
+	);
+	// The row as the outbox draws it: a queued save of 4 over revision 0.
+	stored({ strokes: 4, revision: 1, operationId: "phone:q1" });
+	const { rerender } = await render(withOutbox());
+	await fireEvent.press(screen.getByRole("radio", { name: "5" }));
+	// The queued save lost to another device's 6, also revision 1.
+	stored({ strokes: 6, revision: 1 });
+	await rerender(withOutbox());
+	await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+	// Same revision by chance: the save names phone:q1, so the server keeps
+	// the 6 and the golfer is told instead of it being overwritten.
+	expect(outbox.admit).toHaveBeenCalledWith(
+		expect.objectContaining({
+			args: expect.objectContaining({
+				scores: [
+					expect.objectContaining({
+						strokes: 5,
+						revision: 1,
+						readOperationId: "phone:q1",
+					}),
+				],
+			}),
+		}),
+	);
 });

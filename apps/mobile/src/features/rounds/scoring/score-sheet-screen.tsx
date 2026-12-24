@@ -40,7 +40,7 @@ import { NoActiveRound } from "../components/no-active-round";
 import { HoleResultBox, StandingBox } from "../formats/game-boxes";
 import { newlyDecided, withHole } from "../formats/game-text";
 import { useGame } from "../formats/use-game";
-import { readRevision } from "../outbox/outbox-model";
+import { readRow } from "../outbox/outbox-model";
 import { useRoundWrites } from "../outbox/use-round-writes";
 import { type ActiveRound, useActiveRound } from "../use-active-round";
 import { FLIGHT_ROW_HEIGHT, FlightRow } from "./flight-row";
@@ -210,15 +210,19 @@ function ScoreSheet({
 		scores.find(
 			(row) => row.holeIndex === holeIndex && row.playerIndex === playerIndex,
 		);
-	// The revision each edited row was read at when its edit began: a newer
-	// score arriving while the sheet is open must not be overwritten by this
-	// draft; the server keeps it and the golfer is told (APP-1244).
-	const [readAt, setReadAt] = useState<Record<number, number>>({});
+	// Each edited row as it was read when its edit began: a newer score
+	// arriving while the sheet is open must not be overwritten by this draft;
+	// the server keeps it and the golfer is told (APP-1244). Read over a save
+	// still queued, it names that save, so its losing to another device makes
+	// this edit a conflict too (APP-2146).
+	const [readAt, setReadAt] = useState<
+		Record<number, ReturnType<typeof readRow>>
+	>({});
 	const update = (playerIndex: number, patch: ScoreDraftPatch) => {
 		setReadAt((all) =>
 			playerIndex in all
 				? all
-				: { ...all, [playerIndex]: readRevision(rowAt(playerIndex)) },
+				: { ...all, [playerIndex]: readRow(rowAt(playerIndex)) },
 		);
 		setEdits((all) => ({
 			...all,
@@ -260,9 +264,8 @@ function ScoreSheet({
 						teams,
 					}).map((update) => ({
 						...update,
-						revision:
-							readAt[update.playerIndex] ??
-							readRevision(rowAt(update.playerIndex)),
+						...(readAt[update.playerIndex] ??
+							readRow(rowAt(update.playerIndex))),
 					})),
 					...(advanceTo === null ? {} : { advanceTo }),
 				}),

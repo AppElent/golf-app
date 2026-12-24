@@ -1,5 +1,6 @@
+import { useConvexAuth } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../convex/api";
 import { useLiveQuery, useQuery } from "../../convex/query-cache";
 import { useSimulationMode } from "../simulation/mode/use-simulation-mode";
@@ -28,15 +29,29 @@ export function useDisplayedActiveRound() {
 	return useActiveRoundWith(useQuery as RoundQuery);
 }
 
+/**
+ * `value` as last answered while Convex was signed in. With its auth lapsed
+ * and the socket up, Convex answers as no one: `null`, not "no round". The
+ * screens stay on the round meanwhile (APP-2146); a finish queued here still
+ * ends it, as the outbox is laid over what is held.
+ */
+function useHeldThroughLapse<T>(value: T | undefined): T | undefined {
+	const { isAuthenticated } = useConvexAuth();
+	const [held, setHeld] = useState(value);
+	if (isAuthenticated && value !== undefined && value !== held) setHeld(value);
+	return isAuthenticated || held === undefined ? value : held;
+}
+
 function useActiveRoundWith(
 	useRoundQuery: RoundQuery,
 ): ActiveRound | null | undefined {
 	const { simulating, setSimulating } = useSimulationMode();
 	const outbox = useOptionalOutbox();
-	const real = useRoundQuery(api.rounds.active, simulating ? "skip" : {});
-	const simulated = useLiveQuery(
-		api.rounds.activeSimulation,
-		simulating ? {} : "skip",
+	const real = useHeldThroughLapse(
+		useRoundQuery(api.rounds.active, simulating ? "skip" : {}),
+	);
+	const simulated = useHeldThroughLapse(
+		useLiveQuery(api.rounds.activeSimulation, simulating ? {} : "skip"),
 	);
 	// Finished elsewhere, or its course is gone: back to the real round.
 	const gone = simulating && simulated === null;

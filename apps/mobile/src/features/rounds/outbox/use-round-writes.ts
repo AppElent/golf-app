@@ -113,7 +113,9 @@ export function useRoundWrites() {
 		);
 		if (sent.kind !== "plain") return { queued: sent.kind === "queued" };
 		// No replay here, so no revision: last write wins, as before.
-		const scores = args.scores.map(({ revision: _read, ...score }) => score);
+		const scores = args.scores.map(
+			({ revision: _read, readOperationId: _readOp, ...score }) => score,
+		);
 		refusedLive(await saveHoleLive({ roundId, ...args, scores }));
 		return { queued: false };
 	}
