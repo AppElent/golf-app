@@ -63,16 +63,19 @@ function loadHeights(key: string, holeLine: ReadonlyArray<LatLng>) {
 /** The wind is the same across a course: one entry per ~1 km square. */
 const windKey = (at: LatLng) => `${at.lat.toFixed(2)},${at.lng.toFixed(2)}`;
 
+/** The wind for a point, and when that answer goes stale. */
 function loadWind(at: LatLng, now: number) {
 	const key = windKey(at);
 	const cached = winds.get(key);
-	if (cached && now - cached.at < WIND_TTL_MS) return cached.wind;
+	if (cached && now - cached.at < WIND_TTL_MS) {
+		return { wind: cached.wind, staleAt: cached.at + WIND_TTL_MS };
+	}
 	const wind = fetchWind(fetchWithTimeout, at).then((w) => {
 		if (!w) winds.delete(key);
 		return w;
 	});
 	winds.set(key, { at: now, wind });
-	return wind;
+	return { wind, staleAt: now + WIND_TTL_MS };
 }
 
 /** Test seam: forget everything loaded. */
@@ -89,8 +92,9 @@ export interface PlayConditions {
 const NONE: PlayConditions = { samples: null, wind: null };
 
 /**
- * The conditions for the shown hole. `null` hole (no map), `enabled` false
- * (turned off, offline) give none.
+ * The conditions for the shown hole: heights and wind, or none. `null` hole
+ * (no map), `enabled` false (turned off, offline) or either request failing
+ * give none, so the real distance shows.
  */
 export function usePlayConditions(
 	hole: { key: string; holeLine: ReadonlyArray<LatLng>; green: LatLng } | null,
@@ -105,28 +109,32 @@ export function usePlayConditions(
 	const green = hole?.green;
 	const [tick, setTick] = useState(0);
 
-	useEffect(() => {
-		if (!enabled) return;
-		const timer = setInterval(() => setTick((n) => n + 1), WIND_TTL_MS);
-		return () => clearInterval(timer);
-	}, [enabled]);
-
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the hole's key stands for its line and green; tick asks for the wind again.
 	useEffect(() => {
-		if (!enabled || !key || !line || !green) return;
+		if (!enabled || !key || !line || line.length < 2 || !green) return;
 		let live = true;
-		const ready = line.length >= 2 ? loadHeights(key, line) : null;
-		Promise.all([ready, loadWind(green, Date.now())]).then(
-			([samples, wind]) => {
-				if (live) setState({ key, samples: samples ?? null, wind });
-			},
+		const now = Date.now();
+		const wind = loadWind(green, now);
+		// Ask again when this wind goes stale, whichever square it came from.
+		const refresh = setTimeout(
+			() => setTick((n) => n + 1),
+			Math.max(wind.staleAt - now, 1000),
 		);
+		Promise.all([loadHeights(key, line), wind.wind]).then(([samples, w]) => {
+			// Both or neither: half the conditions would still move the club.
+			if (live) {
+				setState({ key, samples, wind: w });
+			}
+		});
 		return () => {
 			live = false;
+			clearTimeout(refresh);
 		};
 	}, [enabled, key, tick]);
 
-	return enabled && state.key === key ? state : NONE;
+	return enabled && state.key === key && state.samples && state.wind
+		? state
+		: NONE;
 }
 
 /** Plays-like is on unless Play's menu turned it off. Kept on this phone. */

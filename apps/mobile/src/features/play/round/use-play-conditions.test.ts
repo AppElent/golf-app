@@ -45,9 +45,16 @@ describe("usePlayConditions", () => {
 			result.current.samples?.every((s: { meters: number }) => s.meters === 4),
 		).toBe(true);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
-		// Only course points: the URLs carry no player position.
-		for (const [url] of fetchMock.mock.calls) {
-			expect(url).toMatch(/^https:\/\/api\.open-meteo\.com\/v1\//);
+		// Only course points: the wind at the green, heights on the hole's grid.
+		const urls = fetchMock.mock.calls.map(([url]) => url as string);
+		const windUrl = urls.find((u) => u.includes("/forecast"));
+		expect(windUrl).toContain("latitude=52.00400&longitude=5.90000");
+		const heightsUrl = urls.find((u) => u.includes("/elevation")) ?? "";
+		const lats = /latitude=([^&]*)/.exec(heightsUrl)?.[1]?.split(",") ?? [];
+		expect(lats.length).toBeGreaterThan(0);
+		for (const lat of lats) {
+			expect(Number(lat)).toBeGreaterThanOrEqual(51.999);
+			expect(Number(lat)).toBeLessThanOrEqual(52.005);
 		}
 
 		await renderHook(() => usePlayConditions(hole, true));
@@ -63,17 +70,43 @@ describe("usePlayConditions", () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
-	it("keeps the wind when the heights fail, and tries them again later", async () => {
+	it("gives none when the heights fail, and tries them again later", async () => {
 		respond({ heightsOk: false });
 		const { result } = await renderHook(() => usePlayConditions(hole, true));
-		await waitFor(() => expect(result.current.wind).not.toBeNull());
-		expect(result.current.samples).toBeNull();
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		await act(async () => {});
+		expect(result.current).toEqual({ samples: null, wind: null });
 
 		respond();
 		const again = await renderHook(() =>
 			usePlayConditions({ ...hole, key: "h1" }, true),
 		);
 		await waitFor(() => expect(again.result.current.samples).not.toBeNull());
+	});
+
+	it("gives none when the wind fails", async () => {
+		respond({ windOk: false });
+		const { result } = await renderHook(() => usePlayConditions(hole, true));
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		await act(async () => {});
+		expect(result.current).toEqual({ samples: null, wind: null });
+	});
+
+	it("asks for the wind again when it goes stale", async () => {
+		jest.useFakeTimers();
+		try {
+			respond();
+			const { result } = await renderHook(() => usePlayConditions(hole, true));
+			await waitFor(() => expect(result.current.wind).not.toBeNull());
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			await act(async () => {
+				jest.advanceTimersByTime(15 * 60 * 1000 + 1);
+			});
+			await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+			expect(String(fetchMock.mock.calls[2]?.[0])).toContain("/forecast");
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 });
 

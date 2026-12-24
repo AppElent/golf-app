@@ -263,7 +263,8 @@ export function PlayHole({
 					green: anchors.green,
 				}
 			: null,
-		playsLikeOn && !offline,
+		// Signal lost mid-round counts as offline too: the real distance shows.
+		playsLikeOn && !offline && outbox?.connected !== false,
 	);
 	const hasConditions = !!(conditions.samples || conditions.wind);
 	const [holesOpen, setHolesOpen] = useState(false);

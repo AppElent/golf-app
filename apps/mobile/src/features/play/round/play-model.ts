@@ -119,7 +119,8 @@ export function aimLegs(
 	const shown = plays && showsPlaysLike(plays) ? plays.playsMeters : null;
 	return {
 		toTarget: distanceValue(first, units),
-		club: suggestClub(bag, shown ?? first)?.name ?? null,
+		// The club follows the plays-like distance even below the label's 2 m.
+		club: suggestClub(bag, plays?.playsMeters ?? first)?.name ?? null,
 		playsLike: shown === null ? null : distanceValue(shown, units),
 		toGreen: second <= AT_GREEN_M ? null : distanceValue(second, units),
 	};

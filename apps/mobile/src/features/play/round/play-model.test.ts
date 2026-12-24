@@ -93,6 +93,18 @@ describe("play model", () => {
 		expect(calm.playsLike).toBeNull();
 		expect(calm.club).toBe("7i");
 	});
+
+	it("lets the club follow plays-like even below the label's 2 m", () => {
+		const at = (meters: number) => ({ lat: 52 + meters / 111_195, lng: 5.9 });
+		expect(aimLegs(tee, at(189), at(300), bag, "m").club).toBe("7i");
+		// 189 m into 0.4 m/s plays like ~190.7: past the 7i/Driver midpoint.
+		const breeze = aimLegs(tee, at(189), at(300), bag, "m", {
+			samples: null,
+			wind: { speedMs: 0.4, fromDegrees: 0 },
+		});
+		expect(breeze.playsLike).toBeNull();
+		expect(breeze.club).toBe("Driver");
+	});
 });
 
 describe("walkedPast", () => {
