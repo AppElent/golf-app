@@ -4504,3 +4504,76 @@ describe("round complete (APP-1250)", () => {
 		expect(bests.map((b) => b.kind)).not.toContain("firstBirdieOnHole");
 	});
 });
+
+describe("score save time", () => {
+	// The open-round reminder counts from the last save, and an edit keeps
+	// `_creationTime`, so every write path stamps `updatedAt` (APP-2090).
+	it("stamps every score write, insert or edit, from each path", async () => {
+		const { t, alice, course } = await setup();
+		const scoreAt = async (roundId: Id<"rounds">, holeIndex: number) =>
+			(await t.run((ctx) => ctx.db.query("holeScores").collect())).find(
+				(s) => s.roundId === roundId && s.holeIndex === holeIndex,
+			);
+		vi.useFakeTimers();
+		try {
+			const start = Date.UTC(2026, 11, 24, 10);
+			vi.setSystemTime(start);
+			const roundId = await startRound(alice, course);
+			await alice.mutation(api.rounds.setScore, {
+				roundId,
+				holeIndex: 0,
+				playerIndex: 0,
+				strokes: 5,
+			});
+			const saved = await scoreAt(roundId, 0);
+			expect(saved?.updatedAt).toBe(start);
+
+			// Corrected 70 minutes later: same row, `_creationTime` kept.
+			vi.setSystemTime(start + 70 * 60_000);
+			await alice.mutation(api.rounds.setScore, {
+				roundId,
+				holeIndex: 0,
+				playerIndex: 0,
+				strokes: 4,
+			});
+			const edited = await scoreAt(roundId, 0);
+			expect(edited?._creationTime).toBe(saved?._creationTime);
+			expect(edited?.updatedAt).toBe(start + 70 * 60_000);
+
+			vi.setSystemTime(start + 80 * 60_000);
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [{ playerIndex: 0, strokes: 6 }],
+			});
+			expect((await scoreAt(roundId, 0))?.updatedAt).toBe(start + 80 * 60_000);
+			vi.setSystemTime(start + 85 * 60_000);
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 1,
+				scores: [{ playerIndex: 0, strokes: 4, startingPar: true }],
+			});
+			expect((await scoreAt(roundId, 1))?.updatedAt).toBe(start + 85 * 60_000);
+
+			vi.setSystemTime(start + 90 * 60_000);
+			await alice.mutation(api.rounds.amend, {
+				operationId: "mcp:stamp-1",
+				roundId,
+				scores: [{ holeIndex: 1, strokes: 3 }],
+			});
+			expect((await scoreAt(roundId, 1))?.updatedAt).toBe(start + 90 * 60_000);
+
+			// A past round inserts more rows first, each a tick later here.
+			vi.setSystemTime(start + 95 * 60_000);
+			const past = await alice.mutation(
+				api.rounds.logPast,
+				pastRound(course, { operationId: "mcp:stamp-2" }),
+			);
+			const logged = (await scoreAt(past, 0))?.updatedAt ?? 0;
+			expect(logged - (start + 95 * 60_000)).toBeGreaterThanOrEqual(0);
+			expect(logged - (start + 95 * 60_000)).toBeLessThan(1000);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});

@@ -206,6 +206,9 @@ export default defineSchema({
 		// The team index in a scramble round.
 		playerIndex: v.number(),
 		...holeScoreFields,
+		// Server time of the last write, insert or edit, from any device: an
+		// edit keeps `_creationTime` (APP-2090). Absent on older rows.
+		updatedAt: v.optional(v.number()),
 	})
 		.index("by_round", ["roundId"])
 		.index("by_round_hole_player", ["roundId", "holeIndex", "playerIndex"]),

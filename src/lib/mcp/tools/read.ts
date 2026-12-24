@@ -118,7 +118,7 @@ export function roundView(detail: RoundDetail) {
 				.filter((score) => score.holeIndex === holeIndex)
 				.sort((a, b) => a.playerIndex - b.playerIndex)
 				.map(({ playerIndex, holeIndex: _, roundId: __, ...fields }) => {
-					const { _id, _creationTime, ...result } = fields;
+					const { _id, _creationTime, updatedAt: ___, ...result } = fields;
 					return { player: playerIndex, ...result };
 				}),
 		})),

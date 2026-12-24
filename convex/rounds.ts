@@ -601,14 +601,17 @@ async function writeScore(
 		delete set.firMiss;
 		cleared.firMiss = undefined;
 	}
+	// Every save, from any device, restarts the open-round reminder (APP-2090).
+	const updatedAt = Date.now();
 	if (existing) {
-		await ctx.db.patch(existing._id, { ...set, ...cleared });
+		await ctx.db.patch(existing._id, { ...set, ...cleared, updatedAt });
 	} else {
 		await ctx.db.insert("holeScores", {
 			roundId: round._id,
 			holeIndex,
 			playerIndex,
 			...set,
+			updatedAt,
 		});
 	}
 }

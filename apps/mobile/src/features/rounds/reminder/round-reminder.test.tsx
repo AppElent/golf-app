@@ -183,6 +183,35 @@ describe("reminderTime", () => {
 		);
 	});
 
+	it("counts an edit made on another device from its server save time", () => {
+		// Saved at 10:00, corrected elsewhere at 11:10 with this app closed:
+		// nothing noted here, the row keeps `_creationTime` (APP-2090).
+		const active = round([100]);
+		active.scores[0] = { ...active.scores[0], updatedAt: NOW - 30 * MIN };
+		expect(reminderTime(active, null, NOW)).toBe(
+			NOW - 30 * MIN + REMINDER_DELAY_MS,
+		);
+	});
+
+	it("falls back to when a row was made, for rows saved before `updatedAt`", () => {
+		const active = round([100, 40]);
+		active.scores[0] = { ...active.scores[0], updatedAt: NOW - 90 * MIN };
+		expect(reminderTime(active, null, NOW)).toBe(
+			NOW - 40 * MIN + REMINDER_DELAY_MS,
+		);
+	});
+
+	it("is none after a resume later than the last server save", () => {
+		const active = round([100]);
+		active.scores[0] = { ...active.scores[0], updatedAt: NOW - 30 * MIN };
+		const resumed = { roundId: "round_1", resumedAt: NOW - 10 * MIN };
+		expect(reminderTime(active, resumed, NOW)).toBe(null);
+		const before = { roundId: "round_1", resumedAt: NOW - 50 * MIN };
+		expect(reminderTime(active, before, NOW)).toBe(
+			NOW - 30 * MIN + REMINDER_DELAY_MS,
+		);
+	});
+
 	it("ignores what was noted about another round", () => {
 		const other = { roundId: "round_0", resumedAt: NOW };
 		expect(reminderTime(round([30]), other, NOW)).toBe(
