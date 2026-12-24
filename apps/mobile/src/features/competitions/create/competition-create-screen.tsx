@@ -53,10 +53,21 @@ export function CompetitionCreateScreen() {
 	const [tried, setTried] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const confirm = useConfirm();
-	// Back or swipe-back over a started setup asks first; a created
-	// competition or a confirmed discard lifts the guard.
+	// Back or swipe-back over a started setup asks first, also while it is
+	// being created: if that fails, the setup is still here to retry. A
+	// created competition or a confirmed discard lifts the guard.
 	const [leaving, setLeaving] = useState(false);
-	const dirty = !leaving && !busy && (name.trim() !== "" || courseId !== null);
+	const [created, setCreated] = useState<string | null>(null);
+	const dirty =
+		!leaving && created === null && (name.trim() !== "" || courseId !== null);
+	// Opened once the guard is down, so the replace is not caught by it.
+	useEffect(() => {
+		if (created === null) return;
+		router.replace({
+			pathname: "/competitions/[competitionId]",
+			params: { competitionId: created },
+		});
+	}, [created, router]);
 	usePreventRemove(dirty, async ({ repeat }) => {
 		const ok = await confirm({
 			title: t.competitions.discardCreateTitle,
@@ -130,11 +141,7 @@ export function CompetitionCreateScreen() {
 				format,
 				scoring,
 			});
-			setLeaving(true);
-			router.replace({
-				pathname: "/competitions/[competitionId]",
-				params: { competitionId },
-			});
+			setCreated(competitionId);
 		} catch (e) {
 			toast.error(competitionErrorText(c.errors, e, c.createError));
 		} finally {

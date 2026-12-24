@@ -96,6 +96,10 @@ it("says what is missing instead of creating", async () => {
 
 it("creates on the picked course with its tee and 18 holes", async () => {
 	mockCreate.mockResolvedValue({ competitionId: "comp", code: "K7M4QP" });
+	let guardedOnReplace: boolean | null = null;
+	mockReplace.mockImplementation(() => {
+		guardedOnReplace = mockGuard.prevent;
+	});
 	await open();
 	await fireEvent.changeText(screen.getByLabelText("Name"), "Kerstcup");
 	await fireEvent.press(screen.getByText("Oude Maas"));
@@ -116,6 +120,8 @@ it("creates on the picked course with its tee and 18 holes", async () => {
 		pathname: "/competitions/[competitionId]",
 		params: { competitionId: "comp" },
 	});
+	// The guard is down by then, so Back's guard does not catch the replace.
+	expect(guardedOnReplace).toBe(false);
 });
 
 it("asks before Back leaves a started setup", async () => {
@@ -146,4 +152,6 @@ it("locks the form while the competition is being created", async () => {
 		"pointerEvents",
 		"none",
 	);
+	// Back still asks: if the create fails, the setup is here to retry.
+	expect(mockGuard.prevent).toBe(true);
 });
