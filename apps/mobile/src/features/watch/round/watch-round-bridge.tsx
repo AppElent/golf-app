@@ -102,21 +102,25 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 		const handle = createWatchEntryRunner({
 			active: () => latest.current.active,
 			simulating: () => latest.current.simulating,
-			saveHole: ({ roundId, ...args }) =>
+			// The Watch's entry id names the write, so a resend after the phone
+			// restarted (its answer lost) stores once.
+			saveHole: ({ roundId, ...args }, id) =>
 				writesRef.current.saveHole(
 					{
 						_id: roundId as Id<"rounds">,
 						simulated: latest.current.simulating,
 					},
 					args,
+					{ id: id && `watch-${id}` },
 				),
-			setCurrentHole: ({ roundId, holeIndex }) =>
+			setCurrentHole: ({ roundId, holeIndex }, id) =>
 				writesRef.current.setCurrentHole(
 					{
 						_id: roundId as Id<"rounds">,
 						simulated: latest.current.simulating,
 					},
 					holeIndex,
+					{ id: id && `watch-${id}` },
 				),
 			reportRejected: reportWatchEntryRejected,
 			rev: nextWatchRev,

@@ -4,10 +4,13 @@
  * Convex is connected and nothing older is waiting, and queued in the outbox
  * otherwise, so the order on the server is the order of the taps.
  *
- * A live hole save carries an `operationId`. When it has no answer after
- * `HANDOFF_MS` (signal fading, the socket not yet known to be down), it is
- * queued under that same id and the sheet closes: the Convex client's own
- * resend and the outbox's replay then store it once.
+ * A live hole save carries an `operationId` and the revisions it read, and
+ * takes its place in the outbox before it is sent, held: the replay waits
+ * behind it and the screens don't count it. Answered, it leaves the outbox.
+ * With no answer after `HANDOFF_MS` (signal fading, the socket not yet known
+ * to be down) the hold goes and the sheet closes: the Convex client's own
+ * resend and the outbox's replay then send the same write, stored once.
+ * Whichever answer arrives first is the one the user hears.
  *
  * A simulated round always writes live: it is never on a course.
  */
@@ -40,32 +43,49 @@ export function useRoundWrites() {
 	const queues = (target: Target) =>
 		!!outbox && !target.simulated && outbox.queueing;
 
+	/**
+	 * `id`: the write's own id when it has one (a Watch entry's), so a resend
+	 * after a restart stores once.
+	 */
 	async function saveHole(
 		target: Target,
 		args: SaveHoleArgs,
+		{ id: given }: { id?: string } = {},
 	): Promise<WriteResult> {
 		if (queues(target) && outbox) {
 			const id = outbox.enqueue({
+				id: given,
 				kind: "saveHole",
 				roundId: target._id,
 				args,
 			});
-			if (id === null) throw new Error("Outbox full.");
+			if (id === null) throw new Error("Outbox not kept.");
 			return { queued: true };
 		}
-		// Live: last write wins, as before; the revision is for replays only.
-		const live: SaveHoleArgs = {
-			...args,
-			scores: args.scores.map(({ revision: _read, ...score }) => score),
-		};
 		if (!outbox || target.simulated) {
+			// No replay here, so no revision: last write wins, as before.
+			const live: SaveHoleArgs = {
+				...args,
+				scores: args.scores.map(({ revision: _read, ...score }) => score),
+			};
 			await saveHoleLive({ roundId: target._id, ...live });
 			return { queued: false };
 		}
-		const id = Crypto.randomUUID();
+		const id = outbox.enqueue({
+			id: given ?? Crypto.randomUUID(),
+			kind: "saveHole",
+			roundId: target._id,
+			args,
+			held: true,
+		});
+		if (id === null) {
+			// Not kept (the user was told): a plain live save, no handoff.
+			refusedLive(await saveHoleLive({ roundId: target._id, ...args }));
+			return { queued: false };
+		}
 		const request = saveHoleLive({
 			roundId: target._id,
-			...live,
+			...args,
 			operationId: operationId({ id }),
 		});
 		// Settled either way, so a late failure is never an unhandled rejection.
@@ -81,36 +101,36 @@ export function useRoundWrites() {
 			clearTimeout(timer),
 		);
 		if (first !== "slow") {
+			// Live: an error or refusal shows on the sheet, which keeps the
+			// score to save again; a conflict is told as from the replay.
+			const failed = !first.ok || !!first.result.refused;
+			outbox.settle(id, failed || !first.ok ? {} : first.result);
 			if (!first.ok) throw first.error;
 			refusedLive(first.result);
 			return { queued: false };
 		}
-		const handedOff =
-			outbox.enqueue({
-				id,
-				kind: "saveHole",
-				roundId: target._id,
-				args: live,
-			}) !== null;
-		if (!handedOff) {
-			refusedLive(await request);
-			return { queued: false };
-		}
-		// Whichever lands first stores it; the other finds the receipt.
-		// On failure the replay sends it again and reports what it gets.
+		outbox.update(id, ({ held: _held, ...entry }) => entry);
+		// The replay sends it again if this fails; on success this answer
+		// settles it, unless the replay's did first.
 		void settled.then((outcome) => {
-			if (outcome.ok) outbox.remove(id);
+			if (outcome.ok) outbox.settle(id, outcome.result);
 		});
 		return { queued: true };
 	}
 
-	async function setCurrentHole(target: Target, holeIndex: number) {
+	async function setCurrentHole(
+		target: Target,
+		holeIndex: number,
+		{ id }: { id?: string } = {},
+	) {
 		if (queues(target) && outbox) {
-			outbox.enqueue({
+			const kept = outbox.enqueue({
+				id,
 				kind: "setCurrentHole",
 				roundId: target._id,
 				args: { holeIndex },
 			});
+			if (kept === null) throw new Error("Outbox not kept.");
 			return { queued: true };
 		}
 		await setCurrentHoleLive({ roundId: target._id, holeIndex });
@@ -153,7 +173,7 @@ export function useRoundWrites() {
 				roundId: target._id,
 				args: {},
 			});
-			if (id === null) throw new Error("Outbox full.");
+			if (id === null) throw new Error("Outbox not kept.");
 			return { queued: true };
 		}
 		await finishLive({ roundId: target._id });

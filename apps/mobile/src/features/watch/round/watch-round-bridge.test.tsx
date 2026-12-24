@@ -221,7 +221,7 @@ describe("WatchRoundBridge", () => {
 			synced: false,
 			enqueue,
 			update: jest.fn(),
-			remove: jest.fn(),
+			settle: jest.fn(() => true),
 		} satisfies OutboxApi;
 		jest.mocked(useActiveRound).mockReturnValue(round);
 		await render(
@@ -233,7 +233,9 @@ describe("WatchRoundBridge", () => {
 			await mockListeners[0]?.({ id: "m1", message: score });
 		});
 		expect(mockSaveHole).not.toHaveBeenCalled();
+		// Named by the Watch entry's id, so a resend after a restart stores once.
 		expect(enqueue).toHaveBeenCalledWith({
+			id: "watch-e1",
 			kind: "saveHole",
 			roundId: "r1",
 			args: expect.objectContaining({

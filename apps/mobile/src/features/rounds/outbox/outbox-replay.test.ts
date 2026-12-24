@@ -7,7 +7,7 @@ import {
 	type SendResult,
 } from "./outbox-replay";
 
-const save = (id: string): OutboxEntry => ({
+const save = (id: string): Extract<OutboxEntry, { kind: "saveHole" }> => ({
 	id,
 	at: 1,
 	roundId: "r1" as OutboxEntry["roundId"],
@@ -15,7 +15,9 @@ const save = (id: string): OutboxEntry => ({
 	args: { holeIndex: 0, scores: [{ playerIndex: 0, strokes: 4 }] },
 });
 const finish = (id: string): OutboxEntry => ({
-	...save(id),
+	id,
+	at: 1,
+	roundId: "r1" as OutboxEntry["roundId"],
 	kind: "finish",
 	args: {},
 });
@@ -29,7 +31,16 @@ function setup(
 		entries: () => list,
 		send: jest.fn(send),
 		remove: jest.fn((id: string) => {
+			const had = list.some((e) => e.id === id);
 			list = list.filter((e) => e.id !== id);
+			return had;
+		}),
+		change: jest.fn((changes: ReadonlyMap<string, OutboxEntry | null>) => {
+			list = list.flatMap((e) => {
+				if (!changes.has(e.id)) return [e];
+				const next = changes.get(e.id);
+				return next ? [next] : [];
+			});
 		}),
 		onConflict: jest.fn(),
 		onRefused: jest.fn(),
@@ -100,4 +111,83 @@ it("drops a write after repeated server faults", async () => {
 	expect(left()).toEqual(["a"]);
 	await expect(replayOutbox(deps)).resolves.toBe("drained");
 	expect(deps.onRejected).toHaveBeenCalledTimes(1);
+});
+
+it("drops a later queued correction of a row that kept the server's value", async () => {
+	// The phone read revision 2, queued a score, then corrected it against
+	// the predicted revision 3; another device wrote revision 3 first.
+	const first = save("a");
+	const correction: OutboxEntry = {
+		...save("b"),
+		args: {
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, strokes: 3, revision: 3 },
+				{ playerIndex: 1, strokes: 5, revision: 1 },
+			],
+			advanceTo: 1,
+		},
+	};
+	const later = save("c");
+	const sent: OutboxEntry[] = [];
+	const { deps, left } = setup([first, correction, later], async (entry) => {
+		sent.push(entry);
+		return entry.id === "a"
+			? { conflicts: [{ holeIndex: 0, playerIndex: 0 }] }
+			: {};
+	});
+	expect(await replayOutbox(deps)).toBe("drained");
+	expect(left()).toEqual([]);
+	// Player 1's score in the correction still went; player 0's did not.
+	expect(sent.map((e) => e.id)).toEqual(["a", "b"]);
+	expect(sent[1]).toMatchObject({
+		kind: "saveHole",
+		args: { scores: [{ playerIndex: 1, strokes: 5 }] },
+	});
+	expect(deps.onConflict).toHaveBeenCalledTimes(1);
+});
+
+it("keeps only the hole move of a correction left with no score", async () => {
+	const correction: OutboxEntry = {
+		...save("b"),
+		args: {
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 3, revision: 3 }],
+			advanceTo: 1,
+		},
+	};
+	const sent: OutboxEntry[] = [];
+	const { deps } = setup([save("a"), correction], async (entry) => {
+		sent.push(entry);
+		return entry.id === "a"
+			? { conflicts: [{ holeIndex: 0, playerIndex: 0 }] }
+			: {};
+	});
+	await replayOutbox(deps);
+	expect(sent[1]).toEqual({
+		id: "b",
+		at: 1,
+		roundId: "r1",
+		kind: "setCurrentHole",
+		args: { holeIndex: 1 },
+	});
+});
+
+it("waits behind a held entry, keeping the order", async () => {
+	const { deps, left } = setup(
+		[{ ...save("a"), held: true }, save("b")],
+		async () => ({}),
+	);
+	expect(await replayOutbox(deps)).toBe("held");
+	expect(deps.send).not.toHaveBeenCalled();
+	expect(left()).toEqual(["a", "b"]);
+});
+
+it("says nothing about an entry its live request settled meanwhile", async () => {
+	const { deps } = setup([save("a")], async () => {
+		deps.remove("a");
+		return { conflicts: [{ holeIndex: 0, playerIndex: 0 }] };
+	});
+	expect(await replayOutbox(deps)).toBe("drained");
+	expect(deps.onConflict).not.toHaveBeenCalled();
 });

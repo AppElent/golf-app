@@ -53,6 +53,9 @@ export const mine = query({
 	},
 });
 
+/** A club id from the bag (`@fairway/core` clubs); bounds the free string. */
+const MAX_CLUB_LENGTH = 40;
+
 async function insertShot(
 	ctx: MutationCtx,
 	round: Doc<"rounds">,
@@ -64,6 +67,9 @@ async function insertShot(
 	}: { holeIndex: number; position: LatLng; club?: string; markedAt: number },
 ) {
 	assertHoleOfRound(round, holeIndex);
+	if (club !== undefined && club.length > MAX_CLUB_LENGTH) {
+		throw new Error("Club name too long.");
+	}
 	return await ctx.db.insert("shots", {
 		userId: round.userId,
 		roundId: round._id,

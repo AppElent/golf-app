@@ -4,20 +4,23 @@
  *
  * - stored: the entry goes;
  * - a conflict (a result stored elsewhere since): the entry goes and the
- *   user hears which hole kept the server's value;
+ *   user hears which hole kept the server's value; later queued saves of
+ *   those rows go too (`afterConflict`), as they read this write's revision;
  * - refused (its round deleted or finished since): the entry goes and the
  *   user hears it, except a finish of a round that is finished already;
  * - an error the server gives every time: the entry goes and is reported,
  *   as the Watch runner does (APP-1200), so it cannot hold up the rest;
  * - anything else (no connection, a passing fault): stop and try again on
  *   the next connect, the entry kept. After `MAX_SERVER_FAILURES` server
- *   faults in a row the entry goes too.
+ *   faults in a row the entry goes too;
+ * - a held entry (its live request still out): wait; its place holds the
+ *   order, and whichever of the two settles it first reports the outcome.
  */
 import {
 	classifyFailure,
 	MAX_SERVER_FAILURES,
 } from "../../watch/round/watch-entry-runner";
-import type { OutboxEntry } from "./outbox-model";
+import { afterConflict, type OutboxEntry } from "./outbox-model";
 
 export type SendResult = {
 	conflicts?: ReadonlyArray<{ holeIndex: number; playerIndex: number }>;
@@ -28,7 +31,9 @@ export type ReplayDeps = {
 	/** The outbox as it is now; read again after every write. */
 	entries: () => readonly OutboxEntry[];
 	send: (entry: OutboxEntry) => Promise<SendResult>;
-	remove: (id: string) => void;
+	/** True when the entry was still there: then this replay reports it. */
+	remove: (id: string) => boolean;
+	change: (changes: ReadonlyMap<string, OutboxEntry | null>) => void;
 	onConflict: (
 		entry: OutboxEntry,
 		conflicts: NonNullable<SendResult["conflicts"]>,
@@ -41,10 +46,11 @@ export type ReplayDeps = {
 
 export async function replayOutbox(
 	deps: ReplayDeps,
-): Promise<"drained" | "stopped"> {
+): Promise<"drained" | "stopped" | "held"> {
 	for (;;) {
 		const entry = deps.entries()[0];
 		if (!entry) return "drained";
+		if (entry.held) return "held";
 		let result: SendResult;
 		try {
 			result = await deps.send(entry);
@@ -54,20 +60,29 @@ export async function replayOutbox(
 				failure.kind === "server" ? (deps.failures.get(entry.id) ?? 0) + 1 : 0;
 			if (failure.kind === "deterministic" || faults >= MAX_SERVER_FAILURES) {
 				deps.failures.delete(entry.id);
-				deps.remove(entry.id);
-				deps.onRejected(entry, error);
+				if (deps.remove(entry.id)) deps.onRejected(entry, error);
 				continue;
 			}
 			if (failure.kind === "server") deps.failures.set(entry.id, faults);
 			return "stopped";
 		}
 		deps.failures.delete(entry.id);
-		deps.remove(entry.id);
-		const { refused, conflicts } = result;
-		if (refused && !(entry.kind === "finish" && refused === "finished")) {
-			deps.onRefused(entry, refused);
-		} else if (conflicts && conflicts.length > 0) {
-			deps.onConflict(entry, conflicts);
-		}
+		// Gone already: its live request settled it and told the user.
+		if (!deps.remove(entry.id)) continue;
+		reportOutcome(deps, entry, result);
+	}
+}
+
+/** What the user hears about a stored write, and what it changes behind it. */
+export function reportOutcome(
+	deps: Pick<ReplayDeps, "entries" | "change" | "onConflict" | "onRefused">,
+	entry: OutboxEntry,
+	{ refused, conflicts }: SendResult,
+) {
+	if (refused && !(entry.kind === "finish" && refused === "finished")) {
+		deps.onRefused(entry, refused);
+	} else if (conflicts && conflicts.length > 0) {
+		deps.change(afterConflict(deps.entries(), entry, conflicts));
+		deps.onConflict(entry, conflicts);
 	}
 }

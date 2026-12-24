@@ -39,13 +39,13 @@ it("keeps each account's list apart", () => {
 
 it("stores an entry once, whatever the retries", () => {
 	appendEntry("u1", entry("a"));
-	expect(appendEntry("u1", entry("a"))).toBe(true);
+	expect(appendEntry("u1", entry("a"))).toBe("added");
 	expect(readOutbox("u1")).toHaveLength(1);
 });
 
 it("refuses an entry once full", () => {
 	for (let i = 0; i < MAX_ENTRIES; i++) appendEntry("u1", entry(`e${i}`));
-	expect(appendEntry("u1", entry("over"))).toBe(false);
+	expect(appendEntry("u1", entry("over"))).toBe("full");
 	expect(readOutbox("u1")).toHaveLength(MAX_ENTRIES);
 });
 
@@ -64,4 +64,21 @@ it("updates, removes and clears, also on disk", () => {
 it("reads a damaged list as empty", () => {
 	Storage.setItemSync("fairway.outbox.v1:u1", "{not json");
 	expect(readOutbox("u1")).toEqual([]);
+});
+
+it("keeps nothing and says so when the disk refuses the write", () => {
+	appendEntry("u1", entry("a"));
+	const spy = jest.spyOn(Storage, "setItemSync").mockImplementationOnce(() => {
+		throw new Error("disk full");
+	});
+	expect(appendEntry("u1", entry("b"))).toBe("failed");
+	spy.mockRestore();
+	expect(readOutbox("u1").map((e) => e.id)).toEqual(["a"]);
+});
+
+it("forgets a hold after the app was killed", () => {
+	appendEntry("u1", { ...entry("a"), held: true });
+	expect(readOutbox("u1")[0]?.held).toBe(true);
+	resetOutboxMemory();
+	expect(readOutbox("u1")).toEqual([entry("a")]);
 });

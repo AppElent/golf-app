@@ -39,6 +39,12 @@ type Base = {
 	/** When it was queued (ms). */
 	at: number;
 	roundId: Id<"rounds">;
+	/**
+	 * A live request for it is still out (the 4 s handoff): it keeps its
+	 * place, but the replay waits and the screens don't count it. Never
+	 * stored: after an app kill it is an ordinary queued write.
+	 */
+	held?: true;
 };
 
 export type OutboxEntry = Base &
@@ -213,6 +219,54 @@ export function withQueuedShots(
 	);
 	if (queued.length === 0) return shots;
 	return [...(shots ?? []), ...queued];
+}
+
+/**
+ * After a conflict, the later queued saves of the same rows: each read the
+ * revision the refused write would have made, so it would now apply over
+ * the other device's value. Their scores for those rows go too (the server's
+ * value wins, as for the first); a save left with nothing to store keeps
+ * only its hole move. Returns the entries to change, by id.
+ */
+export function afterConflict(
+	entries: readonly OutboxEntry[],
+	refused: OutboxEntry,
+	conflicts: ReadonlyArray<{ holeIndex: number; playerIndex: number }>,
+): Map<string, OutboxEntry | null> {
+	const changes = new Map<string, OutboxEntry | null>();
+	const lost = (holeIndex: number, playerIndex: number) =>
+		conflicts.some(
+			(c) => c.holeIndex === holeIndex && c.playerIndex === playerIndex,
+		);
+	for (const entry of entries) {
+		if (
+			entry.id === refused.id ||
+			entry.kind !== "saveHole" ||
+			entry.roundId !== refused.roundId
+		) {
+			continue;
+		}
+		const { holeIndex, scores, advanceTo } = entry.args;
+		const kept = scores.filter((s) => !lost(holeIndex, s.playerIndex));
+		if (kept.length === scores.length) continue;
+		if (kept.length > 0) {
+			changes.set(entry.id, {
+				...entry,
+				args: { ...entry.args, scores: kept },
+			});
+		} else if (advanceTo !== undefined) {
+			changes.set(entry.id, {
+				id: entry.id,
+				at: entry.at,
+				roundId: entry.roundId,
+				kind: "setCurrentHole",
+				args: { holeIndex: advanceTo },
+			});
+		} else {
+			changes.set(entry.id, null);
+		}
+	}
+	return changes;
 }
 
 /** The revision a new queued save of this row reads (see `withOutbox`). */

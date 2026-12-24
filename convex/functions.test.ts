@@ -4769,8 +4769,27 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 		expect(await alice.query(api.rounds.active, {})).toBeNull();
 	});
 
-	it("refuses another user's round", async () => {
-		const { alice, bob, course } = await setup();
+	it("answers a repeat with the first answer, so a lost conflict is told again", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [score(5)],
+		});
+		const stale = {
+			roundId,
+			holeIndex: 0,
+			scores: [score(7, 0)],
+			operationId: "phone:lost",
+		};
+		const conflict = { conflicts: [{ holeIndex: 0, playerIndex: 0 }] };
+		expect(await alice.mutation(api.rounds.saveHole, stale)).toEqual(conflict);
+		expect(await alice.mutation(api.rounds.saveHole, stale)).toEqual(conflict);
+	});
+
+	it("refuses another user's round on every replayed write, and keeps no receipt", async () => {
+		const { t, alice, bob, course } = await setup();
 		const roundId = await startRound(alice, course);
 		expect(
 			await bob.mutation(api.rounds.saveHole, {
@@ -4780,5 +4799,85 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 				operationId: "phone:bob",
 			}),
 		).toEqual({ conflicts: [], refused: "gone" });
+		expect(
+			await bob.mutation(api.rounds.setCurrentHole, {
+				roundId,
+				holeIndex: 1,
+				operationId: "phone:bob-move",
+			}),
+		).toEqual({ refused: "gone" });
+		expect(
+			await bob.mutation(api.shots.markQueued, {
+				roundId,
+				holeIndex: 0,
+				position: { lat: 52, lng: 5 },
+				markedAt: Date.now(),
+				operationId: "phone:bob-mark",
+			}),
+		).toEqual({ refused: "gone" });
+		expect(
+			await bob.mutation(api.rounds.finish, {
+				roundId,
+				operationId: "phone:bob-finish",
+			}),
+		).toEqual({ refused: "gone" });
+		const round = await alice.query(api.rounds.active, {});
+		expect(round?.round.status).toBe("active");
+		expect(round?.round.currentHoleIndex).toBe(0);
+		expect(round?.scores).toEqual([]);
+		expect(await alice.query(api.shots.forRound, { roundId })).toEqual([]);
+		expect(await t.run((ctx) => ctx.db.query("mcpReceipts").collect())).toEqual(
+			[],
+		);
+	});
+
+	it("refuses replayed writes without a session", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await expect(
+			t.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [score(5, 0)],
+				operationId: "phone:anon",
+			}),
+		).rejects.toThrow("Not signed in.");
+		await expect(
+			t.mutation(api.rounds.setCurrentHole, {
+				roundId,
+				holeIndex: 1,
+				operationId: "phone:anon-move",
+			}),
+		).rejects.toThrow("Not signed in.");
+		await expect(
+			t.mutation(api.shots.markQueued, {
+				roundId,
+				holeIndex: 0,
+				position: { lat: 52, lng: 5 },
+				markedAt: Date.now(),
+				operationId: "phone:anon-mark",
+			}),
+		).rejects.toThrow("Not signed in.");
+		await expect(
+			t.mutation(api.rounds.finish, {
+				roundId,
+				operationId: "phone:anon-finish",
+			}),
+		).rejects.toThrow("Not signed in.");
+	});
+
+	it("bounds a marked shot's club", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await expect(
+			alice.mutation(api.shots.markQueued, {
+				roundId,
+				holeIndex: 0,
+				position: { lat: 52, lng: 5 },
+				club: "x".repeat(41),
+				markedAt: Date.now(),
+				operationId: "phone:club",
+			}),
+		).rejects.toThrow("Club name too long.");
 	});
 });

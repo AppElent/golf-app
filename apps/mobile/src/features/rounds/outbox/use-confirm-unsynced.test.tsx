@@ -31,7 +31,7 @@ function wrapper(entries: OutboxEntry[]) {
 		synced: false,
 		enqueue: jest.fn(),
 		update: jest.fn(),
-		remove: jest.fn(),
+		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
 	return ({ children }: { children: ReactNode }) => (
 		<LocaleProvider>

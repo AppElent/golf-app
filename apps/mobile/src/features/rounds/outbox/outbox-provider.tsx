@@ -24,9 +24,10 @@ import { useToast } from "../../../ui/toast";
 import { classifyFailure } from "../../watch/round/watch-entry-runner";
 import { type OutboxApi, OutboxContext } from "./outbox-context";
 import { type OutboxEntry, operationId } from "./outbox-model";
-import { replayOutbox } from "./outbox-replay";
+import { type ReplayDeps, replayOutbox, reportOutcome } from "./outbox-replay";
 import {
 	appendEntry,
+	changeEntries,
 	readOutbox,
 	removeEntry,
 	subscribeOutbox,
@@ -48,8 +49,11 @@ export function OutboxProvider({
 }) {
 	const { t } = useI18n();
 	const toast = useToast();
-	const entries = useSyncExternalStore(subscribeOutbox, () =>
-		readOutbox(account),
+	const all = useSyncExternalStore(subscribeOutbox, () => readOutbox(account));
+	// A held entry's live request is still out: not waiting yet.
+	const entries = useMemo(
+		() => (all.some((entry) => entry.held) ? all.filter((e) => !e.held) : all),
+		[all],
 	);
 	const { isWebSocketConnected } = useConvexConnectionState();
 	const saveHole = useMutation(api.rounds.saveHole);
@@ -82,8 +86,40 @@ export function OutboxProvider({
 		[t],
 	);
 
+	const headHeld = all[0]?.held === true;
+
+	const notices = useMemo(
+		(): Pick<
+			ReplayDeps,
+			"entries" | "change" | "onConflict" | "onRefused"
+		> => ({
+			entries: () => readOutbox(account),
+			change: (changes) => changeEntries(account, changes),
+			onConflict: (entry, conflicts) => {
+				const holes = labels(
+					entry,
+					conflicts.map((c) => c.holeIndex),
+				);
+				toast.error(
+					fmt(
+						conflicts.length > 1 ? t.outbox.conflictMany : t.outbox.conflict,
+						{ holes },
+					),
+				);
+			},
+			onRefused: () => toast.error(t.outbox.refused),
+		}),
+		[account, labels, t, toast],
+	);
+
 	useEffect(() => {
-		if (!isWebSocketConnected || entries.length === 0 || running.current) {
+		// A held head's live request is still out: wait for it to settle.
+		if (
+			!isWebSocketConnected ||
+			all.length === 0 ||
+			headHeld ||
+			running.current
+		) {
 			return;
 		}
 		if (retryAt > Date.now()) {
@@ -118,25 +154,10 @@ export function OutboxProvider({
 			}
 		};
 		void replayOutbox({
-			entries: () => readOutbox(account),
 			send,
 			remove: (id) => removeEntry(account, id),
 			failures: failures.current,
-			onConflict: (entry, conflicts) => {
-				const holes = labels(
-					entry,
-					conflicts.map((c) => c.holeIndex),
-				);
-				toast.error(
-					fmt(
-						conflicts.length > 1 ? t.outbox.conflictMany : t.outbox.conflict,
-						{
-							holes,
-						},
-					),
-				);
-			},
-			onRefused: () => toast.error(t.outbox.refused),
+			...notices,
 			onRejected: (entry, error) => {
 				const failure = classifyFailure(error);
 				reportOutboxRejected(
@@ -147,11 +168,8 @@ export function OutboxProvider({
 			},
 		})
 			.then((outcome) => {
-				if (outcome === "drained") {
-					setSynced(true);
-				} else {
-					setRetryAt(Date.now() + RETRY_MS);
-				}
+				if (outcome === "drained") setSynced(true);
+				else if (outcome === "stopped") setRetryAt(Date.now() + RETRY_MS);
 			})
 			.catch(reportError)
 			.finally(() => {
@@ -160,14 +178,15 @@ export function OutboxProvider({
 			});
 	}, [
 		account,
-		entries.length,
+		all.length,
+		headHeld,
 		isWebSocketConnected,
 		retryAt,
 		saveHole,
 		setCurrentHole,
 		markQueued,
 		finish,
-		labels,
+		notices,
 		t,
 		toast,
 	]);
@@ -183,7 +202,7 @@ export function OutboxProvider({
 			account,
 			entries,
 			connected: isWebSocketConnected,
-			queueing: !isWebSocketConnected || entries.length > 0,
+			queueing: !isWebSocketConnected || all.length > 0,
 			sending: sending && entries.length > 0,
 			synced: synced && entries.length === 0,
 			enqueue: (entry) => {
@@ -192,17 +211,33 @@ export function OutboxProvider({
 					id: entry.id ?? Crypto.randomUUID(),
 					at: Date.now(),
 				} as OutboxEntry;
-				if (!appendEntry(account, full)) {
-					toast.error(t.outbox.full);
+				const added = appendEntry(account, full);
+				if (added !== "added") {
+					toast.error(added === "full" ? t.outbox.full : t.outbox.notKept);
 					return null;
 				}
-				setSynced(false);
+				if (!full.held) setSynced(false);
 				return full.id;
 			},
 			update: (id, change) => updateEntry(account, id, change),
-			remove: (id) => removeEntry(account, id),
+			settle: (id, result) => {
+				const entry = readOutbox(account).find((e) => e.id === id);
+				if (!entry || !removeEntry(account, id)) return false;
+				reportOutcome(notices, entry, result);
+				return true;
+			},
 		}),
-		[account, entries, isWebSocketConnected, sending, synced, t, toast],
+		[
+			all,
+			account,
+			entries,
+			isWebSocketConnected,
+			notices,
+			sending,
+			synced,
+			t,
+			toast,
+		],
 	);
 
 	return (

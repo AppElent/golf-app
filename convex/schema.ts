@@ -197,6 +197,9 @@ export default defineSchema({
 		operationId: v.string(),
 		payload: v.string(),
 		roundId: v.id("rounds"),
+		// A replayed phone write's outcome (APP-1244), as JSON: a repeat of
+		// its key answers with it, so a lost answer loses no conflict notice.
+		result: v.optional(v.string()),
 	}).index("by_user_and_operation", ["userId", "operationId"]),
 
 	holeScores: defineTable({

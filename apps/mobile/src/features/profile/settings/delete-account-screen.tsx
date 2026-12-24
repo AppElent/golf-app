@@ -18,6 +18,7 @@ import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
 import { forgetTraces } from "../../location/trace/trace-recorder";
 import { clearOutbox } from "../../rounds/outbox/outbox-store";
+import { useConfirmUnsynced } from "../../rounds/outbox/use-confirm-unsynced";
 import { forgetRoundReminder } from "../../rounds/reminder/round-reminder";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import {
@@ -38,6 +39,7 @@ export function DeleteAccountScreen() {
 	const toast = useToast();
 	const confirm = useConfirm();
 	const { signOut } = useAuth();
+	const confirmUnsynced = useConfirmUnsynced();
 	const clerk = useClerk();
 	const { user } = useUser();
 	const deleteMyData = useMutation(api.account.deleteMyData);
@@ -115,8 +117,14 @@ export function DeleteAccountScreen() {
 					: t.profile.deleteSignInMessage,
 				confirmLabel: t.profile.deleteSignInConfirm,
 			});
-			// As Profile's own sign-out; the auth stack replaces this screen.
-			if (signOutNow) void signOut();
+			if (!signOutNow) return;
+			// As Profile's own sign-out: writes still waiting on this phone are
+			// discarded only when the golfer says so. Once the data is deleted
+			// they have no round to go to (APP-1244).
+			if (finishing) clearOutbox(user.id);
+			else if (!(await confirmUnsynced())) return;
+			// The auth stack replaces this screen.
+			void signOut();
 			return;
 		}
 		toast.error(

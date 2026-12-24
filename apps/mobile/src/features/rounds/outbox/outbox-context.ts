@@ -4,6 +4,7 @@
  */
 import { createContext, useContext } from "react";
 import type { OutboxEntry } from "./outbox-model";
+import type { SendResult } from "./outbox-replay";
 
 export type NewEntry = OutboxEntry extends infer E
 	? E extends OutboxEntry
@@ -13,6 +14,7 @@ export type NewEntry = OutboxEntry extends infer E
 
 export type OutboxApi = {
 	account: string;
+	/** The queued writes the screens draw: all but held ones. */
 	entries: readonly OutboxEntry[];
 	/** Convex's socket is up. */
 	connected: boolean;
@@ -22,10 +24,18 @@ export type OutboxApi = {
 	sending: boolean;
 	/** True for `SYNCED_MS` after the outbox drained. */
 	synced: boolean;
-	/** The entry's id, or null when the outbox is full (the user is told). */
+	/**
+	 * The entry's id, or null when it was not kept (the outbox is full, or
+	 * the disk refused it): the user is told.
+	 */
 	enqueue: (entry: NewEntry) => string | null;
 	update: (id: string, change: (entry: OutboxEntry) => OutboxEntry) => void;
-	remove: (id: string) => void;
+	/**
+	 * A write's answer from its live request: the entry goes and, when it
+	 * was still there, the user hears a conflict or refusal as from the
+	 * replay. False when the replay settled it first.
+	 */
+	settle: (id: string, result: SendResult) => boolean;
 };
 
 export const OutboxContext = createContext<OutboxApi | null>(null);

@@ -24,6 +24,7 @@ export const outboxEn = {
 	/** A queued write the server refused for another reason. */
 	rejected: "A change made without signal could not be saved.",
 	full: "Too many changes without signal. This one was not kept.",
+	notKept: "This change could not be kept on the phone. Try again.",
 	/** The open-round card and round detail while the finish waits. */
 	waitingBadge: "Waiting to sync",
 	finishedWaiting: "Finished · sends when you have signal",
@@ -60,6 +61,8 @@ export const outboxNl: typeof outboxEn = {
 	refused: "Niet opgeslagen: deze ronde is elders afgerond of verwijderd.",
 	rejected: "Een wijziging zonder bereik kon niet worden opgeslagen.",
 	full: "Te veel wijzigingen zonder bereik. Deze is niet bewaard.",
+	notKept:
+		"Deze wijziging kon niet op de telefoon worden bewaard. Probeer het opnieuw.",
 	waitingBadge: "Wacht op sync",
 	finishedWaiting: "Afgerond · wordt verstuurd zodra je bereik hebt",
 	signOutTitle: {

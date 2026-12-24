@@ -70,9 +70,11 @@ export async function withRoundReceipt(
 
 /**
  * Runs a write the phone replays from its outbox at most once (APP-1244),
- * keyed like the MCP receipts above and in the same table. `undefined` means
- * this key already ran with this input: the replay is a no-op, so a write
- * sent twice (a lost answer, the Convex client's own resend) counts once.
+ * keyed like the MCP receipts above and in the same table. A repeat of a key
+ * that already ran with this input runs nothing and answers what the first
+ * run answered (kept as JSON in the receipt), so a write sent twice (a lost
+ * answer, the Convex client's own resend) counts once and still tells the
+ * phone about a conflict it never heard.
  */
 export async function runOnce<T>(
 	ctx: MutationCtx,
@@ -81,7 +83,7 @@ export async function runOnce<T>(
 	payload: unknown,
 	roundId: Id<"rounds">,
 	run: () => Promise<T>,
-): Promise<{ value: T } | undefined> {
+): Promise<T | undefined> {
 	if (!operationId.trim() || operationId.length > 200) {
 		throw new ConvexError({
 			code: "invalid",
@@ -103,14 +105,18 @@ export async function runOnce<T>(
 					"This idempotency key was already used for a different write. Use a fresh key for each new write.",
 			});
 		}
-		return undefined;
+		return receipt.result === undefined
+			? undefined
+			: (JSON.parse(receipt.result) as T);
 	}
 	const value = await run();
+	const result = value === undefined ? undefined : JSON.stringify(value);
 	await ctx.db.insert("mcpReceipts", {
 		userId,
 		operationId,
 		payload: json,
 		roundId,
+		...(result === undefined ? {} : { result }),
 	});
-	return { value };
+	return value;
 }

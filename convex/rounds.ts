@@ -670,7 +670,10 @@ export type Refused = "gone" | "finished";
  * per key, and is refused rather than thrown when its round was deleted or
  * finished since. The outbox drops a refused write and tells the user; a
  * throw would hold up every write queued behind it. A repeat of a key that
- * already ran returns `{}`.
+ * already ran answers what the first run answered.
+ *
+ * A round that is missing or someone else's is refused before any receipt
+ * is written: nothing is stored for it.
  */
 export async function replayed<T>(
 	ctx: MutationCtx,
@@ -681,6 +684,7 @@ export async function replayed<T>(
 ): Promise<{ refused?: Refused; value?: T }> {
 	const userId = await getUserId(ctx);
 	const round = await ctx.db.get(roundId);
+	if (!round || round.userId !== userId) return { refused: "gone" };
 	const once = await runOnce(
 		ctx,
 		userId,
@@ -688,12 +692,11 @@ export async function replayed<T>(
 		payload,
 		roundId,
 		async (): Promise<{ refused?: Refused; value?: T }> => {
-			if (!round || round.userId !== userId) return { refused: "gone" };
 			if (round.status !== "active") return { refused: "finished" };
 			return { value: await run(round) };
 		},
 	);
-	return once?.value ?? {};
+	return once ?? {};
 }
 
 /** One hole and player whose stored result won over a replayed write. */

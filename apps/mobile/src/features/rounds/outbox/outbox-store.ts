@@ -41,7 +41,10 @@ function load(account: string): readonly OutboxEntry[] {
 		const raw = Storage.getItemSync(keyOf(account));
 		if (raw === null) return EMPTY;
 		const parsed: unknown = JSON.parse(raw);
-		return Array.isArray(parsed) ? parsed.filter(isEntry) : EMPTY;
+		// A hold lasts one run: after a kill its live request is gone.
+		return Array.isArray(parsed)
+			? parsed.filter(isEntry).map(({ held: _held, ...entry }) => entry)
+			: EMPTY;
 	} catch {
 		// Damaged: read as empty, like the saved round copy (last-known.ts).
 		return EMPTY;
@@ -58,27 +61,35 @@ export function readOutbox(account: string | null | undefined) {
 	return entries;
 }
 
-function save(account: string, entries: readonly OutboxEntry[]) {
+/** False when the disk refused it: the list then holds only in memory. */
+function save(account: string, entries: readonly OutboxEntry[]): boolean {
 	cache.set(account, entries.length === 0 ? EMPTY : entries);
+	let stored = true;
 	try {
 		if (entries.length === 0) Storage.removeItemSync(keyOf(account));
 		else Storage.setItemSync(keyOf(account), JSON.stringify(entries));
 	} catch {
-		// Kept in memory for this run: still sent while the app stays open.
+		stored = false;
 	}
 	for (const listener of listeners) listener();
+	return stored;
 }
 
 /**
- * Adds an entry at the end. False when the outbox is full: the caller tells
- * the user the write was not kept, rather than dropping an older one.
+ * Adds an entry at the end. `full` and `failed` (the disk refused it) keep
+ * nothing: the caller tells the user the write was not kept, rather than
+ * dropping an older one or answering for a write an app kill would lose.
  */
-export function appendEntry(account: string, entry: OutboxEntry): boolean {
+export function appendEntry(
+	account: string,
+	entry: OutboxEntry,
+): "added" | "full" | "failed" {
 	const entries = readOutbox(account);
-	if (entries.some((old) => old.id === entry.id)) return true;
-	if (entries.length >= MAX_ENTRIES) return false;
-	save(account, [...entries, entry]);
-	return true;
+	if (entries.some((old) => old.id === entry.id)) return "added";
+	if (entries.length >= MAX_ENTRIES) return "full";
+	if (save(account, [...entries, entry])) return "added";
+	save(account, entries);
+	return "failed";
 }
 
 /** Replaces one entry (a queued mark that got its club). */
@@ -95,13 +106,32 @@ export function updateEntry(
 	);
 }
 
-export function removeEntry(account: string, id: string) {
+/** Replaces or (null) removes entries by id, in one write. */
+export function changeEntries(
+	account: string,
+	changes: ReadonlyMap<string, OutboxEntry | null>,
+) {
+	if (changes.size === 0) return;
 	const entries = readOutbox(account);
-	if (!entries.some((entry) => entry.id === id)) return;
+	save(
+		account,
+		entries.flatMap((entry) => {
+			if (!changes.has(entry.id)) return [entry];
+			const next = changes.get(entry.id);
+			return next ? [next] : [];
+		}),
+	);
+}
+
+/** True when it was there: whoever removes it reports its outcome. */
+export function removeEntry(account: string, id: string): boolean {
+	const entries = readOutbox(account);
+	if (!entries.some((entry) => entry.id === id)) return false;
 	save(
 		account,
 		entries.filter((entry) => entry.id !== id),
 	);
+	return true;
 }
 
 /** Sign-out after the user chose to discard them. */

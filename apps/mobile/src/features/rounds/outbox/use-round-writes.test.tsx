@@ -37,7 +37,7 @@ function setup(queueing: boolean) {
 		synced: false,
 		enqueue: jest.fn((entry: { id?: string }) => entry.id ?? "q1"),
 		update: jest.fn(),
-		remove: jest.fn(),
+		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
 	const wrapper = ({ children }: { children: ReactNode }) => (
 		<OutboxContext.Provider value={outbox}>{children}</OutboxContext.Provider>
@@ -64,19 +64,34 @@ it("queues a hole save without signal, with the revision it read", async () => {
 	});
 });
 
-it("saves live with signal, without the revision", async () => {
+it("saves live with signal and the revision, its place held in the outbox", async () => {
 	const { outbox, wrapper } = setup(false);
 	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
 	await expect(result.current.saveHole(round, args)).resolves.toEqual({
 		queued: false,
 	});
+	expect(outbox.enqueue).toHaveBeenCalledWith({
+		id: "uuid-1",
+		kind: "saveHole",
+		roundId: "r1",
+		args,
+		held: true,
+	});
 	expect(mockSaveHole).toHaveBeenCalledWith({
 		roundId: "r1",
-		holeIndex: 0,
-		scores: [{ playerIndex: 0, strokes: 4 }],
+		...args,
 		operationId: "phone:uuid-1",
 	});
-	expect(outbox.enqueue).not.toHaveBeenCalled();
+	expect(outbox.settle).toHaveBeenCalledWith("uuid-1", { conflicts: [] });
+});
+
+it("tells a conflict a live save gets, as the replay does", async () => {
+	const conflict = { conflicts: [{ holeIndex: 0, playerIndex: 0 }] };
+	mockSaveHole.mockResolvedValueOnce(conflict);
+	const { outbox, wrapper } = setup(false);
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	await result.current.saveHole(round, args);
+	expect(outbox.settle).toHaveBeenCalledWith("uuid-1", conflict);
 });
 
 it("hands a live save with no answer to the outbox under the same id", async () => {
@@ -99,23 +114,45 @@ it("hands a live save with no answer to the outbox under the same id", async () 
 		await pending;
 	});
 	expect(outcome).toEqual({ queued: true });
-	expect(outbox.enqueue).toHaveBeenCalledWith(
-		expect.objectContaining({ id: "uuid-1", kind: "saveHole" }),
-	);
-	// The live request lands after all: the queued copy goes.
+	// Its place was taken before it was sent; now the hold goes.
+	expect(outbox.update).toHaveBeenCalledWith("uuid-1", expect.any(Function));
+	const release = outbox.update.mock.calls[0]?.[1] as (e: object) => object;
+	expect(release({ id: "uuid-1", held: true })).toEqual({ id: "uuid-1" });
+	expect(outbox.settle).not.toHaveBeenCalled();
+	// The live request lands after all: its answer settles the entry.
 	await act(async () => {
 		settle({ conflicts: [] });
 	});
-	expect(outbox.remove).toHaveBeenCalledWith("uuid-1");
+	expect(outbox.settle).toHaveBeenCalledWith("uuid-1", { conflicts: [] });
+});
+
+it("sends a Watch entry under the Watch's own id", async () => {
+	const { outbox, wrapper } = setup(true);
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	await result.current.saveHole(round, args, { id: "watch-1" });
+	expect(outbox.enqueue).toHaveBeenCalledWith(
+		expect.objectContaining({ id: "watch-1" }),
+	);
+});
+
+it("refuses to answer for a write the outbox did not keep", async () => {
+	const { outbox, wrapper } = setup(true);
+	outbox.enqueue.mockReturnValueOnce(null as never);
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	await expect(result.current.setCurrentHole(round, 3)).rejects.toThrow(
+		"Outbox not kept.",
+	);
 });
 
 it("says a live save failed when the round finished meanwhile", async () => {
 	mockSaveHole.mockResolvedValueOnce({ conflicts: [], refused: "finished" });
-	const { wrapper } = setup(false);
+	const { outbox, wrapper } = setup(false);
 	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
 	await expect(result.current.saveHole(round, args)).rejects.toThrow(
 		"Round is not active.",
 	);
+	// Its held place goes without a second notice.
+	expect(outbox.settle).toHaveBeenCalledWith("uuid-1", {});
 });
 
 it("always writes a simulated round live", async () => {
