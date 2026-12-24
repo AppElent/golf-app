@@ -321,24 +321,37 @@ export function OutboxProvider({
 				if (!live) setSynced(false);
 				return { live, id: full.id };
 			},
-			update: (id, change) => updateEntry(account, id, change),
+			update: (id, change) => {
+				updateEntry(account, id, change);
+			},
 			pickClub: (id, club) => {
 				const waiting = readOutbox(account).find(
 					(e) => (e.id === id && e.kind === "mark") || isClubOf(e, id),
 				);
+				// The disk refused the pick: the earlier choice stays, and the
+				// golfer hears this one was not kept.
+				const kept = (stored: boolean) => {
+					if (!stored) {
+						reportError(new Error("The outbox could not be stored."));
+						toast.error(t.outbox.notKept);
+					}
+					return "pending" as const;
+				};
 				if (waiting?.kind === "mark") {
-					updateEntry(account, waiting.id, (e) => ({ ...e, club }));
-					return "pending";
+					return kept(
+						updateEntry(account, waiting.id, (e) => ({ ...e, club })),
+					);
 				}
 				// A new id: the answer to the pick in flight leaves this one.
 				const fresh = clubEntryId(id, Crypto.randomUUID());
 				if (waiting?.kind === "club") {
-					updateEntry(account, waiting.id, (e) =>
-						e.kind === "club"
-							? { ...e, id: fresh, args: { ...e.args, club } }
-							: e,
+					return kept(
+						updateEntry(account, waiting.id, (e) =>
+							e.kind === "club"
+								? { ...e, id: fresh, args: { ...e.args, club } }
+								: e,
+						),
 					);
-					return "pending";
 				}
 				// Stored already: the club waits on disk until Convex has it.
 				const stored = shots.current.get(id);

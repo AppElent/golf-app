@@ -6,6 +6,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import Storage from "expo-sqlite/kv-store";
 import { type ReactNode, useContext } from "react";
 import { LocaleProvider } from "../../../i18n";
+import { reportError } from "../../../monitoring/report";
 import { OutboxContext } from "./outbox-context";
 import type { OutboxEntry } from "./outbox-model";
 import { OutboxProvider } from "./outbox-provider";
@@ -94,6 +95,22 @@ it("keeps a club picked while the mark waits, as its own entry once the mark is 
 		args: { shotId: "s1", club: "7i" },
 	});
 	expect(club?.id.startsWith("m1-club-")).toBe(true);
+});
+
+it("says so and keeps the earlier club when the disk refuses a pick", async () => {
+	appendEntry("u1", { ...mark, club: "7i" });
+	const outbox = await render();
+	const spy = jest.spyOn(Storage, "setItemSync").mockImplementationOnce(() => {
+		throw new Error("disk full");
+	});
+	await act(async () => {
+		outbox().pickClub("m1", "8i");
+	});
+	spy.mockRestore();
+	expect(reportError).toHaveBeenCalled();
+	expect(readOutbox("u1")[0]).toMatchObject({ club: "7i" });
+	resetOutboxMemory();
+	expect(readOutbox("u1")[0]).toMatchObject({ club: "7i" });
 });
 
 it("leaves a newer pick when the answer to an earlier one arrives", async () => {

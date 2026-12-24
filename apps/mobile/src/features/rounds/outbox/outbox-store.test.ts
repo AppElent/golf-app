@@ -96,6 +96,16 @@ it("keeps nothing and says so when the disk refuses the write", () => {
 	expect(readOutbox("u1").map((e) => e.id)).toEqual(["a"]);
 });
 
+it("leaves an entry as it was when the disk refuses its change", () => {
+	appendEntry("u1", entry("a"));
+	const spy = jest.spyOn(Storage, "setItemSync").mockImplementationOnce(() => {
+		throw new Error("disk full");
+	});
+	expect(updateEntry("u1", "a", (e) => ({ ...e, at: 99 }))).toBe(false);
+	spy.mockRestore();
+	expect(readOutbox("u1")).toEqual([entry("a")]);
+});
+
 it("forgets a hold after the app was killed", () => {
 	appendEntry("u1", { ...entry("a"), held: true });
 	expect(readOutbox("u1")[0]?.held).toBe(true);

@@ -93,18 +93,23 @@ export function appendEntry(
 	return "failed";
 }
 
-/** Replaces one entry (a queued mark that got its club). */
+/**
+ * Replaces one entry (a queued mark that got its club). False when the disk
+ * refused it: the list stays as it was, so memory never runs ahead of disk.
+ */
 export function updateEntry(
 	account: string,
 	id: string,
 	change: (entry: OutboxEntry) => OutboxEntry,
-) {
+): boolean {
 	const entries = readOutbox(account);
-	if (!entries.some((entry) => entry.id === id)) return;
-	save(
-		account,
-		entries.map((entry) => (entry.id === id ? change(entry) : entry)),
+	if (!entries.some((entry) => entry.id === id)) return true;
+	const changed = entries.map((entry) =>
+		entry.id === id ? change(entry) : entry,
 	);
+	if (save(account, changed)) return true;
+	save(account, entries);
+	return false;
 }
 
 /**
