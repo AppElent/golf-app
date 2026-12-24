@@ -582,7 +582,7 @@ still blocks App Review. Review needs these fields:
 | Feedback email | `privacy@appelent.nl` (Cloudflare Email Routing forwards it) |
 | Sign-in for review | `appreview@appelent.nl` in production Clerk, shared with the other Appelent apps; its password is set in the Clerk dashboard |
 | Review notes | The catalog covers Dutch courses only; Profile → Course simulator plays a course from anywhere |
-| App Privacy | Email, name, user ID, precise location (marked shots), user content (rounds) and problem reports (customer support, which may hold a name and email) linked to the user; crash and diagnostic data not linked; nothing used for tracking |
+| App Privacy | Email, name, user ID, precise location (marked shots), user content (rounds; Photos or Videos: the scorecard photo a course suggestion may carry, used for app functionality) and problem reports (customer support, which may hold a name and email) linked to the user; crash and diagnostic data not linked; nothing used for tracking |
 | Categories, age rating | Sports, then Health & Fitness; every age-rating answer "none" |
 | Pricing and availability | Free, every territory, new territories included |
 | Content rights | Uses third-party content with the rights to it: the OpenStreetMap course layouts (ODbL), credited as "© OpenStreetMap contributors" under every hole map on web and phone. Keep that credit wherever OSM data is drawn |
