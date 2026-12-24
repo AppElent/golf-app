@@ -87,7 +87,7 @@ export function useRoundWrites() {
 			refusedLive(first.result);
 			return { kind: "live", result: first.result };
 		}
-		outbox.update(id, ({ held: _held, ...rest }) => rest);
+		outbox.release(id);
 		// The replay sends it again if this fails; on success this answer
 		// settles it, unless the replay's did first.
 		void settled.then((outcome) => {

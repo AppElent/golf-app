@@ -228,7 +228,7 @@ describe("WatchRoundBridge", () => {
 			sending: false,
 			synced: false,
 			admit,
-			update: jest.fn(),
+			release: jest.fn(),
 			pickClub: jest.fn((): "pending" | string | null => "pending"),
 			settle: jest.fn(() => true),
 		} satisfies OutboxApi;
@@ -265,7 +265,7 @@ describe("WatchRoundBridge", () => {
 			sending: false,
 			synced: false,
 			admit,
-			update: jest.fn(),
+			release: jest.fn(),
 			pickClub: jest.fn((): "pending" | string | null => "pending"),
 			settle: jest.fn(() => true),
 		} satisfies OutboxApi;
@@ -299,7 +299,7 @@ describe("WatchRoundBridge", () => {
 			sending: false,
 			synced: false,
 			admit,
-			update: jest.fn(),
+			release: jest.fn(),
 			pickClub: jest.fn((): "pending" | string | null => "pending"),
 			settle: jest.fn(() => true),
 		} satisfies OutboxApi;

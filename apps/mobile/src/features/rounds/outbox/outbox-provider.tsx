@@ -44,6 +44,7 @@ import {
 import {
 	appendEntry,
 	readOutbox,
+	releaseHold,
 	settleEntry,
 	subscribeOutbox,
 	updateEntry,
@@ -321,9 +322,7 @@ export function OutboxProvider({
 				if (!live) setSynced(false);
 				return { live, id: full.id };
 			},
-			update: (id, change) => {
-				updateEntry(account, id, change);
-			},
+			release: (id) => releaseHold(account, id),
 			pickClub: (id, club) => {
 				const waiting = readOutbox(account).find(
 					(e) => (e.id === id && e.kind === "mark") || isClubOf(e, id),
@@ -363,8 +362,21 @@ export function OutboxProvider({
 					kind: "club",
 					args: { shotId: stored.shotId, club },
 				});
-				if (added !== "added") return stored.shotId;
-				setSynced(false);
+				if (added === "added") {
+					setSynced(false);
+					return "pending";
+				}
+				// Not kept: live only when nothing waits and Convex is there,
+				// as for any write; otherwise the golfer hears it was lost.
+				if (added === "failed") {
+					reportError(new Error("The outbox could not be stored."));
+				}
+				const live =
+					authenticated.current &&
+					convex.connectionState().isWebSocketConnected &&
+					readOutbox(account).length === 0;
+				if (live) return stored.shotId;
+				toast.error(added === "full" ? t.outbox.full : t.outbox.notKept);
 				return "pending";
 			},
 			settle: (id, result) => {

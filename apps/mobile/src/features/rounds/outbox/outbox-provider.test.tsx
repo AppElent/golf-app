@@ -113,6 +113,26 @@ it("says so and keeps the earlier club when the disk refuses a pick", async () =
 	expect(readOutbox("u1")[0]).toMatchObject({ club: "7i" });
 });
 
+it("does not send a club live behind waiting writes when the disk refuses it", async () => {
+	appendEntry("u1", mark);
+	const outbox = await render();
+	await act(async () => {
+		outbox().settle("m1", { shotId: "s1" });
+	});
+	appendEntry("u1", { ...mark, id: "m2" });
+	const spy = jest.spyOn(Storage, "setItemSync").mockImplementationOnce(() => {
+		throw new Error("disk full");
+	});
+	let picked: unknown;
+	await act(async () => {
+		picked = outbox().pickClub("m1", "7i");
+	});
+	spy.mockRestore();
+	expect(picked).toBe("pending");
+	expect(reportError).toHaveBeenCalled();
+	expect(readOutbox("u1").map((e) => e.id)).toEqual(["m2"]);
+});
+
 it("leaves a newer pick when the answer to an earlier one arrives", async () => {
 	appendEntry("u1", { ...mark, club: "7i" });
 	const outbox = await render();

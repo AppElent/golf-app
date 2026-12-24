@@ -29,10 +29,10 @@ export function useConfirmUnsynced() {
 			const clubs = readOutbox(account).filter((entry) =>
 				marks.some((mark) => isClubOf(entry, mark.id)),
 			);
-			discardEntries(
-				account,
-				new Set([...warned, ...clubs.map((entry) => entry.id)]),
-			);
+			const ids = new Set([...warned, ...clubs.map((entry) => entry.id)]);
+			// Refused, they stay on disk, and the outbox still shows them:
+			// they replay at this account's next sign-in, its own writes.
+			discardEntries(account, ids);
 		};
 		if (entries.length === 0) return discard;
 		const holes = waitingHoles(entries);

@@ -32,7 +32,8 @@ export type OutboxApi = {
 	 * write's loss is told to the user.
 	 */
 	admit: (entry: NewEntry) => { live: boolean; id: string | null };
-	update: (id: string, change: (entry: OutboxEntry) => OutboxEntry) => void;
+	/** Hands a live request that is taking long to the replay. */
+	release: (id: string) => void;
 	/**
 	 * A club for a mark taken in as `id`: "pending" while the mark waits (it
 	 * is set on the shot once stored), else the stored shot's id for the

@@ -35,7 +35,7 @@ function wrapper(entries: OutboxEntry[]) {
 		sending: false,
 		synced: false,
 		admit: jest.fn(() => ({ live: false, id: null })),
-		update: jest.fn(),
+		release: jest.fn(),
 		pickClub: jest.fn((): "pending" | string | null => "pending"),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;

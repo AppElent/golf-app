@@ -5,7 +5,9 @@ import { MAX_ENTRIES } from "./outbox-model";
 import {
 	appendEntry,
 	clearOutbox,
+	discardEntries,
 	readOutbox,
+	releaseHold,
 	resetOutboxMemory,
 	settleEntry,
 	updateEntry,
@@ -104,6 +106,27 @@ it("leaves an entry as it was when the disk refuses its change", () => {
 	expect(updateEntry("u1", "a", (e) => ({ ...e, at: 99 }))).toBe(false);
 	spy.mockRestore();
 	expect(readOutbox("u1")).toEqual([entry("a")]);
+});
+
+it("releases a hold in memory even when the disk refuses", () => {
+	appendEntry("u1", { ...entry("a"), held: true });
+	const spy = jest.spyOn(Storage, "setItemSync").mockImplementationOnce(() => {
+		throw new Error("disk full");
+	});
+	releaseHold("u1", "a");
+	spy.mockRestore();
+	expect(readOutbox("u1")).toEqual([entry("a")]);
+});
+
+it("keeps in memory what the disk still has when a discard is refused", () => {
+	appendEntry("u1", entry("a"));
+	appendEntry("u1", entry("b"));
+	const spy = jest.spyOn(Storage, "setItemSync").mockImplementationOnce(() => {
+		throw new Error("disk full");
+	});
+	expect(discardEntries("u1", new Set(["a"]))).toBe(false);
+	spy.mockRestore();
+	expect(readOutbox("u1").map((e) => e.id)).toEqual(["a", "b"]);
 });
 
 it("forgets a hold after the app was killed", () => {

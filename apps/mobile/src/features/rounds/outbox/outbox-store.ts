@@ -113,6 +113,24 @@ export function updateEntry(
 }
 
 /**
+ * A live request handed off to the replay. Memory releases it even if the
+ * disk refuses: a hold is dropped on reload anyway, and one left in memory
+ * would stop the replay at it.
+ */
+export function releaseHold(account: string, id: string) {
+	const entries = readOutbox(account);
+	if (!entries.some((entry) => entry.id === id && entry.held)) return;
+	save(
+		account,
+		entries.map((entry) => {
+			if (entry.id !== id) return entry;
+			const { held: _held, ...released } = entry;
+			return released;
+		}),
+	);
+}
+
+/**
  * Removes a sent entry and applies what its outcome changes behind it, in one
  * write, so an app kill between the two cannot replay a save that read the
  * lost revision. The entry as stored, when it was there: whoever settles it
@@ -151,13 +169,23 @@ export function removeRound(account: string, roundId: string) {
  * Sign-out after the golfer chose to discard these: only the ones they were
  * warned about, so a write that arrived meanwhile (a Watch save) stays.
  */
-export function discardEntries(account: string, ids: ReadonlySet<string>) {
+export function discardEntries(
+	account: string,
+	ids: ReadonlySet<string>,
+): boolean {
 	const entries = readOutbox(account);
-	if (!entries.some((entry) => ids.has(entry.id))) return;
-	save(
-		account,
-		entries.filter((entry) => !ids.has(entry.id)),
-	);
+	if (!entries.some((entry) => ids.has(entry.id))) return true;
+	if (
+		save(
+			account,
+			entries.filter((entry) => !ids.has(entry.id)),
+		)
+	)
+		return true;
+	// Memory keeps what the disk still has, so the outbox never says less
+	// than a restart would replay.
+	save(account, entries);
+	return false;
 }
 
 /** Account deletion: nothing of the account stays. */

@@ -44,7 +44,7 @@ function setup(queueing: boolean) {
 				id: entry.id ?? (queueing ? "q1" : "uuid-1"),
 			}),
 		),
-		update: jest.fn(),
+		release: jest.fn(),
 		pickClub: jest.fn((): "pending" | string | null => "pending"),
 		settle: jest.fn(() => true),
 	} satisfies OutboxApi;
@@ -122,9 +122,7 @@ it("hands a live save with no answer to the outbox under the same id", async () 
 	});
 	expect(outcome).toEqual({ queued: true });
 	// Its place was taken before it was sent; now the hold goes.
-	expect(outbox.update).toHaveBeenCalledWith("uuid-1", expect.any(Function));
-	const release = outbox.update.mock.calls[0]?.[1] as (e: object) => object;
-	expect(release({ id: "uuid-1", held: true })).toEqual({ id: "uuid-1" });
+	expect(outbox.release).toHaveBeenCalledWith("uuid-1");
 	expect(outbox.settle).not.toHaveBeenCalled();
 	// The live request lands after all: its answer settles the entry.
 	await act(async () => {
@@ -206,7 +204,7 @@ it("hands a finish with no answer to the outbox, like a hole save", async () => 
 		roundId: "r1",
 		operationId: "phone:uuid-1",
 	});
-	expect(outbox.update).toHaveBeenCalledWith("uuid-1", expect.any(Function));
+	expect(outbox.release).toHaveBeenCalledWith("uuid-1");
 });
 
 it("queues a write admitted behind one that waits, though it once looked live", async () => {
