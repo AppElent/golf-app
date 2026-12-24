@@ -19,7 +19,7 @@ export function LiveHeader({
 	const { t, locale } = useLiveText();
 	const state = competition.finished ? t.final : offline ? t.offline : t.live;
 	return (
-		<header className="bg-pine px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-4 text-cream md:rounded-b-2xl">
+		<header className="bg-pine-fill px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-4 text-cream md:rounded-b-2xl">
 			<p className="font-display text-caption font-semibold tracking-[0.14em] text-mint uppercase">
 				{t.appName}
 			</p>

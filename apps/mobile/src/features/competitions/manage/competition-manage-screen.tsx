@@ -1,0 +1,262 @@
+import { formatCode, scoreLink } from "@fairway/core/competition";
+import { FAIRWAY_WEB_URL } from "@fairway/core/web-app";
+import { useMutation } from "convex/react";
+import { Stack, useRouter } from "expo-router";
+import { useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { api, type Id } from "../../../convex/api";
+import { useQuery } from "../../../convex/query-cache";
+import { fmt, plural, useI18n } from "../../../i18n";
+import { share } from "../../../monitoring/native-presentation";
+import { metrics, spacing } from "../../../theme";
+import { GhostButton, PrimaryButton } from "../../../ui/button";
+import { useConfirm } from "../../../ui/confirm-dialog";
+import { EmptyState } from "../../../ui/empty-state";
+import {
+	FormSection,
+	FormSwitchRow,
+	GroupedSurface,
+	TextAction,
+} from "../../../ui/form";
+import { QrCode } from "../../../ui/qr-code";
+import { SkeletonList } from "../../../ui/skeleton";
+import { AppText } from "../../../ui/text";
+import { useToast } from "../../../ui/toast";
+import { openInBrowser } from "../../profile/open-in-browser";
+import { competitionErrorText } from "../competition-error";
+import { boardLink, flightThru, playerNames } from "./competition-manage-model";
+import { FlightCorrection } from "./flight-correction";
+
+const QR_SIZE = 220;
+
+/** Share, run and correct one competition (APP-1731). */
+export function CompetitionManageScreen({
+	competitionId,
+}: {
+	competitionId: Id<"competitions">;
+}) {
+	const { t, locale } = useI18n();
+	const c = t.competitions;
+	const router = useRouter();
+	const toast = useToast();
+	const confirm = useConfirm();
+	const competition = useQuery(api.competitions.get, { competitionId });
+	const setSignup = useMutation(api.competitions.setSignup);
+	const setFinished = useMutation(api.competitions.setFinished);
+	const remove = useMutation(api.competitions.remove);
+	const removeFlight = useMutation(api.competitions.removeFlight);
+	const flightKey = useMutation(api.competitions.flightKey);
+	const [correcting, setCorrecting] = useState<string | null>(null);
+
+	const run = async (action: () => Promise<unknown>) => {
+		try {
+			await action();
+		} catch (e) {
+			toast.error(competitionErrorText(c.errors, e, c.actionError));
+		}
+	};
+
+	if (competition === undefined) {
+		return (
+			<ScrollView
+				contentInsetAdjustmentBehavior="automatic"
+				contentContainerStyle={styles.content}
+			>
+				<SkeletonList rows={4} />
+			</ScrollView>
+		);
+	}
+	if (competition === null) {
+		return (
+			<ScrollView
+				contentInsetAdjustmentBehavior="automatic"
+				contentContainerStyle={styles.content}
+			>
+				<EmptyState body={c.errors.notFound} />
+			</ScrollView>
+		);
+	}
+
+	const link = boardLink(competition.code);
+	const code = formatCode(competition.code);
+
+	async function sendLink(flightId: Id<"competitionFlights">, number: number) {
+		await run(async () => {
+			const key = await flightKey({ flightId });
+			if (!competition) return;
+			await share({
+				message: fmt(c.sendLinkMessage, {
+					number,
+					name: competition.name,
+					link: scoreLink(FAIRWAY_WEB_URL, competition.code, key),
+				}),
+			}).catch(() => {});
+		});
+	}
+
+	async function onRemoveFlight(
+		flightId: Id<"competitionFlights">,
+		number: number,
+	) {
+		const ok = await confirm({
+			title: fmt(c.removeFlightTitle, { number }),
+			message: c.removeFlightMessage,
+			confirmLabel: c.removeFlight,
+			destructive: true,
+		});
+		if (ok) await run(() => removeFlight({ flightId }));
+	}
+
+	async function onRemove() {
+		if (!competition) return;
+		const ok = await confirm({
+			title: fmt(c.removeTitle, { name: competition.name }),
+			message: c.removeMessage,
+			confirmLabel: c.remove,
+			destructive: true,
+		});
+		if (!ok) return;
+		await run(async () => {
+			await remove({ competitionId });
+			router.back();
+		});
+	}
+
+	return (
+		<ScrollView
+			contentInsetAdjustmentBehavior="automatic"
+			contentContainerStyle={styles.content}
+		>
+			<Stack.Screen options={{ title: competition.name }} />
+			<GroupedSurface style={styles.share}>
+				<AppText variant="label">{c.code}</AppText>
+				<AppText
+					variant="display"
+					selectable
+					accessibilityLabel={fmt(c.codeSpoken, {
+						code: competition.code.split("").join(" "),
+					})}
+				>
+					{code}
+				</AppText>
+				<QrCode
+					value={link}
+					size={QR_SIZE}
+					accessibilityLabel={fmt(c.qrLabel, { name: competition.name })}
+				/>
+				<AppText variant="caption" selectable>
+					{link}
+				</AppText>
+				<View style={styles.buttons}>
+					<PrimaryButton
+						label={c.share}
+						onPress={() => {
+							void share({
+								message: fmt(c.shareMessage, {
+									name: competition.name,
+									link,
+								}),
+							}).catch(() => {});
+						}}
+					/>
+					<GhostButton
+						label={c.openBoard}
+						onPress={() => {
+							void openInBrowser(link, {
+								title: c.openBoard,
+								message: t.profile.browserFailed,
+							});
+						}}
+					/>
+				</View>
+			</GroupedSurface>
+
+			<FormSection footer={c.signupHint}>
+				<FormSwitchRow
+					label={c.signupOpen}
+					value={competition.signupOpen}
+					disabled={competition.finished}
+					onValueChange={(open) =>
+						void run(() => setSignup({ competitionId, open }))
+					}
+				/>
+			</FormSection>
+
+			<View style={styles.flights}>
+				<AppText variant="label">{c.flights}</AppText>
+				{competition.flights.length === 0 ? (
+					<AppText variant="footnote">{c.noFlights}</AppText>
+				) : null}
+				{competition.flights.map((flight) => (
+					<GroupedSurface key={flight._id} style={styles.flight}>
+						<AppText variant="heading">
+							{fmt(c.flightTitle, { number: flight.number })}
+						</AppText>
+						<AppText variant="body">{playerNames(flight)}</AppText>
+						<AppText variant="footnote">
+							{plural(locale, flightThru(flight), c.thru)}
+						</AppText>
+						<View style={styles.actions}>
+							<TextAction
+								label={c.sendLink}
+								onPress={() => void sendLink(flight._id, flight.number)}
+							/>
+							{competition.finished ? null : (
+								<TextAction
+									label={c.correct}
+									onPress={() =>
+										setCorrecting((id) =>
+											id === flight._id ? null : flight._id,
+										)
+									}
+								/>
+							)}
+							<TextAction
+								label={c.removeFlight}
+								destructive
+								onPress={() => void onRemoveFlight(flight._id, flight.number)}
+							/>
+						</View>
+						{correcting === flight._id && !competition.finished ? (
+							<FlightCorrection
+								flight={flight}
+								holes={competition.holes}
+								onDone={() => setCorrecting(null)}
+							/>
+						) : null}
+					</GroupedSurface>
+				))}
+			</View>
+
+			<FormSection footer={competition.finished ? undefined : c.finishHint}>
+				<TextAction
+					label={competition.finished ? c.reopen : c.finish}
+					onPress={() =>
+						void run(() =>
+							setFinished({ competitionId, finished: !competition.finished }),
+						)
+					}
+				/>
+				<TextAction
+					label={c.remove}
+					destructive
+					onPress={() => void onRemove()}
+				/>
+			</FormSection>
+		</ScrollView>
+	);
+}
+
+const styles = StyleSheet.create({
+	content: {
+		paddingHorizontal: metrics.screenGutter,
+		paddingTop: spacing.sm,
+		paddingBottom: spacing.xxl,
+		gap: spacing.lg,
+	},
+	share: { alignItems: "center", gap: spacing.sm },
+	buttons: { alignSelf: "stretch", gap: spacing.sm, paddingTop: spacing.sm },
+	flights: { gap: spacing.sm },
+	flight: { gap: spacing.xs },
+	actions: { gap: spacing.xs, paddingTop: spacing.xs },
+});

@@ -1,0 +1,122 @@
+import type { CompetitionHole, HoleResult } from "@fairway/core/competition";
+import { MAX_STROKES } from "@fairway/core/competition";
+import { useMutation } from "convex/react";
+import { useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { api, type Id } from "../../../convex/api";
+import { fmt, useI18n } from "../../../i18n";
+import { spacing } from "../../../theme";
+import { PrimaryButton } from "../../../ui/button";
+import { ChoiceChip } from "../../../ui/choice-tile";
+import { StepperField } from "../../../ui/form";
+import { AppText } from "../../../ui/text";
+import { useToast } from "../../../ui/toast";
+import { competitionErrorText } from "../competition-error";
+import { correctionDraft } from "./competition-manage-model";
+
+interface Flight {
+	_id: Id<"competitionFlights">;
+	players: ReadonlyArray<{ name: string; results: ReadonlyArray<HoleResult> }>;
+}
+
+/** The organiser sets one hole of a flight: strokes, picked up or not played. */
+export function FlightCorrection({
+	flight,
+	holes,
+	onDone,
+}: {
+	flight: Flight;
+	holes: ReadonlyArray<CompetitionHole>;
+	onDone: () => void;
+}) {
+	const { t } = useI18n();
+	const c = t.competitions;
+	const toast = useToast();
+	const correct = useMutation(api.competitions.correctHole);
+	const [holeIndex, setHoleIndex] = useState(0);
+	const [draft, setDraft] = useState<HoleResult[]>(() =>
+		correctionDraft(flight, 0),
+	);
+	const [busy, setBusy] = useState(false);
+	const hole = holes[holeIndex];
+
+	const pickHole = (index: number) => {
+		setHoleIndex(index);
+		setDraft(correctionDraft(flight, index));
+	};
+	const set = (player: number, result: HoleResult) =>
+		setDraft((d) => d.map((r, i) => (i === player ? result : r)));
+
+	async function save() {
+		setBusy(true);
+		try {
+			await correct({ flightId: flight._id, holeIndex, results: draft });
+			toast.success(c.saved);
+			onDone();
+		} catch (e) {
+			toast.error(competitionErrorText(c.errors, e, c.actionError));
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<View style={styles.root}>
+			<ScrollView
+				horizontal
+				showsHorizontalScrollIndicator={false}
+				accessibilityRole="radiogroup"
+				contentContainerStyle={styles.chips}
+			>
+				{holes.map((h, i) => (
+					<ChoiceChip
+						key={`${h.ref}-${String(i)}`}
+						label={String(i + 1)}
+						accessibilityLabel={fmt(c.hole, { number: i + 1 })}
+						selected={i === holeIndex}
+						onPress={() => pickHole(i)}
+					/>
+				))}
+			</ScrollView>
+			<AppText variant="label">
+				{fmt(c.hole, { number: holeIndex + 1 })} ·{" "}
+				{fmt(c.parSi, { par: hole.par, si: hole.strokeIndex })}
+			</AppText>
+			{flight.players.map((player, i) => {
+				const result = draft[i];
+				return (
+					<View key={`${player.name}-${String(i)}`} style={styles.player}>
+						<AppText variant="body">{player.name}</AppText>
+						<StepperField
+							label={fmt(c.strokes, { name: player.name })}
+							value={typeof result === "number" ? result : null}
+							min={1}
+							startAt={hole.par}
+							onChange={(n) => set(i, Math.min(MAX_STROKES, n))}
+						/>
+						<View style={styles.toggles}>
+							<ChoiceChip
+								label={c.pickedUp}
+								selected={result === "nr"}
+								onPress={() => set(i, result === "nr" ? null : "nr")}
+							/>
+							<ChoiceChip
+								label={c.clear}
+								selected={result === null}
+								onPress={() => set(i, null)}
+							/>
+						</View>
+					</View>
+				);
+			})}
+			<PrimaryButton label={c.saveHole} loading={busy} onPress={save} />
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	root: { gap: spacing.md, paddingTop: spacing.sm },
+	chips: { gap: spacing.sm },
+	player: { gap: spacing.xs },
+	toggles: { flexDirection: "row", gap: spacing.sm },
+});

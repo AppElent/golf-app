@@ -6,6 +6,7 @@
 import { accountEn, authErrorsEn, resetPasswordEn } from "./account";
 import { signInEn, signUpEn, verifyEmailEn } from "./auth";
 import { commonEn, tabsEn } from "./common";
+import { competitionsEn } from "./competitions";
 import { completeEn } from "./complete";
 import { feedbackEn } from "./feedback";
 import { formatsEn } from "./formats";
@@ -51,6 +52,7 @@ export const en = {
 	clubs: clubsEn,
 	feedback: feedbackEn,
 	whatsNew: whatsNewEn,
+	competitions: competitionsEn,
 };
 
 export type Messages = typeof en;

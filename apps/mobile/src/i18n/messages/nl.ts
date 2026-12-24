@@ -1,6 +1,7 @@
 import { accountNl, authErrorsNl, resetPasswordNl } from "./account";
 import { signInNl, signUpNl, verifyEmailNl } from "./auth";
 import { commonNl, tabsNl } from "./common";
+import { competitionsNl } from "./competitions";
 import { completeNl } from "./complete";
 import type { Messages } from "./en";
 import { feedbackNl } from "./feedback";
@@ -47,4 +48,5 @@ export const nl = {
 	clubs: clubsNl,
 	feedback: feedbackNl,
 	whatsNew: whatsNewNl,
+	competitions: competitionsNl,
 } satisfies Messages;

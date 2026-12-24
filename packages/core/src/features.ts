@@ -363,8 +363,7 @@ export const FEATURES = defineFeatures([
 		kind: "share-target",
 		status: "exclusive",
 		platforms: ["web"],
-		reason:
-			"Opened from a code or QR code by golfers and spectators who may not have the app; the organiser sees the same board.",
+		reason: `A share target (${ADR}): opened from a code or QR code by golfers and spectators who may not have the app; the organiser sees the same board.`,
 		layout: "large-screen",
 		layoutReason:
 			"The board also runs on a clubhouse screen, where every hole of every player fits in one table.",
@@ -375,8 +374,7 @@ export const FEATURES = defineFeatures([
 		kind: "share-target",
 		status: "exclusive",
 		platforms: ["web"],
-		reason:
-			"One player per flight keeps the card in the browser from the competition's code, without an account or the app.",
+		reason: `A share target (${ADR}): one player per flight keeps the card in the browser from the competition's code, without an account or the app.`,
 		routes: { web: ["live.$code.score"] },
 	},
 	{

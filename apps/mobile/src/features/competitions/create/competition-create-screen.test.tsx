@@ -1,0 +1,97 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { getFunctionName as mockFunctionName } from "convex/server";
+import { LocaleProvider } from "../../../i18n";
+import { AppearanceProvider } from "../../../theme";
+import { CompetitionCreateScreen } from "./competition-create-screen";
+
+const mockCreate = jest.fn();
+const mockReplace = jest.fn();
+jest.mock("expo-router", () => ({
+	useRouter: () => ({ replace: mockReplace }),
+}));
+jest.mock("../../../convex/api", () => {
+	const { anyApi } =
+		jest.requireActual<typeof import("convex/server")>("convex/server");
+	return { api: anyApi };
+});
+const mockHoles = Array.from({ length: 18 }, (_, i) => ({
+	number: i + 1,
+	ref: String(i + 1),
+	par: 4,
+	strokeIndex: i + 1,
+}));
+jest.mock("../../../convex/query-cache", () => ({
+	useQuery: (query: unknown, args?: unknown) => {
+		if (args === "skip") return undefined;
+		switch (mockFunctionName(query as never)) {
+			case "courses:list":
+				return [{ _id: "course", name: "Oude Maas", city: "Rhoon" }];
+			case "settings:get":
+				return {};
+			case "courses:get":
+				return {
+					course: { _id: "course", name: "Oude Maas" },
+					tees: [
+						{ _id: "tee", name: "Geel", courseRating: 71.2, slopeRating: 128 },
+					],
+					holes: mockHoles,
+				};
+			default:
+				return undefined;
+		}
+	},
+}));
+jest.mock("convex/react", () => ({ useMutation: () => mockCreate }));
+jest.mock("../../../ui/toast", () => ({
+	useToast: () => ({ error: jest.fn(), success: jest.fn() }),
+}));
+jest.mock("react-native-safe-area-context", () => ({
+	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+const open = () =>
+	render(
+		<AppearanceProvider>
+			<LocaleProvider>
+				<CompetitionCreateScreen />
+			</LocaleProvider>
+		</AppearanceProvider>,
+	);
+
+beforeEach(() => {
+	mockCreate.mockReset();
+	mockReplace.mockReset();
+});
+
+it("says what is missing instead of creating", async () => {
+	await open();
+	await fireEvent.press(screen.getByText("Create competition"));
+	expect(mockCreate).not.toHaveBeenCalled();
+	expect(
+		screen.getAllByText("Give the competition a name.").length,
+	).toBeGreaterThan(0);
+});
+
+it("creates on the picked course with its tee and 18 holes", async () => {
+	mockCreate.mockResolvedValue({ competitionId: "comp", code: "K7M4QP" });
+	await open();
+	await fireEvent.changeText(screen.getByLabelText("Name"), "Kerstcup");
+	await fireEvent.press(screen.getByText("Oude Maas"));
+	expect(await screen.findByText("Geel")).toBeTruthy();
+	await fireEvent.press(screen.getByText("Create competition"));
+	expect(mockCreate).toHaveBeenCalledWith(
+		expect.objectContaining({
+			name: "Kerstcup",
+			courseId: "course",
+			teeId: "tee",
+			holeRefs: mockHoles.map((h) => h.ref),
+			loopLabel: "1–9 + 10–18",
+			format: "stableford",
+			scoring: "net",
+		}),
+	);
+	expect(mockReplace).toHaveBeenCalledWith({
+		pathname: "/competitions/[competitionId]",
+		params: { competitionId: "comp" },
+	});
+});
