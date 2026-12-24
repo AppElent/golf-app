@@ -116,6 +116,27 @@ describe("PlayTopBar's notice", () => {
 		);
 	});
 
+	it("keeps the waiting holes beside the GPS notice (APP-2163)", async () => {
+		const spoken =
+			"Geen GPS — afstanden vanaf de tee. Offline · 3 holes wachten op sync.";
+		const { getByRole, getByText, getByTestId } = await renderBar(
+			undefined,
+			false,
+			{
+				kind: "noGps",
+				text: "Geen GPS · vanaf de tee",
+				spoken,
+				sync: { kind: "waiting", holes: 3 },
+			},
+		);
+		expect(getByTestId("notice-noGps")).toBeTruthy();
+		const hidden = { includeHiddenElements: true };
+		expect(getByText("Geen GPS · vanaf de tee", hidden)).toBeTruthy();
+		expect(getByTestId("notice-sync-waiting", hidden)).toBeTruthy();
+		expect(getByText("3", hidden)).toBeTruthy();
+		expect(getByRole("status", { name: spoken })).toBeTruthy();
+	});
+
 	it("has none without a notice", async () => {
 		const { queryByRole } = await renderBar();
 		expect(queryByRole("status")).toBeNull();

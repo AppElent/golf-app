@@ -162,7 +162,7 @@ describe("RoundDetailScreen", () => {
 
 		// Back in signal: the outbox drained and the server has it finished.
 		mockWaiting = null;
-		mockOutbox = { synced: true, entries: [] };
+		mockOutbox = { synced: true, justSettled: "round", entries: [] };
 		jest.mocked(useQuery).mockReturnValue({
 			round: {
 				_id: "round",
@@ -183,6 +183,42 @@ describe("RoundDetailScreen", () => {
 		);
 		expect(screen.queryByText(/Wacht op sync/)).toBeNull();
 		expect(screen.getByText("Scores wijzigen")).toBeTruthy();
+	});
+
+	it("confirms a finish that landed before it mounted (APP-2163)", async () => {
+		// A cold-start reconnect: the replay drained before detail opened.
+		mockOutbox = { synced: true, justSettled: "round", entries: [] };
+		await open({}, played([4, 5, 3]));
+		expect(screen.getByTestId("round-sync")).toHaveTextContent(
+			"Gesynchroniseerd",
+		);
+		expect(screen.getByText("Scores wijzigen")).toBeTruthy();
+	});
+
+	it("confirms a finish a late live answer settled, and lets it go (APP-2163)", async () => {
+		mockOutbox = {
+			synced: false,
+			justSettled: null,
+			entries: [{ kind: "finish", roundId: "round", args: {} }],
+		};
+		const view = await open({}, played([4, 5, 3]));
+		expect(screen.getByText(/· Wacht op sync/)).toBeTruthy();
+		// The live answer settles it; nothing drained, so `synced` stays off.
+		mockOutbox = { synced: false, justSettled: "round", entries: [] };
+		await view.rerender(tree());
+		expect(screen.getByTestId("round-sync")).toHaveTextContent(
+			"Gesynchroniseerd",
+		);
+		// The timer clears it: no lingering "landed" state.
+		mockOutbox = { synced: false, justSettled: null, entries: [] };
+		await view.rerender(tree());
+		expect(screen.queryByTestId("round-sync")).toBeNull();
+	});
+
+	it("confirms nothing for another round's finish (APP-2163)", async () => {
+		mockOutbox = { synced: true, justSettled: "other", entries: [] };
+		await open({}, played([4, 5, 3]));
+		expect(screen.queryByTestId("round-sync")).toBeNull();
 	});
 
 	it("stays read-only while its finish waits, though the server finished it elsewhere", async () => {
@@ -223,10 +259,10 @@ describe("RoundDetailScreen", () => {
 		expect(screen.getByText(/· Wacht op sync/)).toBeTruthy();
 		// Refused: the replay drops it and drains; the round stays active.
 		mockWaiting = null;
-		mockOutbox = { synced: true, entries: [] };
+		mockOutbox = { synced: true, justSettled: "round", entries: [] };
 		await view.rerender(tree());
 		expect(screen.queryByTestId("round-sync")).toBeNull();
-		mockOutbox = { synced: false, entries: [] };
+		mockOutbox = { synced: false, justSettled: null, entries: [] };
 		await view.rerender(tree());
 		// Finished later from the play screen, other writes drain.
 		const before = jest.mocked(useQuery).mock.results.at(-1)?.value;
@@ -234,7 +270,7 @@ describe("RoundDetailScreen", () => {
 			...before,
 			round: { ...before.round, status: "finished" },
 		});
-		mockOutbox = { synced: true, entries: [] };
+		mockOutbox = { synced: true, justSettled: null, entries: [] };
 		await view.rerender(tree());
 		expect(screen.queryByTestId("round-sync")).toBeNull();
 	});

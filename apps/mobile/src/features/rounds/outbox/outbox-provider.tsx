@@ -50,7 +50,7 @@ import {
 	updateEntry,
 } from "./outbox-store";
 
-/** How long "Synced" stays after the outbox drains. */
+/** How long "Synced" stays after the outbox drains or a waiting finish lands. */
 export const SYNCED_MS = 2000;
 
 /** A server fault holds the replay this long before it tries again. */
@@ -91,6 +91,10 @@ export function OutboxProvider({
 
 	const [sending, setSending] = useState(false);
 	const [synced, setSynced] = useState(false);
+	// The round whose waiting finish just landed (APP-2163), by replay or by
+	// a late live answer: round detail confirms it even when it mounts after
+	// the drain. In memory only, cleared with "Synced".
+	const [justSettled, setJustSettled] = useState<string | null>(null);
 	const [retryAt, setRetryAt] = useState(0);
 	const failures = useRef(new Map<string, number>());
 	// Marks stored in this run, by entry id: a club picked after its mark
@@ -176,7 +180,18 @@ export function OutboxProvider({
 					});
 				}
 			}
-			return settleEntry(account, id, all) !== null;
+			if (settleEntry(account, id, all) === null) return false;
+			// A held finish answered in time never waited; a rejected one
+			// (no result) or one for a deleted round left nothing to confirm.
+			if (
+				entry.kind === "finish" &&
+				!entry.held &&
+				result &&
+				result.refused !== "gone"
+			) {
+				setJustSettled(entry.roundId);
+			}
+			return true;
 		},
 		[account],
 	);
@@ -287,6 +302,12 @@ export function OutboxProvider({
 		return () => clearTimeout(timer);
 	}, [synced]);
 
+	useEffect(() => {
+		if (justSettled === null) return;
+		const timer = setTimeout(() => setJustSettled(null), SYNCED_MS);
+		return () => clearTimeout(timer);
+	}, [justSettled]);
+
 	const value = useMemo<OutboxApi>(
 		() => ({
 			account,
@@ -295,6 +316,7 @@ export function OutboxProvider({
 			queueing: !up || all.length > 0,
 			sending: sending && entries.length > 0,
 			synced: synced && entries.length === 0,
+			justSettled,
 			admit: (entry) => {
 				// Read now, not from the last render: a write admitted after a
 				// suspended confirm must not overtake one queued meanwhile.
@@ -396,6 +418,7 @@ export function OutboxProvider({
 			convex,
 			entries,
 			isWebSocketConnected,
+			justSettled,
 			up,
 			notices,
 			sending,

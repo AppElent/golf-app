@@ -1,6 +1,7 @@
 /**
  * The outbox provider (APP-1244): a club picked for a mark still waiting
- * follows it to its shot, and writes wait while Convex is signed out.
+ * follows it to its shot, and writes wait while Convex is signed out; a
+ * waiting finish that lands is remembered for round detail (APP-2163).
  */
 import { act, renderHook } from "@testing-library/react-native";
 import Storage from "expo-sqlite/kv-store";
@@ -9,10 +10,11 @@ import { LocaleProvider } from "../../../i18n";
 import { reportError } from "../../../monitoring/report";
 import { OutboxContext } from "./outbox-context";
 import type { OutboxEntry } from "./outbox-model";
-import { OutboxProvider } from "./outbox-provider";
+import { OutboxProvider, SYNCED_MS } from "./outbox-provider";
 import { appendEntry, readOutbox, resetOutboxMemory } from "./outbox-store";
 
 const mockSetClub = jest.fn(async (_args: unknown) => null);
+const mockFinish = jest.fn(async (_args: unknown) => ({}));
 let mockSocket = { isWebSocketConnected: false };
 let mockAuth = { isAuthenticated: true, isLoading: false };
 // What the client reads now, when it differs from the last render's state.
@@ -24,9 +26,12 @@ jest.mock("convex/react", () => ({
 	useMutation: (mutation: never) => {
 		const { getFunctionName } =
 			jest.requireActual<typeof import("convex/server")>("convex/server");
-		return getFunctionName(mutation) === "shots:setClub"
+		const name = getFunctionName(mutation);
+		return name === "shots:setClub"
 			? mockSetClub
-			: jest.fn();
+			: name === "rounds:finish"
+				? mockFinish
+				: jest.fn();
 	},
 }));
 let mockUuid = 0;
@@ -225,4 +230,75 @@ it("queues while Convex is signed out, though the socket is up", async () => {
 		admitted = outbox().admit(mark);
 	});
 	expect(admitted).toMatchObject({ live: false, id: "m1" });
+});
+
+const finish: OutboxEntry = {
+	id: "f1",
+	at: 1,
+	roundId: "r1" as OutboxEntry["roundId"],
+	kind: "finish",
+	args: {},
+};
+
+describe("the finish that just landed (APP-2163)", () => {
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	it("names the round when the replay lands its finish, for SYNCED_MS", async () => {
+		jest.useFakeTimers();
+		appendEntry("u1", finish);
+		mockSocket = { isWebSocketConnected: true };
+		const outbox = await render();
+		await act(async () => {});
+		expect(mockFinish).toHaveBeenCalled();
+		expect(readOutbox("u1")).toEqual([]);
+		expect(outbox().justSettled).toBe("r1");
+		await act(async () => {
+			jest.advanceTimersByTime(SYNCED_MS);
+		});
+		expect(outbox().justSettled).toBeNull();
+	});
+
+	it("names the round when a late live answer lands its finish", async () => {
+		// The socket drops right after the write went live: no replay runs.
+		mockSocketNow = { isWebSocketConnected: true };
+		const outbox = await render();
+		let id: string | null = null;
+		await act(async () => {
+			({ id } = outbox().admit(finish));
+		});
+		expect(id).toBe("f1");
+		await act(async () => {
+			outbox().release("f1");
+		});
+		expect(outbox().justSettled).toBeNull();
+		await act(async () => {
+			outbox().settle("f1", {});
+		});
+		expect(outbox().justSettled).toBe("r1");
+	});
+
+	it("names nothing for a finish answered live in time", async () => {
+		mockSocketNow = { isWebSocketConnected: true };
+		const outbox = await render();
+		await act(async () => {
+			outbox().admit(finish);
+		});
+		await act(async () => {
+			outbox().settle("f1", {});
+		});
+		expect(readOutbox("u1")).toEqual([]);
+		expect(outbox().justSettled).toBeNull();
+	});
+
+	it("names nothing for a finish whose round was deleted", async () => {
+		appendEntry("u1", finish);
+		const outbox = await render();
+		await act(async () => {
+			outbox().settle("f1", { refused: "gone" });
+		});
+		expect(readOutbox("u1")).toEqual([]);
+		expect(outbox().justSettled).toBeNull();
+	});
 });
