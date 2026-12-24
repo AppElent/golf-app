@@ -12,12 +12,13 @@ import {
 import { holeLabel } from "@fairway/core/format";
 import { parseHandicapIndex } from "@fairway/core/handicap";
 import { stablefordPoints, strokesPerHole } from "@fairway/core/scoring";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import type { OptimisticLocalStore } from "convex/browser";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { LiveCompetition } from "../../../convex/competitions";
+import { ConfirmPanel } from "../ConfirmPanel";
 import { CONTROL, CTA, FIELD, SURFACE } from "../classes";
 import { useFlightKey } from "./flight-key";
 import { LiveHeader, NotFound } from "./LiveShell";
@@ -168,6 +169,15 @@ function Register({
 	const [start, setStart] = useState(0);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	// Typed names or handicaps are a draft: ask before leaving them, but let a
+	// finished sign-up go on to the card.
+	const registered = useRef(false);
+	const dirty = players.some((p) => p.name.trim() !== "" || p.handicap !== "");
+	const blocker = useBlocker({
+		shouldBlockFn: () => dirty && !registered.current,
+		enableBeforeUnload: () => dirty && !registered.current,
+		withResolver: true,
+	});
 
 	const update = (id: number, change: Partial<PlayerDraft>) =>
 		setPlayers((list) =>
@@ -197,6 +207,7 @@ function Register({
 					tee: p.tee,
 				})),
 			});
+			registered.current = true;
 			onKey(result.key);
 			navigate({ to: "/live/$code/score", params: { code }, search: {} });
 		} catch (err) {
@@ -207,135 +218,152 @@ function Register({
 	};
 
 	return (
-		<form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-			<h2 className="font-display text-title-sm font-bold text-ink">
-				{t.registerFlight}
-			</h2>
-			{/* Locked while registering: the card replaces the form, so a later
+		<>
+			<form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+				<h2 className="font-display text-title-sm font-bold text-ink">
+					{t.registerFlight}
+				</h2>
+				{/* Locked while registering: the card replaces the form, so a later
 			    edit would be dropped. */}
-			<fieldset
-				disabled={busy}
-				className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
-			>
-				{players.map((player, n) => (
-					<fieldset
-						key={player.id}
-						className={`flex flex-col gap-3 rounded-2xl border p-4 ${SURFACE}`}
-					>
-						<legend className="sr-only">
-							{t.player} {n + 1}
-						</legend>
-						<div className="flex items-end gap-2">
-							<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
-								{t.playerName}
-								<input
-									value={player.name}
-									maxLength={PLAYER_NAME_MAX}
-									autoComplete={n === 0 ? "name" : "off"}
-									onChange={(e) => update(player.id, { name: e.target.value })}
-									className={`${FIELD} h-12 px-3 text-body`}
-								/>
-							</label>
-							{players.length > 1 ? (
-								<button
-									type="button"
-									onClick={() =>
-										setPlayers((list) => list.filter((p) => p.id !== player.id))
-									}
-									aria-label={t.removePlayer(player.name)}
-									className={`size-12 shrink-0 rounded-lg border text-title-sm text-moss ${CONTROL}`}
-								>
-									×
-								</button>
-							) : null}
-						</div>
-						<div className="flex gap-2">
-							<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
-								<span>
-									{t.handicapIndex}{" "}
-									<span className="font-normal text-stone">
-										({t.handicapOptional})
-									</span>
-								</span>
-								<input
-									value={player.handicap}
-									inputMode="decimal"
-									placeholder="18,4"
-									onChange={(e) =>
-										update(player.id, { handicap: e.target.value })
-									}
-									className={`${FIELD} h-12 px-3 text-body tabular-nums`}
-								/>
-							</label>
-							{competition.tees.length > 1 ? (
+				<fieldset
+					disabled={busy}
+					className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
+				>
+					{players.map((player, n) => (
+						<fieldset
+							key={player.id}
+							className={`flex flex-col gap-3 rounded-2xl border p-4 ${SURFACE}`}
+						>
+							<legend className="sr-only">
+								{t.player} {n + 1}
+							</legend>
+							<div className="flex items-end gap-2">
 								<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
-									{t.tee}
-									<select
-										value={player.tee}
+									{t.playerName}
+									<input
+										value={player.name}
+										maxLength={PLAYER_NAME_MAX}
+										autoComplete={n === 0 ? "name" : "off"}
 										onChange={(e) =>
-											update(player.id, { tee: Number(e.target.value) })
+											update(player.id, { name: e.target.value })
 										}
 										className={`${FIELD} h-12 px-3 text-body`}
-									>
-										{competition.tees.map((tee, i) => (
-											<option key={tee.name} value={i}>
-												{tee.name}
-											</option>
-										))}
-									</select>
+									/>
 								</label>
-							) : null}
-						</div>
-					</fieldset>
-				))}
-				{players.length < MAX_PLAYERS ? (
-					<button
-						type="button"
-						onClick={() =>
-							setPlayers((list) => [
-								...list,
-								{
-									id: nextId.current++,
-									name: "",
-									handicap: "",
-									tee: list[list.length - 1]?.tee ?? 0,
-								},
-							])
-						}
-						className={`h-12 rounded-full border text-label font-semibold text-pine-ink ${CONTROL}`}
-					>
-						+ {t.addPlayer}
-					</button>
+								{players.length > 1 ? (
+									<button
+										type="button"
+										onClick={() =>
+											setPlayers((list) =>
+												list.filter((p) => p.id !== player.id),
+											)
+										}
+										aria-label={t.removePlayer(player.name)}
+										className={`size-12 shrink-0 rounded-lg border text-title-sm text-moss ${CONTROL}`}
+									>
+										×
+									</button>
+								) : null}
+							</div>
+							<div className="flex gap-2">
+								<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
+									<span>
+										{t.handicapIndex}{" "}
+										<span className="font-normal text-stone">
+											({t.handicapOptional})
+										</span>
+									</span>
+									<input
+										value={player.handicap}
+										inputMode="decimal"
+										placeholder="18,4"
+										onChange={(e) =>
+											update(player.id, { handicap: e.target.value })
+										}
+										className={`${FIELD} h-12 px-3 text-body tabular-nums`}
+									/>
+								</label>
+								{competition.tees.length > 1 ? (
+									<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
+										{t.tee}
+										<select
+											value={player.tee}
+											onChange={(e) =>
+												update(player.id, { tee: Number(e.target.value) })
+											}
+											className={`${FIELD} h-12 px-3 text-body`}
+										>
+											{competition.tees.map((tee, i) => (
+												<option key={tee.name} value={i}>
+													{tee.name}
+												</option>
+											))}
+										</select>
+									</label>
+								) : null}
+							</div>
+						</fieldset>
+					))}
+					{players.length < MAX_PLAYERS ? (
+						<button
+							type="button"
+							onClick={() =>
+								setPlayers((list) => [
+									...list,
+									{
+										id: nextId.current++,
+										name: "",
+										handicap: "",
+										tee: list[list.length - 1]?.tee ?? 0,
+									},
+								])
+							}
+							className={`h-12 rounded-full border text-label font-semibold text-pine-ink ${CONTROL}`}
+						>
+							+ {t.addPlayer}
+						</button>
+					) : null}
+					<label className="flex flex-col gap-1 text-label font-semibold text-moss">
+						{t.startHole}
+						<select
+							value={start}
+							onChange={(e) => setStart(Number(e.target.value))}
+							className={`${FIELD} h-12 px-3 text-body`}
+						>
+							{competition.holes.map((hole, i) => (
+								<option key={hole.ref + String(i)} value={i}>
+									{t.hole(holeLabel(hole.ref))}
+								</option>
+							))}
+						</select>
+					</label>
+				</fieldset>
+				<p className="text-footnote text-stone">{t.registerNote}</p>
+				{error ? (
+					<p role="alert" className="text-label text-flag-ink">
+						{error}
+					</p>
 				) : null}
-				<label className="flex flex-col gap-1 text-label font-semibold text-moss">
-					{t.startHole}
-					<select
-						value={start}
-						onChange={(e) => setStart(Number(e.target.value))}
-						className={`${FIELD} h-12 px-3 text-body`}
-					>
-						{competition.holes.map((hole, i) => (
-							<option key={hole.ref + String(i)} value={i}>
-								{t.hole(holeLabel(hole.ref))}
-							</option>
-						))}
-					</select>
-				</label>
-			</fieldset>
-			<p className="text-footnote text-stone">{t.registerNote}</p>
-			{error ? (
-				<p role="alert" className="text-label text-flag-ink">
-					{error}
-				</p>
+				<button
+					type="submit"
+					disabled={busy}
+					className={`${CTA} disabled:opacity-60`}
+				>
+					{busy ? t.registering : t.register}
+				</button>
+			</form>
+			{blocker.status === "blocked" ? (
+				<ConfirmPanel
+					title={t.leaveSignUpTitle}
+					description={t.leaveSignUpMessage}
+					confirmLabel={t.leave}
+					cancelLabel={t.stay}
+					onConfirm={blocker.proceed}
+					onCancel={blocker.reset}
+					className="fixed inset-x-4 bottom-28 z-20 mx-auto max-w-md bg-surface shadow-xl"
+				/>
 			) : null}
-			<button
-				type="submit"
-				disabled={busy}
-				className={`${CTA} disabled:opacity-60`}
-			>
-				{busy ? t.registering : t.register}
-			</button>
-		</form>
+		</>
 	);
 }
 

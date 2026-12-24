@@ -62,6 +62,10 @@ const en = {
 	register: "Sign up flight",
 	registering: "Signing up…",
 	nameRequired: "Every player needs a name.",
+	leaveSignUpTitle: "Leave without signing up?",
+	leaveSignUpMessage: "The players you entered are lost.",
+	leave: "Leave",
+	stay: "Stay",
 	handicapInvalid: "Type an index like 18.4, or leave it empty.",
 	otherDeviceTitle: "This card belongs to another device",
 	otherDeviceBody:
@@ -155,6 +159,10 @@ const nl: LiveText = {
 	register: "Flight aanmelden",
 	registering: "Aanmelden…",
 	nameRequired: "Elke speler heeft een naam nodig.",
+	leaveSignUpTitle: "Weggaan zonder aan te melden?",
+	leaveSignUpMessage: "De spelers die je invulde gaan verloren.",
+	leave: "Weggaan",
+	stay: "Blijven",
 	handicapInvalid: "Typ een handicap zoals 18,4, of laat het leeg.",
 	otherDeviceTitle: "Deze kaart hoort bij een ander toestel",
 	otherDeviceBody:

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	navigate: vi.fn(),
 	connected: true,
 	listeners: new Set<() => void>(),
+	shouldBlock: (() => false) as () => boolean,
 }));
 vi.mock("convex/react", () => ({
 	useQuery: (ref: unknown, args: unknown) => {
@@ -62,6 +63,10 @@ vi.mock("@tanstack/react-router", () => ({
 		</a>
 	),
 	useNavigate: () => mocks.navigate,
+	useBlocker: (opts: { shouldBlockFn: () => boolean }) => {
+		mocks.shouldBlock = opts.shouldBlockFn;
+		return { status: "idle" };
+	},
 }));
 
 import { holeChanges, LiveScore, recordFailure, withFailed } from "./LiveScore";
@@ -460,6 +465,21 @@ it("locks the sign-up form while the flight is being registered", async () => {
 	);
 	expect(mocks.save).toHaveBeenCalled();
 	expect(name.matches(":disabled")).toBe(true);
+});
+
+it("asks before leaving a started sign-up, not after it went through", async () => {
+	localStorage.clear();
+	mocks.save.mockResolvedValue({ key: "flightkey" });
+	await open();
+	expect(mocks.shouldBlock()).toBe(false);
+	const name = screen.getByLabelText("Name") as HTMLInputElement;
+	await act(async () => fireEvent.change(name, { target: { value: "Anna" } }));
+	expect(mocks.shouldBlock()).toBe(true);
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: "Sign up flight" })),
+	);
+	expect(mocks.navigate).toHaveBeenCalled();
+	expect(mocks.shouldBlock()).toBe(false);
 });
 
 it("sends a changed hole when the scorer opens the leaderboard", async () => {
