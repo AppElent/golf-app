@@ -263,6 +263,22 @@ it("a late save does not close another flight's correction", async () => {
 	expect(screen.getByLabelText("Increase Strokes for Cor")).toBeTruthy();
 });
 
+it("asks before closing a correction with unsaved changes", async () => {
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	mockState.confirm.mockResolvedValue(false);
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	expect(mockState.confirm).toHaveBeenCalledTimes(1);
+	expect(screen.getByText("Save hole")).toBeTruthy();
+	mockState.confirm.mockResolvedValue(true);
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	expect(screen.queryByText("Save hole")).toBeNull();
+	// Closed and clean: opening again asks nothing.
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	expect(mockState.confirm).toHaveBeenCalledTimes(2);
+});
+
 it("deletes the competition only after the confirm", async () => {
 	await open();
 	mockState.confirm.mockResolvedValue(false);

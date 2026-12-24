@@ -44,8 +44,22 @@ vi.mock("convex/react", () => ({
 	}),
 }));
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: React.ReactNode }) => (
-		<a href="/">{children}</a>
+	Link: ({
+		children,
+		onClick,
+	}: {
+		children: React.ReactNode;
+		onClick?: () => void;
+	}) => (
+		<a
+			href="/"
+			onClick={(e) => {
+				e.preventDefault();
+				onClick?.();
+			}}
+		>
+			{children}
+		</a>
 	),
 	useNavigate: () => mocks.navigate,
 }));
@@ -446,6 +460,23 @@ it("locks the sign-up form while the flight is being registered", async () => {
 	);
 	expect(mocks.save).toHaveBeenCalled();
 	expect(name.matches(":disabled")).toBe(true);
+});
+
+it("sends a changed hole when the scorer opens the leaderboard", async () => {
+	mocks.save.mockResolvedValue(null);
+	await open();
+	await act(async () =>
+		fireEvent.click(
+			screen.getByRole("button", { name: "More strokes for Anna" }),
+		),
+	);
+	await act(async () => fireEvent.click(screen.getByText("View leaderboard")));
+	expect(mocks.save).toHaveBeenCalledWith(
+		expect.objectContaining({
+			holeIndex: 1,
+			changes: [{ player: 0, result: 4 }],
+		}),
+	);
 });
 
 it("names holes by the course's numbers", async () => {

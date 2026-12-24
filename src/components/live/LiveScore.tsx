@@ -686,6 +686,11 @@ function Card({
 				<Link
 					to="/live/$code"
 					params={{ code }}
+					// Changes made here and not saved yet go out first.
+					onClick={() => {
+						if (touched.size > 0)
+							void send(holeIndex, holeChanges(draft, touched, new Set()));
+					}}
 					className="text-center text-label font-semibold text-pine-ink underline"
 				>
 					{t.viewBoard}

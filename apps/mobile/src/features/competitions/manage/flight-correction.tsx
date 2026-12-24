@@ -2,7 +2,7 @@ import type { CompetitionHole, HoleResult } from "@fairway/core/competition";
 import { MAX_STROKES } from "@fairway/core/competition";
 import { holeLabel } from "@fairway/core/format";
 import { useMutation } from "convex/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
@@ -32,11 +32,14 @@ export function FlightCorrection({
 	flight,
 	holes,
 	onDone,
+	onDirtyChange,
 }: {
 	competitionId: Id<"competitions">;
 	flight: Flight;
 	holes: ReadonlyArray<CompetitionHole>;
 	onDone: () => void;
+	/** Whether there are unsaved corrections, so closing can ask first. */
+	onDirtyChange?: (dirty: boolean) => void;
 }) {
 	const { t } = useI18n();
 	const c = t.competitions;
@@ -57,6 +60,11 @@ export function FlightCorrection({
 	);
 	const [busy, setBusy] = useState(false);
 	const hole = holes[holeIndex];
+	// Not while saving: those edits are on their way.
+	const dirty = !busy && (touched.size > 0 || stashed.size > 0);
+	useEffect(() => {
+		onDirtyChange?.(dirty);
+	}, [dirty, onDirtyChange]);
 	// A hole opens on the live flight, never a cached copy.
 	const live = useLiveQuery(api.competitions.get, { competitionId });
 	const latest = live?.flights.find((f) => f._id === flight._id);

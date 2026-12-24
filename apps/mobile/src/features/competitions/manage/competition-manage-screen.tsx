@@ -2,7 +2,7 @@ import { formatCode, scoreLink } from "@fairway/core/competition";
 import { FAIRWAY_WEB_URL } from "@fairway/core/web-app";
 import { useMutation } from "convex/react";
 import { Stack, useRouter } from "expo-router";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useQuery } from "../../../convex/query-cache";
@@ -47,6 +47,10 @@ export function CompetitionManageScreen({
 	const removeFlight = useMutation(api.competitions.removeFlight);
 	const flightKey = useMutation(api.competitions.flightKey);
 	const [correcting, setCorrecting] = useState<string | null>(null);
+	const correctionDirty = useRef(false);
+	const setCorrectionDirty = useCallback((dirty: boolean) => {
+		correctionDirty.current = dirty;
+	}, []);
 
 	const run = async (action: () => Promise<unknown>) => {
 		try {
@@ -92,6 +96,22 @@ export function CompetitionManageScreen({
 				}),
 			}).catch(() => {});
 		});
+	}
+
+	// Closing an editor with unsaved corrections, or opening another flight's,
+	// asks first: its edits live only in the editor.
+	async function toggleCorrecting(flightId: string) {
+		if (correcting !== null && correctionDirty.current) {
+			const ok = await confirm({
+				title: c.discardTitle,
+				message: c.discardMessage,
+				confirmLabel: c.discard,
+				destructive: true,
+			});
+			if (!ok) return;
+		}
+		correctionDirty.current = false;
+		setCorrecting((id) => (id === flightId ? null : flightId));
 	}
 
 	async function onRemoveFlight(
@@ -204,11 +224,7 @@ export function CompetitionManageScreen({
 							{competition.finished ? null : (
 								<TextAction
 									label={c.correct}
-									onPress={() =>
-										setCorrecting((id) =>
-											id === flight._id ? null : flight._id,
-										)
-									}
+									onPress={() => void toggleCorrecting(flight._id)}
 								/>
 							)}
 							<TextAction
@@ -221,11 +237,16 @@ export function CompetitionManageScreen({
 							<FlightCorrection
 								competitionId={competitionId}
 								flight={flight}
+								onDirtyChange={setCorrectionDirty}
 								holes={competition.holes}
 								// Only if this flight is still the one open: a late save
 								// must not close another flight's editor.
 								onDone={() =>
-									setCorrecting((id) => (id === flight._id ? null : id))
+									setCorrecting((id) => {
+										if (id !== flight._id) return id;
+										correctionDirty.current = false;
+										return null;
+									})
 								}
 							/>
 						) : null}
