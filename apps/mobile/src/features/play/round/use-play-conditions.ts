@@ -109,6 +109,12 @@ export function usePlayConditions(
 	const green = hole?.green;
 	const [tick, setTick] = useState(0);
 
+	// Turned off or offline: forget what was shown, so a return after a while
+	// waits for fresh conditions instead of showing the old wind.
+	useEffect(() => {
+		if (!enabled) setState((s) => (s.key ? { key: "", ...NONE } : s));
+	}, [enabled]);
+
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the hole's key stands for its line and green; tick asks for the wind again.
 	useEffect(() => {
 		if (!enabled || !key || !line || line.length < 2 || !green) return;

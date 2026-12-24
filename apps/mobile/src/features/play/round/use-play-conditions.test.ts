@@ -47,6 +47,9 @@ describe("usePlayConditions", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		// Only course points: the wind at the green, heights on the hole's grid.
 		const urls = fetchMock.mock.calls.map(([url]) => url as string);
+		for (const url of urls) {
+			expect(url).toMatch(/^https:\/\/api\.open-meteo\.com\/v1\//);
+		}
 		const windUrl = urls.find((u) => u.includes("/forecast"));
 		expect(windUrl).toContain("latitude=52.00400&longitude=5.90000");
 		const heightsUrl = urls.find((u) => u.includes("/elevation")) ?? "";
@@ -55,6 +58,12 @@ describe("usePlayConditions", () => {
 		for (const lat of lats) {
 			expect(Number(lat)).toBeGreaterThanOrEqual(51.999);
 			expect(Number(lat)).toBeLessThanOrEqual(52.005);
+		}
+		const lngs = /longitude=([^&]*)/.exec(heightsUrl)?.[1]?.split(",") ?? [];
+		expect(lngs).toHaveLength(lats.length);
+		for (const lng of lngs) {
+			expect(Number(lng)).toBeGreaterThanOrEqual(5.899);
+			expect(Number(lng)).toBeLessThanOrEqual(5.901);
 		}
 
 		await renderHook(() => usePlayConditions(hole, true));
@@ -107,6 +116,68 @@ describe("usePlayConditions", () => {
 		} finally {
 			jest.useRealTimers();
 		}
+	});
+
+	it("refreshes on the shown square's own clock after a square change", async () => {
+		jest.useFakeTimers();
+		const minutes = (n: number) => n * 60 * 1000;
+		const forecasts = () =>
+			fetchMock.mock.calls.filter(([url]) => String(url).includes("/forecast"))
+				.length;
+		try {
+			respond();
+			const far = { lat: 52.1, lng: 6 };
+			const other = {
+				key: "h2",
+				holeLine: [{ lat: 52.096, lng: 6 }, far],
+				green: far,
+			};
+			const { result, rerender } = await renderHook(
+				({ h }: { h: typeof hole }) => usePlayConditions(h, true),
+				{ initialProps: { h: hole } },
+			);
+			await waitFor(() => expect(result.current.wind).not.toBeNull());
+			await act(async () => {
+				jest.advanceTimersByTime(minutes(5));
+			});
+			await rerender({ h: other });
+			await waitFor(() => expect(forecasts()).toBe(2));
+			// Minute 15: the first square would be stale, the shown one is not.
+			await act(async () => {
+				jest.advanceTimersByTime(minutes(10) + 1);
+			});
+			expect(forecasts()).toBe(2);
+			// Minute 20: the shown square goes stale.
+			await act(async () => {
+				jest.advanceTimersByTime(minutes(5));
+			});
+			await waitFor(() => expect(forecasts()).toBe(3));
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
+	it("forgets the conditions while off, so a return shows nothing stale", async () => {
+		respond();
+		const { result, rerender } = await renderHook(
+			({ on }: { on: boolean }) => usePlayConditions(hole, on),
+			{ initialProps: { on: true } },
+		);
+		await waitFor(() => expect(result.current.wind).not.toBeNull());
+		resetPlayConditionsForTests();
+		await rerender({ on: false });
+		const pending: Array<() => void> = [];
+		fetchMock.mockImplementation(
+			() =>
+				new Promise((_, reject) => {
+					pending.push(() => reject(new Error("later")));
+				}),
+		);
+		await rerender({ on: true });
+		expect(result.current).toEqual({ samples: null, wind: null });
+		await act(async () => {
+			for (const fail of pending) fail();
+		});
 	});
 });
 
