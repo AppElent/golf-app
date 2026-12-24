@@ -1,0 +1,67 @@
+/** The outbox survives an app kill and stays per account (APP-1244). */
+import Storage from "expo-sqlite/kv-store";
+import type { OutboxEntry } from "./outbox-model";
+import { MAX_ENTRIES } from "./outbox-model";
+import {
+	appendEntry,
+	clearOutbox,
+	readOutbox,
+	removeEntry,
+	resetOutboxMemory,
+	updateEntry,
+} from "./outbox-store";
+
+const entry = (id: string): OutboxEntry => ({
+	id,
+	at: 1,
+	roundId: "r1" as OutboxEntry["roundId"],
+	kind: "saveHole",
+	args: { holeIndex: 0, scores: [{ playerIndex: 0, strokes: 4 }] },
+});
+
+beforeEach(() => {
+	(Storage as unknown as { __clear: () => void }).__clear();
+	resetOutboxMemory();
+});
+
+it("reads back what it wrote after the app was killed", () => {
+	appendEntry("u1", entry("a"));
+	appendEntry("u1", entry("b"));
+	resetOutboxMemory();
+	expect(readOutbox("u1").map((e) => e.id)).toEqual(["a", "b"]);
+});
+
+it("keeps each account's list apart", () => {
+	appendEntry("u1", entry("a"));
+	expect(readOutbox("u2")).toEqual([]);
+	expect(readOutbox(null)).toEqual([]);
+});
+
+it("stores an entry once, whatever the retries", () => {
+	appendEntry("u1", entry("a"));
+	expect(appendEntry("u1", entry("a"))).toBe(true);
+	expect(readOutbox("u1")).toHaveLength(1);
+});
+
+it("refuses an entry once full", () => {
+	for (let i = 0; i < MAX_ENTRIES; i++) appendEntry("u1", entry(`e${i}`));
+	expect(appendEntry("u1", entry("over"))).toBe(false);
+	expect(readOutbox("u1")).toHaveLength(MAX_ENTRIES);
+});
+
+it("updates, removes and clears, also on disk", () => {
+	appendEntry("u1", entry("a"));
+	appendEntry("u1", entry("b"));
+	updateEntry("u1", "a", (e) => ({ ...e, at: 9 }));
+	removeEntry("u1", "b");
+	resetOutboxMemory();
+	expect(readOutbox("u1")).toEqual([{ ...entry("a"), at: 9 }]);
+	clearOutbox("u1");
+	resetOutboxMemory();
+	expect(readOutbox("u1")).toEqual([]);
+});
+
+it("reads a damaged list as empty", () => {
+	Storage.setItemSync("fairway.outbox.v1:u1", "{not json");
+	expect(readOutbox("u1")).toEqual([]);
+});

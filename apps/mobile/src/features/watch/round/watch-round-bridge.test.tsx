@@ -3,10 +3,16 @@
  * - a finished round goes out with the revision of its last read, not the one
  *   taken when `active` turns null (APP-1324, guarding APP-1200);
  * - a watch message reaches its mutation and is answered, also when the
- *   native module gave up on the answer first (APP-1201).
+ *   native module gave up on the answer first (APP-1201);
+ * - without signal, a watch entry goes into the phone's outbox and is
+ *   answered "saved" (APP-1244).
  */
 import { act, render } from "@testing-library/react-native";
 import { Platform } from "react-native";
+import {
+	type OutboxApi,
+	OutboxContext,
+} from "../../rounds/outbox/outbox-context";
 import { useActiveRound } from "../../rounds/use-active-round";
 import { WatchRoundBridge } from "./watch-round-bridge";
 import { WATCH_CONTEXT_VERSION } from "./watch-round-context";
@@ -42,6 +48,8 @@ jest.mock("convex/react", () => ({
 		const name = getFunctionName(mutation);
 		if (name === "rounds:saveHole") return mockSaveHole;
 		if (name === "rounds:setCurrentHole") return mockSetCurrentHole;
+		// The other round writes `useRoundWrites` holds; the watch sends none.
+		if (name === "shots:mark" || name === "rounds:finish") return jest.fn();
 		throw new Error(`Unexpected mutation ${name}`);
 	},
 	useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
@@ -200,5 +208,39 @@ describe("WatchRoundBridge", () => {
 		});
 		expect(mockReply).toHaveBeenLastCalledWith("m3", "saved", rev);
 		expect(mockSaveHole).toHaveBeenCalledTimes(1);
+	});
+
+	it("puts a watch score in the outbox without signal and answers saved", async () => {
+		const enqueue = jest.fn(() => "q1");
+		const outbox = {
+			account: "u1",
+			entries: [],
+			connected: false,
+			queueing: true,
+			sending: false,
+			synced: false,
+			enqueue,
+			update: jest.fn(),
+			remove: jest.fn(),
+		} satisfies OutboxApi;
+		jest.mocked(useActiveRound).mockReturnValue(round);
+		await render(
+			<OutboxContext.Provider value={outbox}>
+				<WatchRoundBridge />
+			</OutboxContext.Provider>,
+		);
+		await act(async () => {
+			await mockListeners[0]?.({ id: "m1", message: score });
+		});
+		expect(mockSaveHole).not.toHaveBeenCalled();
+		expect(enqueue).toHaveBeenCalledWith({
+			kind: "saveHole",
+			roundId: "r1",
+			args: expect.objectContaining({
+				holeIndex: 0,
+				scores: [expect.objectContaining({ playerIndex: 0, strokes: 5 })],
+			}),
+		});
+		expect(mockReply).toHaveBeenCalledWith("m1", "saved", expect.any(Number));
 	});
 });

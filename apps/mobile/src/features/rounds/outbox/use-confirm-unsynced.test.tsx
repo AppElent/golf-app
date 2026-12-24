@@ -1,0 +1,89 @@
+/** Sign-out warns about scores still waiting to sync (APP-1244). */
+import { act, renderHook } from "@testing-library/react-native";
+import Storage from "expo-sqlite/kv-store";
+import type { ReactNode } from "react";
+import { LocaleProvider } from "../../../i18n";
+import { type OutboxApi, OutboxContext } from "./outbox-context";
+import type { OutboxEntry } from "./outbox-model";
+import { appendEntry, readOutbox, resetOutboxMemory } from "./outbox-store";
+import { useConfirmUnsynced } from "./use-confirm-unsynced";
+
+const mockConfirm = jest.fn(async (_options: unknown) => true);
+jest.mock("../../../ui/confirm-dialog", () => ({
+	useConfirm: () => mockConfirm,
+}));
+
+const save = (id: string, holeIndex: number): OutboxEntry => ({
+	id,
+	at: 1,
+	roundId: "r1" as OutboxEntry["roundId"],
+	kind: "saveHole",
+	args: { holeIndex, scores: [{ playerIndex: 0, strokes: 4 }] },
+});
+
+function wrapper(entries: OutboxEntry[]) {
+	const outbox = {
+		account: "u1",
+		entries,
+		connected: false,
+		queueing: true,
+		sending: false,
+		synced: false,
+		enqueue: jest.fn(),
+		update: jest.fn(),
+		remove: jest.fn(),
+	} satisfies OutboxApi;
+	return ({ children }: { children: ReactNode }) => (
+		<LocaleProvider>
+			<OutboxContext.Provider value={outbox}>{children}</OutboxContext.Provider>
+		</LocaleProvider>
+	);
+}
+
+beforeEach(() => {
+	jest.clearAllMocks();
+	(Storage as unknown as { __clear: () => void }).__clear();
+	resetOutboxMemory();
+});
+
+it("signs out without asking when nothing waits", async () => {
+	const { result } = await renderHook(() => useConfirmUnsynced(), {
+		wrapper: wrapper([]),
+	});
+	await expect(result.current()).resolves.toBe(true);
+	expect(mockConfirm).not.toHaveBeenCalled();
+});
+
+it("asks with the number of holes, and discards them when confirmed", async () => {
+	const entries = [save("a", 0), save("b", 1), save("c", 1)];
+	for (const entry of entries) appendEntry("u1", entry);
+	const { result } = await renderHook(() => useConfirmUnsynced(), {
+		wrapper: wrapper(entries),
+	});
+	let ok = false;
+	await act(async () => {
+		ok = await result.current();
+	});
+	expect(ok).toBe(true);
+	expect(mockConfirm).toHaveBeenCalledWith({
+		title: "2 holes not sent yet",
+		message: "They are only on this phone. Signing out loses them.",
+		confirmLabel: "Discard 2 unsynced holes",
+		destructive: true,
+	});
+	expect(readOutbox("u1")).toEqual([]);
+});
+
+it("keeps them and stays signed in when cancelled", async () => {
+	mockConfirm.mockResolvedValueOnce(false);
+	appendEntry("u1", save("a", 0));
+	const { result } = await renderHook(() => useConfirmUnsynced(), {
+		wrapper: wrapper([save("a", 0)]),
+	});
+	let ok = true;
+	await act(async () => {
+		ok = await result.current();
+	});
+	expect(ok).toBe(false);
+	expect(readOutbox("u1")).toHaveLength(1);
+});

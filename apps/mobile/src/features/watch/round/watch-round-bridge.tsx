@@ -4,7 +4,7 @@
  * signed-in shell, so the watch follows the round from any screen; the play
  * screen adds its distances (`use-watch-distances.ts`).
  */
-import { useConvexAuth, useMutation } from "convex/react";
+import { useConvexAuth } from "convex/react";
 import { useEffect, useMemo, useRef } from "react";
 import { Platform } from "react-native";
 import {
@@ -13,10 +13,11 @@ import {
 	updateWatchContext,
 	watchSupported,
 } from "../../../../modules/watch-connectivity";
-import { api, type Id } from "../../../convex/api";
+import type { Id } from "../../../convex/api";
 import { reportWatchEntryRejected } from "../../../monitoring/report";
 import { useUnits } from "../../profile/use-units";
 import { useGame } from "../../rounds/formats/use-game";
+import { useRoundWrites } from "../../rounds/outbox/use-round-writes";
 import {
 	type ActiveRound,
 	useActiveRound,
@@ -84,8 +85,11 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 }
 
 function useWatchEntries(active: ActiveRound | null | undefined) {
-	const saveHole = useMutation(api.rounds.saveHole);
-	const setCurrentHole = useMutation(api.rounds.setCurrentHole);
+	// Without signal the watch's entries wait in the phone's outbox, and the
+	// watch is told they are saved (APP-1244).
+	const writes = useRoundWrites();
+	const writesRef = useRef(writes);
+	writesRef.current = writes;
 	const { simulating } = useSimulationMode();
 	const { isAuthenticated, isLoading } = useConvexAuth();
 	// While the session refreshes, the server sees no user and the active
@@ -98,10 +102,22 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 		const handle = createWatchEntryRunner({
 			active: () => latest.current.active,
 			simulating: () => latest.current.simulating,
-			saveHole: (args) =>
-				saveHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
-			setCurrentHole: (args) =>
-				setCurrentHole({ ...args, roundId: args.roundId as Id<"rounds"> }),
+			saveHole: ({ roundId, ...args }) =>
+				writesRef.current.saveHole(
+					{
+						_id: roundId as Id<"rounds">,
+						simulated: latest.current.simulating,
+					},
+					args,
+				),
+			setCurrentHole: ({ roundId, holeIndex }) =>
+				writesRef.current.setCurrentHole(
+					{
+						_id: roundId as Id<"rounds">,
+						simulated: latest.current.simulating,
+					},
+					holeIndex,
+				),
 			reportRejected: reportWatchEntryRejected,
 			rev: nextWatchRev,
 		});
@@ -110,5 +126,5 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 			replyToWatch(id, result, rev);
 		});
 		return () => subscription?.remove();
-	}, [saveHole, setCurrentHole]);
+	}, []);
 }

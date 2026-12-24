@@ -66,7 +66,19 @@ Project decisions below select implementations and explain deviations from share
   write is saved when the server acknowledges it. On-device storage is limited to
   phone preferences (`src/prefs/local-preference.ts`) and the query cache
   (including its last-known copy), and
-  deleting either never loses data. No offline write queue in v1.
+  deleting either never loses data.
+- **Exception — the round outbox (APP-1244, Eric 2026-12-24):** round writes
+  made without signal (hole save, hole move, shot mark, finish) wait in one
+  JSON list per account under `fairway.outbox.v1:<account>` in
+  `expo-sqlite/kv-store` (`src/features/rounds/outbox/`), outside the query
+  cache, until the server has them. It is the only on-device data that is not
+  disposable: sign-out warns and discards it only when the golfer confirms;
+  account deletion clears it. Each entry carries an `operationId` (a
+  receipt in `mcpReceipts`, so a replay stores once) and a hole save the row
+  `revision` it read (a replay applies only over that, else the server's
+  value wins and the golfer is told). Writes go through `useRoundWrites`:
+  live with signal, queued without, a simulated round always live. Keep it
+  one list: no local database or schema (Eric: "zo best effort mogelijk").
 - **Convex query caching: `last-known`** (Layers 1 and 2), adopted for
   APP-146 under [convex-query-caching](docs/standards/convex-query-caching.md)
   1.4.0 and [auth](docs/standards/auth.md) 3.2.0, copied by hand from
@@ -83,14 +95,16 @@ Project decisions below select implementations and explain deviations from share
   (`src/convex/persisted.ts`). Offline-readable: the same four modules. The
   session gate's offline fallback draws the active round's play screen from
   them (`src/features/play/offline/`), display only: no Convex calls, no hole
-  change written, no scoring or shot marking, when Clerk restored the session
+  change written, no scoring or shot marking (the outbox's waiting writes are
+  laid over it and sent once Convex connects), when Clerk restored the session
   locally (`__experimental_resourceCache`) and its account is the one Convex
   last confirmed here. Confirmed sign-out deletes the copy and the marker.
   Forms and write decisions read `useLiveQuery` (round setup, course picker,
   score sheet, scorecard, Home, handicap, home course, club editor, course
   suggestion). Deviation from the `last-known` starter, as in Gather: the
   provider stays inside the gate and prunes when Convex confirms the account.
-  Offline scoring is out of scope (Eric, 2026-11-17).
+  Scoring after the socket drops in a running app goes through the round
+  outbox above; scoring from the cold-start fallback stays out of scope.
 - **Data access:** query hooks come from `src/convex/query-cache`, mutations from
   `convex/react`, `Id`/`Doc` types from `src/convex/api`.
 - **Exception — tests:** Jest (`jest-expo`) inside `apps/mobile` only; the rest of

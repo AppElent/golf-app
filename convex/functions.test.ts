@@ -4577,3 +4577,208 @@ describe("score save time", () => {
 		}
 	});
 });
+
+describe("writes replayed from the phone's outbox (APP-1244)", () => {
+	const score = (strokes: number, revision?: number) => ({
+		playerIndex: 0,
+		strokes,
+		putts: 2,
+		...(revision === undefined ? {} : { revision }),
+	});
+	const stored = async (t: Backend, roundId: Id<"rounds">, holeIndex: number) =>
+		await t.run(async (ctx) =>
+			(
+				await ctx.db
+					.query("holeScores")
+					.withIndex("by_round", (q) => q.eq("roundId", roundId))
+					.collect()
+			).find((row) => row.holeIndex === holeIndex && row.playerIndex === 0),
+		);
+
+	it("counts every write in revision; a row without one counts as 0", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await t.run(async (ctx) => {
+			await ctx.db.insert("holeScores", {
+				roundId,
+				holeIndex: 1,
+				playerIndex: 0,
+				strokes: 6,
+			});
+		});
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [score(5)],
+		});
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [score(4)],
+		});
+		expect((await stored(t, roundId, 0))?.revision).toBe(2);
+		// An older row reads as revision 0, so a replay that read it applies.
+		const result = await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 1,
+			scores: [score(5, 0)],
+			operationId: "phone:a",
+		});
+		expect(result).toEqual({ conflicts: [] });
+		expect(await stored(t, roundId, 1)).toMatchObject({
+			strokes: 5,
+			revision: 1,
+		});
+	});
+
+	it("keeps a result stored since the revision a replay read, and names it", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 2,
+			scores: [score(5)],
+		});
+		// Another device corrects the hole while the phone is offline.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 2,
+			scores: [score(3)],
+		});
+		const result = await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 2,
+			scores: [score(7, 1)],
+			operationId: "phone:b",
+		});
+		expect(result).toEqual({ conflicts: [{ holeIndex: 2, playerIndex: 0 }] });
+		expect(await stored(t, roundId, 2)).toMatchObject({
+			strokes: 3,
+			revision: 2,
+		});
+		// Two queued corrections in a row: the second read the first's revision.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 3,
+			scores: [score(6, 0)],
+			operationId: "phone:c1",
+		});
+		expect(
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 3,
+				scores: [score(5, 1)],
+				operationId: "phone:c2",
+			}),
+		).toEqual({ conflicts: [] });
+		expect((await stored(t, roundId, 3))?.strokes).toBe(5);
+	});
+
+	it("applies a write sent twice once", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		const save = {
+			roundId,
+			holeIndex: 0,
+			scores: [score(5, 0)],
+			advanceTo: 1,
+			operationId: "phone:same",
+		};
+		await alice.mutation(api.rounds.saveHole, save);
+		// A later live correction must survive the duplicate.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [score(4)],
+		});
+		expect(await alice.mutation(api.rounds.saveHole, save)).toEqual({
+			conflicts: [],
+		});
+		expect(await stored(t, roundId, 0)).toMatchObject({
+			strokes: 4,
+			revision: 2,
+		});
+		const mark = {
+			roundId,
+			holeIndex: 0,
+			position: { lat: 52, lng: 5 },
+			markedAt: Date.now() - 60_000,
+			operationId: "phone:mark",
+		};
+		await alice.mutation(api.shots.markQueued, mark);
+		await alice.mutation(api.shots.markQueued, mark);
+		expect(await alice.query(api.shots.forRound, { roundId })).toHaveLength(1);
+		// The same key for another write is refused.
+		await expect(
+			alice.mutation(api.rounds.saveHole, { ...save, scores: [score(6, 0)] }),
+		).rejects.toThrow("idempotency key");
+	});
+
+	it("refuses a replay for a round finished or deleted since, without throwing", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.finish, { roundId });
+		expect(
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [score(5, 0)],
+				operationId: "phone:late",
+			}),
+		).toEqual({ conflicts: [], refused: "finished" });
+		expect(
+			await alice.mutation(api.rounds.finish, {
+				roundId,
+				operationId: "phone:finish",
+			}),
+		).toEqual({ refused: "finished" });
+		expect(
+			await alice.mutation(api.rounds.setCurrentHole, {
+				roundId,
+				holeIndex: 1,
+				operationId: "phone:move",
+			}),
+		).toEqual({ refused: "finished" });
+		const other = await startRound(alice, course);
+		await alice.mutation(api.rounds.abandon, { roundId: other });
+		expect(
+			await alice.mutation(api.shots.markQueued, {
+				roundId: other,
+				holeIndex: 0,
+				position: { lat: 52, lng: 5 },
+				markedAt: Date.now(),
+				operationId: "phone:gone",
+			}),
+		).toEqual({ refused: "gone" });
+		// Live writes still throw, so the score sheet shows the error.
+		await expect(
+			alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [score(5)],
+			}),
+		).rejects.toThrow("Round is not active.");
+	});
+
+	it("finishes a round from the outbox once", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		const finish = { roundId, operationId: "phone:fin" };
+		expect(await alice.mutation(api.rounds.finish, finish)).toEqual({});
+		expect(await alice.mutation(api.rounds.finish, finish)).toEqual({});
+		expect(await alice.query(api.rounds.active, {})).toBeNull();
+	});
+
+	it("refuses another user's round", async () => {
+		const { alice, bob, course } = await setup();
+		const roundId = await startRound(alice, course);
+		expect(
+			await bob.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [score(5, 0)],
+				operationId: "phone:bob",
+			}),
+		).toEqual({ conflicts: [], refused: "gone" });
+	});
+});

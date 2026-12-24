@@ -1,6 +1,6 @@
-# Offline scoring with one outbox (round 1, for approval)
+# Offline scoring with one outbox (approved)
 
-Design and data model for [APP-1244](https://linear.app/appelent/issue/APP-1244). On 2026-12-23 Eric answered "Ja, bouwen", with the comment "zo best effort mogelijk. Geen ingewikkelde database structuren lokaal". The screens are in [offline-scoring_round1.html](offline-scoring_round1.html), rendered in [offline-scoring_round1/light.png](offline-scoring_round1/light.png) and [offline-scoring_round1/dark.png](offline-scoring_round1/dark.png).
+Design and data model for [APP-1244](https://linear.app/appelent/issue/APP-1244). On 2026-12-23 Eric answered "Ja, bouwen", with the comment "zo best effort mogelijk. Geen ingewikkelde database structuren lokaal". The screens are in [offline-scoring_final.html](offline-scoring_final.html), rendered in [offline-scoring_final/light.png](offline-scoring_final/light.png) and [offline-scoring_final/dark.png](offline-scoring_final/dark.png).
 
 ## Scope
 
@@ -82,3 +82,12 @@ How to undo it: every field is optional and every new argument is optional, so r
   - the sign-out alert with and without queued holes;
   - the Watch entry goes into the outbox while offline.
 - **agent-device on the iOS simulator in airplane mode:** score 3 holes, finish, switch the network back on, watch the notice go to "Gesynchroniseerd" and check that the server holds the scores. Light, dark, SE.
+
+## As built (APP-1244)
+
+Approved by Eric on 24 Dec 2026 ("Goedkeuren"). Where the build differs from the plan above:
+
+- **Amend needs no guard.** The phone queues its own finish behind the writes waiting for that round, so a round with entries is never finished on the server by this phone. A round finished elsewhere refuses those entries (toast "Not saved: …"), and round detail then shows the server's scores. `amendWaiting` was dropped from the catalog.
+- **Account deletion clears the outbox without asking.** The scores belong to the data being deleted. Only sign-out shows alert 8.
+- **Round notes** are written on Round complete, which an offline finish skips (it goes to Home), so screen 7 needs no disabled state.
+- **The Watch's saves carry no revision.** They replay last-write-wins, as they did live.

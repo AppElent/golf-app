@@ -1,7 +1,16 @@
+import type { LatLng } from "@fairway/core/geo";
 import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { getOptionalUserId, getUserId } from "./lib";
-import { assertHoleOfRound, findOwnRound, requireActiveRound } from "./rounds";
+import {
+	assertHoleOfRound,
+	findOwnRound,
+	type Refused,
+	replayed,
+	requireActiveRound,
+} from "./rounds";
 import { latLng } from "./validators";
 
 /** Shots of one round, in marking order; `null` when the round is gone,
@@ -44,6 +53,28 @@ export const mine = query({
 	},
 });
 
+async function insertShot(
+	ctx: MutationCtx,
+	round: Doc<"rounds">,
+	{
+		holeIndex,
+		position,
+		club,
+		markedAt,
+	}: { holeIndex: number; position: LatLng; club?: string; markedAt: number },
+) {
+	assertHoleOfRound(round, holeIndex);
+	return await ctx.db.insert("shots", {
+		userId: round.userId,
+		roundId: round._id,
+		holeIndex,
+		position,
+		club,
+		markedAt,
+		...(round.simulated ? { simulated: true } : {}),
+	});
+}
+
 /** Mark the ball's position for the next shot on a hole of an active round. */
 export const mark = mutation({
 	args: {
@@ -52,18 +83,42 @@ export const mark = mutation({
 		position: latLng,
 		club: v.optional(v.string()),
 	},
-	handler: async (ctx, { roundId, holeIndex, position, club }) => {
+	handler: async (ctx, { roundId, ...shot }) => {
 		const round = await requireActiveRound(ctx, roundId);
-		assertHoleOfRound(round, holeIndex);
-		return await ctx.db.insert("shots", {
-			userId: round.userId,
+		return await insertShot(ctx, round, { ...shot, markedAt: Date.now() });
+	},
+});
+
+/**
+ * A mark replayed from the phone's outbox (APP-1244): once per
+ * `operationId`, at the time it was marked so it keeps its place among the
+ * round's shots, and refused rather than thrown when the round has gone.
+ */
+export const markQueued = mutation({
+	args: {
+		roundId: v.id("rounds"),
+		holeIndex: v.number(),
+		position: latLng,
+		club: v.optional(v.string()),
+		markedAt: v.number(),
+		operationId: v.string(),
+	},
+	handler: async (
+		ctx,
+		{ roundId, operationId, ...shot },
+	): Promise<{ refused?: Refused }> => {
+		const { refused } = await replayed(
+			ctx,
 			roundId,
-			holeIndex,
-			position,
-			club,
-			markedAt: Date.now(),
-			...(round.simulated ? { simulated: true } : {}),
-		});
+			operationId,
+			{ kind: "mark", roundId, ...shot },
+			(round) =>
+				insertShot(ctx, round, {
+					...shot,
+					markedAt: Math.min(shot.markedAt, Date.now()),
+				}),
+		);
+		return refused ? { refused } : {};
 	},
 });
 

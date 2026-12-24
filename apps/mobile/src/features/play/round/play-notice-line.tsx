@@ -5,6 +5,13 @@ import { AppText } from "../../../ui/text";
 import { hudStyles, hudTextCap } from "../hud/hud-styles";
 import type { PlayNotice } from "./play-notice";
 
+const SYMBOLS = {
+	waiting: { ios: "icloud.slash", android: "cloud_off" },
+	sending: { ios: "arrow.triangle.2.circlepath", android: "sync" },
+	synced: { ios: "checkmark.icloud", android: "cloud_done" },
+} as const;
+const INFO = { ios: "info.circle", android: "info" } as const;
+
 /** What the player should know about the numbers, or where the game stands. */
 export function PlayNoticeLine({
 	notice: { kind, text, spoken },
@@ -26,7 +33,7 @@ export function PlayNoticeLine({
 		>
 			{isStatus ? (
 				<SymbolView
-					name={{ ios: "info.circle", android: "info" }}
+					name={kind in SYMBOLS ? SYMBOLS[kind as keyof typeof SYMBOLS] : INFO}
 					size={14}
 					tintColor={course.target}
 				/>

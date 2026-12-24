@@ -46,7 +46,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { canSee } from "./courses";
 import { getOptionalUserId, getUserId, isConnectedApp } from "./lib";
-import { withRoundReceipt } from "./receipts";
+import { runOnce, withRoundReceipt } from "./receipts";
 import {
 	formatOptions,
 	holeScoreFields,
@@ -501,7 +501,12 @@ async function writeScore(
 	startingPar = false,
 	/** Store `gir` as sent (connected apps), not derived as the sheet's is. */
 	explicitGir = false,
-) {
+	/**
+	 * A write replayed from the phone's outbox: the row's revision it read.
+	 * Another write since then wins, and this one is skipped (APP-1244).
+	 */
+	expectedRevision?: number,
+): Promise<boolean> {
 	assertHoleOfRound(round, holeIndex);
 	if (playerIndex < 0 || playerIndex >= sideCount(round)) {
 		throw new Error("playerIndex out of range.");
@@ -530,6 +535,10 @@ async function writeScore(
 				.eq("playerIndex", playerIndex),
 		)
 		.first();
+	const revision = existing?.revision ?? 0;
+	if (expectedRevision !== undefined && expectedRevision !== revision) {
+		return false;
+	}
 	// Another device can store the first result after this phone sent its
 	// starting par; par never replaces it (APP-925).
 	if (startingPar && hasResult(existing ?? undefined)) {
@@ -604,7 +613,12 @@ async function writeScore(
 	// Every save, from any device, restarts the open-round reminder (APP-2090).
 	const updatedAt = Date.now();
 	if (existing) {
-		await ctx.db.patch(existing._id, { ...set, ...cleared, updatedAt });
+		await ctx.db.patch(existing._id, {
+			...set,
+			...cleared,
+			updatedAt,
+			revision: revision + 1,
+		});
 	} else {
 		await ctx.db.insert("holeScores", {
 			roundId: round._id,
@@ -612,8 +626,10 @@ async function writeScore(
 			playerIndex,
 			...set,
 			updatedAt,
+			revision: 1,
 		});
 	}
+	return true;
 }
 
 /**
@@ -646,10 +662,90 @@ export const setScore = mutation({
 	},
 });
 
+/** Why a write replayed from the phone's outbox was not stored (APP-1244). */
+export type Refused = "gone" | "finished";
+
+/**
+ * A write with an `operationId` (the phone's outbox, APP-1244): it runs once
+ * per key, and is refused rather than thrown when its round was deleted or
+ * finished since. The outbox drops a refused write and tells the user; a
+ * throw would hold up every write queued behind it. A repeat of a key that
+ * already ran returns `{}`.
+ */
+export async function replayed<T>(
+	ctx: MutationCtx,
+	roundId: Id<"rounds">,
+	operationId: string,
+	payload: unknown,
+	run: (round: Doc<"rounds">) => Promise<T>,
+): Promise<{ refused?: Refused; value?: T }> {
+	const userId = await getUserId(ctx);
+	const round = await ctx.db.get(roundId);
+	const once = await runOnce(
+		ctx,
+		userId,
+		operationId,
+		payload,
+		roundId,
+		async (): Promise<{ refused?: Refused; value?: T }> => {
+			if (!round || round.userId !== userId) return { refused: "gone" };
+			if (round.status !== "active") return { refused: "finished" };
+			return { value: await run(round) };
+		},
+	);
+	return once?.value ?? {};
+}
+
+/** One hole and player whose stored result won over a replayed write. */
+export type ScoreConflict = { holeIndex: number; playerIndex: number };
+
+async function writeHole(
+	ctx: MutationCtx,
+	round: Doc<"rounds">,
+	holeIndex: number,
+	scores: ReadonlyArray<
+		ScoreUpdate & {
+			playerIndex: number;
+			startingPar?: boolean;
+			revision?: number;
+		}
+	>,
+	advanceTo: number | undefined,
+): Promise<ScoreConflict[]> {
+	const seen = new Set<number>();
+	for (const { playerIndex } of scores) {
+		if (seen.has(playerIndex)) throw new Error("Duplicate playerIndex.");
+		seen.add(playerIndex);
+	}
+	if (advanceTo !== undefined) assertHoleOfRound(round, advanceTo);
+	const conflicts: ScoreConflict[] = [];
+	for (const { playerIndex, startingPar, revision, ...fields } of scores) {
+		const stored = await writeScore(
+			ctx,
+			round,
+			holeIndex,
+			playerIndex,
+			fields,
+			startingPar,
+			false,
+			revision,
+		);
+		if (!stored) conflicts.push({ holeIndex, playerIndex });
+	}
+	if (advanceTo !== undefined) {
+		await ctx.db.patch(round._id, { currentHoleIndex: advanceTo });
+	}
+	return conflicts;
+}
+
 /**
  * Save every player's result on one hole and, with `advanceTo`, move the
  * round to that hole: one transaction, so the phone waits for one round trip.
  * Same checks and per-field semantics as `setScore` + `setCurrentHole`.
+ *
+ * From the phone's outbox (APP-1244) a save carries an `operationId`, and
+ * each score the `revision` it read: a result stored since wins, and comes
+ * back in `conflicts`. Without a `revision` the last write wins.
  */
 export const saveHole = mutation({
 	args: {
@@ -660,34 +756,60 @@ export const saveHole = mutation({
 				playerIndex: v.number(),
 				// The strokes are the sheet's untouched starting par.
 				startingPar: v.optional(v.boolean()),
+				revision: v.optional(v.number()),
 				...scoreUpdateFields,
 			}),
 		),
 		advanceTo: v.optional(v.number()),
+		operationId: v.optional(v.string()),
 	},
-	handler: async (ctx, { roundId, holeIndex, scores, advanceTo }) => {
-		const round = await requireActiveRound(ctx, roundId);
-		const seen = new Set<number>();
-		for (const { playerIndex } of scores) {
-			if (seen.has(playerIndex)) throw new Error("Duplicate playerIndex.");
-			seen.add(playerIndex);
+	handler: async (
+		ctx,
+		{ roundId, holeIndex, scores, advanceTo, operationId },
+	): Promise<{ conflicts: ScoreConflict[]; refused?: Refused }> => {
+		if (operationId === undefined) {
+			const round = await requireActiveRound(ctx, roundId);
+			return {
+				conflicts: await writeHole(ctx, round, holeIndex, scores, advanceTo),
+			};
 		}
-		if (advanceTo !== undefined) assertHoleOfRound(round, advanceTo);
-		for (const { playerIndex, startingPar, ...fields } of scores) {
-			await writeScore(ctx, round, holeIndex, playerIndex, fields, startingPar);
-		}
-		if (advanceTo !== undefined) {
-			await ctx.db.patch(roundId, { currentHoleIndex: advanceTo });
-		}
+		const { refused, value } = await replayed(
+			ctx,
+			roundId,
+			operationId,
+			{ kind: "saveHole", roundId, holeIndex, scores, advanceTo },
+			(round) => writeHole(ctx, round, holeIndex, scores, advanceTo),
+		);
+		return { conflicts: value ?? [], ...(refused ? { refused } : {}) };
 	},
 });
 
 export const setCurrentHole = mutation({
-	args: { roundId: v.id("rounds"), holeIndex: v.number() },
-	handler: async (ctx, { roundId, holeIndex }) => {
-		const round = await requireActiveRound(ctx, roundId);
-		assertHoleOfRound(round, holeIndex);
-		await ctx.db.patch(roundId, { currentHoleIndex: holeIndex });
+	args: {
+		roundId: v.id("rounds"),
+		holeIndex: v.number(),
+		operationId: v.optional(v.string()),
+	},
+	handler: async (
+		ctx,
+		{ roundId, holeIndex, operationId },
+	): Promise<{ refused?: Refused }> => {
+		const move = async (round: Doc<"rounds">) => {
+			assertHoleOfRound(round, holeIndex);
+			await ctx.db.patch(roundId, { currentHoleIndex: holeIndex });
+		};
+		if (operationId === undefined) {
+			await move(await requireActiveRound(ctx, roundId));
+			return {};
+		}
+		const { refused } = await replayed(
+			ctx,
+			roundId,
+			operationId,
+			{ kind: "setCurrentHole", roundId, holeIndex },
+			move,
+		);
+		return refused ? { refused } : {};
 	},
 });
 
@@ -734,19 +856,36 @@ async function ownerDifferential(ctx: QueryCtx, round: Doc<"rounds">) {
  * round is deleted instead, so it never reaches history or the handicap.
  */
 export const finish = mutation({
-	args: { roundId: v.id("rounds") },
-	handler: async (ctx, { roundId }) => {
-		const round = await requireActiveRound(ctx, roundId);
-		if (round.simulated) {
-			await deleteRoundData(ctx, roundId);
-			return;
+	args: { roundId: v.id("rounds"), operationId: v.optional(v.string()) },
+	handler: async (
+		ctx,
+		{ roundId, operationId },
+	): Promise<{ refused?: Refused }> => {
+		const close = async (round: Doc<"rounds">) => {
+			if (round.simulated) {
+				await deleteRoundData(ctx, roundId);
+				return;
+			}
+			const differential = await ownerDifferential(ctx, round);
+			await ctx.db.patch(roundId, {
+				status: "finished",
+				scoreDifferential: differential,
+			});
+		};
+		if (operationId === undefined) {
+			await close(await requireActiveRound(ctx, roundId));
+			return {};
 		}
-		const differential = await ownerDifferential(ctx, round);
-
-		await ctx.db.patch(roundId, {
-			status: "finished",
-			scoreDifferential: differential,
-		});
+		// From the outbox, a round finished since is what was asked: the phone
+		// treats `finished` as done.
+		const { refused } = await replayed(
+			ctx,
+			roundId,
+			operationId,
+			{ kind: "finish", roundId },
+			close,
+		);
+		return refused ? { refused } : {};
 	},
 });
 

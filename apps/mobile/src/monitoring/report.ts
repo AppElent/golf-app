@@ -56,6 +56,24 @@ export function reportWatchEntryRejected(rejection: WatchEntryRejection) {
 	}
 }
 
+/**
+ * Reports a write from the phone's outbox that the server refused for good
+ * (APP-1244). Carries the write's kind and the error class only, never the
+ * score or the error's message.
+ */
+export function reportOutboxRejected(kind: string, reason: string) {
+	if (!sentryEnabled) return;
+	try {
+		Sentry.captureMessage("Outbox write rejected", {
+			level: "warning",
+			tags: { outbox_kind: kind, reason },
+			fingerprint: ["outbox-rejected", kind, reason],
+		});
+	} catch {
+		// Reporting must never break the replay.
+	}
+}
+
 let liveCardRefused = false;
 
 /**

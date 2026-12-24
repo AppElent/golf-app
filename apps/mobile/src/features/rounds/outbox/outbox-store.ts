@@ -1,0 +1,122 @@
+/**
+ * Where the outbox lives (APP-1244): one JSON list per account under its own
+ * key in `expo-sqlite/kv-store`, the store the phone preferences and the
+ * last-known copy already use. It is not part of the disposable query cache:
+ * the cache's prune and sign-out clear never touch this key, so the list
+ * survives an app kill, and only sign-out after a warning deletes it.
+ *
+ * Synchronous reads, so the first render already draws the queued scores.
+ */
+import Storage from "expo-sqlite/kv-store";
+import { MAX_ENTRIES, type OutboxEntry } from "./outbox-model";
+
+const PREFIX = "fairway.outbox.v1:";
+
+const keyOf = (account: string) => `${PREFIX}${account}`;
+
+const EMPTY: readonly OutboxEntry[] = Object.freeze([]);
+
+const isEntry = (value: unknown): value is OutboxEntry => {
+	if (typeof value !== "object" || value === null) return false;
+	const { id, at, roundId, kind, args } = value as Record<string, unknown>;
+	return (
+		typeof id === "string" &&
+		typeof at === "number" &&
+		typeof roundId === "string" &&
+		(kind === "saveHole" ||
+			kind === "setCurrentHole" ||
+			kind === "mark" ||
+			kind === "finish") &&
+		typeof args === "object" &&
+		args !== null
+	);
+};
+
+/** In memory per account, so readers share one array between writes. */
+const cache = new Map<string, readonly OutboxEntry[]>();
+const listeners = new Set<() => void>();
+
+function load(account: string): readonly OutboxEntry[] {
+	try {
+		const raw = Storage.getItemSync(keyOf(account));
+		if (raw === null) return EMPTY;
+		const parsed: unknown = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed.filter(isEntry) : EMPTY;
+	} catch {
+		// Damaged: read as empty, like the saved round copy (last-known.ts).
+		return EMPTY;
+	}
+}
+
+export function readOutbox(account: string | null | undefined) {
+	if (!account) return EMPTY;
+	let entries = cache.get(account);
+	if (!entries) {
+		entries = load(account);
+		cache.set(account, entries);
+	}
+	return entries;
+}
+
+function save(account: string, entries: readonly OutboxEntry[]) {
+	cache.set(account, entries.length === 0 ? EMPTY : entries);
+	try {
+		if (entries.length === 0) Storage.removeItemSync(keyOf(account));
+		else Storage.setItemSync(keyOf(account), JSON.stringify(entries));
+	} catch {
+		// Kept in memory for this run: still sent while the app stays open.
+	}
+	for (const listener of listeners) listener();
+}
+
+/**
+ * Adds an entry at the end. False when the outbox is full: the caller tells
+ * the user the write was not kept, rather than dropping an older one.
+ */
+export function appendEntry(account: string, entry: OutboxEntry): boolean {
+	const entries = readOutbox(account);
+	if (entries.some((old) => old.id === entry.id)) return true;
+	if (entries.length >= MAX_ENTRIES) return false;
+	save(account, [...entries, entry]);
+	return true;
+}
+
+/** Replaces one entry (a queued mark that got its club). */
+export function updateEntry(
+	account: string,
+	id: string,
+	change: (entry: OutboxEntry) => OutboxEntry,
+) {
+	const entries = readOutbox(account);
+	if (!entries.some((entry) => entry.id === id)) return;
+	save(
+		account,
+		entries.map((entry) => (entry.id === id ? change(entry) : entry)),
+	);
+}
+
+export function removeEntry(account: string, id: string) {
+	const entries = readOutbox(account);
+	if (!entries.some((entry) => entry.id === id)) return;
+	save(
+		account,
+		entries.filter((entry) => entry.id !== id),
+	);
+}
+
+/** Sign-out after the user chose to discard them. */
+export function clearOutbox(account: string) {
+	save(account, EMPTY);
+}
+
+export function subscribeOutbox(listener: () => void) {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+
+/** Tests: forget what was read, as after an app kill. */
+export function resetOutboxMemory() {
+	cache.clear();
+}

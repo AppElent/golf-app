@@ -40,6 +40,8 @@ import { NoActiveRound } from "../components/no-active-round";
 import { HoleResultBox, StandingBox } from "../formats/game-boxes";
 import { newlyDecided, withHole } from "../formats/game-text";
 import { useGame } from "../formats/use-game";
+import { readRevision } from "../outbox/outbox-model";
+import { useRoundWrites } from "../outbox/use-round-writes";
 import { type ActiveRound, useActiveRound } from "../use-active-round";
 import { FLIGHT_ROW_HEIGHT, FlightRow } from "./flight-row";
 import { OwnerScoreCard } from "./owner-score-card";
@@ -141,7 +143,7 @@ function ScoreSheet({
 	// The text size at which the fixed owner card left the flight no room.
 	const [crampedAt, setCrampedAt] = useState<number | null>(null);
 	const navBarHeight = useHeaderHeight();
-	const saveHole = useMutation(api.rounds.saveHole);
+	const writes = useRoundWrites();
 	const amendRound = useMutation(api.rounds.amend);
 	const { round, holes, scores } = active;
 	const hole = holes[holeIndex];
@@ -234,14 +236,24 @@ function ScoreSheet({
 		if (finish.error) return router.back();
 		await submit.run(
 			() =>
-				saveHole({
-					roundId: round._id,
+				writes.saveHole(round, {
 					holeIndex,
+					// Each score with the revision it was read at: a write that
+					// waited in the outbox stores only over that (APP-1244).
 					scores: sheetUpdates(live, edits, scores, {
 						holeIndex,
 						par: hole.par,
 						teams,
-					}),
+					}).map((update) => ({
+						...update,
+						revision: readRevision(
+							scores.find(
+								(row) =>
+									row.holeIndex === holeIndex &&
+									row.playerIndex === update.playerIndex,
+							),
+						),
+					})),
 					...(advanceTo === null ? {} : { advanceTo }),
 				}),
 			{
@@ -344,6 +356,9 @@ function ScoreSheet({
 
 	const top = (
 		<>
+			{writes.queueing && !amend ? (
+				<AppText variant="footnote">{t.outbox.sheetHint}</AppText>
+			) : null}
 			{error ? (
 				<AppText selectable accessibilityRole="alert" style={styles.error}>
 					{error}

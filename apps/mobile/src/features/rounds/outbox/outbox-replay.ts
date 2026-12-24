@@ -1,0 +1,73 @@
+/**
+ * Sends the outbox to the server, oldest first, one write at a time
+ * (APP-1244). Pure apart from its deps, so the rules are tested here:
+ *
+ * - stored: the entry goes;
+ * - a conflict (a result stored elsewhere since): the entry goes and the
+ *   user hears which hole kept the server's value;
+ * - refused (its round deleted or finished since): the entry goes and the
+ *   user hears it, except a finish of a round that is finished already;
+ * - an error the server gives every time: the entry goes and is reported,
+ *   as the Watch runner does (APP-1200), so it cannot hold up the rest;
+ * - anything else (no connection, a passing fault): stop and try again on
+ *   the next connect, the entry kept. After `MAX_SERVER_FAILURES` server
+ *   faults in a row the entry goes too.
+ */
+import {
+	classifyFailure,
+	MAX_SERVER_FAILURES,
+} from "../../watch/round/watch-entry-runner";
+import type { OutboxEntry } from "./outbox-model";
+
+export type SendResult = {
+	conflicts?: ReadonlyArray<{ holeIndex: number; playerIndex: number }>;
+	refused?: "gone" | "finished";
+};
+
+export type ReplayDeps = {
+	/** The outbox as it is now; read again after every write. */
+	entries: () => readonly OutboxEntry[];
+	send: (entry: OutboxEntry) => Promise<SendResult>;
+	remove: (id: string) => void;
+	onConflict: (
+		entry: OutboxEntry,
+		conflicts: NonNullable<SendResult["conflicts"]>,
+	) => void;
+	onRefused: (entry: OutboxEntry, refused: "gone" | "finished") => void;
+	onRejected: (entry: OutboxEntry, error: unknown) => void;
+	/** Server faults per entry id, kept across runs by the caller. */
+	failures: Map<string, number>;
+};
+
+export async function replayOutbox(
+	deps: ReplayDeps,
+): Promise<"drained" | "stopped"> {
+	for (;;) {
+		const entry = deps.entries()[0];
+		if (!entry) return "drained";
+		let result: SendResult;
+		try {
+			result = await deps.send(entry);
+		} catch (error) {
+			const failure = classifyFailure(error);
+			const faults =
+				failure.kind === "server" ? (deps.failures.get(entry.id) ?? 0) + 1 : 0;
+			if (failure.kind === "deterministic" || faults >= MAX_SERVER_FAILURES) {
+				deps.failures.delete(entry.id);
+				deps.remove(entry.id);
+				deps.onRejected(entry, error);
+				continue;
+			}
+			if (failure.kind === "server") deps.failures.set(entry.id, faults);
+			return "stopped";
+		}
+		deps.failures.delete(entry.id);
+		deps.remove(entry.id);
+		const { refused, conflicts } = result;
+		if (refused && !(entry.kind === "finish" && refused === "finished")) {
+			deps.onRefused(entry, refused);
+		} else if (conflicts && conflicts.length > 0) {
+			deps.onConflict(entry, conflicts);
+		}
+	}
+}

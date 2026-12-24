@@ -67,3 +67,50 @@ export async function withRoundReceipt(
 	});
 	return roundId;
 }
+
+/**
+ * Runs a write the phone replays from its outbox at most once (APP-1244),
+ * keyed like the MCP receipts above and in the same table. `undefined` means
+ * this key already ran with this input: the replay is a no-op, so a write
+ * sent twice (a lost answer, the Convex client's own resend) counts once.
+ */
+export async function runOnce<T>(
+	ctx: MutationCtx,
+	userId: string,
+	operationId: string,
+	payload: unknown,
+	roundId: Id<"rounds">,
+	run: () => Promise<T>,
+): Promise<{ value: T } | undefined> {
+	if (!operationId.trim() || operationId.length > 200) {
+		throw new ConvexError({
+			code: "invalid",
+			message: "The idempotency key must be 1 to 200 characters.",
+		});
+	}
+	const json = canonicalJson(payload);
+	const receipt = await ctx.db
+		.query("mcpReceipts")
+		.withIndex("by_user_and_operation", (q) =>
+			q.eq("userId", userId).eq("operationId", operationId),
+		)
+		.unique();
+	if (receipt) {
+		if (receipt.payload !== json) {
+			throw new ConvexError({
+				code: "operationConflict",
+				message:
+					"This idempotency key was already used for a different write. Use a fresh key for each new write.",
+			});
+		}
+		return undefined;
+	}
+	const value = await run();
+	await ctx.db.insert("mcpReceipts", {
+		userId,
+		operationId,
+		payload: json,
+		roundId,
+	});
+	return { value };
+}

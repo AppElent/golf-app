@@ -17,6 +17,7 @@ import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
 import { forgetTraces } from "../../location/trace/trace-recorder";
+import { clearOutbox } from "../../rounds/outbox/outbox-store";
 import { forgetRoundReminder } from "../../rounds/reminder/round-reminder";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import {
@@ -75,6 +76,8 @@ export function DeleteAccountScreen() {
 			// with the data.
 			clearLocalCopy: () => {
 				clearLastKnown();
+				// Scores waiting to sync belong to the deleted data.
+				clearOutbox(user.id);
 				clearWatchRound();
 				forgetRoundReminder();
 				forgetTraces();

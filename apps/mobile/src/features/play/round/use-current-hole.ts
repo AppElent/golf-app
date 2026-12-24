@@ -1,9 +1,8 @@
-import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
-import { api } from "../../../convex/api";
 import { haptics } from "../../../feedback/haptics";
 import { useI18n } from "../../../i18n";
 import { useToast } from "../../../ui/toast";
+import { useRoundWrites } from "../../rounds/outbox/use-round-writes";
 import type { ActiveRound } from "../../rounds/use-active-round";
 
 /**
@@ -35,7 +34,7 @@ function useShownHole(round: ActiveRound["round"]) {
 export function useCurrentHole(round: ActiveRound["round"]) {
 	const { t } = useI18n();
 	const toast = useToast();
-	const setCurrentHole = useMutation(api.rounds.setCurrentHole);
+	const writes = useRoundWrites();
 	const { currentIndex, holeIndex, goTo, setCurrent } = useShownHole(round);
 	// The hole this screen asked the server for, until the server has it:
 	// acks of earlier taps must not snap the screen back.
@@ -54,7 +53,8 @@ export function useCurrentHole(round: ActiveRound["round"]) {
 	function play(next: number) {
 		setCurrent(next);
 		requestedHole.current = next;
-		setCurrentHole({ roundId: round._id, holeIndex: next }).catch(() => {
+		// Without signal it waits in the outbox (APP-1244).
+		writes.setCurrentHole(round, next).catch(() => {
 			requestedHole.current = null;
 			toast.error(t.play.holeError);
 		});

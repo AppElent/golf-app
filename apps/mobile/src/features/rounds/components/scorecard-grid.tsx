@@ -55,6 +55,7 @@ export function ScorecardGrid({
 	received,
 	gameRows = [],
 	currentHole,
+	waitingHoles,
 	onHolePress,
 }: {
 	holes: readonly CardHole[];
@@ -65,6 +66,8 @@ export function ScorecardGrid({
 	/** What the holes did in the game, under the players. */
 	gameRows?: readonly GameRow[];
 	currentHole?: number;
+	/** Holes saved without signal, not yet on the server: a dot (APP-1244). */
+	waitingHoles?: ReadonlySet<number>;
 	onHolePress?: (holeIndex: number) => void;
 }) {
 	const { t, locale } = useI18n();
@@ -156,10 +159,18 @@ export function ScorecardGrid({
 								<Cell
 									key={i}
 									onPress={onHolePress && (() => onHolePress(i))}
-									label={fmt(t.scorecard.editHole, { n: label(i) })}
+									label={[
+										fmt(t.scorecard.editHole, { n: label(i) }),
+										waitingHoles?.has(i) ? t.outbox.waitingBadge : null,
+									]
+										.filter(Boolean)
+										.join(", ")}
 									style={i === currentHole && styles.current}
 								>
 									<GridText strong>{label(i)}</GridText>
+									{waitingHoles?.has(i) ? (
+										<View testID={`waiting-${i}`} style={styles.waitingDot} />
+									) : null}
 								</Cell>
 							))}
 						</Line>
@@ -475,6 +486,15 @@ const createStyles = (colors: Tokens) =>
 			paddingBottom: 2,
 		},
 		current: { backgroundColor: colors.accentDim, borderRadius: radius.sm },
+		waitingDot: {
+			position: "absolute",
+			top: 2,
+			right: 2,
+			width: 6,
+			height: 6,
+			borderRadius: 3,
+			backgroundColor: colors.warn,
+		},
 		score: {
 			width: "100%",
 			// Keeps a row a row on a wide screen.
