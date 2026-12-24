@@ -35,7 +35,7 @@ export function reminderUrl(roundId: string): string {
 /** What this phone noted about the open round, kept across launches. */
 export type RoundMarks = {
 	roundId: string;
-	/** A score changed while the app watched: an edit keeps `_creationTime`. */
+	/** A score changed while the app watched (rows from before `updatedAt`). */
 	changedAt?: number;
 	/** Play last opened on the round. */
 	resumedAt?: number;
@@ -56,7 +56,9 @@ export function reminderTime(
 	const own = marks?.roundId === active.round._id ? marks : null;
 	const lastSaved = Math.max(
 		own?.changedAt ?? 0,
-		...active.scores.map((score) => score._creationTime),
+		// `updatedAt` follows edits made on any device, the app closed or not;
+		// rows written before it existed have only `_creationTime`.
+		...active.scores.map((score) => score.updatedAt ?? score._creationTime),
 	);
 	if (own?.resumedAt !== undefined && own.resumedAt >= lastSaved) return null;
 	const at = lastSaved + REMINDER_DELAY_MS;

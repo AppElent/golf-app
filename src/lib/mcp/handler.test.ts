@@ -69,6 +69,7 @@ const DETAIL = {
 		{
 			_id: "s1",
 			_creationTime: 1,
+			updatedAt: 2,
 			roundId: "round_1",
 			holeIndex: 0,
 			playerIndex: 0,

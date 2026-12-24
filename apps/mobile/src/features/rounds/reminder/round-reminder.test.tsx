@@ -183,6 +183,35 @@ describe("reminderTime", () => {
 		);
 	});
 
+	it("counts an edit made on another device from its server save time", () => {
+		// Saved at 10:00, corrected elsewhere at 11:10 with this app closed:
+		// nothing noted here, the row keeps `_creationTime` (APP-2090).
+		const active = round([100]);
+		active.scores[0] = { ...active.scores[0], updatedAt: NOW - 30 * MIN };
+		expect(reminderTime(active, null, NOW)).toBe(
+			NOW - 30 * MIN + REMINDER_DELAY_MS,
+		);
+	});
+
+	it("falls back to when a row was made, for rows saved before `updatedAt`", () => {
+		const active = round([100, 40]);
+		active.scores[0] = { ...active.scores[0], updatedAt: NOW - 90 * MIN };
+		expect(reminderTime(active, null, NOW)).toBe(
+			NOW - 40 * MIN + REMINDER_DELAY_MS,
+		);
+	});
+
+	it("is none after a resume later than the last server save", () => {
+		const active = round([100]);
+		active.scores[0] = { ...active.scores[0], updatedAt: NOW - 30 * MIN };
+		const resumed = { roundId: "round_1", resumedAt: NOW - 10 * MIN };
+		expect(reminderTime(active, resumed, NOW)).toBe(null);
+		const before = { roundId: "round_1", resumedAt: NOW - 50 * MIN };
+		expect(reminderTime(active, before, NOW)).toBe(
+			NOW - 30 * MIN + REMINDER_DELAY_MS,
+		);
+	});
+
 	it("ignores what was noted about another round", () => {
 		const other = { roundId: "round_0", resumedAt: NOW };
 		expect(reminderTime(round([30]), other, NOW)).toBe(
@@ -282,6 +311,41 @@ describe("RoundReminderBridge", () => {
 		mockActive = round([60], {}, 6);
 		await view.update();
 		expect(scheduledAt()).toBe(NOW + 5 * MIN + 4 * HOUR);
+	});
+
+	it("keeps the server save time when an edit from elsewhere arrives late", async () => {
+		// Saved at 10:00 (100 minutes ago), open in the app.
+		const saved = round([100]);
+		saved.scores[0] = { ...saved.scores[0], updatedAt: NOW - 100 * MIN };
+		mockActive = saved;
+		const view = await mount();
+		// Corrected elsewhere at 11:10, seen here an hour later.
+		clock = NOW + 30 * MIN;
+		const edited = round([100], {}, 6);
+		edited.scores[0] = { ...edited.scores[0], updatedAt: NOW - 30 * MIN };
+		mockActive = edited;
+		await view.update();
+		expect(scheduledAt()).toBe(NOW - 30 * MIN + 4 * HOUR);
+		expect(
+			JSON.parse(readPreference(PREFERENCE_KEYS.roundReminderMarks) ?? "{}")
+				.changedAt,
+		).toBeUndefined();
+	});
+
+	it("schedules none for a late edit from before a resume", async () => {
+		const saved = round([100]);
+		saved.scores[0] = { ...saved.scores[0], updatedAt: NOW - 100 * MIN };
+		mockActive = saved;
+		const view = await mount();
+		// Edited elsewhere 30 minutes ago; Play resumed 10 minutes ago.
+		await act(async () => noteRoundResumed("round_1", NOW - 10 * MIN));
+		await settle();
+		clearCalls();
+		const edited = round([100], {}, 6);
+		edited.scores[0] = { ...edited.scores[0], updatedAt: NOW - 30 * MIN };
+		mockActive = edited;
+		await view.update();
+		expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
 	});
 
 	it("schedules none, and cancels any, once Profile turned reminders off", async () => {
