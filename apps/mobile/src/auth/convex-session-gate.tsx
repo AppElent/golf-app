@@ -26,9 +26,15 @@
  * gate draws the play screen from it, display only (`features/play/offline`).
  * It stays up until Convex authenticates; then the real screens mount and
  * open the live play screen (on the hole the server has).
+ *
+ * **Auth lapsing without signal (APP-1244).** Convex drops its auth when a
+ * token refresh fails offline, minutes into a dead zone. For the account
+ * Convex already confirmed in this run, the screens stay mounted while the
+ * socket is down, so scoring goes on into the outbox. Back in signal they
+ * wait for Convex to sign in again (`convex/reauth.tsx`), then reopen play.
  */
 import { useAuth } from "@clerk/expo";
-import { useConvexAuth } from "convex/react";
+import { useConvexAuth, useConvexConnectionState } from "convex/react";
 import { usePathname, useRouter } from "expo-router";
 import {
 	createContext,
@@ -56,6 +62,11 @@ const ResumePlayContext = createContext<{
 export function ConvexSessionGate({ children }: { children: ReactNode }) {
 	const { isAuthenticated } = useConvexAuth();
 	const { userId } = useAuth();
+	const { isWebSocketConnected } = useConvexConnectionState();
+	// The account Convex confirmed in this run. Signal back with auth not
+	// yet restored, the screens give way to the offline fallback (held below,
+	// as the dead zone lasted past its grace) until Convex signs in again.
+	const [confirmed, setConfirmed] = useState<string | null>(null);
 	const stalled = useStalledOffline();
 	const styles = useThemedStyles(createStyles);
 	const [held, setHeld] = useState<OfflineRound | null>(null);
@@ -76,12 +87,19 @@ export function ConvexSessionGate({ children }: { children: ReactNode }) {
 		setResume(true);
 	}
 
+	if (isAuthenticated && userId && confirmed !== userId) setConfirmed(userId);
+	const keep =
+		!isAuthenticated &&
+		!!userId &&
+		confirmed === userId &&
+		!isWebSocketConnected;
+
 	const resumeValue = useMemo(
 		() => ({ resume, done: () => setResume(false) }),
 		[resume],
 	);
 
-	if (isAuthenticated) {
+	if (isAuthenticated || keep) {
 		return (
 			<ResumePlayContext.Provider value={resumeValue}>
 				{children}

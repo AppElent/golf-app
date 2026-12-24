@@ -5,9 +5,7 @@ import {
 	OWNER_INDEX,
 } from "@fairway/core/round";
 import { sideCount } from "@fairway/core/round-formats";
-import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
-import { api } from "../../../convex/api";
 import { useSubmit } from "../../../convex/use-submit";
 import { haptics } from "../../../feedback/haptics";
 import { fmt, plural, useI18n } from "../../../i18n";
@@ -15,6 +13,7 @@ import type { Messages } from "../../../i18n/messages/en";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { noteRoundFinished } from "../../watch/round/watch-round-store";
+import { useRoundWrites } from "../outbox/use-round-writes";
 import type { ActiveRound } from "../use-active-round";
 
 type FinishRound = Pick<ActiveRound, "round" | "holes"> & {
@@ -128,13 +127,15 @@ export function finishQuestion(
 	};
 }
 
-/** Confirm, finish the round, and open Round complete on it. */
+/** Confirm, finish the round, and open Round complete on it. Without signal
+ *  the finish waits in the outbox and Home shows the round as waiting for
+ *  sync: Round complete needs the server's totals (APP-1244). */
 export function useFinishRound() {
 	const { t, locale } = useI18n();
 	const router = useRouter();
 	const confirm = useConfirm();
 	const endSimulation = useEndSimulation();
-	const finish = useMutation(api.rounds.finish);
+	const writes = useRoundWrites();
 	const submit = useSubmit();
 
 	/** False when the player thought better of it. */
@@ -147,29 +148,39 @@ export function useFinishRound() {
 			finishQuestion({ round, holes, scores }, t, locale),
 		);
 		if (!ok) return false;
-		await submit.run(() => finish({ roundId }), {
-			errorFallback: t.scorecard.finishError,
-			onSuccess: () => {
-				haptics.saveConfirmed();
-				noteRoundFinished(roundId);
-				if (round.simulated) {
-					endSimulation();
-					router.dismissAll();
-					return;
-				}
-				// Round detail underneath, so Klaar on Round complete lands
-				// there (APP-1250).
-				router.dismissAll();
-				router.push({
-					pathname: "/rounds/[roundId]",
-					params: { roundId },
-				});
-				router.push({
-					pathname: "/round-complete/[roundId]",
-					params: { roundId },
-				});
+		let queued = false;
+		await submit.run(
+			async () => {
+				queued = (await writes.finish(round)).queued;
 			},
-		});
+			{
+				errorFallback: t.scorecard.finishError,
+				onSuccess: () => {
+					haptics.saveConfirmed();
+					noteRoundFinished(roundId);
+					if (round.simulated) {
+						endSimulation();
+						router.dismissAll();
+						return;
+					}
+					if (queued) {
+						router.dismissAll();
+						return;
+					}
+					// Round detail underneath, so Klaar on Round complete lands
+					// there (APP-1250).
+					router.dismissAll();
+					router.push({
+						pathname: "/rounds/[roundId]",
+						params: { roundId },
+					});
+					router.push({
+						pathname: "/round-complete/[roundId]",
+						params: { roundId },
+					});
+				},
+			},
+		);
 		return true;
 	}
 

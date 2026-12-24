@@ -8,13 +8,17 @@
  * destructuring) yields `undefined` in a release build while appearing to
  * work in dev.
  */
-import { useAuth } from "@clerk/expo";
 import { reportConvexCallFailures } from "@fairway/core/convex-failures";
 import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { getFunctionName } from "convex/server";
 import type { ReactNode } from "react";
 import { reportConvexCallFailure } from "../monitoring/report";
+import {
+	ReauthOnReconnect,
+	useAuthWithReauth,
+	watchConvexSocket,
+} from "./reauth";
 
 const CONVEX_URL = process.env.EXPO_PUBLIC_CONVEX_URL;
 
@@ -35,13 +39,16 @@ reportConvexCallFailures(convex, {
 	functionName: getFunctionName,
 	report: reportConvexCallFailure,
 });
+watchConvexSocket(convex);
 
 export function AppConvexProvider({ children }: { children: ReactNode }) {
 	// `useAuth` here comes from `@clerk/expo` while the web passes
 	// `@clerk/react`'s. Convex only ever calls the hook and reads a token off
-	// it, so this is the entire seam between the two Clerk SDKs.
+	// it, so this is the entire seam between the two Clerk SDKs. Wrapped so
+	// Convex signs in again after an offline token refresh (APP-1244).
 	return (
-		<ConvexProviderWithClerk client={convex} useAuth={useAuth}>
+		<ConvexProviderWithClerk client={convex} useAuth={useAuthWithReauth}>
+			<ReauthOnReconnect />
 			{children}
 		</ConvexProviderWithClerk>
 	);

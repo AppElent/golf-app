@@ -2,6 +2,8 @@ import { useMutation } from "convex/react";
 import { useSyncExternalStore } from "react";
 import { api, type Id } from "../../convex/api";
 import { withoutLiveHole } from "../live/hole/live-hole";
+import { useOptionalOutbox } from "./outbox/outbox-context";
+import { removeRound } from "./outbox/outbox-store";
 
 /**
  * The rounds being abandoned now. Module state, because the screen that started
@@ -21,11 +23,15 @@ function notify() {
  */
 export function useAbandonRound() {
 	const abandon = useMutation(api.rounds.abandon);
+	const account = useOptionalOutbox()?.account;
 	return async (args: { roundId: Id<"rounds"> }) => {
 		abandoning.add(args.roundId);
 		notify();
 		try {
-			return await withoutLiveHole(() => abandon(args));
+			const result = await withoutLiveHole(() => abandon(args));
+			// Its waiting writes would each be refused as "deleted elsewhere".
+			if (account) removeRound(account, args.roundId);
+			return result;
 		} finally {
 			abandoning.delete(args.roundId);
 			notify();

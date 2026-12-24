@@ -686,7 +686,10 @@ to the iPhone; the iPhone writes to Convex.
   while the phone's context says no round (signed out); the last entry per
   hole wins, and the last write to reach Convex wins. The phone checks for a
   round before each send, so a sign-out while one entry is out stops the
-  rest. Contexts and `saved` answers travel on separate channels, so each
+  rest. When the phone has no signal, an entry goes into the phone's round
+  outbox (APP-1244, `src/features/rounds/outbox/`) and is answered `saved`
+  at once; the outbox sends it with the phone's own offline writes when the
+  socket is back. Contexts and `saved` answers travel on separate channels, so each
   carries a revision from one phone clock (`watch-context-rev.ts`): a context
   the revision taken when its round was read from Convex, a `saved` answer
   the one taken once the mutation resolved. The clock keeps its high-water

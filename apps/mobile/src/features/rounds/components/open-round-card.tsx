@@ -11,15 +11,19 @@ import { openRoundBadge } from "./round-row-model";
 /**
  * The open round on Home and Rounds (APP-2061): its "In progress · 2/18"
  * badge with the running score, the course and the hole. A tap opens Play.
+ * Finished without signal, it waits for sync and opens nothing (APP-1244).
  */
 export function OpenRoundCard({
 	active,
 	disabled = false,
+	finishWaiting = false,
 }: {
 	active: ActiveRound;
 	/** While the round is being discarded: a slow discard still lands, and
 	 *  would take new scores with it. */
 	disabled?: boolean;
+	/** Finished on this phone; the finish waits in the outbox. */
+	finishWaiting?: boolean;
 }) {
 	const router = useRouter();
 	const styles = useThemedStyles(createStyles);
@@ -28,10 +32,17 @@ export function OpenRoundCard({
 	const stacked = fontScale >= STACK_FONT_SCALE;
 	const badge = openRoundBadge(active, t);
 	const simulated = active.round.simulated === true;
-	const hole = fmt(t.home.resumeDetail, {
-		hole: holeLabel(active.holes[active.round.currentHoleIndex]?.ref ?? ""),
-	});
-	const badgeText = [badge.text, badge.score].filter(Boolean).join(" · ");
+	const hole = finishWaiting
+		? t.outbox.finishedWaiting
+		: fmt(t.home.resumeDetail, {
+				hole: holeLabel(active.holes[active.round.currentHoleIndex]?.ref ?? ""),
+			});
+	const badgeText = [
+		finishWaiting ? t.outbox.waitingBadge : badge.text,
+		badge.score,
+	]
+		.filter(Boolean)
+		.join(" · ");
 
 	return (
 		<Pressable
@@ -39,15 +50,15 @@ export function OpenRoundCard({
 			accessibilityRole="button"
 			accessibilityLabel={[
 				simulated ? t.home.resumeSimulation : null,
-				badge.spoken,
+				finishWaiting ? t.outbox.waitingBadge : badge.spoken,
 				active.course.name,
 				hole,
 			]
 				.filter(Boolean)
 				.join(". ")}
-			accessibilityHint={t.rounds.openRoundHint}
-			disabled={disabled}
-			accessibilityState={{ disabled }}
+			accessibilityHint={finishWaiting ? undefined : t.rounds.openRoundHint}
+			disabled={disabled || finishWaiting}
+			accessibilityState={{ disabled: disabled || finishWaiting }}
 			onPress={() => router.push("/play")}
 			style={({ pressed }) => [
 				styles.card,
@@ -79,9 +90,11 @@ export function OpenRoundCard({
 					{hole}
 				</AppText>
 			</View>
-			<AppText variant="control" style={styles.onAccent}>
-				{t.home.resume}
-			</AppText>
+			{finishWaiting ? null : (
+				<AppText variant="control" style={styles.onAccent}>
+					{t.home.resume}
+				</AppText>
+			)}
 		</Pressable>
 	);
 }
