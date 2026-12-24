@@ -264,6 +264,8 @@ it("a late save does not close another flight's correction", async () => {
 			}),
 	);
 	await open();
+	// Closing an editor while it saves asks first; the organiser agrees.
+	mockState.confirm.mockResolvedValue(true);
 	await fireEvent.press(screen.getAllByText("Correct a hole")[0]);
 	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
 	await fireEvent.press(screen.getByText("Save hole"));
@@ -282,6 +284,8 @@ it("a late save does not close the same flight's reopened correction", async () 
 			}),
 	);
 	await open();
+	// Closing an editor while it saves asks first; the organiser agrees.
+	mockState.confirm.mockResolvedValue(true);
 	await fireEvent.press(screen.getByText("Correct a hole"));
 	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
 	await fireEvent.press(screen.getByText("Save hole"));
@@ -310,6 +314,25 @@ it("asks before Back while a correction is saving", async () => {
 	expect(mockState.guard.prevent).toBe(false);
 });
 
+it("asks before closing a correction that is still saving", async () => {
+	mockState.mutation["competitions:correctHole"] = jest.fn(
+		() => new Promise<void>(() => {}),
+	);
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	await fireEvent.press(screen.getByText("Save hole"));
+	mockState.confirm.mockResolvedValue(false);
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	expect(mockState.confirm).toHaveBeenCalledWith(
+		expect.objectContaining({
+			title: "Close while a correction is saving?",
+		}),
+	);
+	// Declined: the editor and its retry stay.
+	expect(screen.getByText("Save hole")).toBeTruthy();
+});
+
 it("waits for a closed editor's save before finishing", async () => {
 	const [f1] = competition.flights;
 	mockState.competition = {
@@ -325,6 +348,8 @@ it("waits for a closed editor's save before finishing", async () => {
 			}),
 	);
 	await open();
+	// Closing an editor while it saves asks first; the organiser agrees.
+	mockState.confirm.mockResolvedValue(true);
 	await fireEvent.press(screen.getAllByText("Correct a hole")[0]);
 	await fireEvent.press(
 		screen.getAllByLabelText("Increase Strokes for Bas")[0],

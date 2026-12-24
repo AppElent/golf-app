@@ -146,6 +146,14 @@ export function CompetitionManageScreen({
 
 	/** Asks before discarding an open editor's unsaved corrections. */
 	async function discardCorrection(): Promise<boolean> {
+		// A save on its way may still fail, and its retry lives in the editor.
+		if (correctionSaves.current > 0)
+			return confirm({
+				title: c.closeSavingTitle,
+				message: c.leaveSavingMessage,
+				confirmLabel: c.discard,
+				destructive: true,
+			});
 		if (correcting === null || !correctionDirty.current) return true;
 		return confirm({
 			title: c.discardTitle,
