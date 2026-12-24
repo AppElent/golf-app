@@ -28,7 +28,12 @@ import { reportError, reportOutboxRejected } from "../../../monitoring/report";
 import { useToast } from "../../../ui/toast";
 import { classifyFailure } from "../../watch/round/watch-entry-runner";
 import { type OutboxApi, OutboxContext } from "./outbox-context";
-import { type OutboxEntry, operationId } from "./outbox-model";
+import {
+	clubEntryId,
+	isClubOf,
+	type OutboxEntry,
+	operationId,
+} from "./outbox-model";
 import {
 	outcomeChanges,
 	type ReplayDeps,
@@ -46,9 +51,6 @@ import {
 
 /** How long "Synced" stays after the outbox drains. */
 export const SYNCED_MS = 2000;
-
-/** The `club` entry a stored mark leaves when a club was picked for it. */
-const clubEntryId = (markId: string) => `${markId}-club`;
 
 /** A server fault holds the replay this long before it tries again. */
 const RETRY_MS = 30_000;
@@ -92,7 +94,9 @@ export function OutboxProvider({
 	const failures = useRef(new Map<string, number>());
 	// Marks stored in this run, by entry id: a club picked after its mark
 	// settled goes to its shot.
-	const shots = useRef(new Map<string, string>());
+	const shots = useRef(
+		new Map<string, { shotId: Id<"shots">; roundId: Id<"rounds"> }>(),
+	);
 	const running = useRef(false);
 	// Signed out or switched account mid-replay: the run ends, sending nothing.
 	const mounted = useRef(true);
@@ -160,10 +164,10 @@ export function OutboxProvider({
 			const all = new Map(changes);
 			const shotId = result?.shotId as Id<"shots"> | undefined;
 			if (entry.kind === "mark" && shotId) {
-				shots.current.set(id, shotId);
+				shots.current.set(id, { shotId, roundId: entry.roundId });
 				if (entry.club !== undefined) {
 					all.set(id, {
-						id: clubEntryId(id),
+						id: clubEntryId(id, Crypto.randomUUID()),
 						at: Date.now(),
 						roundId: entry.roundId,
 						kind: "club",
@@ -320,21 +324,35 @@ export function OutboxProvider({
 			update: (id, change) => updateEntry(account, id, change),
 			pickClub: (id, club) => {
 				const waiting = readOutbox(account).find(
-					(e) =>
-						(e.id === id && e.kind === "mark") ||
-						(e.id === clubEntryId(id) && e.kind === "club"),
+					(e) => (e.id === id && e.kind === "mark") || isClubOf(e, id),
 				);
 				if (waiting?.kind === "mark") {
 					updateEntry(account, waiting.id, (e) => ({ ...e, club }));
 					return "pending";
 				}
+				// A new id: the answer to the pick in flight leaves this one.
+				const fresh = clubEntryId(id, Crypto.randomUUID());
 				if (waiting?.kind === "club") {
 					updateEntry(account, waiting.id, (e) =>
-						e.kind === "club" ? { ...e, args: { ...e.args, club } } : e,
+						e.kind === "club"
+							? { ...e, id: fresh, args: { ...e.args, club } }
+							: e,
 					);
 					return "pending";
 				}
-				return shots.current.get(id) ?? null;
+				// Stored already: the club waits on disk until Convex has it.
+				const stored = shots.current.get(id);
+				if (!stored) return null;
+				const added = appendEntry(account, {
+					id: fresh,
+					at: Date.now(),
+					roundId: stored.roundId,
+					kind: "club",
+					args: { shotId: stored.shotId, club },
+				});
+				if (added !== "added") return stored.shotId;
+				setSynced(false);
+				return "pending";
 			},
 			settle: (id, result) => {
 				const entries = readOutbox(account);

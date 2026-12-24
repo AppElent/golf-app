@@ -135,7 +135,10 @@ export const setClub = mutation({
 	handler: async (ctx, { shotId, club }) => {
 		const userId = await getUserId(ctx);
 		const shot = await ctx.db.get(shotId);
-		if (!shot || shot.userId !== userId) throw new Error("Shot not found.");
+		// Deleted since (its round discarded elsewhere): nothing to set. A
+		// club replayed from the phone's outbox must not hold up the rest.
+		if (!shot) return;
+		if (shot.userId !== userId) throw new Error("Shot not found.");
 		await ctx.db.patch(shotId, { club: club?.slice(0, MAX_CLUB_LENGTH) });
 	},
 });

@@ -81,8 +81,9 @@ Project decisions below select implementations and explain deviations from share
   `useRoundWrites`: the outbox admits each one at the moment of the write,
   live when the socket is up, Convex is signed in and nothing waits, else
   queued; a simulated round always live. A club picked for a queued mark
-  waits on its entry; once the mark is stored, a `club` entry takes its
-  place in the same list write, until the server has it. A live write takes its place in the list before it is
+  waits on its entry; once the mark is stored, a `club` entry (a new id
+  per pick) takes its place in the same list write, or is appended for a
+  later pick, until the server has it. A live write takes its place in the list before it is
   sent (held, not counted, but counted by the sign-out warning; a hole save
   carries the revision its row had when the edit began), so a handoff after
   4 s without an answer keeps both its order and the compare-and-set.

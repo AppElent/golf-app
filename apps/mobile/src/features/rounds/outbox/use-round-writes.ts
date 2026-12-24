@@ -158,9 +158,10 @@ export function useRoundWrites() {
 
 	/**
 	 * A club for a mark `mark` answered as `queued:<id>`. True when the outbox
-	 * took it (set on the shot once the mark is stored); a shot id when the
-	 * mark is stored already and the caller sets it; false when there is
-	 * nothing to set it on (not a queued mark, or one lost unsaved).
+	 * took it (sent once the mark is stored, or after it if stored already);
+	 * a shot id when the disk refused it and the caller sets it live; false
+	 * when there is nothing to set it on (not a queued mark, or one lost
+	 * unsaved).
 	 */
 	function setQueuedClub(shotId: string, club: string): true | string | false {
 		if (!outbox || !shotId.startsWith("queued:")) return false;

@@ -69,6 +69,17 @@ export type OutboxEntry = Base &
 		| { kind: "finish"; args: Record<string, never> }
 	);
 
+/**
+ * A `club` entry's id: named after its mark, and new for each pick, so the
+ * answer to an earlier pick still in flight cannot settle a later one.
+ */
+export const clubEntryId = (markId: string, pick: string) =>
+	`${markId}-club-${pick}`;
+
+/** A `club` entry for the shot of mark `markId`. */
+export const isClubOf = (entry: OutboxEntry, markId: string) =>
+	entry.kind === "club" && entry.id.startsWith(`${markId}-club-`);
+
 /** The most entries kept: a full round of saves, moves and marks, twice. */
 export const MAX_ENTRIES = 300;
 

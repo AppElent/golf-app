@@ -4889,5 +4889,14 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 		});
 		const changed = await t.run((ctx) => ctx.db.get(shotId as Id<"shots">));
 		expect(changed?.club).toBe("y".repeat(1000));
+		// Deleted since (its round discarded elsewhere): a replayed club is a
+		// no-op, so it cannot hold up the outbox.
+		await t.run((ctx) => ctx.db.delete(shotId as Id<"shots">));
+		await expect(
+			alice.mutation(api.shots.setClub, {
+				shotId: shotId as Id<"shots">,
+				club: "7i",
+			}),
+		).resolves.toBeNull();
 	});
 });

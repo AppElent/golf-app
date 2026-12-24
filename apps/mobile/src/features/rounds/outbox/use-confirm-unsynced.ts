@@ -8,7 +8,7 @@
 import { plural, useI18n } from "../../../i18n";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import { useOptionalOutbox } from "./outbox-context";
-import { waitingHoles } from "./outbox-model";
+import { isClubOf, waitingHoles } from "./outbox-model";
 import { discardEntries, readOutbox } from "./outbox-store";
 
 export function useConfirmUnsynced() {
@@ -22,8 +22,17 @@ export function useConfirmUnsynced() {
 		// (held) exists only here too.
 		const entries = readOutbox(account);
 		const warned = new Set(entries.map((entry) => entry.id));
+		const marks = entries.filter((entry) => entry.kind === "mark");
 		const discard = () => {
-			if (account) discardEntries(account, warned);
+			if (!account) return;
+			// A warned mark stored meanwhile left a club entry: it goes too.
+			const clubs = readOutbox(account).filter((entry) =>
+				marks.some((mark) => isClubOf(entry, mark.id)),
+			);
+			discardEntries(
+				account,
+				new Set([...warned, ...clubs.map((entry) => entry.id)]),
+			);
 		};
 		if (entries.length === 0) return discard;
 		const holes = waitingHoles(entries);

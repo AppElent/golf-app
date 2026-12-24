@@ -5,7 +5,12 @@ import type { ReactNode } from "react";
 import { LocaleProvider } from "../../../i18n";
 import { type OutboxApi, OutboxContext } from "./outbox-context";
 import type { OutboxEntry } from "./outbox-model";
-import { appendEntry, readOutbox, resetOutboxMemory } from "./outbox-store";
+import {
+	appendEntry,
+	readOutbox,
+	resetOutboxMemory,
+	settleEntry,
+} from "./outbox-store";
 import { useConfirmUnsynced } from "./use-confirm-unsynced";
 
 const mockConfirm = jest.fn(async (_options: unknown) => true);
@@ -116,4 +121,42 @@ it("keeps a write that arrived while the sign-out was under way", async () => {
 	appendEntry("u1", save("w", 1));
 	(discard as unknown as () => void)();
 	expect(readOutbox("u1").map((entry) => entry.id)).toEqual(["w"]);
+});
+
+it("discards the club a warned mark left when it was stored meanwhile", async () => {
+	const mark: OutboxEntry = {
+		id: "m1",
+		at: 1,
+		roundId: "r1" as OutboxEntry["roundId"],
+		kind: "mark",
+		args: { holeIndex: 0, position: { lat: 52, lng: 4 }, markedAt: 1 },
+		club: "7i",
+	};
+	appendEntry("u1", mark);
+	const { result } = await renderHook(() => useConfirmUnsynced(), {
+		wrapper: wrapper([mark]),
+	});
+	let discard: (() => void) | null = null;
+	await act(async () => {
+		discard = await result.current();
+	});
+	// Stored before sign-out returned: its club waits as its own entry.
+	settleEntry(
+		"u1",
+		"m1",
+		new Map([
+			[
+				"m1",
+				{
+					id: "m1-club-x",
+					at: 2,
+					roundId: mark.roundId,
+					kind: "club",
+					args: { shotId: "s1" as never, club: "7i" },
+				},
+			],
+		]),
+	);
+	(discard as unknown as () => void)();
+	expect(readOutbox("u1")).toEqual([]);
 });

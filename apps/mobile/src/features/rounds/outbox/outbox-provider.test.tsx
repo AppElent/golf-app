@@ -26,6 +26,8 @@ jest.mock("convex/react", () => ({
 			: jest.fn();
 	},
 }));
+let mockUuid = 0;
+jest.mock("expo-crypto", () => ({ randomUUID: () => `uuid-${++mockUuid}` }));
 jest.mock("../../../convex/query-cache", () => ({
 	useLiveQuery: () => undefined,
 }));
@@ -84,21 +86,60 @@ it("keeps a club picked while the mark waits, as its own entry once the mark is 
 	});
 	// One write: the mark goes, its club stays on disk until Convex has it.
 	resetOutboxMemory();
+	const [club] = readOutbox("u1");
+	expect(readOutbox("u1")).toHaveLength(1);
+	expect(club).toMatchObject({
+		kind: "club",
+		roundId: "r1",
+		args: { shotId: "s1", club: "7i" },
+	});
+	expect(club?.id.startsWith("m1-club-")).toBe(true);
+});
+
+it("leaves a newer pick when the answer to an earlier one arrives", async () => {
+	appendEntry("u1", { ...mark, club: "7i" });
+	const outbox = await render();
+	await act(async () => {
+		outbox().settle("m1", { shotId: "s1" });
+	});
+	const sent = readOutbox("u1")[0]?.id ?? "";
+	// 7i is out; the golfer picks 8i before its answer.
+	await act(async () => {
+		outbox().pickClub("m1", "8i");
+	});
+	let settled: unknown;
+	await act(async () => {
+		settled = outbox().settle(sent, {});
+	});
+	expect(settled).toBe(false);
 	expect(readOutbox("u1")).toEqual([
 		expect.objectContaining({
-			id: "m1-club",
 			kind: "club",
+			args: { shotId: "s1", club: "8i" },
+		}),
+	]);
+});
+
+it("keeps a club picked after the mark was stored on disk too", async () => {
+	appendEntry("u1", mark);
+	const outbox = await render();
+	await act(async () => {
+		outbox().settle("m1", { shotId: "s1" });
+	});
+	expect(readOutbox("u1")).toEqual([]);
+	let picked: unknown;
+	await act(async () => {
+		picked = outbox().pickClub("m1", "7i");
+	});
+	expect(picked).toBe("pending");
+	expect(readOutbox("u1")).toEqual([
+		expect.objectContaining({
+			kind: "club",
+			roundId: "r1",
 			args: { shotId: "s1", club: "7i" },
 		}),
 	]);
-	// Picked again before it went: the waiting entry changes.
-	await act(async () => {
-		picked = outbox().pickClub("m1", "8i");
-	});
-	expect(picked).toBe("pending");
-	expect(readOutbox("u1")[0]).toMatchObject({
-		args: { shotId: "s1", club: "8i" },
-	});
+	expect(mockSetClub).not.toHaveBeenCalled();
 });
 
 it("sends a waiting club once the socket is back", async () => {
@@ -114,16 +155,6 @@ it("sends a waiting club once the socket is back", async () => {
 	await act(async () => {});
 	expect(mockSetClub).toHaveBeenCalledWith({ shotId: "s1", club: "7i" });
 	expect(readOutbox("u1")).toEqual([]);
-});
-
-it("hands back the shot id for a club picked after the mark is stored", async () => {
-	appendEntry("u1", mark);
-	const outbox = await render();
-	await act(async () => {
-		outbox().settle("m1", { shotId: "s1" });
-	});
-	expect(mockSetClub).not.toHaveBeenCalled();
-	expect(outbox().pickClub("m1", "7i")).toBe("s1");
 });
 
 it("has nothing to set a club on for a mark it never stored", async () => {
