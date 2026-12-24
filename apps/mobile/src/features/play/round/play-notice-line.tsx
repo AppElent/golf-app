@@ -14,7 +14,7 @@ const INFO = { ios: "info.circle", android: "info" } as const;
 
 /** What the player should know about the numbers, or where the game stands. */
 export function PlayNoticeLine({
-	notice: { kind, text, spoken },
+	notice: { kind, text, spoken, sync },
 	style,
 }: {
 	notice: PlayNotice;
@@ -49,6 +49,24 @@ export function PlayNoticeLine({
 			>
 				{text}
 			</AppText>
+			{sync ? (
+				// The count stays whole; the GPS notice beside it shrinks first.
+				<View testID={`notice-sync-${sync.kind}`} style={styles.sync}>
+					<SymbolView
+						name={SYMBOLS[sync.kind]}
+						size={14}
+						tintColor={course.target}
+					/>
+					<AppText
+						variant="label"
+						numberOfLines={1}
+						maxFontSizeMultiplier={hudTextCap.chip}
+						style={hudStyles.onHud}
+					>
+						{sync.text}
+					</AppText>
+				</View>
+			) : null}
 		</View>
 	);
 }
@@ -62,4 +80,11 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 12,
 	},
 	text: { flexShrink: 1 },
+	sync: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 3,
+		flexShrink: 0,
+		marginLeft: 4,
+	},
 });
