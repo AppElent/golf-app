@@ -106,6 +106,9 @@
 											"Share"
 										],
 										"message": "Import Modal from src/ui/modal, and showAlert / showActionSheet / share from src/monitoring/native-presentation: they pause shake-to-report while visible (APP-438)."
+									},
+									"expo-web-browser": {
+										"message": "Open pages with openInBrowser (src/features/profile/open-in-browser) or openBrowser (src/monitoring/native-presentation): they pause shake-to-report while the browser is open (APP-455)."
 									}
 								}
 							}

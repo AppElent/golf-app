@@ -67,8 +67,8 @@ export function sanitizeFeedbackEvent<T extends Event>(event: T): T {
 /**
  * The feedback form: no name or email field, an optional screenshot the
  * golfer takes themselves, and opened by a shake or the Profile row. Shake is
- * started by `shake-to-report`, which pauses it while a sheet, modal or system
- * alert is presented.
+ * started by `shake-to-report`, which pauses it while anything is presented
+ * over the screen (a sheet, modal, alert, browser, context menu or sign-in).
  */
 export const FEEDBACK_OPTIONS = {
 	enableShakeToReport: false,

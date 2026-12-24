@@ -689,8 +689,15 @@ APP-124). Development claims nothing.
   console breadcrumbs dropped (`options.ts`). Reports from preview/production
   builds; a development bundle stays silent unless
   `EXPO_PUBLIC_SENTRY_DEBUG=1`. "Report a problem" opens Sentry User Feedback
-  when reporting is on, otherwise shows an explanation. Failed Convex crons
-  and scheduled jobs report themselves, see [Sentry](sentry.md).
+  when reporting is on, otherwise shows an explanation. Shaking the phone opens
+  the same form (`src/monitoring/shake-to-report.ts`, APP-438), except while
+  something is presented over the screen: a sheet or `Modal`, an alert, action
+  sheet or share sheet (`native-presentation.ts`), the in-app browser
+  (`openBrowser`), a long-press context menu, or a Clerk social sign-in. iOS
+  would refuse the form under it and leave only its backdrop. Present anything
+  new through those wrappers, or hold shake with `holdShakeToReport` /
+  `useShakeToReportBlocker`. Failed Convex crons and scheduled jobs report
+  themselves, see [Sentry](sentry.md).
 - Courses: the catalog is read-only on the phone; round setup links to
   "Suggest a correction". See [course catalog](course-catalog.md).
 

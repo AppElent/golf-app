@@ -15,6 +15,7 @@ import { AppearanceProvider } from "../../../theme";
 import { AccountPortalRow } from "./account-portal-row";
 
 jest.mock("../../../monitoring/native-presentation", () => ({
+	...jest.requireActual("../../../monitoring/native-presentation"),
 	showAlert: jest.fn(),
 }));
 
