@@ -7,6 +7,7 @@ import { detectLoops, selectLoops } from "@fairway/core/loops";
 import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
+import { View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useLiveQuery, useQuery } from "../../../convex/query-cache";
 import { fmt, useI18n } from "../../../i18n";
@@ -128,54 +129,63 @@ export function CompetitionCreateScreen() {
 		<FormScreen
 			primaryAction={{ label: c.create, onPress: onCreate, loading: busy }}
 		>
-			<FormSection>
-				<FormTextField
-					label={c.name}
-					placeholder={c.namePlaceholder}
-					value={name}
-					onChangeText={setName}
-					maxLength={NAME_MAX}
-					error={show("nameRequired")}
-				/>
-				<FormTextField
-					label={c.date}
-					value={date}
-					onChangeText={setDate}
-					keyboardType="numbers-and-punctuation"
-					autoCorrect={false}
-					error={show("dateInvalid")}
-				/>
-			</FormSection>
+			{/* Locked while creating: the competition takes the values sent. */}
+			<View
+				testID="competition-form"
+				pointerEvents={busy ? "none" : "auto"}
+				accessibilityState={{ busy }}
+			>
+				<FormSection>
+					<FormTextField
+						label={c.name}
+						placeholder={c.namePlaceholder}
+						value={name}
+						onChangeText={setName}
+						maxLength={NAME_MAX}
+						error={show("nameRequired")}
+					/>
+					<FormTextField
+						label={c.date}
+						value={date}
+						onChangeText={setDate}
+						keyboardType="numbers-and-punctuation"
+						autoCorrect={false}
+						error={show("dateInvalid")}
+					/>
+				</FormSection>
 
-			<FormSection title={c.course} footer={show("pickCourse")}>
-				{course ? (
-					<FormChoiceRow
-						label={course.name}
-						secondary={course.city}
-						selected
-						role="radio"
-						onPress={() => setCourseId(null)}
-					/>
-				) : null}
-				{course ? (
-					<TextAction
-						label={c.courseChange}
-						onPress={() => setCourseId(null)}
-					/>
-				) : null}
-				{course ? null : (
-					<FormSearchField
-						label={c.courseSearch}
-						value={query}
-						onChangeText={setQuery}
-					/>
-				)}
-				{course
-					? null
-					: courses === undefined
-						? [<SkeletonList key="loading" rows={3} />]
-						: courseMatches(courses, query, settings?.homeCourseId ?? null).map(
-								(x) => (
+				<FormSection title={c.course} footer={show("pickCourse")}>
+					{course ? (
+						<FormChoiceRow
+							label={course.name}
+							secondary={course.city}
+							selected
+							role="radio"
+							onPress={() => setCourseId(null)}
+						/>
+					) : null}
+					{course ? (
+						<TextAction
+							label={c.courseChange}
+							onPress={() => setCourseId(null)}
+						/>
+					) : null}
+					{course ? null : (
+						<FormSearchField
+							label={c.courseSearch}
+							value={query}
+							onChangeText={setQuery}
+						/>
+					)}
+					{course
+						? null
+						: courses === undefined
+							? [<SkeletonList key="loading" rows={3} />]
+							: courseMatches(
+									courses,
+									query,
+									settings?.homeCourseId ?? null,
+								).map((x) => (
 									<FormChoiceRow
 										key={x._id}
 										label={x.name}
@@ -184,80 +194,80 @@ export function CompetitionCreateScreen() {
 										role="radio"
 										onPress={() => pickCourse(x._id)}
 									/>
-								),
-							)}
-			</FormSection>
-
-			{courseId && detail === undefined ? <SkeletonList rows={3} /> : null}
-
-			{detail ? (
-				<FormSection
-					title={c.tee}
-					footer={tees.length === 0 ? c.noRatedTees : c.teeHint}
-				>
-					{tees.map((tee) => (
-						<FormChoiceRow
-							key={tee._id}
-							label={tee.name}
-							secondary={`${tee.courseRating} / ${tee.slopeRating}`}
-							selected={tee._id === teeId}
-							role="radio"
-							onPress={() => setTeeId(tee._id)}
-						/>
-					))}
+								))}
 				</FormSection>
-			) : null}
 
-			{detail && loops.length > 0 ? (
-				<FormSection
-					title={c.holes}
-					footer={show("pickHoles") ?? show("incompleteHoles") ?? c.holesHint}
-				>
-					<ChoiceGrid label={c.holes}>
-						{loops.map((loop, i) => {
-							const count = picks.filter((p) => p === i).length;
-							return (
-								<ChoiceTile
-									key={loop.label}
-									label={fmt(t.setup.loop, { label: loop.label })}
-									detail={fmt(
-										count === 2 ? t.setup.loopParTwice : t.setup.loopPar,
-										{ par: selectLoops(detail.holes, loops, [i]).par },
-									)}
-									selected={count > 0}
-									onPress={() => setPicks((prev) => toggleLoopPick(prev, i))}
-								/>
-							);
-						})}
-					</ChoiceGrid>
+				{courseId && detail === undefined ? <SkeletonList rows={3} /> : null}
+
+				{detail ? (
+					<FormSection
+						title={c.tee}
+						footer={tees.length === 0 ? c.noRatedTees : c.teeHint}
+					>
+						{tees.map((tee) => (
+							<FormChoiceRow
+								key={tee._id}
+								label={tee.name}
+								secondary={`${tee.courseRating} / ${tee.slopeRating}`}
+								selected={tee._id === teeId}
+								role="radio"
+								onPress={() => setTeeId(tee._id)}
+							/>
+						))}
+					</FormSection>
+				) : null}
+
+				{detail && loops.length > 0 ? (
+					<FormSection
+						title={c.holes}
+						footer={show("pickHoles") ?? show("incompleteHoles") ?? c.holesHint}
+					>
+						<ChoiceGrid label={c.holes}>
+							{loops.map((loop, i) => {
+								const count = picks.filter((p) => p === i).length;
+								return (
+									<ChoiceTile
+										key={loop.label}
+										label={fmt(t.setup.loop, { label: loop.label })}
+										detail={fmt(
+											count === 2 ? t.setup.loopParTwice : t.setup.loopPar,
+											{ par: selectLoops(detail.holes, loops, [i]).par },
+										)}
+										selected={count > 0}
+										onPress={() => setPicks((prev) => toggleLoopPick(prev, i))}
+									/>
+								);
+							})}
+						</ChoiceGrid>
+					</FormSection>
+				) : null}
+
+				<FormSection>
+					<FormSegmentedRow
+						label={c.format}
+						options={[
+							{ value: "stableford", label: c.stableford },
+							{ value: "stroke", label: c.stroke },
+						]}
+						value={format}
+						onChange={setFormat}
+					/>
+					<FormSegmentedRow
+						label={c.scoring}
+						options={[
+							{ value: "net", label: c.net },
+							{ value: "gross", label: c.gross },
+						]}
+						value={scoring}
+						onChange={setScoring}
+					/>
 				</FormSection>
-			) : null}
-
-			<FormSection>
-				<FormSegmentedRow
-					label={c.format}
-					options={[
-						{ value: "stableford", label: c.stableford },
-						{ value: "stroke", label: c.stroke },
-					]}
-					value={format}
-					onChange={setFormat}
-				/>
-				<FormSegmentedRow
-					label={c.scoring}
-					options={[
-						{ value: "net", label: c.net },
-						{ value: "gross", label: c.gross },
-					]}
-					value={scoring}
-					onChange={setScoring}
-				/>
-			</FormSection>
-			{tried && issues.length > 0 ? (
-				<AppText variant="footnote" accessibilityRole="alert">
-					{c[issues[0]]}
-				</AppText>
-			) : null}
+				{tried && issues.length > 0 ? (
+					<AppText variant="footnote" accessibilityRole="alert">
+						{c[issues[0]]}
+					</AppText>
+				) : null}
+			</View>
 		</FormScreen>
 	);
 }

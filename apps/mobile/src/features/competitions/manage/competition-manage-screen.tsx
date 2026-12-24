@@ -48,6 +48,10 @@ export function CompetitionManageScreen({
 	const flightKey = useMutation(api.competitions.flightKey);
 	const [correcting, setCorrecting] = useState<string | null>(null);
 	const correctionDirty = useRef(false);
+	const correctionSaving = useRef(false);
+	const setCorrectionSaving = useCallback((saving: boolean) => {
+		correctionSaving.current = saving;
+	}, []);
 	const setCorrectionDirty = useCallback((dirty: boolean) => {
 		correctionDirty.current = dirty;
 	}, []);
@@ -119,7 +123,9 @@ export function CompetitionManageScreen({
 
 	async function onFinish() {
 		if (!competition) return;
-		// Finishing closes the editor.
+		// Finishing closes the editor: not while it saves, and not over
+		// unsaved corrections without asking.
+		if (!competition.finished && correctionSaving.current) return;
 		if (!competition.finished && !(await discardCorrection())) return;
 		await run(() =>
 			setFinished({ competitionId, finished: !competition.finished }),
@@ -250,6 +256,7 @@ export function CompetitionManageScreen({
 								competitionId={competitionId}
 								flight={flight}
 								onDirtyChange={setCorrectionDirty}
+								onBusyChange={setCorrectionSaving}
 								holes={competition.holes}
 								// Only if this flight is still the one open: a late save
 								// must not close another flight's editor.

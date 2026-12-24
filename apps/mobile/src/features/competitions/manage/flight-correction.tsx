@@ -33,6 +33,7 @@ export function FlightCorrection({
 	holes,
 	onDone,
 	onDirtyChange,
+	onBusyChange,
 }: {
 	competitionId: Id<"competitions">;
 	flight: Flight;
@@ -40,6 +41,8 @@ export function FlightCorrection({
 	onDone: () => void;
 	/** Whether there are unsaved corrections, so closing can ask first. */
 	onDirtyChange?: (dirty: boolean) => void;
+	/** Whether a save is on its way, so finishing can wait for it. */
+	onBusyChange?: (busy: boolean) => void;
 }) {
 	const { t } = useI18n();
 	const c = t.competitions;
@@ -65,6 +68,9 @@ export function FlightCorrection({
 	useEffect(() => {
 		onDirtyChange?.(dirty);
 	}, [dirty, onDirtyChange]);
+	useEffect(() => {
+		onBusyChange?.(busy);
+	}, [busy, onBusyChange]);
 	// A hole opens on the live flight, never a cached copy.
 	const live = useLiveQuery(api.competitions.get, { competitionId });
 	const latest = live?.flights.find((f) => f._id === flight._id);

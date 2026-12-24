@@ -296,6 +296,19 @@ it("asks before finishing over unsaved corrections", async () => {
 	});
 });
 
+it("does not finish while a correction is being saved", async () => {
+	mockState.mutation["competitions:setFinished"] = jest.fn();
+	mockState.mutation["competitions:correctHole"] = jest.fn(
+		() => new Promise<void>(() => {}),
+	);
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	await fireEvent.press(screen.getByText("Save hole"));
+	await fireEvent.press(screen.getByText("Finish competition"));
+	expect(mockState.mutation["competitions:setFinished"]).not.toHaveBeenCalled();
+});
+
 it("deletes the competition only after the confirm", async () => {
 	await open();
 	mockState.confirm.mockResolvedValue(false);

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { getFunctionName as mockFunctionName } from "convex/server";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
@@ -101,4 +101,19 @@ it("creates on the picked course with its tee and 18 holes", async () => {
 		pathname: "/competitions/[competitionId]",
 		params: { competitionId: "comp" },
 	});
+});
+
+it("locks the form while the competition is being created", async () => {
+	mockCreate.mockReturnValue(new Promise(() => {}));
+	await open();
+	await fireEvent.changeText(screen.getByLabelText("Name"), "Kerstcup");
+	await fireEvent.press(screen.getByText("Oude Maas"));
+	expect(await screen.findByText("Geel")).toBeTruthy();
+	// The press awaits the create, which stays on its way.
+	void fireEvent.press(screen.getByText("Create competition"));
+	await act(async () => {});
+	expect(screen.getByTestId("competition-form")).toHaveProp(
+		"pointerEvents",
+		"none",
+	);
 });
