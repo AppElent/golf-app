@@ -471,6 +471,16 @@ function Card({
 			),
 	);
 
+	// Strokes changed here and not saved yet are a draft: Back, a reload or a
+	// closed tab asks first. The leaderboard link sends them instead.
+	const unsaved = useRef(false);
+	unsaved.current = touched.size > 0;
+	const blocker = useBlocker({
+		shouldBlockFn: () => unsaved.current,
+		enableBeforeUnload: () => unsaved.current,
+		withResolver: true,
+	});
+
 	useEffect(() => {
 		if (pending === 0) return;
 		const warn = (e: BeforeUnloadEvent) => {
@@ -730,6 +740,17 @@ function Card({
 					{t.viewBoard}
 				</Link>
 			)}
+			{blocker.status === "blocked" ? (
+				<ConfirmPanel
+					title={t.leaveCardTitle}
+					description={t.leaveCardMessage}
+					confirmLabel={t.leave}
+					cancelLabel={t.stay}
+					onConfirm={blocker.proceed}
+					onCancel={blocker.reset}
+					className="fixed inset-x-4 bottom-28 z-20 mx-auto max-w-md bg-surface shadow-xl"
+				/>
+			) : null}
 		</div>
 	);
 }

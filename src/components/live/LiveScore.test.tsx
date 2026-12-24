@@ -482,6 +482,24 @@ it("asks before leaving a started sign-up, not after it went through", async () 
 	expect(mocks.shouldBlock()).toBe(false);
 });
 
+it("asks before Back drops changed strokes, not when they were sent", async () => {
+	mocks.save.mockResolvedValue(null);
+	await open();
+	expect(mocks.shouldBlock()).toBe(false);
+	await act(async () =>
+		fireEvent.click(
+			screen.getByRole("button", { name: "More strokes for Anna" }),
+		),
+	);
+	expect(mocks.shouldBlock()).toBe(true);
+	let blockedOnLeave: boolean | null = null;
+	mocks.navigate.mockImplementationOnce(() => {
+		blockedOnLeave = mocks.shouldBlock();
+	});
+	await act(async () => fireEvent.click(screen.getByText("View leaderboard")));
+	expect(blockedOnLeave).toBe(false);
+});
+
 it("sends a changed hole when the scorer opens the leaderboard", async () => {
 	mocks.save.mockResolvedValue(null);
 	await open();
