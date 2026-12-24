@@ -71,6 +71,8 @@ export function FlightCorrection({
 	useEffect(() => {
 		onBusyChange?.(busy);
 	}, [busy, onBusyChange]);
+	// A save closes this editor before its busy flag drops: say so on the way out.
+	useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 	// A hole opens on the live flight, never a cached copy.
 	const live = useLiveQuery(api.competitions.get, { competitionId });
 	const latest = live?.flights.find((f) => f._id === flight._id);

@@ -319,6 +319,29 @@ it("does not finish while a correction is being saved", async () => {
 	expect(mockState.mutation["competitions:setFinished"]).not.toHaveBeenCalled();
 });
 
+it("finishes once a correction has saved and closed", async () => {
+	mockState.mutation["competitions:setFinished"] = jest.fn();
+	let saved = () => {};
+	mockState.mutation["competitions:correctHole"] = jest.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				saved = resolve;
+			}),
+	);
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	// The save is seen on its way before it lands.
+	await fireEvent.press(screen.getByText("Save hole"));
+	await act(async () => saved());
+	expect(screen.queryByText("Save hole")).toBeNull();
+	await fireEvent.press(screen.getByText("Finish competition"));
+	expect(mockState.mutation["competitions:setFinished"]).toHaveBeenCalledWith({
+		competitionId: "comp",
+		finished: true,
+	});
+});
+
 it("asks before Back leaves unsaved corrections", async () => {
 	await open();
 	expect(mockState.guard.prevent).toBe(false);
