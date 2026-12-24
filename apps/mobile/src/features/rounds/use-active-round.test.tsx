@@ -6,17 +6,21 @@
 import { renderHook } from "@testing-library/react-native";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import type { ReactNode } from "react";
-import { useLiveQuery } from "../../convex/query-cache";
+import { useLiveQuery, useQuery } from "../../convex/query-cache";
 import { SimulationModeContext } from "../simulation/mode/use-simulation-mode";
 import { type OutboxApi, OutboxContext } from "./outbox/outbox-context";
 import type { OutboxEntry } from "./outbox/outbox-model";
-import { type ActiveRound, useActiveRound } from "./use-active-round";
+import {
+	type ActiveRound,
+	useActiveRound,
+	useDisplayedActiveRound,
+} from "./use-active-round";
 
 let mockAuthenticated = true;
 // A new account per test: what is held outlasts a mount.
 let mockUser = 0;
 jest.mock("@clerk/expo", () => ({
-	useAuth: () => ({ userId: `u${mockUser}` }),
+	useAuth: () => ({ sessionId: `sess_${mockUser}` }),
 }));
 jest.mock("convex/react", () => ({
 	useConvexAuth: () => ({ isAuthenticated: mockAuthenticated }),
@@ -129,7 +133,18 @@ it("keeps the round when the screens mount again during the lapse", async () => 
 	expect(again.result.current?.round._id).toBe("r1");
 });
 
-it("holds nothing for another account", async () => {
+it("never holds a display copy for the live screens", async () => {
+	// The play screen's display read a stale copy from disk...
+	jest.mocked(useQuery).mockReturnValue(round);
+	real = null;
+	await renderHook(() => useDisplayedActiveRound(), { wrapper });
+	// ...then a lapse: the live screens see Convex's own answer.
+	mockAuthenticated = false;
+	const live = await renderHook(() => useActiveRound(), { wrapper });
+	expect(live.result.current).toBeNull();
+});
+
+it("holds nothing for another session", async () => {
 	const first = await renderHook(() => useActiveRound(), { wrapper });
 	expect(first.result.current?.round._id).toBe("r1");
 	await first.unmount();
