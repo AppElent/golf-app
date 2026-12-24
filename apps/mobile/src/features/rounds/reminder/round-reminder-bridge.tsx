@@ -34,9 +34,26 @@ Notifications.setNotificationHandler({
 	}),
 });
 
+type WatchedScore = { updatedAt?: number };
+
 /** What a score change looks like to the reminder: any result, any hole. */
 function scoresKey(scores: readonly object[]): string {
 	return JSON.stringify(scores);
+}
+
+/**
+ * Scores in `next` that are new or changed since `last` and carry no server
+ * save time: only for those is the moment this phone saw them the best guess.
+ * A stamped score already says when it was saved, however late it arrives.
+ */
+function unstampedChange(last: string, next: readonly WatchedScore[]): boolean {
+	const before = new Set(
+		(JSON.parse(last) as object[]).map((score) => JSON.stringify(score)),
+	);
+	return next.some(
+		(score) =>
+			score.updatedAt === undefined && !before.has(JSON.stringify(score)),
+	);
 }
 
 export function RoundReminderBridge() {
@@ -55,7 +72,9 @@ export function RoundReminderBridge() {
 		allowRoundReminder();
 	}, []);
 
-	// An edit keeps a score's creation time: note the change itself. The first
+	// An edit keeps a score's creation time. A score the server stamped with
+	// `updatedAt` says when it was saved (APP-2090); for one without (a write
+	// before that existed), note when this phone saw the change. The first
 	// answer after a launch is where the app starts watching, not a change.
 	const key = active ? scoresKey(active.scores) : null;
 	const seen = useRef<{ roundId: string; key: string } | null>(null);
@@ -63,7 +82,11 @@ export function RoundReminderBridge() {
 		if (!roundId || key === null) return;
 		const last = seen.current;
 		seen.current = { roundId, key };
-		if (last?.roundId === roundId && last.key !== key) {
+		if (
+			last?.roundId === roundId &&
+			last.key !== key &&
+			unstampedChange(last.key, JSON.parse(key) as WatchedScore[])
+		) {
 			noteScoresChanged(roundId);
 		}
 	}, [roundId, key]);
