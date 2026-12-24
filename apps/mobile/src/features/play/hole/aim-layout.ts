@@ -36,8 +36,9 @@ const CLUB_LABEL_ROOM = 120;
 const CLUB_LABEL_ROOM_LARGE = 150;
 const NUMBER_LABEL_ROOM = 70;
 const LABEL_HEIGHT = 22;
-/** The "speelt 168" line under leg 1's distance (APP-237). */
+/** The "speelt 168" line under leg 1's distance (APP-237); taller with large text. */
 const PLAYS_LINE_HEIGHT = 16;
+const PLAYS_LINE_HEIGHT_LARGE = 26;
 
 const clamp = (n: number, min: number, max: number) =>
 	Math.max(min, Math.min(max, n));
@@ -140,7 +141,11 @@ export function legLabelPosition({
 			area.bottom -
 				LINE_GUTTER -
 				LABEL_HEIGHT -
-				(playsLine ? PLAYS_LINE_HEIGHT : 0),
+				(playsLine
+					? largeText
+						? PLAYS_LINE_HEIGHT_LARGE
+						: PLAYS_LINE_HEIGHT
+					: 0),
 		),
 	};
 }
