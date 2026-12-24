@@ -103,6 +103,18 @@ export function waitingHoles(entries: readonly OutboxEntry[]): number {
 	return holes.size;
 }
 
+/** The holes of `roundId` saved without signal, not yet on the server. */
+export function queuedHoles(
+	entries: readonly OutboxEntry[],
+	roundId: string,
+): ReadonlySet<number> {
+	return new Set(
+		forRound(entries, roundId).flatMap((entry) =>
+			entry.kind === "saveHole" ? [entry.args.holeIndex] : [],
+		),
+	);
+}
+
 /** Whether `roundId`'s finish is still waiting. */
 export const finishWaits = (entries: readonly OutboxEntry[], roundId: string) =>
 	entries.some((entry) => entry.roundId === roundId && entry.kind === "finish");

@@ -15,7 +15,7 @@ import type { Value } from "convex/values";
 import { readOfflineEntry } from "../../../convex/last-known";
 import { isOfflineReadable } from "../../../convex/persisted";
 import type { CourseDetail } from "../../courses/course-detail";
-import { withOutbox } from "../../rounds/outbox/outbox-model";
+import { queuedHoles, withOutbox } from "../../rounds/outbox/outbox-model";
 import { readOutbox } from "../../rounds/outbox/outbox-store";
 import type { ActiveRound } from "../../rounds/use-active-round";
 
@@ -25,6 +25,17 @@ export interface OfflineRound {
 	detail: CourseDetail;
 	units: Units;
 	clubs: ReadonlyArray<Club>;
+	waiting?: undefined;
+}
+
+/** Finished on this phone, its finish still queued: its scorecard, read-only
+ *  (APP-2152). Needs no course copy. */
+export interface OfflineWaitingRound {
+	account: string;
+	active: ActiveRound;
+	/** Holes saved without signal, not yet on the server. */
+	waitingHoles: ReadonlySet<number>;
+	waiting: true;
 }
 
 function read(account: string, name: string, args: Value) {
@@ -69,14 +80,22 @@ function isCourseDetail(value: unknown): value is CourseDetail {
 /** The round to draw offline, or null: show nothing and wait for Convex. */
 export function offlineRound(
 	account: string | null | undefined,
-): OfflineRound | null {
+): OfflineRound | OfflineWaitingRound | null {
 	if (!account) return null;
 	try {
 		const saved = read(account, "rounds:active", {});
 		if (!isActiveRound(saved)) return null;
-		const active = withOutbox(saved, readOutbox(account));
-		// Finished on this phone: nothing left to play.
-		if (active.finishWaiting) return null;
+		const entries = readOutbox(account);
+		const active = withOutbox(saved, entries);
+		// Finished on this phone: nothing left to play, only its scorecard.
+		if (active.finishWaiting) {
+			return {
+				account,
+				active,
+				waitingHoles: queuedHoles(entries, active.round._id),
+				waiting: true,
+			};
+		}
 		const detail = read(account, "courses:get", {
 			courseId: active.round.courseId,
 		});

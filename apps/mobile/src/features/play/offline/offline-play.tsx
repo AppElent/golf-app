@@ -39,7 +39,7 @@ export function OfflinePlay({
 }
 
 /** A copy that throws while drawing is a missing copy, never a crash. */
-class OfflineCopyBoundary extends Component<
+export class OfflineCopyBoundary extends Component<
 	{ fallback: ReactNode; children: ReactNode },
 	{ failed: boolean }
 > {

@@ -31,7 +31,7 @@ import { StandingBox } from "../formats/game-boxes";
 import { GameTotals } from "../formats/game-totals";
 import { useGame } from "../formats/use-game";
 import { useOptionalOutbox } from "../outbox/outbox-context";
-import { forRound } from "../outbox/outbox-model";
+import { queuedHoles } from "../outbox/outbox-model";
 import { useAbandonRound } from "../use-abandon-round";
 import { useActiveRound } from "../use-active-round";
 import { useFinishRound } from "./use-finish-round";
@@ -133,11 +133,7 @@ export function ScorecardScreen() {
 	const pending = finish.pending || submit.pending;
 	const error = finish.error ?? submit.error;
 	const roundId = round._id;
-	const waiting = new Set(
-		forRound(outbox?.entries ?? [], roundId).flatMap((entry) =>
-			entry.kind === "saveHole" ? [entry.args.holeIndex] : [],
-		),
-	);
+	const waiting = queuedHoles(outbox?.entries ?? [], roundId);
 
 	async function onAbandon() {
 		const ok = await confirm(discardRoundQuestion({ scores }, t, locale));

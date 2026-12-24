@@ -24,6 +24,8 @@ export const roundsEn = {
 	openBadge: "In progress · {n}/{total}",
 	openBadgeSpoken: "In progress, {n} of {total} holes scored",
 	openRoundHint: "Opens your round",
+	/** The open-round card of a round whose finish waits to sync (APP-2152). */
+	openWaitingHint: "Opens its scorecard",
 	notCounting:
 		"Doesn't count toward your handicap: fewer than 9 holes were played.",
 	notes: "Notes",
@@ -99,6 +101,7 @@ export const roundsNl: typeof roundsEn = {
 	openBadge: "Bezig · {n}/{total}",
 	openBadgeSpoken: "Bezig, {n} van {total} holes gescoord",
 	openRoundHint: "Opent je ronde",
+	openWaitingHint: "Opent de scorekaart",
 	notCounting:
 		"Telt niet mee voor je handicap: er zijn minder dan 9 holes gespeeld.",
 	notes: "Notities",

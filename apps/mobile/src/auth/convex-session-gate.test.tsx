@@ -1,11 +1,17 @@
 /** The signed-in screens through a lapse of auth without signal (APP-1244). */
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { AppearanceProvider } from "../theme/appearance";
-import { ConvexSessionGate } from "./convex-session-gate";
+import {
+	ConvexSessionGate,
+	ResumePlayAfterOffline,
+} from "./convex-session-gate";
 
 let mockAuth = { isAuthenticated: true };
 let mockConnected = true;
+let mockStalled = false;
+let mockCopy: object | null = null;
+const mockPush = jest.fn();
 jest.mock("convex/react", () => ({
 	useConvexAuth: () => ({ ...mockAuth, isLoading: false }),
 	useConvexConnectionState: () => ({ isWebSocketConnected: mockConnected }),
@@ -14,17 +20,30 @@ let mockUserId: string | null = "u1";
 jest.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: mockUserId }) }));
 jest.mock("expo-router", () => ({
 	usePathname: () => "/",
-	useRouter: () => ({ push: jest.fn() }),
+	useRouter: () => ({ push: mockPush }),
 }));
 jest.mock("../convex/offline-banner", () => ({
 	OfflineBanner: () => null,
-	useStalledOffline: () => false,
+	useStalledOffline: () => mockStalled,
 }));
 jest.mock("../features/play/offline/offline-play", () => ({
-	OfflinePlay: () => null,
+	OfflinePlay: () => {
+		const { Text } = jest.requireActual("react-native");
+		return <Text>offline play</Text>;
+	},
+}));
+jest.mock("../features/play/offline/offline-waiting-round", () => ({
+	OfflineWaitingRound: () => {
+		const { Text } = jest.requireActual("react-native");
+		return <Text>waiting round</Text>;
+	},
 }));
 jest.mock("../features/play/offline/offline-round", () => ({
-	offlineRound: () => null,
+	offlineRound: () => mockCopy,
+}));
+let mockOutbox: object[] = [];
+jest.mock("../features/rounds/outbox/outbox-store", () => ({
+	readOutbox: () => mockOutbox,
 }));
 jest.mock("../features/rounds/reminder/round-reminder", () => ({
 	reminderJustOpened: () => false,
@@ -34,6 +53,7 @@ const app = () => (
 	<AppearanceProvider>
 		<ConvexSessionGate>
 			<Text>screens</Text>
+			<ResumePlayAfterOffline />
 		</ConvexSessionGate>
 	</AppearanceProvider>
 );
@@ -42,6 +62,10 @@ beforeEach(() => {
 	mockAuth = { isAuthenticated: true };
 	mockConnected = true;
 	mockUserId = "u1";
+	mockStalled = false;
+	mockCopy = null;
+	mockOutbox = [];
+	mockPush.mockClear();
 });
 
 it("keeps the screens when Convex drops auth without signal", async () => {
@@ -75,4 +99,89 @@ it("keeps nothing once Clerk holds another account", async () => {
 	mockUserId = "u2";
 	await view.rerender(app());
 	expect(screen.queryByText("screens")).toBeNull();
+});
+
+it("draws a round finished without signal after a cold start, then opens its detail (APP-2152)", async () => {
+	jest.useFakeTimers();
+	mockAuth = { isAuthenticated: false };
+	mockConnected = false;
+	mockStalled = true;
+	mockCopy = { account: "u1", waiting: true, active: { round: { _id: "r1" } } };
+	const view = await render(app());
+	expect(screen.getByText("waiting round")).toBeTruthy();
+	expect(screen.queryByText("offline play")).toBeNull();
+	mockAuth = { isAuthenticated: true };
+	mockConnected = true;
+	mockStalled = false;
+	await view.rerender(app());
+	expect(screen.getByText("screens")).toBeTruthy();
+	await act(async () => {
+		jest.runOnlyPendingTimers();
+	});
+	expect(mockPush).toHaveBeenCalledWith({
+		pathname: "/rounds/[roundId]",
+		params: { roundId: "r1" },
+	});
+	jest.useRealTimers();
+});
+
+it("still reopens play after a cold start mid-round", async () => {
+	jest.useFakeTimers();
+	mockAuth = { isAuthenticated: false };
+	mockConnected = false;
+	mockStalled = true;
+	mockCopy = { account: "u1", active: { round: { _id: "r1" } } };
+	const view = await render(app());
+	expect(screen.getByText("offline play")).toBeTruthy();
+	mockAuth = { isAuthenticated: true };
+	mockConnected = true;
+	await view.rerender(app());
+	await act(async () => {
+		jest.runOnlyPendingTimers();
+	});
+	expect(mockPush).toHaveBeenCalledWith("/play");
+	jest.useRealTimers();
+});
+
+it("opens the round's detail when it was finished after the copy was held", async () => {
+	jest.useFakeTimers();
+	mockAuth = { isAuthenticated: false };
+	mockConnected = false;
+	mockStalled = true;
+	mockCopy = { account: "u1", active: { round: { _id: "r1" } } };
+	const view = await render(app());
+	expect(screen.getByText("offline play")).toBeTruthy();
+	// Finished on the real screens while the auth was lapsed.
+	mockOutbox = [{ id: "e1", roundId: "r1", kind: "finish", args: {} }];
+	mockAuth = { isAuthenticated: true };
+	mockConnected = true;
+	await view.rerender(app());
+	await act(async () => {
+		jest.runOnlyPendingTimers();
+	});
+	expect(mockPush).toHaveBeenCalledWith({
+		pathname: "/rounds/[roundId]",
+		params: { roundId: "r1" },
+	});
+	jest.useRealTimers();
+});
+
+it("resumes nothing for another account signing in", async () => {
+	jest.useFakeTimers();
+	mockAuth = { isAuthenticated: false };
+	mockConnected = false;
+	mockStalled = true;
+	mockCopy = { account: "u1", waiting: true, active: { round: { _id: "r1" } } };
+	const view = await render(app());
+	expect(screen.getByText("waiting round")).toBeTruthy();
+	mockCopy = null;
+	mockUserId = "u2";
+	mockAuth = { isAuthenticated: true };
+	mockConnected = true;
+	await view.rerender(app());
+	await act(async () => {
+		jest.runOnlyPendingTimers();
+	});
+	expect(mockPush).not.toHaveBeenCalled();
+	jest.useRealTimers();
 });
