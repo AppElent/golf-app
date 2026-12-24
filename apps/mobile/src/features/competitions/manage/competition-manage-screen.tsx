@@ -222,7 +222,11 @@ export function CompetitionManageScreen({
 								competitionId={competitionId}
 								flight={flight}
 								holes={competition.holes}
-								onDone={() => setCorrecting(null)}
+								// Only if this flight is still the one open: a late save
+								// must not close another flight's editor.
+								onDone={() =>
+									setCorrecting((id) => (id === flight._id ? null : id))
+								}
 							/>
 						) : null}
 					</GroupedSurface>

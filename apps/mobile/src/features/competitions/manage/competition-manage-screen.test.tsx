@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { getFunctionName as mockFunctionName } from "convex/server";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
@@ -230,6 +230,37 @@ it("offers Save only once a hole was corrected", async () => {
 	await fireEvent.press(screen.getByText("Save hole"));
 	expect(mockState.mutation["competitions:correctHole"]).not.toHaveBeenCalled();
 	expect(screen.getByText("Save hole")).toBeTruthy();
+});
+
+it("a late save does not close another flight's correction", async () => {
+	const [f1] = competition.flights;
+	mockState.competition = {
+		...competition,
+		flights: [
+			f1,
+			{
+				...f1,
+				_id: "f2",
+				number: 2,
+				players: [{ name: "Cor", tee: 0, results: Array(9).fill(null) }],
+			},
+		],
+	};
+	let finish = () => {};
+	mockState.mutation["competitions:correctHole"] = jest.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	await open();
+	await fireEvent.press(screen.getAllByText("Correct a hole")[0]);
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	await fireEvent.press(screen.getByText("Save hole"));
+	// Flight 2's editor replaces flight 1's while its save is on its way.
+	await fireEvent.press(screen.getAllByText("Correct a hole")[1]);
+	await act(async () => finish());
+	expect(screen.getByLabelText("Increase Strokes for Cor")).toBeTruthy();
 });
 
 it("deletes the competition only after the confirm", async () => {

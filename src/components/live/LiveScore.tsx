@@ -211,110 +211,117 @@ function Register({
 			<h2 className="font-display text-title-sm font-bold text-ink">
 				{t.registerFlight}
 			</h2>
-			{players.map((player, n) => (
-				<fieldset
-					key={player.id}
-					className={`flex flex-col gap-3 rounded-2xl border p-4 ${SURFACE}`}
-				>
-					<legend className="sr-only">
-						{t.player} {n + 1}
-					</legend>
-					<div className="flex items-end gap-2">
-						<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
-							{t.playerName}
-							<input
-								value={player.name}
-								maxLength={PLAYER_NAME_MAX}
-								autoComplete={n === 0 ? "name" : "off"}
-								onChange={(e) => update(player.id, { name: e.target.value })}
-								className={`${FIELD} h-12 px-3 text-body`}
-							/>
-						</label>
-						{players.length > 1 ? (
-							<button
-								type="button"
-								onClick={() =>
-									setPlayers((list) => list.filter((p) => p.id !== player.id))
-								}
-								aria-label={t.removePlayer(player.name)}
-								className={`size-12 shrink-0 rounded-lg border text-title-sm text-moss ${CONTROL}`}
-							>
-								×
-							</button>
-						) : null}
-					</div>
-					<div className="flex gap-2">
-						<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
-							<span>
-								{t.handicapIndex}{" "}
-								<span className="font-normal text-stone">
-									({t.handicapOptional})
-								</span>
-							</span>
-							<input
-								value={player.handicap}
-								inputMode="decimal"
-								placeholder="18,4"
-								onChange={(e) =>
-									update(player.id, { handicap: e.target.value })
-								}
-								className={`${FIELD} h-12 px-3 text-body tabular-nums`}
-							/>
-						</label>
-						{competition.tees.length > 1 ? (
+			{/* Locked while registering: the card replaces the form, so a later
+			    edit would be dropped. */}
+			<fieldset
+				disabled={busy}
+				className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
+			>
+				{players.map((player, n) => (
+					<fieldset
+						key={player.id}
+						className={`flex flex-col gap-3 rounded-2xl border p-4 ${SURFACE}`}
+					>
+						<legend className="sr-only">
+							{t.player} {n + 1}
+						</legend>
+						<div className="flex items-end gap-2">
 							<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
-								{t.tee}
-								<select
-									value={player.tee}
-									onChange={(e) =>
-										update(player.id, { tee: Number(e.target.value) })
-									}
+								{t.playerName}
+								<input
+									value={player.name}
+									maxLength={PLAYER_NAME_MAX}
+									autoComplete={n === 0 ? "name" : "off"}
+									onChange={(e) => update(player.id, { name: e.target.value })}
 									className={`${FIELD} h-12 px-3 text-body`}
-								>
-									{competition.tees.map((tee, i) => (
-										<option key={tee.name} value={i}>
-											{tee.name}
-										</option>
-									))}
-								</select>
+								/>
 							</label>
-						) : null}
-					</div>
-				</fieldset>
-			))}
-			{players.length < MAX_PLAYERS ? (
-				<button
-					type="button"
-					onClick={() =>
-						setPlayers((list) => [
-							...list,
-							{
-								id: nextId.current++,
-								name: "",
-								handicap: "",
-								tee: list[list.length - 1]?.tee ?? 0,
-							},
-						])
-					}
-					className={`h-12 rounded-full border text-label font-semibold text-pine-ink ${CONTROL}`}
-				>
-					+ {t.addPlayer}
-				</button>
-			) : null}
-			<label className="flex flex-col gap-1 text-label font-semibold text-moss">
-				{t.startHole}
-				<select
-					value={start}
-					onChange={(e) => setStart(Number(e.target.value))}
-					className={`${FIELD} h-12 px-3 text-body`}
-				>
-					{competition.holes.map((hole, i) => (
-						<option key={hole.ref + String(i)} value={i}>
-							{t.hole(holeLabel(hole.ref))}
-						</option>
-					))}
-				</select>
-			</label>
+							{players.length > 1 ? (
+								<button
+									type="button"
+									onClick={() =>
+										setPlayers((list) => list.filter((p) => p.id !== player.id))
+									}
+									aria-label={t.removePlayer(player.name)}
+									className={`size-12 shrink-0 rounded-lg border text-title-sm text-moss ${CONTROL}`}
+								>
+									×
+								</button>
+							) : null}
+						</div>
+						<div className="flex gap-2">
+							<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
+								<span>
+									{t.handicapIndex}{" "}
+									<span className="font-normal text-stone">
+										({t.handicapOptional})
+									</span>
+								</span>
+								<input
+									value={player.handicap}
+									inputMode="decimal"
+									placeholder="18,4"
+									onChange={(e) =>
+										update(player.id, { handicap: e.target.value })
+									}
+									className={`${FIELD} h-12 px-3 text-body tabular-nums`}
+								/>
+							</label>
+							{competition.tees.length > 1 ? (
+								<label className="flex flex-1 flex-col gap-1 text-label font-semibold text-moss">
+									{t.tee}
+									<select
+										value={player.tee}
+										onChange={(e) =>
+											update(player.id, { tee: Number(e.target.value) })
+										}
+										className={`${FIELD} h-12 px-3 text-body`}
+									>
+										{competition.tees.map((tee, i) => (
+											<option key={tee.name} value={i}>
+												{tee.name}
+											</option>
+										))}
+									</select>
+								</label>
+							) : null}
+						</div>
+					</fieldset>
+				))}
+				{players.length < MAX_PLAYERS ? (
+					<button
+						type="button"
+						onClick={() =>
+							setPlayers((list) => [
+								...list,
+								{
+									id: nextId.current++,
+									name: "",
+									handicap: "",
+									tee: list[list.length - 1]?.tee ?? 0,
+								},
+							])
+						}
+						className={`h-12 rounded-full border text-label font-semibold text-pine-ink ${CONTROL}`}
+					>
+						+ {t.addPlayer}
+					</button>
+				) : null}
+				<label className="flex flex-col gap-1 text-label font-semibold text-moss">
+					{t.startHole}
+					<select
+						value={start}
+						onChange={(e) => setStart(Number(e.target.value))}
+						className={`${FIELD} h-12 px-3 text-body`}
+					>
+						{competition.holes.map((hole, i) => (
+							<option key={hole.ref + String(i)} value={i}>
+								{t.hole(holeLabel(hole.ref))}
+							</option>
+						))}
+					</select>
+				</label>
+			</fieldset>
 			<p className="text-footnote text-stone">{t.registerNote}</p>
 			{error ? (
 				<p role="alert" className="text-label text-flag-ink">

@@ -435,6 +435,19 @@ it("keeps editing when the scorer taps the hole they are on", async () => {
 	);
 });
 
+it("locks the sign-up form while the flight is being registered", async () => {
+	localStorage.clear();
+	mocks.save.mockReturnValue(new Promise(() => {}));
+	await open();
+	const name = screen.getByLabelText("Name") as HTMLInputElement;
+	await act(async () => fireEvent.change(name, { target: { value: "Anna" } }));
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: "Sign up flight" })),
+	);
+	expect(mocks.save).toHaveBeenCalled();
+	expect(name.matches(":disabled")).toBe(true);
+});
+
 it("names holes by the course's numbers", async () => {
 	mocks.competition = competition({
 		flights: [mocks.flight],
