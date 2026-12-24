@@ -1,0 +1,55 @@
+import { isValidKey, keyFromFragment } from "@fairway/core/competition";
+import { useEffect, useState } from "react";
+
+/**
+ * The scorer's flight key on this device (APP-1731), per competition code.
+ * It lives in localStorage so the card comes back after the browser closes.
+ * It is a write permission, not data: losing it costs nothing the organiser
+ * cannot resend.
+ */
+
+const storageKey = (code: string) => `fairway.live.${code}`;
+
+export function readFlightKey(code: string): string | null {
+	try {
+		const key = localStorage.getItem(storageKey(code));
+		return key && isValidKey(key) ? key : null;
+	} catch {
+		return null;
+	}
+}
+
+export function writeFlightKey(code: string, key: string | null) {
+	try {
+		if (key) localStorage.setItem(storageKey(code), key);
+		else localStorage.removeItem(storageKey(code));
+	} catch {
+		// Private mode without storage: the key lasts as long as the tab.
+	}
+}
+
+/**
+ * The flight key for `code`: from a scorer link's fragment (stored, then
+ * removed from the address bar so it is not shared by accident), else from
+ * this device. `undefined` until read on the client.
+ */
+export function useFlightKey(code: string) {
+	const [key, setKey] = useState<string | null | undefined>(undefined);
+	useEffect(() => {
+		const fromLink = keyFromFragment(window.location.hash);
+		if (fromLink) {
+			writeFlightKey(code, fromLink);
+			history.replaceState(
+				history.state,
+				"",
+				window.location.pathname + window.location.search,
+			);
+		}
+		setKey(fromLink ?? readFlightKey(code));
+	}, [code]);
+	const update = (next: string | null) => {
+		writeFlightKey(code, next);
+		setKey(next);
+	};
+	return [key, update] as const;
+}
