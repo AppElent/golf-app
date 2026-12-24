@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
 	flight: undefined as unknown,
 	save: vi.fn(),
 	navigate: vi.fn(),
+	connected: true,
+	listeners: new Set<() => void>(),
 }));
 vi.mock("convex/react", () => ({
 	useQuery: (ref: unknown, args: unknown) => {
@@ -33,9 +35,12 @@ vi.mock("convex/react", () => ({
 	useConvex: () => ({
 		connectionState: () => ({
 			hasEverConnected: true,
-			isWebSocketConnected: true,
+			isWebSocketConnected: mocks.connected,
 		}),
-		subscribeToConnectionState: () => () => {},
+		subscribeToConnectionState: (listener: () => void) => {
+			mocks.listeners.add(listener);
+			return () => mocks.listeners.delete(listener);
+		},
 	}),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -45,7 +50,7 @@ vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => mocks.navigate,
 }));
 
-import { holeChanges, LiveScore, withFailed } from "./LiveScore";
+import { holeChanges, LiveScore, recordFailure, withFailed } from "./LiveScore";
 
 // This jsdom build has no Web Storage; the card only needs get/set/remove.
 const store = new Map<string, string>();
@@ -85,6 +90,8 @@ const competition = (overrides: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mocks.connected = true;
+	mocks.listeners.clear();
 	localStorage.setItem("fairway.live.K7M4QP", KEY);
 	// Hole 1 is in, so the card opens on hole 2: the last one.
 	mocks.flight = flight([
@@ -219,6 +226,106 @@ it("keeps a failed edit when the hole is saved again for another player", () => 
 	expect(withFailed(undefined, [{ player: 0, result: 4 }])).toEqual([
 		{ player: 0, result: 4 },
 	]);
+});
+
+it("never lets a par that only fills a hole replace a failed score", () => {
+	expect(
+		withFailed(
+			[{ player: 0, result: 6 }],
+			[
+				{ player: 0, result: 4, ifEmpty: true },
+				{ player: 1, result: 5 },
+			],
+		),
+	).toEqual([
+		{ player: 0, result: 6 },
+		{ player: 1, result: 5 },
+	]);
+	expect(
+		withFailed(
+			[{ player: 0, result: 4, ifEmpty: true }],
+			[{ player: 0, result: 7 }],
+		),
+	).toEqual([{ player: 0, result: 7 }]);
+});
+
+it("keeps both of two failed saves of a hole, the newer on top", () => {
+	const newest = new Map([
+		[0, 2],
+		[1, 1],
+	]);
+	// Save 2 fails first, then save 1.
+	const afterTwo = recordFailure(
+		undefined,
+		[{ player: 0, result: 5 }],
+		2,
+		newest,
+	);
+	expect(
+		recordFailure(
+			afterTwo,
+			[
+				{ player: 0, result: 6 },
+				{ player: 1, result: 4 },
+			],
+			1,
+			newest,
+		),
+	).toEqual([
+		{ change: { player: 0, result: 5 }, seq: 2 },
+		{ change: { player: 1, result: 4 }, seq: 1 },
+	]);
+});
+
+it("drops a failed score a newer save already replaced", () => {
+	// Save 2 set Anna (sent, or saved); save 1 then fails.
+	expect(
+		recordFailure(
+			undefined,
+			[
+				{ player: 0, result: 6 },
+				{ player: 1, result: 4 },
+			],
+			1,
+			new Map([
+				[0, 2],
+				[1, 1],
+			]),
+		),
+	).toEqual([{ change: { player: 1, result: 4 }, seq: 1 }]);
+});
+
+it("unlocks the card and offers the leaderboard when the connection drops", async () => {
+	let finish = (_: null) => {};
+	mocks.save.mockReturnValueOnce(
+		new Promise((resolve) => {
+			finish = resolve;
+		}),
+	);
+	await open();
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: /save and view/i })),
+	);
+	const more = screen.getByRole("button", {
+		name: "More strokes for Anna",
+	}) as HTMLButtonElement;
+	expect(more.closest("fieldset")?.disabled).toBe(true);
+	expect(screen.queryByText("View leaderboard")).toBeNull();
+
+	mocks.connected = false;
+	await act(async () => {
+		for (const listener of mocks.listeners) listener();
+	});
+	expect(more.closest("fieldset")?.disabled).toBe(false);
+	expect(screen.getByText("View leaderboard")).toBeTruthy();
+
+	// The queued save lands later: the scorer chose to stay, so no jump.
+	mocks.connected = true;
+	await act(async () => {
+		for (const listener of mocks.listeners) listener();
+		finish(null);
+	});
+	expect(mocks.navigate).not.toHaveBeenCalled();
 });
 
 it("does not replay a sent last hole when Save is pressed again", async () => {

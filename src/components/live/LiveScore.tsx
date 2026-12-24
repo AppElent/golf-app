@@ -409,6 +409,13 @@ function Card({
 		setFailedState(failedRef.current);
 	};
 	const inflight = useRef(new Set<Promise<boolean>>());
+	// Per hole and player, the newest save that set a score, so an older
+	// save failing later does not bring back what a newer one replaced.
+	const seq = useRef(0);
+	const newestSet = useRef(new Map<number, Map<number, number>>());
+	const offline = useOffline();
+	// Bumped to call off a last-hole wait, so it does not navigate later.
+	const finishRun = useRef(0);
 	const mounted = useRef(true);
 	useEffect(() => {
 		mounted.current = true;
@@ -447,7 +454,14 @@ function Card({
 	/** Resolves true once Convex has the hole. A hole that failed before
 	 *  sends its failed changes too, so a later edit does not drop them. */
 	const send = (index: number, latest: HoleChange[]): Promise<boolean> => {
-		const changes = withFailed(failedRef.current.get(index)?.changes, latest);
+		const changes = withFailed(
+			failedRef.current.get(index)?.sent.map((s) => s.change),
+			latest,
+		);
+		const mine = ++seq.current;
+		const newest = newestSet.current.get(index) ?? new Map<number, number>();
+		for (const c of changes) if (!c.ifEmpty) newest.set(c.player, mine);
+		newestSet.current.set(index, newest);
 		setPending((n) => n + 1);
 		setFailed((m) => {
 			const next = new Map(m);
@@ -462,9 +476,18 @@ function Card({
 		})
 			.then(() => true)
 			.catch((err) => {
-				setFailed((m) =>
-					new Map(m).set(index, { changes, message: errorText(t, err) }),
-				);
+				setFailed((m) => {
+					const sent = recordFailure(
+						m.get(index)?.sent,
+						changes,
+						mine,
+						newestSet.current.get(index) ?? new Map(),
+					);
+					const next = new Map(m);
+					if (sent.length > 0)
+						next.set(index, { sent, message: errorText(t, err) });
+					return next;
+				});
 				return false;
 			})
 			.finally(() => {
@@ -490,13 +513,23 @@ function Card({
 		// The last hole waits for every save, with the card locked, so no edit
 		// is lost and a failure stays on this card with its retry.
 		setFinishing(true);
+		const run = ++finishRun.current;
 		await send(holeIndex, changes);
 		while (inflight.current.size > 0) await Promise.all([...inflight.current]);
-		if (!mounted.current) return;
+		if (!mounted.current || run !== finishRun.current) return;
 		setFinishing(false);
 		if (failedRef.current.size === 0)
 			navigate({ to: "/live/$code", params: { code } });
 	};
+
+	// Offline, a save waits for the connection: unlock the card and let the
+	// scorer leave rather than wait. Convex keeps the queued saves and sends
+	// them on reconnect, also from the leaderboard.
+	useEffect(() => {
+		if (!offline) return;
+		finishRun.current++;
+		setFinishing(false);
+	}, [offline]);
 
 	const received = (playerIndex: number) => {
 		const player = flight.players[playerIndex];
@@ -597,7 +630,12 @@ function Card({
 					</span>
 					<button
 						type="button"
-						onClick={() => void send(index, failure.changes)}
+						onClick={() =>
+							void send(
+								index,
+								failure.sent.map((s) => s.change),
+							)
+						}
 						disabled={finishing}
 						className="font-semibold underline"
 					>
@@ -617,8 +655,9 @@ function Card({
 			<p role="status" className="text-center text-footnote text-stone">
 				{pending > 0 ? t.unsent(pending) : failed.size > 0 ? "" : t.allSent}
 			</p>
-			{/* Leaving with a save on its way would drop its retry. */}
-			{finishing || pending > 0 ? null : (
+			{/* Leaving with a save on its way would drop its retry, unless
+			    offline, when the wait has no end in sight. */}
+			{!offline && (finishing || pending > 0) ? null : (
 				<Link
 					to="/live/$code"
 					params={{ code }}
@@ -631,15 +670,58 @@ function Card({
 	);
 }
 
-type Failures = ReadonlyMap<number, { changes: HoleChange[]; message: string }>;
+/** A change as part of the save numbered `seq`. */
+export interface SentChange {
+	change: HoleChange;
+	seq: number;
+}
+
+type Failures = ReadonlyMap<number, { sent: SentChange[]; message: string }>;
+
+/** Whether `newer` replaces `older` for one player: a par that only fills an
+ *  empty hole never replaces a score the scorer entered. */
+function replaces(older: HoleChange | undefined, newer: HoleChange): boolean {
+	return !(newer.ifEmpty && older && !older.ifEmpty);
+}
 
 /** A failed hole's changes with a newer save's on top, per player. */
 export function withFailed(
 	failed: ReadonlyArray<HoleChange> | undefined,
 	latest: ReadonlyArray<HoleChange>,
 ): HoleChange[] {
-	const named = new Set(latest.map((c) => c.player));
-	return [...(failed ?? []).filter((c) => !named.has(c.player)), ...latest];
+	const byPlayer = new Map((failed ?? []).map((c) => [c.player, c]));
+	for (const c of latest)
+		if (replaces(byPlayer.get(c.player), c)) byPlayer.set(c.player, c);
+	return [...byPlayer.values()];
+}
+
+/**
+ * A hole's failures after save `seq` failed with `changes`. A player a newer
+ * save set (`newestSet`) is dropped: retrying would overwrite it. Against an
+ * earlier failure, the newer save wins per player.
+ */
+export function recordFailure(
+	existing: ReadonlyArray<SentChange> | undefined,
+	changes: ReadonlyArray<HoleChange>,
+	seq: number,
+	newestSet: ReadonlyMap<number, number>,
+): SentChange[] {
+	const byPlayer = new Map((existing ?? []).map((s) => [s.change.player, s]));
+	for (const change of changes) {
+		if ((newestSet.get(change.player) ?? 0) > seq) continue;
+		const mine = { change, seq };
+		const old = byPlayer.get(change.player);
+		if (!old) {
+			byPlayer.set(change.player, mine);
+			continue;
+		}
+		const [older, newer] = old.seq < seq ? [old, mine] : [mine, old];
+		byPlayer.set(
+			change.player,
+			replaces(older.change, newer.change) ? newer : older,
+		);
+	}
+	return [...byPlayer.values()];
 }
 
 /** Players without a result on a hole: the card shows them par. */
