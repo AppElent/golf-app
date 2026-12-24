@@ -387,6 +387,47 @@ it("does not retry a score a newer save of the hole replaced", async () => {
 	);
 });
 
+it("sends a changed hole when the scorer moves to another one", async () => {
+	mocks.flight = flight([
+		[null, null],
+		[null, null],
+	]);
+	mocks.competition = competition({ flights: [mocks.flight] });
+	mocks.save.mockResolvedValue(null);
+	await open();
+	await act(async () =>
+		fireEvent.click(
+			screen.getByRole("button", { name: "More strokes for Anna" }),
+		),
+	);
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: "Next hole" })),
+	);
+	// Only Anna: Bas's par was never confirmed.
+	expect(mocks.save).toHaveBeenCalledTimes(1);
+	expect(mocks.save).toHaveBeenCalledWith(
+		expect.objectContaining({
+			holeIndex: 0,
+			changes: [{ player: 0, result: 5 }],
+		}),
+	);
+});
+
+it("names holes by the course's numbers", async () => {
+	mocks.competition = competition({
+		flights: [mocks.flight],
+		holes: [
+			{ ref: "10", par: 4, strokeIndex: 1 },
+			{ ref: "11", par: 3, strokeIndex: 2 },
+		],
+	});
+	await open();
+	expect(screen.getByRole("heading", { name: "Hole 11" })).toBeTruthy();
+	expect(
+		screen.getByRole("button", { name: "Hole 10, filled in" }),
+	).toBeTruthy();
+});
+
 it("does not replay a sent last hole when Save is pressed again", async () => {
 	mocks.save.mockResolvedValue(null);
 	// An earlier failure keeps the scorer on the card after the last save.

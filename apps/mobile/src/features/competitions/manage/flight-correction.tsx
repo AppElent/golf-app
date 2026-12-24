@@ -1,5 +1,6 @@
 import type { CompetitionHole, HoleResult } from "@fairway/core/competition";
 import { MAX_STROKES } from "@fairway/core/competition";
+import { holeLabel } from "@fairway/core/format";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -18,6 +19,11 @@ import { correctionDraft } from "./competition-manage-model";
 interface Flight {
 	_id: Id<"competitionFlights">;
 	players: ReadonlyArray<{ name: string; results: ReadonlyArray<HoleResult> }>;
+}
+
+interface HoleEdit {
+	draft: HoleResult[];
+	touched: ReadonlySet<number>;
 }
 
 /** The organiser sets one hole of a flight: strokes, picked up or not played. */
@@ -44,6 +50,11 @@ export function FlightCorrection({
 	// Convex applies them to the flight as it is then, so a score the flight
 	// saved meanwhile stays for the others.
 	const [touched, setTouched] = useState<ReadonlySet<number>>(() => new Set());
+	// Edits on other holes, kept while the organiser moves between holes and
+	// saved together with this one.
+	const [stashed, setStashed] = useState<ReadonlyMap<number, HoleEdit>>(
+		() => new Map(),
+	);
 	const [busy, setBusy] = useState(false);
 	const hole = holes[holeIndex];
 	// A hole opens on the live flight, never a cached copy.
@@ -53,10 +64,15 @@ export function FlightCorrection({
 	// While a save is on its way the form is locked: an edit made then would
 	// be dropped when the save closes the editor.
 	const pickHole = (index: number) => {
-		if (busy) return;
+		if (busy || index === holeIndex) return;
+		const next = new Map(stashed);
+		if (touched.size > 0) next.set(holeIndex, { draft, touched });
+		const kept = next.get(index);
+		next.delete(index);
+		setStashed(next);
 		setHoleIndex(index);
-		setDraft(correctionDraft(latest ?? flight, index));
-		setTouched(new Set());
+		setDraft(kept?.draft ?? correctionDraft(latest ?? flight, index));
+		setTouched(kept?.touched ?? new Set());
 	};
 	const set = (player: number, result: HoleResult) => {
 		if (busy) return;
@@ -66,15 +82,23 @@ export function FlightCorrection({
 
 	async function save() {
 		setBusy(true);
+		const edits = new Map(stashed);
+		edits.set(holeIndex, { draft, touched });
+		const left = new Map(stashed);
 		try {
-			const changes = [...touched].map((player) => ({
-				player,
-				result: draft[player],
-			}));
-			await correct({ flightId: flight._id, holeIndex, changes });
+			for (const [index, edit] of edits) {
+				const changes = [...edit.touched].map((player) => ({
+					player,
+					result: edit.draft[player],
+				}));
+				await correct({ flightId: flight._id, holeIndex: index, changes });
+				left.delete(index);
+			}
 			toast.success(c.saved);
 			onDone();
 		} catch (e) {
+			// Holes already saved are done; the rest stay for another try.
+			setStashed(left);
 			toast.error(competitionErrorText(c.errors, e, c.actionError));
 		} finally {
 			setBusy(false);
@@ -92,15 +116,15 @@ export function FlightCorrection({
 				{holes.map((h, i) => (
 					<ChoiceChip
 						key={`${h.ref}-${String(i)}`}
-						label={String(i + 1)}
-						accessibilityLabel={fmt(c.hole, { number: i + 1 })}
+						label={holeLabel(h.ref)}
+						accessibilityLabel={fmt(c.hole, { number: holeLabel(h.ref) })}
 						selected={i === holeIndex}
 						onPress={() => pickHole(i)}
 					/>
 				))}
 			</ScrollView>
 			<AppText variant="label">
-				{fmt(c.hole, { number: holeIndex + 1 })} ·{" "}
+				{fmt(c.hole, { number: holeLabel(hole.ref) })} ·{" "}
 				{fmt(c.parSi, { par: hole.par, si: hole.strokeIndex })}
 			</AppText>
 			{flight.players.map((player, i) => {

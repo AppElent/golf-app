@@ -1,4 +1,5 @@
 import { formatCode, nextHoleIndex } from "@fairway/core/competition";
+import { holeLabel } from "@fairway/core/format";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { Fragment, useEffect, useState } from "react";
@@ -97,7 +98,10 @@ function Actions({
 		return (
 			<>
 				<Link to="/live/$code/score" params={{ code }} className={primary}>
-					{t.continueFlight(flight.number, next + 1)}
+					{t.continueFlight(
+						flight.number,
+						holeLabel(competition.holes[next].ref),
+					)}
 				</Link>
 				{competition.signupOpen ? (
 					<Link
@@ -177,7 +181,7 @@ function Table({
 								scope="col"
 								className={`${head} hidden w-7 text-center lg:table-cell`}
 							>
-								{i + 1}
+								{holeLabel(h.ref)}
 							</th>
 						))}
 					</tr>
@@ -237,7 +241,7 @@ function Table({
 														className="flex flex-col items-center gap-0.5"
 													>
 														<span className="text-micro text-stone">
-															{i + 1}
+															{holeLabel(hole.ref)}
 														</span>
 														<Cell row={row} i={i} hole={hole} />
 													</div>

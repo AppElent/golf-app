@@ -41,7 +41,7 @@ const en = {
 	noPlayersBody: "One player per flight keeps the score.",
 	registerFlight: "Sign up my flight",
 	registerOther: "Sign up another flight",
-	continueFlight: (flight: number, hole: number) =>
+	continueFlight: (flight: number, hole: string) =>
 		`Continue with flight ${flight} · hole ${hole}`,
 	finishedNote: "The organiser has finished the competition.",
 	signupClosedTitle: "Sign-up is closed",
@@ -56,7 +56,7 @@ const en = {
 	addPlayer: "Add player",
 	removePlayer: (name: string) => `Remove ${name || "player"}`,
 	startHole: "Start hole",
-	hole: (n: number) => `Hole ${n}`,
+	hole: (n: string) => `Hole ${n}`,
 	registerNote:
 		"No handicap? Leave it empty and the gross score counts. Everyone with the code sees names, handicaps and scores.",
 	register: "Sign up flight",
@@ -69,7 +69,7 @@ const en = {
 	parSi: (par: number, si: number) => `Par ${par} · stroke index ${si}`,
 	prevHole: "Previous hole",
 	nextHole: "Next hole",
-	holeFilled: (n: number) => `Hole ${n}, filled in`,
+	holeFilled: (n: string) => `Hole ${n}, filled in`,
 	fewer: (name: string) => `Fewer strokes for ${name}`,
 	more: (name: string) => `More strokes for ${name}`,
 	pickedUp: "Picked up",
@@ -77,14 +77,14 @@ const en = {
 	received: (n: number) =>
 		n === 1 ? "1 stroke received" : `${n} strokes received`,
 	pointsShort: (n: number) => (n === 1 ? "1 point" : `${n} points`),
-	saveNext: (n: number) => `Save and go to hole ${n}`,
+	saveNext: (n: string) => `Save and go to hole ${n}`,
 	saveBoard: "Save and view leaderboard",
 	unsent: (n: number) =>
 		n === 1
 			? "1 hole not sent yet. Keep this page open."
 			: `${n} holes not sent yet. Keep this page open.`,
 	allSent: "Everything is on the leaderboard.",
-	saveFailed: (n: number) =>
+	saveFailed: (n: string) =>
 		`Hole ${n} was not saved. Your input is still here.`,
 	retry: "Try again",
 	leaveWarning: "Some holes have not been sent yet.",

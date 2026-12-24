@@ -9,6 +9,7 @@ import {
 	PLAYER_NAME_MAX,
 	playOrder,
 } from "@fairway/core/competition";
+import { holeLabel } from "@fairway/core/format";
 import { parseHandicapIndex } from "@fairway/core/handicap";
 import { stablefordPoints, strokesPerHole } from "@fairway/core/scoring";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -309,7 +310,7 @@ function Register({
 				>
 					{competition.holes.map((hole, i) => (
 						<option key={hole.ref + String(i)} value={i}>
-							{t.hole(i + 1)}
+							{t.hole(holeLabel(hole.ref))}
 						</option>
 					))}
 				</select>
@@ -444,7 +445,14 @@ function Card({
 		return () => window.removeEventListener("beforeunload", warn);
 	}, [pending]);
 
+	// Moving to another hole sends what was changed here, so it is not lost.
+	// An untouched par is not: the scorer has not looked at that hole yet.
 	const goTo = (index: number) => {
+		if (touched.size > 0)
+			void send(holeIndex, holeChanges(draft, touched, new Set()));
+		openHole(index);
+	};
+	const openHole = (index: number) => {
 		setHoleIndex(index);
 		setDraft(draftFor(flight, holes[index], index));
 		setTouched(new Set());
@@ -504,7 +512,7 @@ function Card({
 		const changes = holeChanges(draft, touched, blank);
 		if (!last) {
 			void send(holeIndex, changes);
-			goTo(order[step + 1]);
+			openHole(order[step + 1]);
 			return;
 		}
 		// Sent: a second press must not replay these over a later correction.
@@ -561,14 +569,18 @@ function Card({
 										type="button"
 										onClick={() => goTo(i)}
 										aria-current={current ? "step" : undefined}
-										aria-label={filled ? t.holeFilled(i + 1) : t.hole(i + 1)}
+										aria-label={
+											filled
+												? t.holeFilled(holeLabel(holes[i].ref))
+												: t.hole(holeLabel(holes[i].ref))
+										}
 										className={`flex size-10 items-center justify-center rounded-full border font-display text-label font-bold tabular-nums ${
 											filled
 												? "border-pine-fill bg-pine-fill text-cream"
 												: `${CONTROL} text-moss`
 										} ${current ? "ring-2 ring-pine-ink ring-offset-2 ring-offset-canvas" : ""}`}
 									>
-										{i + 1}
+										{holeLabel(holes[i].ref)}
 									</button>
 								</li>
 							);
@@ -589,7 +601,7 @@ function Card({
 					</button>
 					<div className="text-center">
 						<h2 className="font-display text-2xl font-bold text-ink">
-							{t.hole(holeIndex + 1)}
+							{t.hole(holeLabel(hole.ref))}
 						</h2>
 						<p className="text-label text-moss">
 							{t.parSi(hole.par, hole.strokeIndex)}
@@ -631,7 +643,7 @@ function Card({
 					className="flex items-center gap-3 text-label text-flag-ink"
 				>
 					<span className="flex-1">
-						{t.saveFailed(index + 1)} {failure.message}
+						{t.saveFailed(holeLabel(holes[index].ref))} {failure.message}
 					</span>
 					<button
 						type="button"
@@ -655,7 +667,7 @@ function Card({
 				disabled={finishing}
 				className={`${CTA} disabled:opacity-60`}
 			>
-				{last ? t.saveBoard : t.saveNext(order[step + 1] + 1)}
+				{last ? t.saveBoard : t.saveNext(holeLabel(holes[order[step + 1]].ref))}
 			</button>
 			<p role="status" className="text-center text-footnote text-stone">
 				{pending > 0 ? t.unsent(pending) : failed.size > 0 ? "" : t.allSent}

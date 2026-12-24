@@ -186,6 +186,29 @@ it("ignores edits while a correction is being saved", async () => {
 	finish();
 });
 
+it("keeps a correction when the organiser moves to another hole", async () => {
+	await open();
+	await fireEvent.press(screen.getByText("Correct a hole"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Bas"));
+	await fireEvent.press(screen.getByLabelText("Hole 1"));
+	await fireEvent.press(screen.getByLabelText("Hole 2"));
+	await fireEvent.press(screen.getByLabelText("Increase Strokes for Anna"));
+	await fireEvent.press(screen.getByLabelText("Hole 1"));
+	await fireEvent.press(screen.getByText("Save hole"));
+	const correct = mockState.mutation["competitions:correctHole"];
+	expect(correct).toHaveBeenCalledTimes(2);
+	expect(correct).toHaveBeenCalledWith({
+		flightId: "f1",
+		holeIndex: 0,
+		changes: [{ player: 1, result: 6 }],
+	});
+	expect(correct).toHaveBeenCalledWith({
+		flightId: "f1",
+		holeIndex: 1,
+		changes: [{ player: 0, result: 6 }],
+	});
+});
+
 it("deletes the competition only after the confirm", async () => {
 	await open();
 	mockState.confirm.mockResolvedValue(false);
