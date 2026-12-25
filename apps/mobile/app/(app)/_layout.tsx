@@ -18,9 +18,11 @@ import {
 	ConvexSessionGate,
 	ResumePlayAfterOffline,
 } from "../../src/auth/convex-session-gate";
-import { OfflineBanner } from "../../src/convex/offline-banner";
 import { AppQueryCacheProvider } from "../../src/convex/query-cache";
 import { KeepOfflineRound } from "../../src/features/play/offline/keep-offline-round";
+import { OutboxProvider } from "../../src/features/rounds/outbox/outbox-provider";
+import { SyncBanner } from "../../src/features/rounds/outbox/sync-banner";
+import { RoundReminderBridge } from "../../src/features/rounds/reminder/round-reminder-bridge";
 import { PlayerEditorProvider } from "../../src/features/rounds/setup/player-editor-provider";
 import { SimulationModeProvider } from "../../src/features/simulation/mode/simulation-mode-provider";
 import { WatchRoundBridge } from "../../src/features/watch/round/watch-round-bridge";
@@ -66,96 +68,115 @@ export default function AppLayout() {
 						account={userId}
 						fallback={<View style={{ flex: 1, backgroundColor: colors.bg }} />}
 					>
-						<SimulationModeProvider>
-							<PlayerEditorProvider>
-								<View style={{ flex: 1, backgroundColor: colors.bg }}>
-									<OfflineBanner />
-									<Stack
-										layout={({ state, descriptors, children }) => (
-											<ShakeToReportGate
-												blocked={state.routes.some((route) =>
-													isPresentedRoute(
-														descriptors[route.key]?.options.presentation,
-													),
-												)}
-											>
-												{children}
-											</ShakeToReportGate>
-										)}
-										screenOptions={screenOptions}
-									>
-										<Stack.Screen
-											name="(tabs)"
-											options={{ headerShown: false }}
-										/>
-										<Stack.Screen
-											name="play"
-											options={{
-												headerShown: false,
-												presentation: "fullScreenModal",
-												gestureEnabled: false,
-												// iOS takes the status bar style from the top view
-												// controller (UIViewControllerBasedStatusBarAppearance),
-												// so `expo-status-bar` cannot reach the modal: light
-												// over the dark map in both schemes (APP-1784).
-												statusBarStyle:
-													Platform.OS === "ios" ? "light" : undefined,
-											}}
-										/>
-										<Stack.Screen
-											name="score"
-											options={{
-												// iOS titles the sheet natively (see score-sheet-screen).
-												headerShown: Platform.OS === "ios",
-												presentation: "formSheet",
-												// One detent: four players fit without scrolling.
-												sheetAllowedDetents: [1],
-												sheetGrabberVisible: true,
-												sheetCornerRadius: 28,
-											}}
-										/>
-										<Stack.Screen
-											name="setup-player"
-											options={{
-												presentation: "formSheet",
-												sheetAllowedDetents: [0.62, 1],
-												sheetGrabberVisible: true,
-												sheetCornerRadius: 28,
-											}}
-										/>
-										<Stack.Screen
-											name="scorecard"
-											options={{ presentation: "modal" }}
-										/>
-										<Stack.Screen
-											name="handicap-table"
-											options={
-												// Android draws no header in a form sheet.
-												Platform.OS === "ios"
-													? {
-															presentation: "formSheet",
-															sheetAllowedDetents: [1],
-															sheetGrabberVisible: true,
-															sheetCornerRadius: 28,
-														}
-													: { presentation: "modal" }
-											}
-										/>
-										<Stack.Screen
-											name="suggest/[courseId]"
-											options={{ presentation: "modal" }}
-										/>
-										<Stack.Screen
-											name="whats-new-release"
-											options={{ presentation: "modal" }}
-										/>
-									</Stack>
-									<ResumePlayAfterOffline />
-									<KeepOfflineRound />
-									<WatchRoundBridge />
-								</View>
-							</PlayerEditorProvider>
-						</SimulationModeProvider>
+						<OutboxProvider account={userId}>
+							<SimulationModeProvider>
+								<PlayerEditorProvider>
+									<View style={{ flex: 1, backgroundColor: colors.bg }}>
+										<SyncBanner />
+										<Stack
+											layout={({ state, descriptors, children }) => (
+												<ShakeToReportGate
+													blocked={state.routes.some((route) =>
+														isPresentedRoute(
+															descriptors[route.key]?.options.presentation,
+														),
+													)}
+												>
+													{children}
+												</ShakeToReportGate>
+											)}
+											screenOptions={screenOptions}
+										>
+											<Stack.Screen
+												name="(tabs)"
+												options={{ headerShown: false }}
+											/>
+											<Stack.Screen
+												name="play"
+												options={{
+													headerShown: false,
+													presentation: "fullScreenModal",
+													gestureEnabled: false,
+													// iOS takes the status bar style from the top view
+													// controller (UIViewControllerBasedStatusBarAppearance),
+													// so `expo-status-bar` cannot reach the modal: light
+													// over the dark map in both schemes (APP-1784).
+													statusBarStyle:
+														Platform.OS === "ios" ? "light" : undefined,
+												}}
+											/>
+											<Stack.Screen
+												name="score"
+												options={{
+													// iOS titles the sheet natively (see score-sheet-screen).
+													headerShown: Platform.OS === "ios",
+													presentation: "formSheet",
+													// One detent: four players fit without scrolling.
+													sheetAllowedDetents: [1],
+													sheetGrabberVisible: true,
+													sheetCornerRadius: 28,
+												}}
+											/>
+											<Stack.Screen
+												name="setup-player"
+												options={{
+													presentation: "formSheet",
+													sheetAllowedDetents: [0.62, 1],
+													sheetGrabberVisible: true,
+													sheetCornerRadius: 28,
+												}}
+											/>
+											<Stack.Screen
+												name="scorecard"
+												options={{ presentation: "modal" }}
+											/>
+											<Stack.Screen
+												name="handicap-table"
+												options={
+													// Android draws no header in a form sheet.
+													Platform.OS === "ios"
+														? {
+																presentation: "formSheet",
+																sheetAllowedDetents: [1],
+																sheetGrabberVisible: true,
+																sheetCornerRadius: 28,
+															}
+														: { presentation: "modal" }
+												}
+											/>
+											<Stack.Screen
+												name="suggest/[courseId]"
+												options={{ presentation: "modal" }}
+											/>
+											<Stack.Screen
+												name="round-complete/[roundId]"
+												options={{
+													headerShown: false,
+													presentation: "fullScreenModal",
+													gestureEnabled: false,
+												}}
+											/>
+											<Stack.Screen
+												name="first-run"
+												options={{
+													headerShown: false,
+													presentation: "fullScreenModal",
+													gestureEnabled: false,
+												}}
+											/>
+											<Stack.Screen
+												name="whats-new-release"
+												options={{ presentation: "modal" }}
+											/>
+										</Stack>
+										<ResumePlayAfterOffline />
+										<KeepOfflineRound />
+										<WatchRoundBridge />
+										<RoundReminderBridge />
+									</View>
+								</PlayerEditorProvider>
+							</SimulationModeProvider>
+						</OutboxProvider>
 					</AppQueryCacheProvider>
 				</ConvexSessionGate>
 			</ConfirmProvider>

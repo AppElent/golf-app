@@ -299,3 +299,10 @@ export type Tokens = { readonly [K in keyof typeof darkColors]: string };
  * `secondaryLabel`, which is 3.3:1 on light `bg` and fails text contrast.
  */
 export const SECTION_HEADER_INK = "textMuted" satisfies keyof Tokens;
+
+/**
+ * The ink of a grouped-list section footer, on both drawings. The SwiftUI
+ * footer otherwise takes `secondaryLabel` (3.79:1 on light `bg`), so it is set
+ * from this token, like the header. Still secondary to the row's `text`.
+ */
+export const SECTION_FOOTER_INK = "textMuted" satisfies keyof Tokens;

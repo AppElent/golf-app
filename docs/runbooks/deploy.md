@@ -109,7 +109,7 @@ the ref guard).
 When it fails, start a new run on `main` (Run workflow; "Re-run jobs" would
 redeploy that run's older commit over a newer `main`). The manual push in
 [development](development.md#shared-dev-deployment) is the fallback. It pushes
-functions only; it does not run `courseCatalog:sync`.
+functions only; it does not sync the course catalog.
 
 ## Auth
 
@@ -146,8 +146,8 @@ is the development key **Convex dev** uses.
 ## One-time setup
 
 1. Production deploy key (Convex dashboard → deployment → Settings → Deploy
-   keys), with full permissions: the deploy also runs the internal
-   `courseCatalog:sync`. It starts with `prod:`; the workflow refuses anything else. Store it
+   keys), with full permissions: the deploy also imports the catalog geometry
+   (`convex import`) and runs the internal `courseCatalog:sync`. It starts with `prod:`; the workflow refuses anything else. Store it
    in Infisical `prod` under `/fairway` as `convex-deploy-key`.
 2. GitHub Environments `staging` (no protection) and `production` (branch:
    `main`, no required reviewers or wait timer), then the `env:apply` commands above.

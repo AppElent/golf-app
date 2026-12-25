@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Fairway — Afronden, verwijderen en de open ronde (APP-2061)</title>
+<style>
+	:root { font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; }
+	body { margin: 0; padding: 24px; background: #d9dcd4; color: #16241c; }
+	h1 { font-size: 20px; margin: 0 0 4px; }
+	p.lead { margin: 0 0 24px; max-width: 70ch; color: #3c4a41; }
+	.theme { display: flex; flex-wrap: wrap; gap: 24px; margin-bottom: 32px; }
+	.theme h2 { width: 100%; font-size: 15px; margin: 0; }
+	.light {
+		--bg: #f3f4ef; --surface: #ffffff; --surface2: #e7ebe3; --accentFill: #1a7348; --onAccent: #ffffff;
+		--text: #16241c; --muted: #506157; --sep: rgba(60,62,50,.10); --danger: #b42332; --tint: #1a7348;
+		--alert: rgba(242,242,242,.96); --scrim: rgba(0,0,0,.4);
+	}
+	.dark {
+		--bg: #08130d; --surface: #11201a; --surface2: #1a2c23; --accentFill: #3fbf7a; --onAccent: #06110b;
+		--text: #f1f5f0; --muted: #9aaa9f; --sep: rgba(255,255,255,.14); --danger: #ff6b6b; --tint: #3fbf7a;
+		--alert: rgba(44,44,46,.96); --scrim: rgba(0,0,0,.6);
+	}
+	figure { margin: 0; }
+	figcaption { font-size: 12px; color: #3c4a41; margin-top: 6px; max-width: 320px; }
+	/* iPhone SE: the small screen the issue asks for. */
+	.phone {
+		position: relative; width: 320px; height: 568px; border-radius: 28px; overflow: hidden;
+		background: var(--bg); color: var(--text); box-shadow: 0 0 0 8px #1b1b1b;
+	}
+	.screen { padding: 52px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+	.title { font-size: 28px; font-weight: 700; }
+	.card {
+		display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px;
+		background: var(--accentFill); color: var(--onAccent);
+	}
+	.card .text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+	.badge {
+		align-self: flex-start; padding: 2px 8px; border-radius: 999px; font-size: 13px; font-weight: 600;
+		background: var(--onAccent); color: var(--accentFill); font-variant-numeric: tabular-nums;
+	}
+	.card .course { font-size: 17px; font-weight: 600; }
+	.card .hole { font-size: 13px; }
+	.card .resume { font-size: 15px; font-weight: 600; }
+	.list { background: var(--surface); border-radius: 12px; }
+	.row { padding: 11px 14px; display: flex; justify-content: space-between; border-top: 1px solid var(--sep); font-size: 15px; }
+	.row:first-child { border-top: 0; }
+	.row small { color: var(--muted); display: block; font-size: 12px; }
+	.section { font-size: 12px; text-transform: uppercase; color: var(--muted); margin: 4px 4px -6px; }
+	.scrim { position: absolute; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; }
+	.alert { width: 270px; border-radius: 14px; background: var(--alert); text-align: center; overflow: hidden; }
+	.alert .body { padding: 18px 16px 16px; }
+	.alert b { display: block; font-size: 17px; margin-bottom: 4px; }
+	.alert span { font-size: 13px; }
+	.alert .btn { border-top: 1px solid var(--sep); padding: 11px; font-size: 17px; color: var(--tint); }
+	.alert .btn.bold { font-weight: 600; }
+	.alert .btn.danger { color: var(--danger); }
+	.alert .pair { display: flex; }
+	.alert .pair .btn { flex: 1; }
+	.alert .pair .btn + .btn { border-left: 1px solid var(--sep); }
+	.bar { position: absolute; left: 16px; right: 16px; bottom: 24px; display: flex; gap: 8px; }
+	.pill {
+		flex: 1; text-align: center; padding: 14px; border-radius: 999px; font-weight: 600;
+		background: var(--accentFill); color: var(--onAccent);
+	}
+	.map { position: absolute; inset: 0; background: linear-gradient(#5d8a4e, #3f6b38); }
+	.dark .map { background: linear-gradient(#24402a, #142a1a); }
+	.notes { background: var(--surface); border-radius: 12px; padding: 12px; min-height: 64px; font-size: 15px; }
+	.count { align-self: flex-end; font-size: 12px; color: var(--muted); margin-top: -6px; }
+	.foot { font-size: 13px; color: var(--muted); }
+	.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+	.tile { background: var(--surface); border-radius: 12px; padding: 10px; }
+	.tile small { color: var(--muted); font-size: 12px; display: block; }
+	.tile b { font-size: 22px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Afronden met minder holes, ronde verwijderen, de open ronde (APP-2061)</h1>
+<p class="lead">Klein scherm (iPhone SE, 320 × 568), licht en donker. Voorbeelddata: De Oosterhoutse, 18 holes.
+De badge hergebruikt de bestaande hervatkaart (accentFill met onAccent, 5,85:1) met een pil in omgekeerde kleuren.
+De dialogen zijn de systeem-alert via <code>useConfirm</code>.</p>
+
+<template id="artboards">
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="title">Home</div>
+			<div class="card">
+				<div class="text">
+					<span class="badge">Bezig · 2/18 · +1</span>
+					<span class="course">De Oosterhoutse</span>
+					<span class="hole">Op hole 3</span>
+				</div>
+				<span class="resume">Hervatten</span>
+			</div>
+			<div class="section">Laatste rondes</div>
+			<div class="list">
+				<div class="row"><span>Golfclub De Pan<small>5 dec · Stableford</small></span><span>34 pt</span></div>
+				<div class="row"><span>Hilversumsche<small>28 nov · Strokeplay</small></span><span>+14</span></div>
+			</div>
+		</div></div>
+		<figcaption>Home: de open ronde staat bovenaan. Eén tik opent Play (situatie 3).</figcaption>
+	</figure>
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="title">Rondes</div>
+			<div class="card">
+				<div class="text">
+					<span class="badge">Bezig · 2/18 · +1</span>
+					<span class="course">De Oosterhoutse</span>
+					<span class="hole">Op hole 3</span>
+				</div>
+				<span class="resume">Hervatten</span>
+			</div>
+			<div class="list">
+				<div class="row"><span>Golfclub De Pan<small>5 dec · Stableford</small></span><span>34 pt</span></div>
+				<div class="row"><span>Hilversumsche<small>28 nov · Strokeplay</small></span><span>+15</span></div>
+							</div>
+		</div></div>
+		<figcaption>Rondes: dezelfde kaart boven de lijst, ook als de lijst leeg is.</figcaption>
+	</figure>
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="title">Scorekaart</div>
+			<div class="list">
+				<div class="row"><span>Eric</span><span>63 (12)</span></div>
+				<div class="row"><span>Jan</span><span>58 (12)</span></div>
+			</div>
+		</div>
+			<div class="scrim"><div class="alert">
+				<div class="body"><b>Afronden met 12 van 18 holes?</b>
+				<span>De andere holes tellen als niet gespeeld. Je differential vult ze aan met je verwachte score.</span></div>
+				<div class="pair"><div class="btn">Annuleren</div><div class="btn bold">Afronden met 12 holes</div></div>
+			</div></div>
+		</div>
+		<figcaption>Afronden met 12 holes (situatie 1). De knop op de scorekaart heet al "Afronden met 12 holes". Onder 9 holes: "Onder de 9 holes wordt de ronde bewaard, maar telt hij niet mee voor je handicap."</figcaption>
+	</figure>
+	<figure>
+		<div class="phone"><div class="screen"><div class="title">Scorekaart</div></div>
+			<div class="scrim"><div class="alert">
+				<div class="body"><b>Deze ronde verwijderen?</b><span>Verwijdert 2 gescoorde holes.</span></div>
+				<div class="pair"><div class="btn">Hervatten</div><div class="btn danger bold">Ronde verwijderen</div></div>
+			</div></div>
+		</div>
+		<figcaption>Verwijderen met scores: het aantal staat erin. Er zijn maar twee keuzes, Hervatten of Verwijderen.</figcaption>
+	</figure>
+	<figure>
+		<div class="phone"><div class="screen"><div class="title">Scorekaart</div></div>
+			<div class="scrim"><div class="alert">
+				<div class="body"><b>Deze ronde verwijderen?</b><span>Er is nog geen hole gescoord.</span></div>
+				<div class="pair"><div class="btn">Hervatten</div><div class="btn danger bold">Ronde verwijderen</div></div>
+			</div></div>
+		</div>
+		<figcaption>Een ronde die per ongeluk is gestart (situatie 2). Dezelfde tekst staat op "Er loopt al een ronde".</figcaption>
+	</figure>
+	<figure>
+		<div class="phone"><div class="map"></div>
+			<div class="bar"><div class="pill">Hole 2 wijzigen · 5</div></div>
+		</div>
+		<figcaption>Play op een gescoorde hole (situatie 4): de pil toont "wijzigen" met de opgeslagen slagen. Bij opgepakt: "Hole 2 wijzigen · opgeraapt".</figcaption>
+	</figure>
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="title">De Oosterhoutse</div>
+			<div class="tiles">
+				<div class="tile"><small>Score</small><b>63</b></div>
+				<div class="tile"><small>9-holes differential</small><b>17,7</b></div>
+			</div>
+			<div class="section">Notities</div>
+			<div class="notes">wind 5 bft, nieuwe driver</div>
+			<div class="count">25 van 500</div>
+		</div></div>
+		<figcaption>Rondedetail met notities (situatie 5): ze worden opgeslagen als het veld de focus verliest.</figcaption>
+	</figure>
+	<figure>
+		<div class="phone"><div class="screen">
+			<div class="title">Kennemer</div>
+			<div class="tiles">
+				<div class="tile"><small>Score</small><b>31</b></div>
+				<div class="tile"><small>Differential</small><b>–</b></div>
+			</div>
+			<div class="foot">Telt niet mee voor je handicap: er zijn minder dan 9 holes gespeeld.</div>
+		</div></div>
+		<figcaption>Onder 9 holes: de ronde is opgeslagen, maar telt niet mee, en de reden staat onder de scorekaart.</figcaption>
+	</figure>
+</template>
+
+<section class="theme light" id="light"><h2>Licht</h2></section>
+<section class="theme dark" id="dark"><h2>Donker</h2></section>
+<script>
+	const boards = document.getElementById("artboards").content;
+	for (const id of ["light", "dark"]) document.getElementById(id).append(boards.cloneNode(true));
+</script>
+</body>
+</html>

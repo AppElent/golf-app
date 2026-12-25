@@ -44,7 +44,10 @@ export function PlayMapAccess({
 				text: fmt(t.play.mapTargetValue, {
 					d1: legs.toTarget,
 					unitsLong,
-					club: legs.club ? `, ${legs.club}` : "",
+					club:
+						(legs.playsLike
+							? fmt(t.play.playsLikeSpoken, { d: legs.playsLike, unitsLong })
+							: "") + (legs.club ? `, ${legs.club}` : ""),
 					rest: legs.toGreen
 						? fmt(t.play.mapTargetThen, { d2: legs.toGreen, unitsLong })
 						: "",

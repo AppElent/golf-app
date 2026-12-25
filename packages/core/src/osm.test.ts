@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import oosterhoutse from "./__fixtures__/oosterhoutse.overpass.json";
 import welderen from "./__fixtures__/welderen.overpass.json";
-import { normalizeCourse, parseHoleRef } from "./osm";
+import { normalizeCourse, parseHoleRef, withCardRefs } from "./osm";
 
 describe("parseHoleRef", () => {
 	it("reads a plain number", () => {
@@ -381,5 +381,38 @@ describe("normalizeCourse — features", () => {
 		);
 		expect(g.tees).toHaveLength(1);
 		expect(g.tees[0][0].lat).toBe(52);
+	});
+});
+
+describe("withCardRefs", () => {
+	const hole = (id: number, ref: string, from: number) => ({
+		type: "way",
+		id,
+		tags: { golf: "hole", ref },
+		geometry: [
+			{ lat: 52, lon: 5 + from },
+			{ lat: 52.002, lon: 5 + from },
+		],
+	});
+
+	it("keeps a non-numeric OSM ref the card numbers through normalization", () => {
+		const elements = [hole(1, "A", 0), hole(2, "2", 0.01)];
+		expect(normalizeCourse(elements).geometry.map((g) => g.ref)).toEqual(["2"]);
+		const mapped = withCardRefs(elements, { A: "1" });
+		expect(
+			normalizeCourse(mapped)
+				.geometry.map((g) => g.ref)
+				.sort(),
+		).toEqual(["1", "2"]);
+		expect(withCardRefs(elements)).toEqual(elements);
+		// Only the override's own keys count, never inherited properties.
+		const odd = [hole(3, "constructor", 0.02)];
+		expect(withCardRefs(odd, { A: "1" })).toEqual(odd);
+	});
+
+	it("refuses two holes on one ref", () => {
+		expect(() =>
+			withCardRefs([hole(1, "1a", 0), hole(2, "1", 0.01)], { "1a": "1" }),
+		).toThrow('Two holes map to ref "1"');
 	});
 });

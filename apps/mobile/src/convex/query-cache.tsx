@@ -150,7 +150,10 @@ function DiskScope({
 /**
  * Mount below the session gate, keyed by nothing: it keys the retention
  * subtree by `account` itself. Until the live backend names the same account
- * Clerk selected, it draws `fallback` and no protected query runs.
+ * Clerk selected, it draws `fallback` and no protected query runs. Once ready
+ * for `account` in this run, it stays through a lapse of Convex auth without
+ * signal, as the gate does (APP-1244): the round and its draft stay on
+ * screen, writes queue, and the disk copy pauses until auth returns.
  */
 export function AppQueryCacheProvider({
 	account,
@@ -162,6 +165,7 @@ export function AppQueryCacheProvider({
 	children: ReactNode;
 }) {
 	const { isAuthenticated } = useConvexAuth();
+	const { isWebSocketConnected } = useConvexConnectionState();
 	// The live backend identity, never a cached or local one.
 	// Read as a batch so an error (a backend without `account.viewer`) comes
 	// back as a value instead of throwing: the app then runs as before, with
@@ -172,6 +176,10 @@ export function AppQueryCacheProvider({
 	const viewerFailed = viewer instanceof Error;
 	const confirmed = isAuthenticated && !viewerFailed && viewer === account;
 	const ready = confirmed || (isAuthenticated && viewerFailed);
+	const [wasReady, setWasReady] = useState<string | null>(null);
+	if (ready && wasReady !== account) setWasReady(account);
+	const keep =
+		!isAuthenticated && wasReady === account && !isWebSocketConnected;
 	const [foreground, setForeground] = useState(
 		() => AppState.currentState === "active",
 	);
@@ -186,7 +194,7 @@ export function AppQueryCacheProvider({
 	useLayoutEffect(() => {
 		if (confirmed) confirmAccount(account);
 	}, [confirmed, account]);
-	if (!ready) return fallback;
+	if (!ready && !keep) return fallback;
 	return (
 		<DiskScope account={confirmed ? account : undefined}>
 			<ConvexQueryCacheProvider

@@ -18,6 +18,7 @@ import { HudGlass } from "../hud/hud-glass";
 import { hudLayout, isLargeHudText } from "../hud/hud-layout";
 import { type HudMenuAction, HudMenuButton } from "../hud/hud-menu-button";
 import { hudStyles, hudTextCap } from "../hud/hud-styles";
+import type { WindRelation } from "./play-model";
 import type { PlayNotice } from "./play-notice";
 import { PlayNoticeLine } from "./play-notice-line";
 
@@ -32,9 +33,13 @@ export function PlayTopBar({
 	onOpenHoles,
 	ringZoom,
 	onRingZoom,
+	playsLike,
+	wind,
 	lockedGps,
 	notice,
 	offline = false,
+	note,
+	onClosed,
 }: {
 	top: number;
 	holeNumber: string | number;
@@ -47,12 +52,23 @@ export function PlayTopBar({
 	onOpenHoles: () => void;
 	ringZoom: RingZoom;
 	onRingZoom: (zoom: RingZoom) => void;
+	/** The menu's plays-like switch (APP-237). */
+	playsLike: { on: boolean; setOn: (on: boolean) => void };
+	/** The wind on this hole, when plays-like knows it and it is not calm. */
+	wind: {
+		speed: number;
+		rotateDegrees: number;
+		relation: WindRelation;
+	} | null;
 	/** "GPS while locked", for the live hole card. Never in a simulation. */
 	lockedGps?: LockedGps;
 	/** One line inside the hole title, which grows for it. */
 	notice: PlayNotice | null;
 	/** No close or scorecard: the offline fallback has nowhere else to go. */
 	offline?: boolean;
+	/** Runs once Play has closed through its close button. */
+	note?: { exists: boolean; editable: boolean; open: () => void };
+	onClosed?: () => void;
 }) {
 	const { t, numbers } = useI18n();
 	const router = useRouter();
@@ -79,11 +95,19 @@ export function PlayTopBar({
 			onPress: () => onRingZoom(zoom),
 		})),
 	};
+	const plays: HudMenuAction = {
+		id: "plays-like",
+		title: t.play.playsLikeMenu,
+		image: "wind",
+		selected: playsLike.on,
+		onPress: () => playsLike.setOn(!playsLike.on),
+	};
 	// The same switch as in Profile. iPhone only: the card is a Live Activity.
 	const phone: HudMenuAction[] =
 		lockedGps && Platform.OS === "ios"
 			? [
 					magnification,
+					plays,
 					{
 						id: "locked-gps",
 						title: t.profile.locationLocked,
@@ -92,7 +116,29 @@ export function PlayTopBar({
 						onPress: () => lockedGps.setOn(!lockedGps.on),
 					},
 				]
-			: [magnification];
+			: [magnification, plays];
+	const noteActions: HudMenuAction[] = note
+		? [
+				{
+					id: "hole-note",
+					title: !note.exists
+						? t.play.note.add
+						: note.editable
+							? t.play.note.edit
+							: t.play.note.view,
+					image: "note.text",
+					onPress: note.open,
+				},
+			]
+		: [];
+	const windUnit = t.play.windUnit[units];
+	const windLabel = wind
+		? fmt(t.play.windSpoken, {
+				speed: wind.speed,
+				unit: t.play.windUnitLong[units],
+				relation: t.play.windRelation[wind.relation],
+			})
+		: "";
 	const isLast = holeIndex >= holeCount - 1;
 	return (
 		<View style={[styles.topBar, { top }]} pointerEvents="box-none">
@@ -101,7 +147,10 @@ export function PlayTopBar({
 					<HudButton
 						symbol={{ ios: "xmark", android: "close" }}
 						label={t.play.close}
-						onPress={() => router.back()}
+						onPress={() => {
+							router.back();
+							onClosed?.();
+						}}
 					/>
 				</View>
 			)}
@@ -125,10 +174,12 @@ export function PlayTopBar({
 					</Pressable>
 					<Pressable
 						accessibilityRole="button"
-						accessibilityLabel={fmt(t.play.holeTitleLabel, {
-							n: holeNumber,
-							par: par.par,
-						})}
+						accessibilityLabel={
+							fmt(t.play.holeTitleLabel, {
+								n: holeNumber,
+								par: par.par,
+							}) + windLabel
+						}
 						onPress={onOpenHoles}
 						style={({ pressed }) => [
 							styles.switcherText,
@@ -150,21 +201,46 @@ export function PlayTopBar({
 								tintColor={course.hudTextMuted}
 							/>
 						</View>
-						<AppText
-							variant="caption"
-							numberOfLines={1}
-							adjustsFontSizeToFit
-							maxFontSizeMultiplier={hudTextCap.subtitle}
-							style={hudStyles.onHudMuted}
-						>
-							{meta?.lengthMeters
-								? fmt(t.play.holeMetaLength, {
-										...par,
-										length: distanceValue(meta.lengthMeters, units),
-										units,
-									})
-								: fmt(t.play.holeMeta, par)}
-						</AppText>
+						<View style={styles.titleLine}>
+							<AppText
+								variant="caption"
+								numberOfLines={1}
+								adjustsFontSizeToFit
+								maxFontSizeMultiplier={hudTextCap.subtitle}
+								style={[hudStyles.onHudMuted, styles.meta]}
+							>
+								{meta?.lengthMeters
+									? fmt(t.play.holeMetaLength, {
+											...par,
+											length: distanceValue(meta.lengthMeters, units),
+											units,
+										})
+									: fmt(t.play.holeMeta, par)}
+							</AppText>
+							{wind ? (
+								<View style={styles.wind} testID="hole-wind">
+									<SymbolView
+										name={{ ios: "location.north.fill", android: "navigation" }}
+										size={10}
+										tintColor={course.hudTextMuted}
+										style={{
+											transform: [{ rotate: `${wind.rotateDegrees}deg` }],
+										}}
+									/>
+									<AppText
+										variant="caption"
+										numberOfLines={1}
+										maxFontSizeMultiplier={hudTextCap.subtitle}
+										style={hudStyles.onHudMuted}
+									>
+										{fmt(t.play.windSpeed, {
+											speed: wind.speed,
+											unit: windUnit,
+										})}
+									</AppText>
+								</View>
+							) : null}
+						</View>
 					</Pressable>
 					<Pressable
 						accessibilityRole="button"
@@ -183,11 +259,17 @@ export function PlayTopBar({
 			<View style={styles.button}>
 				<HudMenuButton
 					symbol={{ ios: "list.number", android: "format_list_numbered" }}
-					label={t.play.roundMenu}
+					hasNote={note?.exists}
+					label={
+						note?.exists
+							? `${t.play.roundMenu}. ${t.play.note.label}`
+							: t.play.roundMenu
+					}
 					actions={
 						offline
-							? phone
+							? [...noteActions, ...phone]
 							: [
+									...noteActions,
 									{
 										id: "scorecard",
 										title: t.play.scorecard,
@@ -255,6 +337,8 @@ const styles = StyleSheet.create({
 	},
 	pressed: { opacity: 0.7 },
 	titleLine: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+	meta: { flexShrink: 1 },
+	wind: { flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 0 },
 	title: { fontWeight: "700" },
 	chevron: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
 	chevronGlyph: { ...typeRamp.title, color: course.hudText },

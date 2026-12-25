@@ -7,11 +7,13 @@ import { HudButton } from "../hud/hud-button";
 import { HudGlass } from "../hud/hud-glass";
 import { hudLayout } from "../hud/hud-layout";
 import { hudTextCap } from "../hud/hud-styles";
+import type { PillScore } from "./play-model";
 
 export function PlayBottomBar({
 	bottom,
 	holeIndex,
 	holeNumber,
+	score = { kind: "score" },
 	hasAnchors,
 	greenView,
 	onToggleGreenView,
@@ -23,6 +25,8 @@ export function PlayBottomBar({
 	bottom: number;
 	holeIndex: number;
 	holeNumber: string | number;
+	/** Score the hole, or edit what is saved on it. */
+	score?: PillScore;
 	hasAnchors: boolean;
 	greenView: boolean;
 	onToggleGreenView: () => void;
@@ -38,12 +42,13 @@ export function PlayBottomBar({
 	const action = onBackToCurrent
 		? {
 				label: fmt(t.play.backToHole, { n: onBackToCurrent.hole }),
+				spoken: undefined,
 				onPress: onBackToCurrent.onPress,
 			}
 		: offline
 			? null
 			: {
-					label: fmt(t.play.scoreHole, { n: holeNumber }),
+					...pillText(score, holeNumber, t),
 					onPress: () =>
 						router.push({
 							pathname: "/score",
@@ -64,7 +69,7 @@ export function PlayBottomBar({
 				<Pressable
 					testID="play-action"
 					accessibilityRole="button"
-					accessibilityLabel={action.label}
+					accessibilityLabel={action.spoken ?? action.label}
 					onPress={action.onPress}
 					style={({ pressed }) => [
 						styles.pill,
@@ -105,6 +110,22 @@ export function PlayBottomBar({
 			)}
 		</View>
 	);
+}
+
+/** "Score hole 3", or "Edit hole 3 · 5" once it has a score (APP-2061). */
+function pillText(
+	score: PillScore,
+	n: string | number,
+	t: ReturnType<typeof useI18n>["t"],
+): { label: string; spoken?: string } {
+	if (score.kind === "score") return { label: fmt(t.play.scoreHole, { n }) };
+	if (score.strokes === null) {
+		return { label: fmt(t.play.editHolePickedUp, { n }) };
+	}
+	return {
+		label: fmt(t.play.editHole, { n, strokes: score.strokes }),
+		spoken: fmt(t.play.editHoleSpoken, { n, strokes: score.strokes }),
+	};
 }
 
 const styles = StyleSheet.create({

@@ -1,5 +1,10 @@
-import { Stack, usePreventRemove, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import {
+	Stack,
+	useLocalSearchParams,
+	usePreventRemove,
+	useRouter,
+} from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSubmit } from "../../../convex/use-submit";
 import { fmt, useI18n } from "../../../i18n";
@@ -20,27 +25,51 @@ import { AppText } from "../../../ui/text";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { NoActiveRound } from "../components/no-active-round";
 import { ScorecardGrid } from "../components/scorecard-grid";
-import { cardRows } from "../components/scorecard-model";
+import { cardRows, cardStatsBySide } from "../components/scorecard-model";
+import { useScorecardRotation } from "../components/scorecard-rotation";
+import { discardRoundQuestion } from "../discard-round-question";
 import { StandingBox } from "../formats/game-boxes";
 import { GameTotals } from "../formats/game-totals";
 import { useGame } from "../formats/use-game";
+import { useOptionalOutbox } from "../outbox/outbox-context";
+import { queuedHoles } from "../outbox/outbox-model";
 import { useAbandonRound } from "../use-abandon-round";
 import { useActiveRound } from "../use-active-round";
 import { useFinishRound } from "./use-finish-round";
 
 export function ScorecardScreen() {
-	const { t } = useI18n();
+	const { t, locale } = useI18n();
 	const router = useRouter();
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
 	const confirm = useConfirm();
 	const active = useActiveRound();
+	const outbox = useOptionalOutbox();
 	const endSimulation = useEndSimulation();
 	const finish = useFinishRound();
 	const game = useGame();
+	// The open-round reminder opens this screen to finish its round
+	// (APP-2062): once per opening, as soon as the live round is known, and
+	// only when it is still that round. Another round, a practice round or
+	// none just shows the scorecard.
+	const { finish: finishRoundId } = useLocalSearchParams<{ finish?: string }>();
+	const asked = useRef(false);
+	useEffect(() => {
+		if (!finishRoundId || asked.current || active === undefined) return;
+		asked.current = true;
+		if (
+			active &&
+			!active.round.simulated &&
+			active.round._id === finishRoundId &&
+			finish.canFinish(active)
+		) {
+			void finish.finishRound(active, active.scores);
+		}
+	}, [finishRoundId, active, finish]);
+	useScorecardRotation();
 	const abandon = useAbandonRound();
 	const submit = useSubmit();
-	// Abandoning deletes the round with its scores, so until it settles nothing
+	// Discarding deletes the round with its scores, so until it settles nothing
 	// here leads back to entering them. `submit` stays pending after a success;
 	// `abandoned` lifts the hold then, so the screen can close.
 	const [abandoned, setAbandoned] = useState(false);
@@ -106,14 +135,10 @@ export function ScorecardScreen() {
 	const pending = finish.pending || submit.pending;
 	const error = finish.error ?? submit.error;
 	const roundId = round._id;
+	const waiting = queuedHoles(outbox?.entries ?? [], roundId);
 
 	async function onAbandon() {
-		const ok = await confirm({
-			title: t.scorecard.abandonTitle,
-			message: t.scorecard.abandonMessage,
-			confirmLabel: t.scorecard.abandon,
-			destructive: true,
-		});
+		const ok = await confirm(discardRoundQuestion({ scores }, t, locale));
 		if (!ok) return;
 		await submit.run(() => abandon({ roundId }), {
 			errorFallback: t.scorecard.abandonError,
@@ -131,10 +156,10 @@ export function ScorecardScreen() {
 			<FormScreen
 				avoidKeyboard={false}
 				primaryAction={{
-					label: t.scorecard.finish,
+					label: finish.label(active),
 					onPress: () => void finish.finishRound(active, scores),
 					loading: finish.pending,
-					disabled: pending,
+					disabled: pending || !finish.canFinish(active),
 				}}
 			>
 				<View style={styles.heading}>
@@ -172,9 +197,11 @@ export function ScorecardScreen() {
 						holes={holes}
 						players={sides}
 						rows={rows}
+						stats={cardStatsBySide(holes, scores, rows, round.startHoleIndex)}
 						received={standing ? received : undefined}
 						gameRows={text.cardRows()}
 						currentHole={round.currentHoleIndex}
+						waitingHoles={waiting}
 						onHolePress={
 							abandoning
 								? undefined

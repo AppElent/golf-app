@@ -12,6 +12,8 @@ export type StartMarker =
 export interface AimLegs {
 	toTarget: string;
 	club: string | null;
+	/** What leg 1 plays like (APP-237), when that differs; else null. */
+	playsLike: string | null;
 	/** Null when the ring is at the green (no second leg). */
 	toGreen: string | null;
 }

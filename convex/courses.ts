@@ -1,4 +1,11 @@
-import { MAX_SUGGESTION_LENGTH } from "@fairway/core/course-suggestion";
+import {
+	checkMissingClub,
+	inNetherlands,
+	MAX_OPEN_MISSING_COURSES,
+	MAX_SUGGESTION_LENGTH,
+	missingCourseMessage,
+	RETRY_KEY,
+} from "@fairway/core/course-suggestion";
 import {
 	detailIssues,
 	isScorecardCourse,
@@ -20,6 +27,7 @@ import {
 } from "./_generated/server";
 import { getOptionalUserId, getUserId } from "./lib";
 import { deleteRoundData } from "./rounds";
+import { latLng } from "./validators";
 
 /**
  * Courses come from the catalog (convex/catalog, read-only, everyone sees
@@ -98,6 +106,72 @@ export async function roundsOnCourse(
 	);
 	return rounds.flat();
 }
+
+function courseNotes(ctx: QueryCtx, userId: string, courseId: Id<"courses">) {
+	return ctx.db
+		.query("holeNotes")
+		.withIndex("by_user_course", (q) =>
+			q.eq("userId", userId).eq("courseId", courseId),
+		);
+}
+
+/** The golfer's own reminders, regardless of tee, round or playing order. */
+export const holeNotes = query({
+	args: { courseId: v.id("courses") },
+	handler: async (ctx, { courseId }) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return [];
+		const course = await ctx.db.get(courseId);
+		if (!course || !canSee(course, userId)) return [];
+		const notes = await courseNotes(ctx, userId, courseId).collect();
+		return notes.map(({ holeNumber, text }) => ({ holeNumber, text }));
+	},
+});
+
+export const saveHoleNote = mutation({
+	args: { courseId: v.id("courses"), holeNumber: v.number(), text: v.string() },
+	handler: async (ctx, { courseId, holeNumber, text }) => {
+		const userId = await getUserId(ctx);
+		const course = await ctx.db.get(courseId);
+		if (
+			!course ||
+			!canSee(course, userId) ||
+			!Number.isInteger(holeNumber) ||
+			holeNumber < 1 ||
+			holeNumber > 18 ||
+			text.length > 280
+		) {
+			throw new ConvexError({ code: "invalidHoleNote" });
+		}
+		const holes = await ctx.db
+			.query("holes")
+			.withIndex("by_course", (q) => q.eq("courseId", courseId))
+			.collect();
+		if (!holes.some((h) => !h.retired && h.number === holeNumber)) {
+			throw new ConvexError({ code: "invalidHoleNote" });
+		}
+		const prior = await ctx.db
+			.query("holeNotes")
+			.withIndex("by_user_course", (q) =>
+				q
+					.eq("userId", userId)
+					.eq("courseId", courseId)
+					.eq("holeNumber", holeNumber),
+			)
+			.unique();
+		const note = { text: text.trim(), updatedAt: Date.now() };
+		if (!note.text) {
+			if (prior) await ctx.db.delete(prior._id);
+		} else if (prior) await ctx.db.patch(prior._id, note);
+		else
+			await ctx.db.insert("holeNotes", {
+				userId,
+				courseId,
+				holeNumber,
+				...note,
+			});
+	},
+});
 
 /** Delete a course with its tees, holes and geometry. */
 export async function deleteCourseData(
@@ -290,7 +364,18 @@ async function removeOwnCourse(ctx: MutationCtx, course: Doc<"courses">) {
 	const suggestion = await openNewCourseSuggestion(ctx, course);
 	if (suggestion) await ctx.db.delete(suggestion._id);
 	if (rounds.length > 0) await ctx.db.patch(course._id, { retired: true });
-	else await deleteCourseData(ctx, course._id);
+	else {
+		if (course.ownerId) {
+			for (const note of await courseNotes(
+				ctx,
+				course.ownerId,
+				course._id,
+			).collect()) {
+				await ctx.db.delete(note._id);
+			}
+		}
+		await deleteCourseData(ctx, course._id);
+	}
 }
 
 /**
@@ -332,6 +417,73 @@ export const suggest = mutation({
 			status: "open",
 			createdAt: Date.now(),
 		});
+	},
+});
+
+/**
+ * "Course not listed?" (APP-2064, designs/catalog/datamodel.md § 3): ask
+ * Fairway to add a club that has no course here yet, with the pin the user
+ * placed on it and an optional scorecard photo they uploaded first
+ * (`POST /suggestions/photo`). A retry with the same `submissionKey` returns
+ * the suggestion already sent and changes nothing. Refusals are
+ * `ConvexError` codes the phone shows at their field.
+ */
+export const suggestMissing = mutation({
+	args: {
+		club: v.string(),
+		location: latLng,
+		photoId: v.optional(v.id("suggestionPhotos")),
+		submissionKey: v.string(),
+	},
+	handler: async (ctx, { club, location, photoId, submissionKey }) => {
+		const userId = await getUserId(ctx);
+		if (!RETRY_KEY.test(submissionKey)) {
+			throw new Error("Invalid submission key.");
+		}
+		const sent = await ctx.db
+			.query("courseSuggestions")
+			.withIndex("by_user_and_key", (q) =>
+				q.eq("userId", userId).eq("submissionKey", submissionKey),
+			)
+			.first();
+		if (sent) return sent._id;
+		const checked = checkMissingClub(club);
+		if ("error" in checked) throw new ConvexError({ code: checked.error });
+		if (!inNetherlands(location)) {
+			throw new ConvexError({ code: "suggestionLocation" });
+		}
+		const photo = photoId ? await ctx.db.get(photoId) : null;
+		if (
+			photoId &&
+			(!photo || photo.userId !== userId || photo.suggestionId !== undefined)
+		) {
+			throw new ConvexError({ code: "suggestionPhoto" });
+		}
+		const open = await ctx.db
+			.query("courseSuggestions")
+			.withIndex("by_user_kind_and_status", (q) =>
+				q
+					.eq("userId", userId)
+					.eq("kind", "missing-course")
+					.eq("status", "open"),
+			)
+			.take(MAX_OPEN_MISSING_COURSES);
+		if (open.length >= MAX_OPEN_MISSING_COURSES) {
+			throw new ConvexError({ code: "suggestionLimit" });
+		}
+		const id = await ctx.db.insert("courseSuggestions", {
+			kind: "missing-course",
+			userId,
+			message: missingCourseMessage(checked.club, location),
+			club: checked.club,
+			location,
+			photoId,
+			submissionKey,
+			status: "open",
+			createdAt: Date.now(),
+		});
+		if (photo) await ctx.db.patch(photo._id, { suggestionId: id });
+		return id;
 	},
 });
 

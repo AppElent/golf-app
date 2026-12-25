@@ -1,14 +1,24 @@
 import { accountNl, authErrorsNl, resetPasswordNl } from "./account";
 import { signInNl, signUpNl, verifyEmailNl } from "./auth";
 import { commonNl, tabsNl } from "./common";
+import { competitionsNl } from "./competitions";
+import { completeNl } from "./complete";
 import type { Messages } from "./en";
 import { feedbackNl } from "./feedback";
 import { formatsNl } from "./formats";
 import { clubsNl, profileNl, roundsNl, statsNl } from "./history";
 import { leakNl } from "./leak";
+import { outboxNl } from "./outbox";
 import { playNl } from "./play";
 import { handicapTableNl, scorecardNl, scoreNl } from "./score";
-import { coursesNl, homeNl, setupNl, simulatorNl, suggestNl } from "./start";
+import {
+	coursesNl,
+	firstRunNl,
+	homeNl,
+	setupNl,
+	simulatorNl,
+	suggestNl,
+} from "./start";
 import { whatsNewNl } from "./whats-new";
 
 export const nl = {
@@ -20,6 +30,7 @@ export const nl = {
 	resetPassword: resetPasswordNl,
 	authErrors: authErrorsNl,
 	home: homeNl,
+	firstRun: firstRunNl,
 	courses: coursesNl,
 	setup: setupNl,
 	suggest: suggestNl,
@@ -32,9 +43,12 @@ export const nl = {
 	rounds: roundsNl,
 	stats: statsNl,
 	leak: leakNl,
+	outbox: outboxNl,
+	complete: completeNl,
 	profile: profileNl,
 	account: accountNl,
 	clubs: clubsNl,
 	feedback: feedbackNl,
 	whatsNew: whatsNewNl,
+	competitions: competitionsNl,
 } satisfies Messages;

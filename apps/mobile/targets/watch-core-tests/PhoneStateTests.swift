@@ -30,10 +30,22 @@ final class PhoneStateTests: XCTestCase {
     XCTAssertTrue(r.onTee)
     XCTAssertEqual(r.standing, Standing(title: "Eric 1 UP", sub: nil))
     XCTAssertEqual(r.distances?.center, 155)
+    XCTAssertNil(r.distances?.playsLike)
     XCTAssertEqual(r.distances?.at, Date(timeIntervalSince1970: 1_733_300_000))
     XCTAssertEqual(r.holes[0], WatchHole(label: "1", par: 4, si: 3, strokes: 5, putts: 2))
     XCTAssertTrue(r.holes[1].pickedUp)
     XCTAssertNil(r.holes[2].strokes)
+  }
+
+  func testPlaysLikeReachesTheComplicationInThePhoneUnit() throws {
+    var payload = round
+    var distances = try XCTUnwrap(round["distances"] as? [String: Any])
+    distances["playsLike"] = 162.0
+    payload["distances"] = distances
+    guard case .playing(let read) = PhoneState.read(context(payload)) else { return XCTFail() }
+    XCTAssertEqual(read.distances?.center, 155)
+    XCTAssertEqual(read.distances?.playsLike, 162)
+    XCTAssertEqual(ComplicationSnapshot(round: read).playsLike, 162)
   }
 
   func testNumbersMayArriveAsDoubles() {

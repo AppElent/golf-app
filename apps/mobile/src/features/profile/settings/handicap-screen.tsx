@@ -6,9 +6,11 @@ import { api } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
 import { useSubmit } from "../../../convex/use-submit";
 import { useI18n } from "../../../i18n";
-import { FormScreen, FormSection, FormTextField } from "../../../ui/form";
+import { FormScreen, FormSection } from "../../../ui/form";
 import { NavHeader } from "../../../ui/nav-header";
 import { SkeletonList } from "../../../ui/skeleton";
+import { HandicapField } from "./handicap-field";
+import { joinHandicapText, splitHandicapText } from "./handicap-field-model";
 
 export function HandicapScreen() {
 	const settings = useLiveQuery(api.settings.get);
@@ -26,13 +28,13 @@ function HandicapForm({ initial }: { initial: number | null }) {
 	const { t, numbers } = useI18n();
 	const router = useRouter();
 	const update = useMutation(api.settings.update);
-	const [text, setText] = useState(() =>
-		initial === null ? "" : numbers.handicap(initial),
+	const [value, setValue] = useState(() =>
+		splitHandicapText(initial === null ? "" : numbers.handicap(initial)),
 	);
 	const submit = useSubmit();
 
 	async function onSave() {
-		const parsed = parseHandicapIndex(text);
+		const parsed = parseHandicapIndex(joinHandicapText(value));
 		if (!parsed.valid) {
 			submit.setError(t.profile.handicapInvalid);
 			return;
@@ -55,16 +57,13 @@ function HandicapForm({ initial }: { initial: number | null }) {
 			/>
 			<FormScreen>
 				<FormSection footer={t.profile.handicapHint}>
-					<FormTextField
+					<HandicapField
 						label={t.profile.handicap}
-						value={text}
-						onChangeText={(next) => {
-							setText(next);
+						value={value}
+						onChange={(next) => {
+							setValue(next);
 							submit.setError(null);
 						}}
-						placeholder={t.profile.handicapPlaceholder}
-						keyboardType="numbers-and-punctuation"
-						returnKeyType="done"
 						onSubmitEditing={() => void onSave()}
 						autoFocus
 						error={submit.error ?? undefined}

@@ -17,6 +17,10 @@
  * `InsetSection` beside it on every width (SwiftUI's own margin varies by
  * device).
  *
+ * Header and footer take themed inks (`SECTION_HEADER_INK`,
+ * `SECTION_FOOTER_INK`), not the system's `secondaryLabel`, which fails text
+ * contrast on light `bg`.
+ *
  * Above the default text size a row drops its line limits, so large text wraps
  * instead of ending in "…". From `STACK_FONT_SCALE` its value also goes under
  * the text.
@@ -52,6 +56,8 @@ import {
 	listSectionMargins,
 	listStyle,
 	monospacedDigit,
+	onAppear,
+	onDisappear,
 	onTapGesture,
 	padding,
 	scrollContentBackground,
@@ -62,8 +68,10 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { Children, Fragment, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { useShakeToReportHold } from "../monitoring/shake-to-report";
 import {
 	metrics,
+	SECTION_FOOTER_INK,
 	SECTION_HEADER_INK,
 	useAppearance,
 	useTokens,
@@ -129,7 +137,13 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 								</Text>
 							) : undefined
 						}
-						footer={footer ? <Text>{footer}</Text> : undefined}
+						footer={
+							footer ? (
+								<Text modifiers={[foregroundStyle(tokens[SECTION_FOOTER_INK])]}>
+									{footer}
+								</Text>
+							) : undefined
+						}
 					>
 						{children}
 					</Section>
@@ -200,6 +214,7 @@ export function InsetRow({
 	const limit = illustrated || fontScale > 1 ? [] : [lineLimit(2)];
 	const spoken = rowSpokenLabel({ leading, title, secondary, value });
 	const swipe = swipeActions(actions ?? []);
+	const shake = useShakeToReportHold();
 	const hint = accessibilityHint
 		? [accessibilityHintModifier(accessibilityHint)]
 		: [];
@@ -323,9 +338,17 @@ export function InsetRow({
 			</ContextMenu.Items>
 			<ContextMenu.Trigger>{row}</ContextMenu.Trigger>
 			<ContextMenu.Preview>
+				{/* The menu is presented from the root view controller, so shake waits
+				    while its preview is on screen. SwiftUI has no open or close
+				    callback for a context menu; the preview's appearance is the signal. */}
 				<VStack
 					spacing={0}
-					modifiers={[frame({ width: width - 64 }), padding({ all: 16 })]}
+					modifiers={[
+						frame({ width: width - 64 }),
+						padding({ all: 16 }),
+						onAppear(shake.hold),
+						onDisappear(shake.release),
+					]}
 				>
 					{row}
 				</VStack>

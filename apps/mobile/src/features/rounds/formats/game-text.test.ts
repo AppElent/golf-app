@@ -384,3 +384,72 @@ describe("APP-894", () => {
 		]);
 	});
 });
+
+describe("a round finished early (APP-2061)", () => {
+	const eighteen = { holes: holes(18) };
+	const twelve = <T>(hole: (i: number) => T) =>
+		Array.from({ length: 12 }, (_, i) => hole(i));
+
+	it("match play: the status as it stood", () => {
+		// Eric wins holes 1 and 2, the rest are halved.
+		const r = round(
+			"match",
+			twelve((i) => (i < 2 ? [4, 5] : [4, 4])),
+			eighteen,
+		);
+		expect(english(r).result()).toMatchObject({
+			title: "Eric 2 up",
+			sub: "After 12 holes",
+		});
+		expect(dutch(r).result()).toMatchObject({
+			title: "Eric 2 UP",
+			sub: "Na 12 holes",
+		});
+	});
+
+	it("skins: a pending carry-over is not awarded", () => {
+		// Jan takes hole 1; holes 2–12 tie, so 11 skins wait for hole 13.
+		const r = round(
+			"skins",
+			twelve((i) => (i === 0 ? [5, 4, 5] : [4, 4, 4])),
+			eighteen,
+		);
+		const result = english(r).result();
+		expect(result?.title).toBe("Jan wins with 1");
+		expect(result?.sub).toMatch(/^11 skins were left/);
+		expect(result?.list?.rows).toEqual([
+			{ label: "Jan", value: "1 skin" },
+			{ label: "Eric", value: "0 skins" },
+			{ label: "Piet", value: "0 skins" },
+			{ label: "On the table", value: "11 skins" },
+		]);
+	});
+
+	it("sixes: the points so far", () => {
+		const r = round(
+			"sixes",
+			twelve(() => [4, 5, 6]),
+			eighteen,
+		);
+		expect(english(r).result()).toMatchObject({
+			title: "Eric wins with 48 points",
+			sub: "After 12 holes",
+		});
+	});
+
+	it("scramble: the score so far, and over how many holes", () => {
+		const r = round(
+			"scramble",
+			twelve((i) => (i === 0 ? [3, 4] : [4, 4])),
+			{
+				...eighteen,
+				players: ["Eric", "Anna", "Piet", "Jan"].map((name) => ({ name })),
+				teams: [{ playerIndexes: [0, 1] }, { playerIndexes: [2, 3] }],
+			},
+		);
+		expect(english(r).result()).toMatchObject({
+			title: "Team 1 wins",
+			sub: "Team 1 −1 · Team 2 E · after 12 holes · holes won 1–0",
+		});
+	});
+});

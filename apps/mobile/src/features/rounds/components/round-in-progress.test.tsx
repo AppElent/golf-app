@@ -36,7 +36,7 @@ const active = {
 	scores: [{ holeIndex: 0, playerIndex: 0, strokes: 5 }],
 } as unknown as ActiveRound;
 
-const stopButton = () => screen.getByRole("button", { name: "Stop round" });
+const stopButton = () => screen.getByRole("button", { name: "Discard round" });
 
 /** The picker with, when open, round setup on top: each draws its own copy. */
 const app = ({ picker = true, setup = false } = {}) => (
@@ -62,9 +62,10 @@ describe("RoundInProgress (APP-1448)", () => {
 		await fireEvent.press(stopButton());
 		expect(mockConfirm).toHaveBeenCalledWith(
 			expect.objectContaining({
-				message:
-					"De Oosterhoutse, 1 of 3 played. Resume it, or stop it to start a new round. Stopping deletes its scores.",
-				confirmLabel: "Stop round",
+				title: "Discard this round?",
+				message: "Deletes 1 scored hole.",
+				confirmLabel: "Discard round",
+				cancelLabel: "Resume",
 				destructive: true,
 			}),
 		);
@@ -120,7 +121,7 @@ describe("RoundInProgress (APP-1448)", () => {
 		});
 		await fireEvent.press(stopButton());
 		expect(screen.getByRole("alert")).toHaveTextContent(
-			"Could not stop the round.",
+			"Could not discard the round.",
 		);
 		await fireEvent.press(stopButton());
 		expect(mockAbandon).toHaveBeenCalledTimes(2);
@@ -150,7 +151,9 @@ describe("a stop started on round setup, then back to the picker (APP-1523)", ()
 			}),
 		);
 		const view = await render(app({ setup: true }));
-		const [, onSetup] = screen.getAllByRole("button", { name: "Stop round" });
+		const [, onSetup] = screen.getAllByRole("button", {
+			name: "Discard round",
+		});
 		await fireEvent.press(onSetup);
 		await view.rerender(app());
 		return { view, succeed, fail };

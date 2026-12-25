@@ -1,6 +1,3 @@
-import { holeLabel } from "@fairway/core/format";
-import { wouldBeFromHistory } from "@fairway/core/handicap";
-import { playedHoles } from "@fairway/core/round";
 import { useNavigation, useRouter } from "expo-router";
 import {
 	Pressable,
@@ -11,8 +8,8 @@ import {
 } from "react-native";
 import { api } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
-import { useQuery } from "../../../convex/query-cache";
-import { dateLocale, fmt, useI18n } from "../../../i18n";
+import { useLiveQuery, useQuery } from "../../../convex/query-cache";
+import { fmt, useI18n } from "../../../i18n";
 import {
 	metrics,
 	radius,
@@ -20,7 +17,7 @@ import {
 	type Tokens,
 	useThemedStyles,
 } from "../../../theme";
-import { GhostButton, PrimaryButton } from "../../../ui/button";
+import { GhostButton } from "../../../ui/button";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonCard } from "../../../ui/skeleton";
@@ -28,28 +25,46 @@ import { AppText } from "../../../ui/text";
 import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { useToast } from "../../../ui/toast";
 import { useAppUpdate } from "../../../updates/use-app-update";
+import { useCurrentPosition } from "../../location/position/use-current-position";
 import { useAnnounceRelease } from "../../profile/whats-new/use-announce-release";
-import { RoundRow } from "../../rounds/components/round-row";
-import { teamRoundName } from "../../rounds/components/round-row-model";
-import { stopRoundQuestion } from "../../rounds/stop-round-question";
+import { OpenRoundCard } from "../../rounds/components/open-round-card";
+import { newRoundQuestion } from "../../rounds/discard-round-question";
+import { useFinishWaitingRound } from "../../rounds/outbox/use-finish-waiting-round";
 import { useAbandoning, useAbandonRound } from "../../rounds/use-abandon-round";
 import { useActiveRound } from "../../rounds/use-active-round";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
+import { useOpenFirstRun } from "../first-run/use-open-first-run";
+import { HandicapCard, LastRoundCard } from "./home-cards";
+import { nextRound, openSetupSteps, type SetupStep } from "./home-model";
 
-const RECENT = 3;
+const SETUP_ROUTES = {
+	handicap: "/profile/handicap",
+	homeCourse: "/profile/home-course",
+	bag: "/profile/clubs",
+} as const;
+
+const SETUP_SYMBOLS = {
+	handicap: "plusminus",
+	homeCourse: "flag",
+	bag: "bag",
+} as const;
 
 export function HomeSummaryScreen() {
 	const router = useRouter();
 	const navigation = useNavigation();
 	const styles = useThemedStyles(createStyles);
-	const { t, locale, numbers } = useI18n();
+	const { t, locale } = useI18n();
 	const { fontScale } = useWindowDimensions();
 	const stacked = fontScale >= STACK_FONT_SCALE;
 	const active = useActiveRound();
+	const finishWaiting = useFinishWaitingRound();
 	const settings = useQuery(api.settings.get);
+	const clubs = useQuery(api.clubs.list, {});
+	const courses = useQuery(api.courses.list);
 	const history = useQuery(api.rounds.history, { teamRounds: true });
+	// Never asks: a fix only when location is already allowed.
+	const { state: position } = useCurrentPosition({ passive: true });
 	const update = useAppUpdate();
-	useAnnounceRelease();
 	const confirm = useConfirm();
 	const toast = useToast();
 	const abandon = useAbandonRound();
@@ -57,32 +72,50 @@ export function HomeSummaryScreen() {
 	// Also while "Round in progress" on the picker or round setup stops it.
 	const stopping = useAbandoning(active?.round._id);
 
-	const wouldBe = wouldBeFromHistory(history ?? []);
-	const recent = history?.slice(0, RECENT) ?? [];
-	const index = settings?.handicapIndex ?? null;
-	// The card's own lines, so VoiceOver reads what the card shows.
-	const resumeLines = active
-		? {
-				eyebrow: active.round.simulated
-					? t.home.resumeSimulation
-					: t.home.resumeTitle,
-				course: active.course.name,
-				progress: fmt(t.home.resumeDetail, {
-					hole: holeLabel(
-						active.holes[active.round.currentHoleIndex]?.ref ?? "",
-					),
-					n: playedHoles(active.holes.length, active.scores).length,
-					total: active.holes.length,
-				}),
-			}
-		: null;
+	const account =
+		settings && clubs
+			? {
+					handicapIndex: settings.handicapIndex,
+					homeCourseId: settings.homeCourseId,
+					clubCount: clubs.length,
+				}
+			: null;
+	// The first run decides on live values only: a copy on disk from before
+	// setup on another phone must not open it over a set-up account.
+	const liveSettings = useLiveQuery(api.settings.get);
+	const liveClubs = useLiveQuery(api.clubs.list, {});
+	const { state: firstRun, seen: firstRunSeen } = useOpenFirstRun({
+		account:
+			liveSettings && liveClubs
+				? {
+						handicapIndex: liveSettings.handicapIndex,
+						homeCourseId: liveSettings.homeCourseId,
+						clubCount: liveClubs.length,
+					}
+				: null,
+		active: active === undefined ? undefined : active !== null,
+	});
+	// The release notes wait while the first run may open over Home.
+	useAnnounceRelease(firstRun === "closed");
+	const openSteps =
+		firstRunSeen && account ? openSetupSteps(account) : ([] as SetupStep[]);
+
+	const next =
+		active === undefined || courses === undefined || settings === undefined
+			? null
+			: nextRound({
+					active: active !== null,
+					courses,
+					position: position.status === "ready" ? position.position : null,
+					homeCourseId: settings.homeCourseId,
+				});
 
 	/** A stale round blocks a new one: resume it, or stop it and start over. */
 	async function onStartNew() {
 		if (!active) return;
 		const { round } = active;
 		const stop = await confirm({
-			...stopRoundQuestion(active, t),
+			...newRoundQuestion(active, t, locale),
 			alternative: {
 				label: t.home.resume,
 				onPress: () => router.push("/play"),
@@ -101,49 +134,34 @@ export function HomeSummaryScreen() {
 		}
 	}
 
+	const card = (() => {
+		if (next === null) return null;
+		// The open round has its own card (APP-2061).
+		if (next.kind === "resume") return null;
+		if (next.kind === "start") {
+			return {
+				eyebrow: t.home.next,
+				title: fmt(t.home.startAt, { course: next.course.name }),
+				detail: next.reason === "here" ? t.home.atCourse : t.home.homeCourse,
+				action: null,
+				onPress: () => router.push(`/setup/${next.course._id}`),
+			};
+		}
+		return {
+			eyebrow: t.home.next,
+			title: t.home.chooseCourse,
+			detail: t.home.chooseCourseHint,
+			action: null,
+			onPress: () => router.push("/courses"),
+		};
+	})();
+
 	return (
 		<ScrollView
 			testID="home-summary"
 			contentInsetAdjustmentBehavior="automatic"
 			contentContainerStyle={styles.content}
 		>
-			{resumeLines ? (
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel={`${resumeLines.eyebrow}. ${resumeLines.course}. ${resumeLines.progress}`}
-					// A slow stop still lands, and would take new scores with it.
-					disabled={stopping}
-					accessibilityState={{ disabled: stopping }}
-					onPress={() => router.push("/play")}
-					style={({ pressed }) => [
-						styles.resume,
-						stacked && styles.resumeStacked,
-						pressed && styles.pressed,
-					]}
-				>
-					{/* A new view when the layout switches. React Native keeps the size
-					    Yoga cached along the old direction, and `flex: 1` reuses it: the
-					    height in the column became the width in the row (APP-1549). */}
-					<View
-						key={stacked ? "above" : "beside"}
-						style={[styles.resumeText, !stacked && styles.resumeBeside]}
-					>
-						<AppText variant="label" style={styles.resumeEyebrow}>
-							{resumeLines.eyebrow}
-						</AppText>
-						<AppText variant="heading" style={styles.onAccent}>
-							{resumeLines.course}
-						</AppText>
-						<AppText variant="footnote" style={styles.onAccent}>
-							{resumeLines.progress}
-						</AppText>
-					</View>
-					<AppText variant="control" style={styles.onAccent}>
-						{t.home.resume}
-					</AppText>
-				</Pressable>
-			) : null}
-
 			{update.ready ? (
 				<InsetList>
 					<InsetRow
@@ -155,86 +173,94 @@ export function HomeSummaryScreen() {
 				</InsetList>
 			) : null}
 
-			<Pressable
-				accessibilityRole="button"
-				accessibilityHint={t.home.handicapEdit}
-				onPress={() => router.push("/profile/handicap")}
-				style={({ pressed }) => [styles.hero, pressed && styles.pressed]}
-			>
-				<AppText variant="label">{t.home.handicap}</AppText>
-				{settings === undefined ? (
-					<SkeletonCard lines={1} />
-				) : (
-					<AppText
-						variant={index === null ? "title" : "quantity"}
-						style={styles.heroValue}
-						// The largest text would break the number, or a word of "Not set".
-						numberOfLines={index === null ? 2 : 1}
-						adjustsFontSizeToFit
-					>
-						{index === null ? t.home.handicapUnset : numbers.handicap(index)}
-					</AppText>
-				)}
-				{wouldBe.index !== null ? (
-					<AppText variant="footnote">
-						{fmt(t.home.wouldBe, {
-							value: numbers.handicap(wouldBe.index),
-						})}
-						{" · "}
-						{fmt(t.home.wouldBeHint, { count: wouldBe.counted })}
-					</AppText>
-				) : index === null && settings !== undefined ? (
-					<AppText variant="footnote">{t.home.handicapUnsetHint}</AppText>
-				) : null}
-			</Pressable>
-
-			{active === null ? (
-				<PrimaryButton
-					size="lg"
-					label={t.home.startRound}
-					onPress={() => router.push("/courses")}
-				/>
-			) : active ? (
-				<GhostButton
-					label={t.home.startNewRound}
-					onPress={() => void onStartNew()}
-					loading={stopping}
-				/>
-			) : null}
-
-			{history === undefined ? (
-				<SkeletonCard lines={2} />
-			) : recent.length > 0 ? (
-				<InsetList header={t.home.recentRounds}>
-					{recent.map((round) => (
-						<RoundRow
-							key={round._id}
-							round={round}
-							secondary={[
-								new Date(round.startedAt).toLocaleDateString(
-									dateLocale(locale),
-									{ day: "numeric", month: "long" },
-								),
-								round.holeCount === 9 ? t.home.nineHoles : null,
-								teamRoundName(round, t),
-							]
-								.filter(Boolean)
-								.join(" · ")}
+			{openSteps.length > 0 ? (
+				<InsetList header={t.home.setupTitle}>
+					{openSteps.map((step) => (
+						<InsetRow
+							key={step}
+							leading={{ symbol: SETUP_SYMBOLS[step] }}
+							title={
+								step === "handicap"
+									? t.home.setupHandicap
+									: step === "homeCourse"
+										? t.home.setupHomeCourse
+										: t.home.setupBag
+							}
+							chevron
+							onPress={() => router.push(SETUP_ROUTES[step])}
 						/>
 					))}
-					{history.length > recent.length ? (
-						<InsetRow
-							title={t.home.allRounds}
-							chevron
-							onPress={() => router.navigate("/rounds")}
-						/>
-					) : null}
 				</InsetList>
-			) : (
-				<InsetList header={t.home.recentRounds}>
-					<InsetRow title={t.home.noRounds} secondary={t.home.noRoundsHint} />
-				</InsetList>
-			)}
+			) : null}
+
+			<View style={styles.next}>
+				{active ? (
+					<OpenRoundCard active={active} disabled={stopping} />
+				) : finishWaiting ? (
+					<OpenRoundCard active={finishWaiting} finishWaiting />
+				) : card ? (
+					<Pressable
+						testID="home-next"
+						accessibilityRole="button"
+						accessibilityLabel={[card.eyebrow, card.title, card.detail].join(
+							". ",
+						)}
+						// A slow stop still lands, and would take new scores with it.
+						disabled={stopping}
+						accessibilityState={{ disabled: stopping }}
+						onPress={card.onPress}
+						style={({ pressed }) => [
+							styles.nextCard,
+							stacked && styles.nextStacked,
+							pressed && styles.pressed,
+						]}
+					>
+						{/* A new view when the layout switches. React Native keeps the size
+						    Yoga cached along the old direction, and `flex: 1` reuses it: the
+						    height in the column became the width in the row (APP-1549). */}
+						<View
+							key={stacked ? "above" : "beside"}
+							style={[styles.nextText, !stacked && styles.nextBeside]}
+						>
+							<AppText variant="label" style={styles.eyebrow}>
+								{card.eyebrow}
+							</AppText>
+							<AppText variant="heading" style={styles.onAccent}>
+								{card.title}
+							</AppText>
+							<AppText variant="footnote" style={styles.onAccent}>
+								{card.detail}
+							</AppText>
+						</View>
+						<AppText variant="control" style={styles.onAccent}>
+							{card.action ?? "›"}
+						</AppText>
+					</Pressable>
+				) : (
+					<SkeletonCard lines={2} />
+				)}
+				{active ? (
+					<GhostButton
+						label={t.home.startNewRound}
+						onPress={() => void onStartNew()}
+						loading={stopping}
+					/>
+				) : next?.kind === "start" ? (
+					// The suggestion is a shortcut, not the only way to a course.
+					<GhostButton
+						label={t.home.otherCourse}
+						onPress={() => router.push("/courses")}
+					/>
+				) : null}
+			</View>
+
+			<LastRoundCard history={history} />
+
+			<HandicapCard
+				index={settings?.handicapIndex ?? null}
+				loading={settings === undefined}
+				history={history}
+			/>
 		</ScrollView>
 	);
 }
@@ -246,7 +272,8 @@ const createStyles = (colors: Tokens) =>
 			paddingBottom: spacing.xxl,
 			gap: spacing.lg,
 		},
-		resume: {
+		next: { gap: spacing.xs },
+		nextCard: {
 			flexDirection: "row",
 			alignItems: "center",
 			gap: spacing.md,
@@ -254,17 +281,10 @@ const createStyles = (colors: Tokens) =>
 			borderRadius: radius.contentCard,
 			backgroundColor: colors.accentFill,
 		},
-		resumeStacked: { flexDirection: "column", alignItems: "stretch" },
+		nextStacked: { flexDirection: "column", alignItems: "stretch" },
 		pressed: { opacity: 0.85 },
-		resumeText: { gap: 2 },
-		resumeBeside: { flex: 1 },
-		resumeEyebrow: { color: colors.onAccent, opacity: 0.8 },
+		nextText: { gap: 2 },
+		nextBeside: { flex: 1 },
+		eyebrow: { color: colors.onAccent, opacity: 0.8 },
 		onAccent: { color: colors.onAccent },
-		hero: {
-			gap: spacing.xs,
-			padding: spacing.lg,
-			borderRadius: radius.contentCard,
-			backgroundColor: colors.surface,
-		},
-		heroValue: { fontVariant: ["tabular-nums"] },
 	});

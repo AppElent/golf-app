@@ -10,6 +10,7 @@ struct ComplicationSnapshot: Codable, Equatable {
   var score: String
   var front: Int?
   var center: Int?
+  var playsLike: Int?
   var back: Int?
   var unit: String
   var played: Int

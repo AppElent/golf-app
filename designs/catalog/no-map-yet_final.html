@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nog geen kaart · APP-2060</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap');
+*{box-sizing:border-box}body{margin:0;padding:24px;background:#dfe3dc;color:#16241c;font:15px/1.4 "Hanken Grotesk",system-ui,sans-serif}
+h1{font:700 24px "Space Grotesk";margin:0 0 4px}h2{font:700 18px "Space Grotesk";margin:34px 0 4px}body>p,section>p{max-width:86ch;margin:4px 0 14px}
+.boards{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}figure{margin:0;padding:12px;background:#dfe3dc}figcaption{font-size:13px;margin:0 0 6px;font-weight:600;max-width:375px}
+.ph{--bg:#f3f4ef;--s:#fff;--t:#16241c;--m:#506157;--g:#1a7348;--gi:#1c6b45;--l:#1a201522;
+width:375px;height:667px;border-radius:30px;background:var(--bg);color:var(--t);overflow:hidden;font:17px/1.3 -apple-system,system-ui,sans-serif;position:relative;padding:0 16px}
+.ph.dark{--bg:#08130d;--s:#11201a;--t:#f1f5f0;--m:#9aaa9f;--g:#3fbf7a;--gi:#7fe0a6;--l:#ffffff24}
+.st{display:flex;justify-content:space-between;font-size:14px;font-weight:650;padding:12px 10px 8px}
+.bar{display:flex;align-items:center;height:44px;margin-bottom:6px}.circ{background:var(--s);border-radius:99px;width:40px;height:40px;display:grid;place-items:center;font-size:22px}
+.ph h3{font-size:30px;margin:0 0 10px;letter-spacing:-.6px}.hdr{color:var(--m);font-size:14px;margin:14px 14px 6px}.g{background:var(--s);border-radius:12px;overflow:hidden}
+.r{display:flex;gap:12px;align-items:center;padding:10px 14px;min-height:48px}.r+.r{border-top:1px solid var(--l)}.r>div{flex:1;min-width:0}.r small{display:block;color:var(--m);font-size:13.5px;margin-top:1px}.r em{font-style:normal;color:var(--m);white-space:nowrap}
+.ic{width:24px;text-align:center;color:var(--g)}.srch{background:var(--s);border-radius:11px;padding:9px 12px;color:var(--m)}.acc{color:var(--gi);font-weight:550}
+/* Play: course palette, the same in light and dark */
+.play{background:#08130d;color:#fff}.hud{border:1px solid #ffffff26;background:#ffffff0c;border-radius:24px}.top{display:flex;gap:8px;align-items:center}.top .hud:not(.ti){width:42px;height:42px;display:grid;place-items:center;border-radius:99px}
+.ti{flex:1;height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;text-align:center}.ti small{display:block;color:#ffffffb3;font-size:12.5px}
+.nm{text-align:center;margin:70px 18px;color:#ffffffb3;font-size:14.5px}.nm b{display:block;color:#fff;font-size:17px;margin:12px 0 4px}.nm i{font-style:normal;font-size:38px}
+.bot{position:absolute;left:14px;right:14px;bottom:26px;display:flex;gap:8px}.bot div:first-child{flex:1;background:#ffd60a;color:#111;font-weight:700;border-radius:99px;text-align:center;padding:14px}.bot div+div{width:50px;border-radius:99px;display:grid;place-items:center;opacity:.35}
+.sat{position:absolute;left:0;right:0;top:116px;bottom:96px;background:radial-gradient(ellipse 40px 30px at 52% 18%,#7fbf6a 0 60%,transparent 62%),linear-gradient(170deg,transparent 0 40%,#ffffff10 40% 60%,transparent 60%),linear-gradient(#2a3d25,#3a5530 50%,#2c4227)}
+.sat::after{content:"";position:absolute;left:50%;top:18%;bottom:12%;width:2px;background:#fff;transform:rotate(4deg)}
+.cr{position:absolute;left:0;right:0;bottom:82px;text-align:center;font-size:11px;color:#ffffffd9}
+.lg{font-size:22px}.lg .r small{font-size:19px}.lg .hdr{font-size:19px}.lg .r{flex-wrap:wrap}
+.src{font-size:13px;color:#425049;max-width:86ch}.src li{margin:2px 0}
+</style>
+<body>
+<h1>Nog geen kaart · final</h1>
+<p>APP-2060, gebouwd in APP-2066. Klein scherm (375 × 667). Een catalogusbaan waarvan Play geen enkele hole kan tekenen (<code>courses.holesMapped === 0</code>, <a href="datamodel.md">datamodel.md § 1</a>) krijgt in de kiezer “Nog geen kaart” en speelt van de scorekaart. Teksten: <a href="no-map-yet_final.md">no-map-yet_final.md</a>. Golfclub Spaarnwoude is hier een voorbeeld; de dekking is niet gemeten.</p>
+<div id="app"></div>
+<script>
+const ph=(h,c='')=>`<div class="ph ${c}"><div class="st"><span>9:41</span><span>5G ▮</span></div>${h}</div>`
+const r=(i,t,s,e)=>`<div class="r"><span class="ic">${i}</span><div>${t}${s?`<small>${s}</small>`:''}</div>${e?`<em>${e}</em>`:''}</div>`
+const picker=`<div class="bar"><span class="circ">‹</span></div><h3>Kies een baan</h3><div class="srch">⌕ Zoek op naam of plaats</div><div class="hdr">Jouw banen</div><div class="g">${r('⚑','De Vlietlanden','Mijn baan · Geen kaart · Leiden','›')}</div><div class="hdr">In de buurt</div><div class="g">${r('⚑','Golfclub Spaarnwoude','Nog geen kaart · Velsen-Zuid','3,1 km ›')}${r('⚑','Haarlemmermeersche Golfclub','Cruquius','9,8 km ›')}${r('⌂','De Oosterhoutse Golf Club','Thuisbaan · Oosterhout','98 km ›')}</div>`
+const title=(h,s)=>`<div class="top"><div class="hud">✕</div><div class="hud ti"><span>‹</span><span><b>${h} ⌄</b><small>${s}</small></span><span>›</span></div><div class="hud">☰</div></div>`
+const playCourse=`${title('Hole 1','Par 4 · HCP 9 · 352 m')}<div class="nm"><i>▱</i><b>Nog geen kaart</b>Deze baan staat nog niet op de kaart. Score en handicap tellen gewoon mee; afstanden tot de green zijn er nog niet.</div><div class="bot"><div>Score hole 1 invoeren</div><div class="hud">⌖</div></div>`
+const playHole=`${title('Hole 7','Par 3 · HCP 17 · 148 m')}<div class="nm"><i>▱</i><b>Geen kaart voor deze hole</b>De geometrie van deze hole ontbreekt in OpenStreetMap.</div><div class="cr">© OpenStreetMap-bijdragers</div><div class="bot"><div>Score hole 7 invoeren</div><div class="hud">⌖</div></div>`
+const playMap=`${title('Hole 6','Par 4 · HCP 3 · 371 m')}<div class="sat"></div><div class="cr">© OpenStreetMap-bijdragers</div><div class="bot"><div>Score hole 6 invoeren</div><div class="hud">⌖</div></div>`
+const S=[
+['picker','Kiezer','Het label staat in de tweede regel, net als “Mijn baan · Geen kaart” voor een eigen baan (APP-1251): geen nieuw component, VoiceOver leest het mee, en de afstand blijft rechts. Alleen een baan zonder één tekenbare hole krijgt het; een baan waar een paar holes ontbreken niet (dat ziet Play per hole).',
+ [['a1','Kiezer, licht',ph(picker)],['a2','Kiezer, donker',ph(picker,'dark')],['a3','Grote tekst',ph(picker,'lg')]]],
+['play','Play','Play heeft één palet voor licht en donker (DESIGN_SYSTEM.md, course palette). Een baan zonder kaart toont de bestaande lege staat met de tekst voor de hele baan; scoren werkt zoals altijd. Geen kaart, dus ook geen OSM-vermelding. Ter vergelijking: een gedeeltelijk gekarteerde baan houdt de melding per hole.',
+ [['b1','Baan zonder kaart',ph(playCourse,'play')],['b2','Ter vergelijking: één hole zonder kaart (bestaat al)',ph(playHole,'play')],['b3','Ter vergelijking: hole met kaart',ph(playMap,'play')]]],
+]
+app.innerHTML=S.map(([id,h,p,b])=>`<section><h2>${h}</h2><p>${p}</p><div class="boards">${b.map(([i,c,x])=>`<figure id="${i}"><figcaption>${c}</figcaption>${x}</figure>`).join('')}</div></section>`).join('')+`<h2>Bronnen</h2><ul class="src"><li><code>course-picker-screen.tsx</code> en <a href="../courses/scorecard-course_final.md">scorecard-course_final.md</a>: de tweede regel als plek voor “Geen kaart”.</li><li><code>play-hole-view.tsx</code> (<code>PlayNoMap</code>) en <a href="../play/hole-view_final.md">hole-view_final.md</a>: de lege staat en “niets over de hole”.</li></ul>`
+</script></body></html>

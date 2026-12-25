@@ -12,12 +12,16 @@
  * Like `usePasswordSignIn`, nothing here navigates: a new session flips
  * `isSignedIn`, the `(auth)` layout redirects, and the caller unmounts.
  * Backing out of the sheet or browser is not an error and shows nothing.
+ *
+ * Both flows present from the root view controller (the Apple sheet, or the
+ * auth browser session), so shake-to-report is held for the whole attempt.
  */
 import { useSignInWithApple } from "@clerk/expo/apple";
 import { useSSO } from "@clerk/expo/experimental";
 import { useCallback, useState } from "react";
 import { Platform } from "react-native";
 import { useI18n } from "../../../i18n";
+import { holdShakeToReport } from "../../../monitoring/shake-to-report";
 import { type CodedError, readError } from "../clerk-errors";
 
 type SocialProvider = "apple" | "google" | "microsoft";
@@ -55,6 +59,7 @@ export function useSocialSignIn() {
 		async (provider: SocialProvider) => {
 			setPending(provider);
 			setError(null);
+			const release = holdShakeToReport();
 			try {
 				if (usesAppleSheet(provider)) {
 					const { createdSessionId, setActive } =
@@ -79,6 +84,8 @@ export function useSocialSignIn() {
 				if (coded.code !== "ERR_REQUEST_CANCELED") {
 					setError(readError(coded, messages));
 				}
+			} finally {
+				release();
 			}
 			setPending(null);
 		},

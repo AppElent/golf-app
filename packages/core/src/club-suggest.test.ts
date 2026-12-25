@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+	BAG_PRESET_SIZES,
+	bagPreset,
 	DEFAULT_BAG,
 	effectiveBag,
 	missingDefaults,
@@ -79,4 +81,18 @@ describe("missingDefaults", () => {
 			),
 		).not.toContain("Driver");
 	});
+});
+
+describe("bagPreset", () => {
+	it.each(BAG_PRESET_SIZES)(
+		"holds %i distinct clubs, longest first",
+		(size) => {
+			const bag = bagPreset(size);
+			expect(bag).toHaveLength(size);
+			expect(new Set(bag.map((c) => c.name)).size).toBe(size);
+			const carries = bag.map((c) => c.carryMeters);
+			expect(carries).toEqual([...carries].sort((a, b) => b - a));
+			expect(bag.some((c) => /putter/i.test(c.name))).toBe(false);
+		},
+	);
 });

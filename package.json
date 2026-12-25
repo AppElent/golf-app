@@ -20,7 +20,8 @@
     "env:exec": "node scripts/env.mjs exec",
     "courses:geometry": "node scripts/course-data/refresh-geometry.mjs",
     "sentry:convex": "SENTRY_APP=fairway-convex SENTRY_DSN=${SENTRY_DSN:-$VITE_SENTRY_DSN} node scripts/convex-sentry.mjs",
-    "courses:sync": "pnpm exec convex run courseCatalog:sync",
+    "gps-trace:fixture": "node scripts/gps-trace-fixture.mjs",
+    "courses:sync": "node scripts/course-data/sync.mjs",
     "test:mobile": "pnpm --filter @fairway/mobile test",
     "check:mobile-structure": "node scripts/check-mobile-structure.mjs",
     "check:repo-layout": "node scripts/check-repo-layout.mjs",
@@ -74,7 +75,7 @@
   },
   "packageManager": "pnpm@11.8.0",
   "engines": {
-    "node": ">=22",
+    "node": ">=22.18",
     "pnpm": ">=11"
   }
 }

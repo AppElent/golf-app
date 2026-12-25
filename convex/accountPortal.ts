@@ -35,11 +35,14 @@ const COUNT_CAP = 1000;
  */
 export const COUNT_KEYS: readonly { table: TableNames; key: string }[] = [
 	{ table: "rounds", key: "rounds" },
+	{ table: "holeNotes", key: "holeNotes" },
 	{ table: "shots", key: "shots" },
 	{ table: "clubs", key: "clubs" },
 	{ table: "clubDistanceChanges", key: "clubDistanceChanges" },
 	{ table: "courses", key: "courseCopies" },
 	{ table: "courseSuggestions", key: "courseSuggestions" },
+	{ table: "suggestionPhotos", key: "suggestionPhotos" },
+	{ table: "competitions", key: "competitions" },
 	{ table: "userSettings", key: "settings" },
 ];
 

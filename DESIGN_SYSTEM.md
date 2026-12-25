@@ -101,13 +101,20 @@ Designers and coding agents start from it; product decisions below still bind th
   card reads without colour; `SCORE_FILLS` in `score-fill.ts` holds colour and
   shape, also for the swatches of the result counts. Stroke dots stay above a
   fill. From `STACK_FONT_SCALE` names and totals move to a line above the cells.
+  Under the owner's side (and any side with stats) come a running to-par and
+  the stat rows that have data: putts, fairway, GIR, bunker, penalties
+  (APP-1319, `designs/rounds/scorecard-stats_final.md`). In landscape an
+  18-hole round is one row with Out, In and Total; only the scorecard screens
+  turn sideways (`useScorecardRotation`), the rest of the app stays upright.
 - **Section headers:** a section that is not a list of rows (a chart, a card of
   numbers, a group of form controls) uses `InsetSection` from
   `src/ui/inset-section.tsx`. It draws the same header, corners and insets as
   `InsetList`, so Stats, Profile, Home and round detail read as one list.
   Both header drawings (SwiftUI and RN) use `SECTION_HEADER_INK` (`textMuted`,
   5.96:1 light / 7.77:1 dark on `bg`), never the system `secondaryLabel`
-  (3.30:1 on light `bg`); `tokens.test.ts` checks 4.5:1.
+  (3.30:1 on light `bg`); `tokens.test.ts` checks 4.5:1. Footers of both
+  drawings use `SECTION_FOOTER_INK` (`textMuted`, the same ratios) for the same
+  reason: the SwiftUI default footer ink is 3.79:1 on light `bg`.
 - **chartOther** is for chart marks that are not the point: the fill of the leak
   detail's other rounds (APP-1288) and the ring of the handicap trend's rounds
   that do not count (APP-1287). It is a mark on `surface`: light `#8b958c`

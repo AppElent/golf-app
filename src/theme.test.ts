@@ -114,6 +114,15 @@ describe.each(Object.entries(THEMES))("%s theme", (_name, theme) => {
 		expect(ratio(link, color(theme, "surface"))).toBeGreaterThanOrEqual(4.5);
 	});
 
+	// The live leaderboard's hole results (APP-1731): the number on each fill.
+	for (const step of ["eagle", "birdie", "bogey", "double", "triple"]) {
+		it(`on-${step}-fill on ${step}-fill reaches 4.5:1`, () => {
+			expect(
+				ratio(color(theme, `on-${step}-fill`), color(theme, `${step}-fill`)),
+			).toBeGreaterThanOrEqual(4.5);
+		});
+	}
+
 	it("cream text on a pine fill reaches 4.5:1", () => {
 		expect(
 			ratio(color(theme, "cream"), color(theme, "pine-fill")),

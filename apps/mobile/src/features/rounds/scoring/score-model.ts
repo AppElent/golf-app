@@ -202,6 +202,15 @@ export function sheetUpdates(
 		startsAtPar &&
 		ownEdits?.strokes === undefined &&
 		ownEdits?.nr === undefined;
+	// A pick-up stored without strokes shows the starting par underneath;
+	// undoing it enters that par, as the sheet shows.
+	const stored = scoreAt(scores, holeIndex, OWNER_INDEX);
+	const undoesBarePickUp =
+		!teams &&
+		stored?.nr === true &&
+		stored.strokes === undefined &&
+		ownEdits?.nr === false &&
+		ownEdits.strokes === undefined;
 	const entered: SheetEdits = startsAtPar
 		? {
 				...edits,
@@ -211,7 +220,12 @@ export function sheetUpdates(
 					...edits[OWNER_INDEX],
 				},
 			}
-		: edits;
+		: undoesBarePickUp
+			? {
+					...edits,
+					[OWNER_INDEX]: { strokes: own.strokes, ...ownEdits },
+				}
+			: edits;
 	return Object.entries(entered).flatMap(([side, patch]) => {
 		const playerIndex = Number(side);
 		const update = draftUpdate(

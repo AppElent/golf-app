@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react-native";
+import type { ComponentProps } from "react";
 import { Platform } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import {
@@ -11,10 +12,20 @@ import type { HudMenuAction } from "../hud/hud-menu-button";
 import type { PlayNotice } from "./play-notice";
 import { PlayTopBar } from "./play-top-bar";
 
+let mockMarker: { hasNote?: boolean; label: string };
 let mockMenu: readonly HudMenuAction[] = [];
 jest.mock("../hud/hud-menu-button", () => ({
-	HudMenuButton: ({ actions }: { actions: readonly HudMenuAction[] }) => {
+	HudMenuButton: ({
+		actions,
+		hasNote,
+		label,
+	}: {
+		actions: readonly HudMenuAction[];
+		hasNote?: boolean;
+		label: string;
+	}) => {
 		mockMenu = actions;
+		mockMarker = { hasNote, label };
 		return null;
 	},
 }));
@@ -27,6 +38,15 @@ async function renderBar(
 	lockedGps?: LockedGps,
 	offline = false,
 	notice: PlayNotice | null = null,
+	{
+		playsLike = { on: true, setOn: jest.fn() },
+		note,
+		wind = null,
+	}: {
+		playsLike?: { on: boolean; setOn: (on: boolean) => void };
+		note?: ComponentProps<typeof PlayTopBar>["note"];
+		wind?: ComponentProps<typeof PlayTopBar>["wind"];
+	} = {},
 ) {
 	writePreference(PREFERENCE_KEYS.locale, "nl");
 	return render(
@@ -43,6 +63,9 @@ async function renderBar(
 					onOpenHoles={jest.fn()}
 					ringZoom={1.5}
 					onRingZoom={jest.fn()}
+					playsLike={playsLike}
+					note={note}
+					wind={wind}
 					lockedGps={lockedGps}
 					notice={notice}
 					offline={offline}
@@ -106,8 +129,95 @@ describe("PlayTopBar's notice", () => {
 		);
 	});
 
+	it("keeps the waiting holes beside the GPS notice (APP-2163)", async () => {
+		const spoken =
+			"Geen GPS — afstanden vanaf de tee. Offline · 3 holes wachten op sync.";
+		const { getByRole, getByText, getByTestId } = await renderBar(
+			undefined,
+			false,
+			{
+				kind: "noGps",
+				text: "Geen GPS · vanaf de tee",
+				spoken,
+				sync: { kind: "waiting", holes: 3 },
+			},
+		);
+		expect(getByTestId("notice-noGps")).toBeTruthy();
+		const hidden = { includeHiddenElements: true };
+		expect(getByText("Geen GPS · vanaf de tee", hidden)).toBeTruthy();
+		expect(getByTestId("notice-sync-waiting", hidden)).toBeTruthy();
+		expect(getByText("3", hidden)).toBeTruthy();
+		expect(getByRole("status", { name: spoken })).toBeTruthy();
+	});
+
 	it("has none without a notice", async () => {
 		const { queryByRole } = await renderBar();
 		expect(queryByRole("status")).toBeNull();
 	});
+});
+
+describe("PlayTopBar's plays-like (APP-237)", () => {
+	const plays = () => mockMenu.find((action) => action.id === "plays-like");
+
+	it.each([true, false])("switches it from the menu (%s)", async (on) => {
+		const setOn = jest.fn();
+		await renderBar(undefined, false, null, { playsLike: { on, setOn } });
+		expect(plays()).toMatchObject({
+			title: "Speelt als (hoogte en wind)",
+			selected: on,
+		});
+		plays()?.onPress?.();
+		expect(setOn).toHaveBeenCalledWith(!on);
+	});
+
+	it("offers the switch offline too", async () => {
+		await renderBar(undefined, true);
+		expect(plays()).toBeDefined();
+	});
+
+	it("shows the wind in the title and speaks where it comes from", async () => {
+		const { getByText, getByRole } = await renderBar(undefined, false, null, {
+			wind: { speed: 18, rotateDegrees: 180, relation: "head" },
+		});
+		expect(getByText("18 km/u")).toBeTruthy();
+		expect(
+			getByRole("button", {
+				name: "Hole 1, par 4. Alle holes tonen. Wind 18 kilometer per uur, tegen.",
+			}),
+		).toBeTruthy();
+	});
+
+	it("has no wind without one", async () => {
+		const { queryByTestId } = await renderBar();
+		expect(queryByTestId("hole-wind")).toBeNull();
+	});
+});
+
+describe("hole note menu action", () => {
+	it("omits the note action and marker without an offline copy", async () => {
+		await renderBar(undefined, true);
+		expect(mockMenu.some((a) => a.id === "hole-note")).toBe(false);
+		expect(mockMarker.hasNote).toBeFalsy();
+		expect(mockMarker.label).toBe("Rondemenu");
+	});
+	it.each([
+		[false, true, "Notitie toevoegen"],
+		[true, true, "Notitie bekijken en wijzigen"],
+		[true, false, "Notitie bekijken"],
+	] as const)(
+		"opens the right sheet (exists %s, editable %s)",
+		async (exists, editable, title) => {
+			const open = jest.fn();
+			await renderBar(undefined, !editable, null, {
+				note: { exists, editable, open },
+			});
+			expect(mockMarker).toEqual({
+				hasNote: exists,
+				label: exists ? "Rondemenu. Holenotitie" : "Rondemenu",
+			});
+			expect(mockMenu[0]).toMatchObject({ id: "hole-note", title });
+			mockMenu[0].onPress?.();
+			expect(open).toHaveBeenCalledTimes(1);
+		},
+	);
 });

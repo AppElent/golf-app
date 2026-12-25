@@ -12,6 +12,7 @@ import type * as account from "../account.js";
 import type * as accountPortal from "../accountPortal.js";
 import type * as catalog_index from "../catalog/index.js";
 import type * as clubs from "../clubs.js";
+import type * as competitions from "../competitions.js";
 import type * as courseCatalog from "../courseCatalog.js";
 import type * as courses from "../courses.js";
 import type * as crons from "../crons.js";
@@ -24,6 +25,7 @@ import type * as seed from "../seed.js";
 import type * as seedPreview from "../seedPreview.js";
 import type * as settings from "../settings.js";
 import type * as shots from "../shots.js";
+import type * as suggestionPhotos from "../suggestionPhotos.js";
 import type * as userData from "../userData.js";
 import type * as validators from "../validators.js";
 
@@ -38,6 +40,7 @@ declare const fullApi: ApiFromModules<{
   accountPortal: typeof accountPortal;
   "catalog/index": typeof catalog_index;
   clubs: typeof clubs;
+  competitions: typeof competitions;
   courseCatalog: typeof courseCatalog;
   courses: typeof courses;
   crons: typeof crons;
@@ -50,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   seedPreview: typeof seedPreview;
   settings: typeof settings;
   shots: typeof shots;
+  suggestionPhotos: typeof suggestionPhotos;
   userData: typeof userData;
   validators: typeof validators;
 }>;

@@ -50,33 +50,72 @@ export const scorecardEn = {
 	finish: "Finish round",
 	finishTitle: "Finish this round?",
 	finishMessage: "Totals and your handicap differential are stored.",
+	finishPlainMessage: "Totals are stored.",
 	finishSimulationMessage: "This ends the simulation. Nothing is saved.",
 	finishSimulationMissing: {
 		one: "{count} hole has no score.",
 		other: "{count} holes have no score.",
 	},
-	finishMissing: {
-		one: "{count} hole has no score for you. It counts as not played.",
-		other: "{count} holes have no score for you. They count as not played.",
+	/** The finish button and confirm label when some holes are not complete. */
+	finishWith: {
+		one: "Finish with {count} hole",
+		other: "Finish with {count} holes",
 	},
+	finishEarlyTitle: "Finish with {n} of {total} holes?",
+	finishEarlyMessage:
+		"The other holes count as not played. Your differential fills them with your expected score.",
+	finishTooShort:
+		"Under 9 holes the round is saved, but it doesn't count toward your handicap.",
+	finishEarlyPlain: "The other holes count as not played.",
 	finishTeamMessage:
 		"Totals are stored. A scramble doesn't count toward your handicap or stats.",
-	finishTeamMissing: {
-		one: "{count} hole is missing a team score. It counts as not played.",
-		other: "{count} holes are missing a team score. They count as not played.",
-	},
+	finishEarlyTeamMessage:
+		"The other holes count as not played. A scramble doesn't count toward your handicap or stats.",
 	finishError: "Could not finish the round. Check your connection.",
-	abandon: "Abandon round",
-	abandonTitle: "Abandon this round?",
-	abandonMessage: "The round and all its scores are deleted.",
-	abandonError: "Could not abandon the round. Check your connection.",
+	abandon: "Discard round",
+	abandonTitle: "Discard this round?",
+	abandonMessage: {
+		one: "Deletes {count} scored hole.",
+		other: "Deletes {count} scored holes.",
+	},
+	abandonNothing: "No holes are scored yet.",
+	abandonError: "Could not discard the round. Check your connection.",
 	editHole: "Edit hole {n}",
 	missing: "{name}: no score",
 	/** The line above a nine at the large text sizes: "Out · par 36". */
 	nineLine: "{nine} · par {par}",
-	/** VoiceOver, one side's nine: "Eric, Out 44: hole 1 5, hole 2 6". */
+	/** The Total column when Out and In are on the same row (landscape). */
+	totalShort: "Tot",
+	/** The stat rows' names, in a column 42 pt wide. */
+	stats: {
+		toPar: "+/−",
+		putts: "Putts",
+		fairway: "FIR",
+		green: "GIR",
+		bunker: "Sand",
+		penalties: "Pen.",
+	},
+	/** VoiceOver, one side's nine: "Eric, Out 44: hole 1: 5 strokes, 2 putts; hole 2: 6 strokes". */
 	rowSpoken: "{name}, {nine}: {holes}",
-	holeSpoken: "hole {n} {score}",
+	holeSpoken: "hole {n}: {score}",
+	strokesSpoken: { one: "{count} stroke", other: "{count} strokes" },
+	statsSpoken: {
+		running: {
+			even: "even overall",
+			over: "{count} over overall",
+			under: "{count} under overall",
+		},
+		putts: { one: "{count} putt", other: "{count} putts" },
+		fairway: {
+			hit: "fairway hit",
+			left: "fairway missed left",
+			right: "fairway missed right",
+			miss: "fairway missed",
+		},
+		green: { hit: "green in regulation", miss: "green missed" },
+		bunker: "in a bunker",
+		penalties: { one: "{count} penalty", other: "{count} penalties" },
+	},
 	pickedUp: "picked up",
 	notPlayed: "not played",
 };
@@ -143,34 +182,68 @@ export const scorecardNl: typeof scorecardEn = {
 	finish: "Ronde afronden",
 	finishTitle: "Deze ronde afronden?",
 	finishMessage: "Totalen en je handicapdifferential worden opgeslagen.",
+	finishPlainMessage: "De totalen worden opgeslagen.",
 	finishSimulationMessage:
 		"Hiermee stopt de simulatie. Er wordt niets opgeslagen.",
 	finishSimulationMissing: {
 		one: "{count} hole heeft geen score.",
 		other: "{count} holes hebben geen score.",
 	},
-	finishMissing: {
-		one: "{count} hole heeft geen score van jou. Die telt als niet gespeeld.",
-		other:
-			"{count} holes hebben geen score van jou. Die tellen als niet gespeeld.",
+	finishWith: {
+		one: "Afronden met {count} hole",
+		other: "Afronden met {count} holes",
 	},
+	finishEarlyTitle: "Afronden met {n} van {total} holes?",
+	finishEarlyMessage:
+		"De andere holes tellen als niet gespeeld. Je differential vult ze aan met je verwachte score.",
+	finishTooShort:
+		"Onder de 9 holes wordt de ronde bewaard, maar telt hij niet mee voor je handicap.",
+	finishEarlyPlain: "De andere holes tellen als niet gespeeld.",
 	finishTeamMessage:
 		"De totalen worden opgeslagen. Een scramble telt niet mee voor je handicap en statistieken.",
-	finishTeamMissing: {
-		one: "Op {count} hole ontbreekt een teamscore. Die telt als niet gespeeld.",
-		other:
-			"Op {count} holes ontbreekt een teamscore. Die tellen als niet gespeeld.",
-	},
+	finishEarlyTeamMessage:
+		"De andere holes tellen als niet gespeeld. Een scramble telt niet mee voor je handicap en statistieken.",
 	finishError: "Ronde afronden mislukt. Controleer je verbinding.",
-	abandon: "Ronde stoppen",
-	abandonTitle: "Deze ronde stoppen?",
-	abandonMessage: "De ronde en alle scores worden verwijderd.",
-	abandonError: "Ronde stoppen mislukt. Controleer je verbinding.",
+	abandon: "Ronde verwijderen",
+	abandonTitle: "Deze ronde verwijderen?",
+	abandonMessage: {
+		one: "Verwijdert {count} gescoorde hole.",
+		other: "Verwijdert {count} gescoorde holes.",
+	},
+	abandonNothing: "Er is nog geen hole gescoord.",
+	abandonError: "Ronde verwijderen mislukt. Controleer je verbinding.",
 	editHole: "Hole {n} bewerken",
 	missing: "{name}: geen score",
 	nineLine: "{nine} · par {par}",
+	totalShort: "Tot",
+	stats: {
+		toPar: "+/−",
+		putts: "Putts",
+		fairway: "FW",
+		green: "GIR",
+		bunker: "Bunker",
+		penalties: "Straf",
+	},
 	rowSpoken: "{name}, {nine}: {holes}",
-	holeSpoken: "hole {n} {score}",
+	holeSpoken: "hole {n}: {score}",
+	strokesSpoken: { one: "{count} slag", other: "{count} slagen" },
+	statsSpoken: {
+		running: {
+			even: "totaal gelijk",
+			over: "totaal {count} boven",
+			under: "totaal {count} onder",
+		},
+		putts: { one: "{count} putt", other: "{count} putts" },
+		fairway: {
+			hit: "fairway geraakt",
+			left: "fairway links gemist",
+			right: "fairway rechts gemist",
+			miss: "fairway gemist",
+		},
+		green: { hit: "green in regulation", miss: "green gemist" },
+		bunker: "in een bunker",
+		penalties: { one: "{count} strafslag", other: "{count} strafslagen" },
+	},
 	pickedUp: "opgeraapt",
 	notPlayed: "niet gespeeld",
 };

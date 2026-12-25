@@ -13,6 +13,7 @@ import { FormSearchField } from "../../../ui/form";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
+import { HAS_MAP_IMAGERY } from "../../location/map/map-imagery";
 import { useCurrentPosition } from "../../location/position/use-current-position";
 import { openInBrowser } from "../../profile/open-in-browser";
 import { useUnits } from "../../profile/use-units";
@@ -36,9 +37,32 @@ export function CoursePickerScreen() {
 		? pickerGroups(courses, { query, position, homeCourseId })
 		: undefined;
 
-	// "Course not listed?": type its scorecard in on the web (APP-1251).
-	const newFromCard = (
+	// "Course not listed?": ask Fairway to add the club (APP-2064), or type
+	// its scorecard in on the web to play today (APP-1251).
+	// With no results the first row names the query and prefills the club.
+	const notListed = (typed = "") => (
 		<InsetList header={t.courses.notListed}>
+			{/* The suggestion needs a map to place its pin on. */}
+			{HAS_MAP_IMAGERY ? (
+				<InsetRow
+					leading={{ symbol: "envelope" }}
+					title={
+						typed
+							? fmt(t.courses.suggestClubQuery, { query: typed })
+							: t.courses.suggestClub
+					}
+					secondary={t.courses.suggestClubHint}
+					accent
+					chevron
+					onPress={() =>
+						router.push(
+							typed
+								? { pathname: "/suggest-club", params: { club: typed } }
+								: "/suggest-club",
+						)
+					}
+				/>
+			) : null}
 			<InsetRow
 				leading={{ symbol: "plus" }}
 				title={t.courses.newFromCard}
@@ -55,6 +79,7 @@ export function CoursePickerScreen() {
 			/>
 		</InsetList>
 	);
+	const newFromCard = notListed();
 
 	if (active) {
 		return (
@@ -71,6 +96,8 @@ export function CoursePickerScreen() {
 	return (
 		<ScrollView
 			contentInsetAdjustmentBehavior="automatic"
+			// Dragging the list puts the keyboard away, uncovering what's below.
+			keyboardDismissMode="interactive"
 			keyboardShouldPersistTaps="handled"
 			contentContainerStyle={styles.content}
 		>
@@ -114,11 +141,10 @@ export function CoursePickerScreen() {
 				</>
 			) : groups.yours.length + groups.others.length === 0 ? (
 				<>
-					<EmptyState
-						appearance="search"
-						body={fmt(t.courses.noMatch, { query })}
-					/>
-					{newFromCard}
+					{/* Inline, not the tall "search" state: "Course not listed?"
+					    must stay in view on a small screen. */}
+					<EmptyState body={fmt(t.courses.noMatch, { query })} />
+					{notListed(query.trim())}
 				</>
 			) : (
 				<>

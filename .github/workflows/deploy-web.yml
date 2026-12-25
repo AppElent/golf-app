@@ -112,11 +112,13 @@ jobs:
             --cmd-url-env-var-name CONVEX_URL \
             --cmd 'VITE_CONVEX_URL=$CONVEX_URL pnpm build'
 
+      # Imports convex/catalog/geometry into catalogGeometry, then runs
+      # courseCatalog:sync (APP-2063: the geometry is not in the bundle).
       - name: Sync course catalog
         if: inputs.environment == 'production'
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: pnpm exec convex run courseCatalog:sync
+        run: node scripts/course-data/sync.mjs
 
       # VITE_CONVEX_URL comes from the staging Environment, as the production URL.
       - name: Build staging

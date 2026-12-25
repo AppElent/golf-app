@@ -36,13 +36,26 @@ let mockActive: ActiveRound | null;
 
 jest.mock("../../../convex/api", () => ({
 	api: {
-		rounds: { history: "history", abandon: "abandon" },
+		rounds: { history: "history", abandon: "abandon", detail: "detail" },
 		settings: { get: "settings" },
+		clubs: { list: "clubs" },
+		courses: { list: "courses" },
 	},
 }));
+const queries = (): Record<string, unknown> => ({
+	history: [],
+	settings: { handicapIndex: 11.5, homeCourseId: null },
+	clubs: [{ _id: "driver" }],
+	courses: [],
+});
+let mockQueries = queries();
 jest.mock("../../../convex/query-cache", () => ({
-	useQuery: (query: string) =>
-		({ history: [], settings: { handicapIndex: 11.5 } })[query],
+	useQuery: (query: string) => mockQueries[query],
+	useLiveQuery: (query: string) => mockQueries[query],
+}));
+// Home never asks for location; the tests have none.
+jest.mock("../../location/position/use-current-position", () => ({
+	useCurrentPosition: () => ({ state: { status: "unavailable" } }),
 }));
 // The Lock Screen's hole card, left by an earlier launch.
 const mockEndCard = jest.fn(async () => {});
@@ -57,6 +70,7 @@ jest.mock("convex/react", () => ({ useMutation: () => mockAbandon }));
 jest.mock("expo-router", () => ({
 	useRouter: () => ({ navigate: jest.fn(), push: mockPush }),
 	useNavigation: () => ({ isFocused: () => true }),
+	useIsFocused: () => true,
 }));
 jest.mock("../../../ui/confirm-dialog", () => ({
 	useConfirm: () => mockConfirm,
@@ -106,6 +120,7 @@ const textColumn = () => within(card()).getByText("De Oosterhoutse").parent;
 
 beforeEach(() => {
 	jest.clearAllMocks();
+	mockQueries = queries();
 	mockActive = round();
 	mockConfirm.mockResolvedValue(true);
 });
@@ -128,9 +143,9 @@ describe("the round in progress on Home (APP-1474)", () => {
 			});
 			expect(textColumn()).not.toHaveStyle({ flex: 1 });
 			for (const text of [
-				"Round in progress",
+				"In progress · 1/3 · +1",
 				"De Oosterhoutse",
-				"Hole 2 · 1 of 3 played",
+				"On hole 2",
 				"Resume",
 			]) {
 				// No line limit: the text wraps instead of being cut off.
@@ -200,18 +215,22 @@ describe("the card's VoiceOver label (APP-1484)", () => {
 		[
 			"en",
 			"real",
-			"Round in progress. De Oosterhoutse. Hole 2 · 1 of 3 played",
+			"In progress, 1 of 3 holes scored, +1. De Oosterhoutse. On hole 2",
 		],
 		[
 			"en",
 			"simulated",
-			"Simulation — not saved. De Oosterhoutse. Hole 2 · 1 of 3 played",
+			"Simulation — not saved. In progress, 1 of 3 holes scored, +1. De Oosterhoutse. On hole 2",
 		],
-		["nl", "real", "Ronde bezig. De Oosterhoutse. Hole 2 · 1 van 3 gespeeld"],
+		[
+			"nl",
+			"real",
+			"Bezig, 1 van 3 holes gescoord, +1. De Oosterhoutse. Op hole 2",
+		],
 		[
 			"nl",
 			"simulated",
-			"Simulatie — niet opgeslagen. De Oosterhoutse. Hole 2 · 1 van 3 gespeeld",
+			"Simulatie — niet opgeslagen. Bezig, 1 van 3 holes gescoord, +1. De Oosterhoutse. Op hole 2",
 		],
 	])("reads the card in %s for a %s round", async (locale, kind, label) => {
 		writePreference(PREFERENCE_KEYS.locale, locale);
@@ -277,7 +296,9 @@ describe("stopping the round from Home (APP-1457)", () => {
 		);
 		await home(1);
 		await startNew();
-		expect(mockToastError.mock.calls).toEqual([["Could not stop the round."]]);
+		expect(mockToastError.mock.calls).toEqual([
+			["Could not discard the round."],
+		]);
 	});
 
 	it("resumes from the card when no stop is running", async () => {
@@ -363,7 +384,10 @@ describe('a stop started on "Round in progress" (APP-1523)', () => {
 		expect(
 			screen.queryByRole("button", { name: /De Oosterhoutse/ }),
 		).toBeNull();
-		expect(screen.getByRole("button", { name: "Start round" })).toBeEnabled();
+		// The Next card offers a course in its place (APP-1247).
+		expect(
+			screen.getByRole("button", { name: /Choose a course/ }),
+		).toBeEnabled();
 		expect(mockPush).not.toHaveBeenCalled();
 		expect(mockToastError).not.toHaveBeenCalled();
 	});
@@ -376,5 +400,72 @@ describe('a stop started on "Round in progress" (APP-1523)', () => {
 		await fireEvent.press(card());
 		expect(mockPush.mock.calls).toEqual([["/play"]]);
 		await stop.succeed();
+	});
+});
+
+describe("Home without a round in progress (APP-1247)", () => {
+	const course = (id: string, name: string) => ({
+		_id: id,
+		name,
+		location: { lat: 52, lng: 5 },
+	});
+	beforeEach(() => {
+		mockActive = null;
+		writePreference(PREFERENCE_KEYS.firstRunSeen, "1");
+	});
+
+	it("offers the home course, without asking for location", async () => {
+		mockQueries.courses = [
+			course("a", "Amelisweerd"),
+			course("b", "Bernardus"),
+		];
+		mockQueries.settings = { handicapIndex: 11.5, homeCourseId: "b" };
+		await render(inApp());
+		const next = screen.getByRole("button", { name: /Start at Bernardus/ });
+		expect(screen.getByText("Home course")).toBeTruthy();
+		await fireEvent.press(next);
+		expect(mockPush.mock.calls).toEqual([["/setup/b"]]);
+	});
+
+	it("lets the golfer pick another course than the offered one", async () => {
+		mockQueries.courses = [course("b", "Bernardus")];
+		mockQueries.settings = { handicapIndex: 11.5, homeCourseId: "b" };
+		await render(inApp());
+		await fireEvent.press(
+			screen.getByRole("button", { name: "Choose another course" }),
+		);
+		expect(mockPush.mock.calls).toEqual([["/courses"]]);
+	});
+
+	it("asks for a course when there is no home course", async () => {
+		mockQueries.courses = [course("a", "Amelisweerd")];
+		await render(inApp());
+		await fireEvent.press(
+			screen.getByRole("button", { name: /Choose a course/ }),
+		);
+		expect(mockPush.mock.calls).toEqual([["/courses"]]);
+	});
+
+	it("lists the setup steps that were skipped, until they are done", async () => {
+		mockQueries.settings = { handicapIndex: null, homeCourseId: null };
+		mockQueries.clubs = [];
+		await render(inApp());
+		expect(screen.getByText("FINISH SETTING UP")).toBeTruthy();
+		for (const step of [
+			"Add your handicap",
+			"Choose your home course",
+			"Fill your bag",
+		]) {
+			expect(screen.getByText(step)).toBeTruthy();
+		}
+		await fireEvent.press(screen.getByText("Fill your bag"));
+		expect(mockPush.mock.calls).toEqual([["/profile/clubs"]]);
+	});
+
+	it("hides the list once every step is done", async () => {
+		mockQueries.courses = [course("b", "Bernardus")];
+		mockQueries.settings = { handicapIndex: 11.5, homeCourseId: "b" };
+		await render(inApp());
+		expect(screen.queryByText("FINISH SETTING UP")).toBeNull();
 	});
 });

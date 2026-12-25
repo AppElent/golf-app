@@ -22,6 +22,18 @@ export async function signIn(page: Page) {
 	// "/" is public since APP-235; a protected path shows the sign-in card.
 	await page.goto("/profile");
 	await page.getByLabel(/email address/i).fill(email);
+	// Clerk can show the code field before its request to send the code has
+	// answered; a code typed then is refused ("You need to send a verification
+	// code before attempting to verify"). Watch for that answer from the start.
+	const emailCodeSent = page
+		.waitForResponse(
+			(res) =>
+				res.url().includes("/prepare_first_factor") &&
+				(res.request().postData() ?? "").includes("strategy=email_code") &&
+				res.ok(),
+			{ timeout: 15_000 },
+		)
+		.catch(() => null);
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
 	if (password) {
 		await page.getByLabel(/^password/i).fill(password);
@@ -33,7 +45,8 @@ export async function signIn(page: Page) {
 		});
 		// Clerk can show the method link alongside an already prepared code field.
 		await code.or(anotherMethod).first().waitFor();
-		if (!(await code.isVisible())) {
+		if (await code.isVisible()) await emailCodeSent;
+		else {
 			await anotherMethod.click();
 			// When switching from an email link, wait for Clerk to prepare the code.
 			await Promise.all([
@@ -52,4 +65,30 @@ export async function signIn(page: Page) {
 	// The tab bar shows while signed out too; a page renders only once Clerk and
 	// Convex both have the session.
 	await expect(page.locator("main")).toBeVisible({ timeout: 30_000 });
+	await dismissWhatsNew(page);
+}
+
+/**
+ * The "New in Fairway" notice (APP-1955) opens as a modal once per release,
+ * from the live appelent.nl feed, and blocks every click behind it. Sign-in
+ * lands on the public home page, which has no notice, so open a signed-in
+ * page, wait for the notice to mark itself seen (localStorage, kept in the
+ * stored session for later tests) and close it. With the feed unreachable it
+ * never opens.
+ */
+async function dismissWhatsNew(page: Page) {
+	await page.goto("/courses");
+	await expect(page.locator("main")).toBeVisible({ timeout: 30_000 });
+	// The notice writes this key as it opens; the feed gives up after 10 s.
+	const seen = () =>
+		page.evaluate(() => window.localStorage.getItem("fairway:whats-new-seen"));
+	await expect
+		.poll(seen, { timeout: 15_000 })
+		.not.toBeNull()
+		.catch(() => {});
+	const notice = page.getByRole("dialog", { name: "New in Fairway" });
+	if (await notice.isVisible()) {
+		await notice.getByRole("button", { name: "Got it" }).click();
+		await expect(notice).toBeHidden();
+	}
 }

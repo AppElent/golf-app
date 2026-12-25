@@ -32,10 +32,12 @@ const toNative = (action: HudMenuAction): MenuAction => ({
 
 /** A HUD button that opens a native menu. */
 export function HudMenuButton({
+	hasNote,
 	symbol,
 	label,
 	actions,
 }: {
+	hasNote?: boolean;
 	symbol: Symbol;
 	label: string;
 	actions: readonly HudMenuAction[];
@@ -59,6 +61,20 @@ export function HudMenuButton({
 					<SymbolView name={symbol} size={20} tintColor={course.hudText} />
 				</View>
 			</MenuView>
+			{hasNote ? (
+				<View
+					pointerEvents="none"
+					accessibilityElementsHidden
+					importantForAccessibility="no-hide-descendants"
+					style={styles.note}
+				>
+					<SymbolView
+						name={{ ios: "note.text", android: "description" }}
+						size={17}
+						tintColor={course.holeMask}
+					/>
+				</View>
+			) : null}
 		</HudGlass>
 	);
 }
@@ -66,5 +82,21 @@ export function HudMenuButton({
 const SIZE = hudLayout.button;
 const styles = StyleSheet.create({
 	button: { width: SIZE, height: SIZE },
-	trigger: { alignItems: "center", justifyContent: "center" },
+	note: {
+		position: "absolute",
+		right: -6,
+		bottom: -4,
+		width: 24,
+		height: 24,
+		borderRadius: 12,
+		backgroundColor: course.hudText,
+		borderColor: course.hudFill,
+		borderWidth: 1,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	trigger: {
+		alignItems: "center",
+		justifyContent: "center",
+	},
 });

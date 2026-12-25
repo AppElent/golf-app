@@ -92,3 +92,12 @@ export type ValidatorsMatchCore = [
 		>
 	>,
 ];
+
+/** Live scoring (APP-1731), as `@fairway/core/competition` types them. */
+export const competitionFormat = v.union(
+	v.literal("stableford"),
+	v.literal("stroke"),
+);
+export const competitionScoring = v.union(v.literal("net"), v.literal("gross"));
+/** Strokes, "nr" (picked up) or null (not played). */
+export const holeResult = v.union(v.number(), v.literal("nr"), v.null());

@@ -83,6 +83,12 @@ describe("roundTiles", () => {
 		expect(tiles({ holeCount: 9 }).stats[1].label).toBe("9-hole differential");
 	});
 
+	it("names the differential of a round finished early as estimated", () => {
+		expect(tiles({ completedHoles: 12 }).stats[1].label).toBe(
+			"9-hole differential",
+		);
+	});
+
 	it("leaves out what the round does not have", () => {
 		expect(
 			tiles({
@@ -233,6 +239,23 @@ describe("shareMessage", () => {
 		game: null,
 		copy,
 	};
+
+	it("puts a personal best under the heading (APP-1250)", () => {
+		expect(
+			shareMessage({
+				...base,
+				tiles: tiles(),
+				highlight: "Best 18 holes ever: 90",
+			})
+				.split("\n")
+				.slice(0, 4),
+		).toEqual([
+			"⛳ Welderen",
+			"Saturday · Yellow",
+			"🏆 Best 18 holes ever: 90",
+			"",
+		]);
+	});
 
 	it("spreads a full round over its lines", () => {
 		expect(shareMessage({ ...base, tiles: tiles() }).split("\n")).toEqual([

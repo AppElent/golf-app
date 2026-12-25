@@ -137,6 +137,25 @@ export function playedHoles(
 	);
 }
 
+/**
+ * The holes every side has a result on (strokes or a pick-up), in card order:
+ * the holes a round finished early is finished with (APP-2061). `sides` is
+ * the number of players, or of teams in a scramble.
+ */
+export function completedHoles(
+	holeCount: number,
+	scores: ReadonlyArray<HoleScore>,
+	sides: number,
+): number[] {
+	const perSide = Array.from(
+		{ length: sides },
+		(_, side) => new Set(playedHoles(holeCount, scores, side)),
+	);
+	return Array.from({ length: holeCount }, (_, i) => i).filter(
+		(i) => sides > 0 && perSide.every((done) => done.has(i)),
+	);
+}
+
 /** A stored result knows when it was first entered; a correction keeps that. */
 export type RecordedScore = HoleScore & { _creationTime?: number };
 

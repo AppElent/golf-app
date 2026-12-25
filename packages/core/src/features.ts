@@ -167,7 +167,8 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["mobile"],
 		reason: WEB_RETIRED,
-		routes: { mobile: ["(app)/(tabs)/(home)/index"] },
+		// Home and its first run (APP-1247).
+		routes: { mobile: ["(app)/(tabs)/(home)/index", "(app)/first-run"] },
 	},
 	{
 		id: "round-setup",
@@ -204,8 +205,10 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["mobile"],
 		reason:
-			"Reviewing past rounds is the phone's job (ADR 0001). Includes sharing a round as an image and text, which is not a link.",
-		routes: { mobile: ["(app)/(tabs)/rounds/**"] },
+			"Reviewing past rounds is the phone's job (ADR 0001). Includes sharing a round as an image and text, which is not a link, and Round complete with its qualifying card (APP-1250).",
+		routes: {
+			mobile: ["(app)/(tabs)/rounds/**", "(app)/round-complete/[roundId]"],
+		},
 	},
 	{
 		id: "live-hole",
@@ -214,6 +217,15 @@ export const FEATURES = defineFeatures([
 		platforms: ["mobile"],
 		reason:
 			"Background location and the lock-screen hole view during a round need the native app.",
+		routes: {},
+	},
+	{
+		id: "open-round-reminder",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason:
+			"A local notification four hours after the last saved hole of a round left open (APP-2062) needs the native app.",
 		routes: {},
 	},
 	{
@@ -309,6 +321,15 @@ export const FEATURES = defineFeatures([
 			mobile: ["(app)/suggest/*"],
 		},
 	},
+	{
+		id: "missing-course-suggestion",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason:
+			'"Course not listed?" at the end of the phone\'s course picker (APP-2064): a club name, a pin on the map and a scorecard photo, sent from the course. It authors no course, so ADR 0001 holds; the web keeps its scorecard form for playing today.',
+		routes: { mobile: ["(app)/(tabs)/(home)/suggest-club"] },
+	},
 
 	// Product: help.
 	{
@@ -333,6 +354,41 @@ export const FEATURES = defineFeatures([
 		reason:
 			"The web's public home: it points visitors to the phone app, and the retired round paths (/play, /card, /rounds/new, /progress) redirect to it (APP-235). The phone is the app.",
 		routes: { web: ["index"] },
+	},
+	// Live scoring for competitions (APP-1731). The organiser runs a
+	// competition from the phone; golfers without the app follow and score it
+	// on the web from a code, a QR code or a link.
+	{
+		id: "live-leaderboard",
+		kind: "share-target",
+		status: "exclusive",
+		platforms: ["web"],
+		// A tapped board link opens the phone app when installed (APP-124),
+		// which takes the organiser to `competitions` and hands everyone else
+		// this page in the default browser.
+		reason: `A share target (${ADR}): opened from a code or QR code by golfers and spectators who may not have the app; the organiser sees the same board.`,
+		layout: "large-screen",
+		layoutReason:
+			"The board also runs on a clubhouse screen, where every hole of every player fits in one table.",
+		routes: { web: ["live.index", "live.$code.index"] },
+	},
+	{
+		id: "live-scoring",
+		kind: "share-target",
+		status: "exclusive",
+		platforms: ["web"],
+		reason: `A share target (${ADR}): one player per flight keeps the card in the browser from the competition's code, without an account or the app.`,
+		routes: { web: ["live.$code.score"] },
+	},
+	{
+		id: "competitions",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason: `Organisers create, share (QR code) and manage a competition in the app, like every round feature (${ADR}); the web shows only its public pages.`,
+		// live/[code]: a tapped board link (APP-124) opens the organiser's
+		// manage screen, and the web board in the default browser for everyone else.
+		routes: { mobile: ["(app)/competitions/**", "live/[code]"] },
 	},
 	{
 		id: "problem-report",

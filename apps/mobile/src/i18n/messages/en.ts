@@ -6,13 +6,23 @@
 import { accountEn, authErrorsEn, resetPasswordEn } from "./account";
 import { signInEn, signUpEn, verifyEmailEn } from "./auth";
 import { commonEn, tabsEn } from "./common";
+import { competitionsEn } from "./competitions";
+import { completeEn } from "./complete";
 import { feedbackEn } from "./feedback";
 import { formatsEn } from "./formats";
 import { clubsEn, profileEn, roundsEn, statsEn } from "./history";
 import { leakEn } from "./leak";
+import { outboxEn } from "./outbox";
 import { playEn } from "./play";
 import { handicapTableEn, scorecardEn, scoreEn } from "./score";
-import { coursesEn, homeEn, setupEn, simulatorEn, suggestEn } from "./start";
+import {
+	coursesEn,
+	firstRunEn,
+	homeEn,
+	setupEn,
+	simulatorEn,
+	suggestEn,
+} from "./start";
 import { whatsNewEn } from "./whats-new";
 
 export const en = {
@@ -24,6 +34,7 @@ export const en = {
 	resetPassword: resetPasswordEn,
 	authErrors: authErrorsEn,
 	home: homeEn,
+	firstRun: firstRunEn,
 	courses: coursesEn,
 	setup: setupEn,
 	suggest: suggestEn,
@@ -36,11 +47,14 @@ export const en = {
 	rounds: roundsEn,
 	stats: statsEn,
 	leak: leakEn,
+	outbox: outboxEn,
+	complete: completeEn,
 	profile: profileEn,
 	account: accountEn,
 	clubs: clubsEn,
 	feedback: feedbackEn,
 	whatsNew: whatsNewEn,
+	competitions: competitionsEn,
 };
 
 export type Messages = typeof en;

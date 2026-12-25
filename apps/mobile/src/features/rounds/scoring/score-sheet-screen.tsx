@@ -16,7 +16,8 @@ import {
 	useWindowDimensions,
 	View,
 } from "react-native";
-import { api } from "../../../convex/api";
+import { api, type Id } from "../../../convex/api";
+import { useLiveQuery } from "../../../convex/query-cache";
 import { useSubmit } from "../../../convex/use-submit";
 import { haptics } from "../../../feedback/haptics";
 import { fmt, plural, useI18n } from "../../../i18n";
@@ -39,6 +40,8 @@ import { NoActiveRound } from "../components/no-active-round";
 import { HoleResultBox, StandingBox } from "../formats/game-boxes";
 import { newlyDecided, withHole } from "../formats/game-text";
 import { useGame } from "../formats/use-game";
+import { readRevision } from "../outbox/outbox-model";
+import { useRoundWrites } from "../outbox/use-round-writes";
 import { type ActiveRound, useActiveRound } from "../use-active-round";
 import { FLIGHT_ROW_HEIGHT, FlightRow } from "./flight-row";
 import { OwnerScoreCard } from "./owner-score-card";
@@ -54,36 +57,82 @@ import {
 import { HoleTitle, ScoreSheetHeader } from "./score-sheet-header";
 import { useFinishRound } from "./use-finish-round";
 
+/** The sheet for a hole of the round being played, or, with `roundId`, of
+ *  a finished round the owner corrects (APP-2065). */
 export function ScoreSheetScreen() {
-	const { t } = useI18n();
-	const params = useLocalSearchParams<{ hole?: string }>();
-	const active = useActiveRound();
+	const params = useLocalSearchParams<{ hole?: string; roundId?: string }>();
+	return params.roundId ? (
+		<AmendSheet roundId={params.roundId as Id<"rounds">} hole={params.hole} />
+	) : (
+		<PlaySheet hole={params.hole} />
+	);
+}
 
-	if (active === undefined) {
-		return (
-			<View style={{ flex: 1, padding: spacing.lg }}>
-				<SkeletonList rows={4} />
-			</View>
-		);
-	}
+function PlaySheet({ hole }: { hole: string | undefined }) {
+	const { t } = useI18n();
+	const active = useActiveRound();
+	if (active === undefined) return <SheetSkeleton />;
 	if (active === null) {
 		return <NoActiveRound title={t.score.noRound} closeLabel={t.common.done} />;
 	}
-	const parsed = Number(params.hole);
-	const holeIndex =
-		Number.isInteger(parsed) && parsed >= 0 && parsed < active.holes.length
-			? parsed
-			: active.round.currentHoleIndex;
+	const holeIndex = holeOf(hole, active);
 	// Keyed by hole so a sheet reused for another hole starts fresh.
 	return <ScoreSheet key={holeIndex} active={active} holeIndex={holeIndex} />;
+}
+
+function AmendSheet({
+	roundId,
+	hole,
+}: {
+	roundId: Id<"rounds">;
+	hole: string | undefined;
+}) {
+	const { t } = useI18n();
+	// Live: the sheet seeds a form and decides a write from it.
+	const detail = useLiveQuery(api.rounds.detail, { roundId });
+	if (detail === undefined) return <SheetSkeleton />;
+	// Gone, or not finished: only a finished round is corrected here.
+	if (detail === null || detail.round.status !== "finished") {
+		return (
+			<NoActiveRound title={t.rounds.notFound} closeLabel={t.common.done} />
+		);
+	}
+	const holeIndex = holeOf(hole, detail);
+	return (
+		<ScoreSheet key={holeIndex} active={detail} holeIndex={holeIndex} amend />
+	);
+}
+
+function SheetSkeleton() {
+	return (
+		<View style={{ flex: 1, padding: spacing.lg }}>
+			<SkeletonList rows={4} />
+		</View>
+	);
+}
+
+/** The hole asked for, else the round's current hole. */
+function holeOf(param: string | undefined, round: ActiveRound): number {
+	const parsed = Number(param);
+	return Number.isInteger(parsed) && parsed >= 0 && parsed < round.holes.length
+		? parsed
+		: round.round.currentHoleIndex;
+}
+
+/** One receipt per save, so a retried request is stored once. */
+function amendOperationId(roundId: string, holeIndex: number): string {
+	return `scores:${roundId}:${holeIndex}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 }
 
 function ScoreSheet({
 	active,
 	holeIndex,
+	amend = false,
 }: {
 	active: ActiveRound;
 	holeIndex: number;
+	/** A finished round: save through `rounds.amend`, never advance or finish. */
+	amend?: boolean;
 }) {
 	const { t, locale } = useI18n();
 	const units = useUnits();
@@ -94,7 +143,8 @@ function ScoreSheet({
 	// The text size at which the fixed owner card left the flight no room.
 	const [crampedAt, setCrampedAt] = useState<number | null>(null);
 	const navBarHeight = useHeaderHeight();
-	const saveHole = useMutation(api.rounds.saveHole);
+	const writes = useRoundWrites();
+	const amendRound = useMutation(api.rounds.amend);
 	const { round, holes, scores } = active;
 	const hole = holes[holeIndex];
 	const game = useGame();
@@ -112,7 +162,22 @@ function ScoreSheet({
 	// text size redraws the rows.
 	const [openRows, setOpenRows] = useState<Record<number, boolean>>({});
 	const drafts = sheetDrafts(live, edits);
-	const entered = withHole(scores, holeIndex, drafts);
+	// A correction on a hole the owner never played: the starting par shown is
+	// no result until the owner changes something on their card.
+	const ownerUnplayed =
+		amend &&
+		!teams &&
+		!hasResult(scoreAt(scores, holeIndex, OWNER_INDEX)) &&
+		edits[OWNER_INDEX] === undefined;
+	const entered = withHole(
+		scores,
+		holeIndex,
+		ownerUnplayed
+			? drafts.map((draft, side) =>
+					side === OWNER_INDEX ? { ...draft, strokes: null, nr: false } : draft,
+				)
+			: drafts,
+	);
 	const preview = game(round, holes, entered);
 	const finish = useFinishRound();
 	const submit = useSubmit();
@@ -127,7 +192,7 @@ function ScoreSheet({
 	const entersOwn =
 		drafts[OWNER_INDEX].nr || drafts[OWNER_INDEX].strokes !== null;
 	const advanceTo =
-		firstEntry && entersOwn && holeIndex === round.currentHoleIndex
+		!amend && firstEntry && entersOwn && holeIndex === round.currentHoleIndex
 			? next
 			: null;
 
@@ -141,11 +206,25 @@ function ScoreSheet({
 				!scoreAt(scores, holeIndex, side),
 		);
 
-	const update = (playerIndex: number, patch: ScoreDraftPatch) =>
+	const rowAt = (playerIndex: number) =>
+		scores.find(
+			(row) => row.holeIndex === holeIndex && row.playerIndex === playerIndex,
+		);
+	// The revision each edited row was read at when its edit began: a newer
+	// score arriving while the sheet is open must not be overwritten by this
+	// draft; the server keeps it and the golfer is told (APP-1244).
+	const [readAt, setReadAt] = useState<Record<number, number>>({});
+	const update = (playerIndex: number, patch: ScoreDraftPatch) => {
+		setReadAt((all) =>
+			playerIndex in all
+				? all
+				: { ...all, [playerIndex]: readRevision(rowAt(playerIndex)) },
+		);
 		setEdits((all) => ({
 			...all,
 			[playerIndex]: { ...all[playerIndex], ...patch },
 		}));
+	};
 
 	// Playing out a decided match is the players' choice.
 	const askToPlayOut = (winner: string, left: number) =>
@@ -167,17 +246,24 @@ function ScoreSheet({
 	// trip, and the round never advances without its scores.
 	const onSave = async () => {
 		if (empty) return;
+		if (amend) return onAmend();
 		if (finish.error) return router.back();
 		await submit.run(
 			() =>
-				saveHole({
-					roundId: round._id,
+				writes.saveHole(round, {
 					holeIndex,
+					// Each score with the revision it was read at: a write that
+					// waited in the outbox stores only over that (APP-1244).
 					scores: sheetUpdates(live, edits, scores, {
 						holeIndex,
 						par: hole.par,
 						teams,
-					}),
+					}).map((update) => ({
+						...update,
+						revision:
+							readAt[update.playerIndex] ??
+							readRevision(rowAt(update.playerIndex)),
+					})),
 					...(advanceTo === null ? {} : { advanceTo }),
 				}),
 			{
@@ -194,6 +280,36 @@ function ScoreSheet({
 					} else {
 						router.back();
 					}
+				},
+			},
+		);
+	};
+
+	// A finished round: the changed sides in one correction. The owner's
+	// starting par on a hole they never played counts only once they changed
+	// something on their card (putts, a bunker), as it does in play; it stays
+	// marked, so a result another device stored meanwhile is kept.
+	const onAmend = async () => {
+		const changes = sheetUpdates(live, edits, scores, {
+			holeIndex,
+			par: hole.par,
+			teams,
+		}).flatMap((update) =>
+			update.startingPar && ownerUnplayed ? [] : [{ holeIndex, ...update }],
+		);
+		if (changes.length === 0) return router.back();
+		await submit.run(
+			() =>
+				amendRound({
+					operationId: amendOperationId(round._id, holeIndex),
+					roundId: round._id,
+					scores: changes,
+				}),
+			{
+				errorFallback: t.score.saveError,
+				onSuccess: () => {
+					haptics.saveConfirmed();
+					router.back();
 				},
 			},
 		);
@@ -250,6 +366,9 @@ function ScoreSheet({
 
 	const top = (
 		<>
+			{writes.queueing && !amend ? (
+				<AppText variant="footnote">{t.outbox.sheetHint}</AppText>
+			) : null}
 			{error ? (
 				<AppText selectable accessibilityRole="alert" style={styles.error}>
 					{error}

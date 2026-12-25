@@ -2,7 +2,14 @@
 import { SymbolView } from "expo-symbols";
 import { Children, Fragment } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { metrics, radius, spacing, useFontScale, useTokens } from "../theme";
+import {
+	metrics,
+	radius,
+	SECTION_FOOTER_INK,
+	spacing,
+	useFontScale,
+	useTokens,
+} from "../theme";
 import {
 	type InsetListProps,
 	type InsetRowProps,
@@ -40,7 +47,10 @@ export function InsetList({ header, footer, children }: InsetListProps) {
 				))}
 			</View>
 			{footer ? (
-				<AppText variant="footnote" style={styles.footer}>
+				<AppText
+					variant="footnote"
+					style={[styles.footer, { color: tokens[SECTION_FOOTER_INK] }]}
+				>
 					{footer}
 				</AppText>
 			) : null}

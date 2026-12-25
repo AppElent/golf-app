@@ -20,6 +20,22 @@ export const roundsEn = {
 	fairways: "Fairways",
 	greens: "Greens",
 	inProgress: "In progress",
+	/** The badge of an open round on Rounds and Home (APP-2061). */
+	openBadge: "In progress · {n}/{total}",
+	openBadgeSpoken: "In progress, {n} of {total} holes scored",
+	openRoundHint: "Opens your round",
+	/** The open-round card of a round whose finish waits to sync (APP-2152). */
+	openWaitingHint: "Opens its scorecard",
+	notCounting:
+		"Doesn't count toward your handicap: fewer than 9 holes were played.",
+	notes: "Notes",
+	notesPlaceholder: "Wind, a new club, how it went",
+	notesCount: "{n} of {max}",
+	notesError: "Notes not saved. Check your connection.",
+	/** Round detail, a finished round whose scores were fixed (APP-2065). */
+	amendedOn: "Changed on {date}",
+	editScores: "Fix scores",
+	editHint: "Tap a hole to fix its scores.",
 	net: "Net",
 	teamScore: "Team score",
 	/** Under the score when some holes have none. */
@@ -82,6 +98,19 @@ export const roundsNl: typeof roundsEn = {
 	fairways: "Fairways",
 	greens: "Greens",
 	inProgress: "Bezig",
+	openBadge: "Bezig · {n}/{total}",
+	openBadgeSpoken: "Bezig, {n} van {total} holes gescoord",
+	openRoundHint: "Opent je ronde",
+	openWaitingHint: "Opent de scorekaart",
+	notCounting:
+		"Telt niet mee voor je handicap: er zijn minder dan 9 holes gespeeld.",
+	notes: "Notities",
+	notesPlaceholder: "Wind, een nieuwe club, hoe het ging",
+	notesCount: "{n} van {max}",
+	notesError: "Notities niet opgeslagen. Controleer je verbinding.",
+	amendedOn: "Gewijzigd op {date}",
+	editScores: "Scores wijzigen",
+	editHint: "Tik op een hole om de scores te wijzigen.",
 	net: "Netto",
 	teamScore: "Teamscore",
 	partial: "Over {n} van {m} holes",
@@ -358,7 +387,10 @@ export const profileEn = {
 	golf: "Golf",
 	handicap: "Handicap index",
 	handicapUnset: "Not set",
-	handicapInvalid: "Enter an index between -10 and 54.",
+	handicapInvalid: "Enter an index from +10 to 54.",
+	handicapRegular: "Regular",
+	handicapPlus: "+ Plus",
+	handicapPlusOn: "Plus handicap",
 	units: "Distances",
 	meters: "Meters",
 	yards: "Yards",
@@ -372,6 +404,12 @@ export const profileEn = {
 	appearanceLight: "Light",
 	appearanceDark: "Dark",
 	language: "Language",
+	roundReminder: "Open round reminder",
+	roundReminderHint:
+		"One notification four hours after your last hole when a round is still open. Tap it to finish the round.",
+	roundReminderDenied:
+		"Allow notifications for Fairway in Settings to get this reminder.",
+	openSettings: "Settings",
 	locationLocked: "GPS while locked",
 	locationLockedHint:
 		"Keeps your position up to date during a round when the phone is locked. While you are on the hole, the Lock Screen and your Apple Watch show the hole and the distances to the green. Needs location access set to Always.",
@@ -387,7 +425,6 @@ export const profileEn = {
 		"Problem reports aren't available in this build yet. Please tell us at the club or by email.",
 	handicapHint:
 		"Your official WHS index, used for playing handicaps and Stableford points.",
-	handicapPlaceholder: "18.4",
 	account: "Account",
 	signOut: "Sign out",
 	exportData: "Export my data",
@@ -441,7 +478,10 @@ export const profileNl: typeof profileEn = {
 	golf: "Golf",
 	handicap: "Handicap",
 	handicapUnset: "Niet ingesteld",
-	handicapInvalid: "Vul een handicap in tussen -10 en 54.",
+	handicapInvalid: "Vul een handicap in tussen +10 en 54.",
+	handicapRegular: "Gewoon",
+	handicapPlus: "+ Plus",
+	handicapPlusOn: "Plushandicap",
 	units: "Afstanden",
 	meters: "Meters",
 	yards: "Yards",
@@ -455,6 +495,12 @@ export const profileNl: typeof profileEn = {
 	appearanceLight: "Licht",
 	appearanceDark: "Donker",
 	language: "Taal",
+	roundReminder: "Herinnering open ronde",
+	roundReminderHint:
+		"Eén melding vier uur na je laatste hole als een ronde nog openstaat. Tik erop om de ronde af te ronden.",
+	roundReminderDenied:
+		"Sta meldingen voor Fairway toe in Instellingen om deze herinnering te krijgen.",
+	openSettings: "Instellingen",
 	locationLocked: "GPS bij vergrendeld scherm",
 	locationLockedHint:
 		"Houdt je positie bij tijdens een ronde als je telefoon vergrendeld is. Zolang je op de hole bent, tonen het toegangsscherm en je Apple Watch de hole en de afstanden tot de green. Vereist locatietoegang 'Altijd'.",
@@ -471,7 +517,6 @@ export const profileNl: typeof profileEn = {
 		"Problemen melden kan nog niet in deze versie. Laat het ons weten via de club of per e-mail.",
 	handicapHint:
 		"Je officiële WHS-handicap, gebruikt voor speelhandicaps en Stablefordpunten.",
-	handicapPlaceholder: "18,4",
 	account: "Account",
 	signOut: "Uitloggen",
 	exportData: "Mijn gegevens exporteren",

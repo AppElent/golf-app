@@ -27,8 +27,20 @@ export const PREFERENCE_KEYS = {
 	alwaysLocationAsked: "fairway:always-location-asked",
 	/** How much the target ring on Play magnifies the map. */
 	ringZoom: "fairway:ring-zoom",
+	/** "off" when Play's menu turned plays-like distances off (APP-237). */
+	playsLike: "fairway:plays-like",
 	/** The release "What's new" last showed after an update (`seenReleaseKey`). */
 	whatsNewSeen: "fairway:whats-new-seen",
+	/** "off" when Profile turned the open-round reminder off (APP-2062). */
+	roundReminder: "fairway:round-reminder",
+	/** Play asked once for the notification permission behind that reminder. */
+	roundReminderAsked: "fairway:round-reminder-asked",
+	/** The open round's last score change and last resume, as JSON. */
+	roundReminderMarks: "fairway:round-reminder-marks",
+	/** This phone finished or skipped the first run (APP-1247). */
+	firstRunSeen: "fairway:first-run-seen",
+	/** "on" while the simulator records GPS traces for shot detection (APP-2070). */
+	traceRecording: "fairway:trace-recording",
 } as const;
 
 type PreferenceKey = (typeof PREFERENCE_KEYS)[keyof typeof PREFERENCE_KEYS];

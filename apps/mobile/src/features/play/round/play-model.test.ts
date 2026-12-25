@@ -8,10 +8,12 @@ import {
 	lockScreenHole,
 	nextTeeAction,
 	nextTeeHole,
+	pillScore,
 	playerPosition,
 	playStatus,
 	scoreSoFar,
 	walkedPast,
+	windDisplay,
 } from "./play-model";
 
 const tee = { lat: 52, lng: 5.9 };
@@ -44,11 +46,13 @@ describe("play model", () => {
 		expect(aimLegs(tee, at(148), at(300), bag, "m")).toEqual({
 			toTarget: "148",
 			club: "7i",
+			playsLike: null,
 			toGreen: "152",
 		});
 		expect(aimLegs(tee, at(148), at(300), [], "yd")).toEqual({
 			toTarget: "162",
 			club: null,
+			playsLike: null,
 			toGreen: "166",
 		});
 	});
@@ -57,6 +61,49 @@ describe("play model", () => {
 		const at = (meters: number) => ({ lat: 52 + meters / 111_195, lng: 5.9 });
 		expect(aimLegs(tee, at(141), at(150), bag, "m").toGreen).toBeNull();
 		expect(aimLegs(tee, at(138), at(150), bag, "m").toGreen).toBe("12");
+	});
+
+	it("says what leg 1 plays like and picks the club for it (APP-237)", () => {
+		const at = (meters: number) => ({ lat: 52 + meters / 111_195, lng: 5.9 });
+		// 185 m into a 10 m/s headwind plays like 185 × 1.22 ≈ 226: a driver.
+		const windy = aimLegs(tee, at(185), at(300), bag, "m", {
+			samples: null,
+			wind: { speedMs: 10, fromDegrees: 0 },
+		});
+		expect(windy.toTarget).toBe("185");
+		expect(windy.playsLike).toBe("226");
+		expect(windy.club).toBe("Driver");
+		// 8 m uphill.
+		const uphill = aimLegs(tee, at(150), at(300), bag, "m", {
+			samples: [
+				{ ...tee, meters: 2 },
+				{ ...at(150), meters: 10 },
+			],
+			wind: null,
+		});
+		expect(uphill.playsLike).toBe("158");
+	});
+
+	it("leaves plays-like out when it differs by less than 2 m", () => {
+		const at = (meters: number) => ({ lat: 52 + meters / 111_195, lng: 5.9 });
+		const calm = aimLegs(tee, at(150), at(300), bag, "m", {
+			samples: null,
+			wind: { speedMs: 0.3, fromDegrees: 0 },
+		});
+		expect(calm.playsLike).toBeNull();
+		expect(calm.club).toBe("7i");
+	});
+
+	it("lets the club follow plays-like even below the label's 2 m", () => {
+		const at = (meters: number) => ({ lat: 52 + meters / 111_195, lng: 5.9 });
+		expect(aimLegs(tee, at(189), at(300), bag, "m").club).toBe("7i");
+		// 189 m into 0.4 m/s plays like ~190.7: past the 7i/Driver midpoint.
+		const breeze = aimLegs(tee, at(189), at(300), bag, "m", {
+			samples: null,
+			wind: { speedMs: 0.4, fromDegrees: 0 },
+		});
+		expect(breeze.playsLike).toBeNull();
+		expect(breeze.club).toBe("Driver");
 	});
 });
 
@@ -234,7 +281,8 @@ describe("lockScreenHole", () => {
 		par: "Par 4",
 		score: "+2",
 		units: "yd" as const,
-		labels: { front: "F", center: "C", back: "B" },
+		labels: { front: "F", center: "C", back: "B", playsLike: "speelt {d}" },
+		conditions: { samples: null, wind: null },
 		url: "fairway://play",
 	};
 
@@ -253,6 +301,24 @@ describe("lockScreenHole", () => {
 		});
 		expect(hole.format(150)).toBe("164");
 		expect(hole.url).toBe("fairway://play");
+	});
+	it("uses the aim distance in yards from the 2 m threshold, before rounding", () => {
+		const { tee, green } = anchors;
+		for (const rise of [1.99, 2, 8]) {
+			const conditions = {
+				samples: [
+					{ ...tee, meters: 0 },
+					{ ...green, meters: rise },
+				],
+				wind: { speedMs: 0, fromDegrees: 0 },
+			};
+			const hole = lockScreenHole({ ...input, conditions });
+			const aim = aimLegs(tee, green, green, [], "yd", conditions);
+			expect(hole.playsLike?.(tee)).toBe(
+				rise < 2 ? undefined : `speelt ${aim.playsLike}`,
+			);
+			expect(hole.playsLike?.(green)).toBeUndefined();
+		}
 	});
 	it("accepts only fixes on the hole", () => {
 		const hole = lockScreenHole(input);
@@ -370,5 +436,54 @@ describe("nextTeeHole", () => {
 		expect(nextTeeHole(18, entered([0, 2, 3]), 17, 2)).toBe(0);
 		expect(nextTeeHole(18, entered([0, 2, 3]), 1, 2)).toBeNull();
 		expect(nextTeeHole(18, [], 2, 2)).toBe(3);
+	});
+});
+
+describe("pillScore (APP-2061)", () => {
+	it("scores an unscored hole and edits a scored one with its strokes", () => {
+		const scores = [
+			{ holeIndex: 0, playerIndex: 0, strokes: 5 },
+			{ holeIndex: 1, playerIndex: 0, nr: true },
+			{ holeIndex: 2, playerIndex: 1, strokes: 4 },
+			{ holeIndex: 3, playerIndex: 0, putts: 2 },
+		];
+		expect(pillScore(scores, 0)).toEqual({ kind: "edit", strokes: 5 });
+		expect(pillScore(scores, 1)).toEqual({ kind: "edit", strokes: null });
+		// Another player's score or putts alone leave the hole to score.
+		expect(pillScore(scores, 2)).toEqual({ kind: "score" });
+		expect(pillScore(scores, 3)).toEqual({ kind: "score" });
+	});
+});
+
+describe("windDisplay", () => {
+	it("is calm below half a metre per second", () => {
+		expect(windDisplay({ speedMs: 0.4, fromDegrees: 0 }, 0, "m")).toBeNull();
+		expect(windDisplay(null, 0, "m")).toBeNull();
+	});
+
+	it("shows km/h with metres and mph with yards", () => {
+		const wind = { speedMs: 5, fromDegrees: 0 };
+		expect(windDisplay(wind, 0, "m")?.speed).toBe(18);
+		expect(windDisplay(wind, 0, "yd")?.speed).toBe(11);
+	});
+
+	it("turns the arrow to where the wind blows, the line of play up", () => {
+		// Playing north into a north wind: the arrow points down at the player.
+		expect(windDisplay({ speedMs: 5, fromDegrees: 0 }, 0, "m")).toMatchObject({
+			rotateDegrees: 180,
+			relation: "head",
+		});
+		// Playing east with a west wind: behind you, the arrow points up.
+		expect(
+			windDisplay({ speedMs: 5, fromDegrees: 270 }, 90, "m"),
+		).toMatchObject({ rotateDegrees: 0, relation: "tail" });
+		// Playing north with an east wind: from the right, blowing to the left.
+		expect(windDisplay({ speedMs: 5, fromDegrees: 90 }, 0, "m")).toMatchObject({
+			rotateDegrees: 270,
+			relation: "right",
+		});
+		expect(
+			windDisplay({ speedMs: 5, fromDegrees: 270 }, 0, "m")?.relation,
+		).toBe("left");
 	});
 });

@@ -6,6 +6,7 @@ import {
 	differentialTrend,
 	expectedNineHoleDifferential,
 	formatHandicapIndex,
+	noDifferentialReason,
 	parseHandicapIndex,
 	playingHandicap,
 	playingHandicapPreview,
@@ -148,6 +149,90 @@ describe("roundDifferential", () => {
 		expect(
 			roundDifferential({ ...base, holes: nine, strokes: nine.map(() => 5) }),
 		).toBeNull();
+	});
+});
+
+describe("roundDifferential for a round finished early (WHS 2024)", () => {
+	const nine = Array.from({ length: 9 }, (_, i) => ({
+		par: 4,
+		strokeIndex: i * 2 + 1,
+	}));
+	const holes = [...nine, ...nine];
+	const tee = { courseRating: 72, slopeRating: 113 };
+	const base = {
+		holes,
+		strokes: holes.map(() => 5),
+		playingHandicap: 18,
+		handicapIndex: 14,
+		tee,
+	};
+	const first = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+	it("14 of 18: holes played on a prorated rating plus 4 expected holes", () => {
+		// 70 on 72 × 14/18 = 56 → 14.0; expected 8.5 × 4/9 = 3.78 → 17.8.
+		expect(roundDifferential({ ...base, played: first(14) })).toBe(17.8);
+	});
+
+	it("12 of 18 in any order: only which holes and how many matter", () => {
+		const played = [0, 2, 4, 6, 8, 9, 11, 12, 13, 15, 16, 17];
+		// 60 on 48 → 12.0; expected 8.5 × 6/9 = 5.67 → 17.7.
+		expect(roundDifferential({ ...base, played })).toBe(17.7);
+		expect(roundDifferential({ ...base, played: first(12) })).toBe(17.7);
+	});
+
+	it("caps each played hole at net double bogey", () => {
+		const strokes = holes.map((_, i) => (i === 0 ? 12 : 5));
+		// Hole 1 counts 7 (par 4 + 2 + 1 stroke): 72 on 56 → 16.0 + 3.78.
+		expect(roundDifferential({ ...base, strokes, played: first(14) })).toBe(
+			19.8,
+		);
+	});
+
+	it("9 of 18 is the 9-hole rule", () => {
+		expect(roundDifferential({ ...base, played: first(9) })).toBe(17.5);
+	});
+
+	it("is null under 9 holes, without an index, or with a played hole unscored", () => {
+		expect(roundDifferential({ ...base, played: first(8) })).toBeNull();
+		expect(
+			roundDifferential({
+				...base,
+				handicapIndex: undefined,
+				played: first(14),
+			}),
+		).toBeNull();
+		const strokes = holes.map((_, i) => (i === 3 ? null : 5));
+		expect(
+			roundDifferential({ ...base, strokes, played: first(14) }),
+		).toBeNull();
+		// Unplayed holes may be blank.
+		expect(
+			roundDifferential({
+				...base,
+				strokes: holes.map((_, i) => (i < 14 ? 5 : null)),
+				played: first(14),
+			}),
+		).toBe(17.8);
+	});
+
+	it("a 9-hole round must be played whole", () => {
+		expect(
+			roundDifferential({
+				...base,
+				holes: nine,
+				strokes: nine.map(() => 5),
+				playingHandicap: 7,
+				played: first(8),
+			}),
+		).toBeNull();
+	});
+
+	it("says a round under 9 holes is too short to count", () => {
+		expect(noDifferentialReason(18, 8)).toBe("tooFewHoles");
+		expect(noDifferentialReason(9, 8)).toBe("tooFewHoles");
+		expect(noDifferentialReason(18, 9)).toBeNull();
+		expect(noDifferentialReason(9, 9)).toBeNull();
+		expect(noDifferentialReason(6, 3)).toBeNull();
 	});
 });
 

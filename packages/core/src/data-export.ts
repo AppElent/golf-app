@@ -75,6 +75,99 @@ export async function collectExport(
 	};
 }
 
+/** A `suggestionPhotos` row as the export serves it (APP-2064). */
+interface ExportedPhoto {
+	download?: unknown;
+	photo?: string;
+}
+
+/**
+ * Put every suggestion photo the export lists into the file, as a data URL
+ * in its row's `photo`, so one file holds everything. `fetchPhoto` reads the
+ * row's owner-only `download` path (`GET /suggestions/photo/<id>` with the
+ * user's token). A photo the maintainers handled in between is gone: its row
+ * is kept without `photo`.
+ */
+export async function attachSuggestionPhotos(
+	data: DataExport,
+	fetchPhoto: (
+		path: string,
+	) => Promise<{ contentType: string; bytes: Uint8Array } | null>,
+): Promise<DataExport> {
+	const rows = (data.tables.suggestionPhotos ?? []) as ExportedPhoto[];
+	for (const row of rows) {
+		if (typeof row.download !== "string") continue;
+		const file = await fetchPhoto(row.download);
+		if (file)
+			row.photo = `data:${file.contentType};base64,${toBase64(file.bytes)}`;
+	}
+	return data;
+}
+
+/** The slice of `fetch` the photo reader uses; core has no DOM types. */
+export type PhotoFetch = (
+	url: string,
+	init: { headers: Record<string, string> },
+) => Promise<{
+	ok: boolean;
+	status: number;
+	headers: { get(name: string): string | null };
+	arrayBuffer(): Promise<ArrayBuffer>;
+}>;
+
+/**
+ * `attachSuggestionPhotos`' reader for a Convex deployment: GETs the path on
+ * its HTTP actions host with the user's Convex token. A missing photo (404)
+ * is null; any other failure throws, so the export fails instead of
+ * silently leaving a photo out.
+ */
+export function suggestionPhotoFetcher(
+	siteUrl: string,
+	getToken: () => Promise<string | null>,
+	fetchImpl: PhotoFetch,
+) {
+	return async (path: string) => {
+		const token = await getToken();
+		if (!token) throw new Error("Not signed in.");
+		const response = await fetchImpl(`${siteUrl}${path}`, {
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		if (response.status === 404) return null;
+		if (!response.ok)
+			throw new Error(`Photo download failed: ${response.status}`);
+		return {
+			contentType: response.headers.get("Content-Type") ?? "image/jpeg",
+			bytes: new Uint8Array(await response.arrayBuffer()),
+		};
+	};
+}
+
+const BASE64 =
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/** Standard base64, without relying on `btoa` or `Buffer` (web and Hermes). */
+export function toBase64(bytes: Uint8Array): string {
+	let out = "";
+	let i = 0;
+	for (; i + 2 < bytes.length; i += 3) {
+		const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+		out +=
+			BASE64[(n >> 18) & 63] +
+			BASE64[(n >> 12) & 63] +
+			BASE64[(n >> 6) & 63] +
+			BASE64[n & 63];
+	}
+	const rest = bytes.length - i;
+	if (rest === 1) {
+		const n = bytes[i] << 16;
+		out += `${BASE64[(n >> 18) & 63]}${BASE64[(n >> 12) & 63]}==`;
+	} else if (rest === 2) {
+		const n = (bytes[i] << 16) | (bytes[i + 1] << 8);
+		out += `${BASE64[(n >> 18) & 63]}${BASE64[(n >> 12) & 63]}${BASE64[(n >> 6) & 63]}=`;
+	}
+	return out;
+}
+
 /** Indented, so the file is readable as is. */
 export function serializeExport(data: DataExport): string {
 	return JSON.stringify(data, null, 2);

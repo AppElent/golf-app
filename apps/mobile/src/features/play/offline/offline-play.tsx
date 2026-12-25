@@ -29,6 +29,7 @@ export function OfflinePlay({
 					key={round.active.round._id}
 					active={round.active}
 					detail={round.detail}
+					notes={round.notes}
 					bag={effectiveBag(round.clubs)}
 					units={round.units}
 					offline
@@ -39,7 +40,7 @@ export function OfflinePlay({
 }
 
 /** A copy that throws while drawing is a missing copy, never a crash. */
-class OfflineCopyBoundary extends Component<
+export class OfflineCopyBoundary extends Component<
 	{ fallback: ReactNode; children: ReactNode },
 	{ failed: boolean }
 > {

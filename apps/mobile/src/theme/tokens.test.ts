@@ -3,6 +3,7 @@ import {
 	course,
 	darkColors,
 	lightColors,
+	SECTION_FOOTER_INK,
 	SECTION_HEADER_INK,
 	type Tokens,
 } from "./tokens";
@@ -120,5 +121,21 @@ describe("contrast", () => {
 		expect(contrast("#14593a", "#f3f4ef")).toBeCloseTo(7.54, 2);
 		expect(contrast("#14593a", "#ffffff")).toBeCloseTo(8.33, 2);
 		expect(contrast("#14593a", "#e7ebe3")).toBeCloseTo(6.9, 2);
+	});
+});
+
+describe("section footer ink", () => {
+	it("is the themed muted text, not a system colour", () => {
+		expect(SECTION_FOOTER_INK).toBe("textMuted");
+	});
+
+	it.each(schemes)("reaches 4.5:1 on bg in %s", (_, colors) => {
+		expect(
+			contrast(colors[SECTION_FOOTER_INK], colors.bg),
+		).toBeGreaterThanOrEqual(4.5);
+	});
+
+	it.each(schemes)("stays secondary to row text in %s", (_, colors) => {
+		expect(colors[SECTION_FOOTER_INK]).not.toBe(colors.text);
 	});
 });

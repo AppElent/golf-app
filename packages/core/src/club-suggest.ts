@@ -76,3 +76,42 @@ export function effectiveBag<C extends Club>(
 		(a, b) => b.carryMeters - a.carryMeters,
 	);
 }
+
+/** The bag sizes the first run offers (APP-1247, `designs/home/home_final.md`). */
+export const BAG_PRESET_SIZES = [7, 13, 14] as const;
+export type BagPresetSize = (typeof BAG_PRESET_SIZES)[number];
+
+const FULL_SET: ReadonlyArray<Club> = [
+	{ name: "Driver", carryMeters: 230 },
+	{ name: "3w", carryMeters: 210 },
+	{ name: "5w", carryMeters: 195 },
+	{ name: "4h", carryMeters: 185 },
+	{ name: "4i", carryMeters: 180 },
+	{ name: "5i", carryMeters: 170 },
+	{ name: "6i", carryMeters: 160 },
+	{ name: "7i", carryMeters: 150 },
+	{ name: "8i", carryMeters: 140 },
+	{ name: "9i", carryMeters: 130 },
+	{ name: "PW", carryMeters: 120 },
+	{ name: "GW", carryMeters: 105 },
+	{ name: "SW", carryMeters: 90 },
+	{ name: "LW", carryMeters: 75 },
+];
+
+/**
+ * A starter bag of this many clubs, longest first. Only clubs with a carry:
+ * a putter has no distance, so it is never in a preset.
+ */
+export function bagPreset(size: BagPresetSize): Club[] {
+	if (size === 14) return [...FULL_SET];
+	if (size === 13) return FULL_SET.filter((c) => c.name !== "4i");
+	return [
+		{ name: "Driver", carryMeters: 230 },
+		{ name: "5w", carryMeters: 195 },
+		{ name: "5h", carryMeters: 180 },
+		{ name: "7i", carryMeters: 150 },
+		{ name: "9i", carryMeters: 130 },
+		{ name: "PW", carryMeters: 120 },
+		{ name: "SW", carryMeters: 90 },
+	];
+}

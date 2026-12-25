@@ -1,4 +1,5 @@
 import { useAuth, useUser } from "@clerk/expo";
+import { suggestionPhotoFetcher } from "@fairway/core/data-export";
 import type { Units } from "@fairway/core/format";
 import { legalPageUrl } from "@fairway/core/legal";
 import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
@@ -11,6 +12,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, Switch } from "react-native";
 import { api } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
+import { CONVEX_SITE_URL, useConvexToken } from "../../../convex/http-actions";
 import { clearLastKnown } from "../../../convex/last-known";
 import { useQuery } from "../../../convex/query-cache";
 import { fmt, type Locale, plural, useI18n } from "../../../i18n";
@@ -28,6 +30,10 @@ import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { InsetSection } from "../../../ui/inset-section";
 import { useToast } from "../../../ui/toast";
 import { useLockedGps } from "../../location/background/use-locked-gps";
+import { forgetTraces } from "../../location/trace/trace-recorder";
+import { useConfirmUnsynced } from "../../rounds/outbox/use-confirm-unsynced";
+import { forgetRoundReminder } from "../../rounds/reminder/round-reminder";
+import { useRoundReminderSwitch } from "../../rounds/reminder/use-round-reminder-switch";
 import { clearWatchRound } from "../../watch/round/clear-watch-round";
 import { displayName } from "../account/account-model";
 import { AccountPortalRow } from "../account/account-portal-row";
@@ -47,6 +53,7 @@ export function ProfileScreen() {
 	const toast = useToast();
 	const { preference, setPreference } = useAppearance();
 	const { signOut } = useAuth();
+	const confirmUnsynced = useConfirmUnsynced();
 	const { user } = useUser();
 	const settings = useQuery(api.settings.get);
 	const units = useUnits();
@@ -54,8 +61,10 @@ export function ProfileScreen() {
 	const clubs = useQuery(api.clubs.list, { exact: true });
 	const updateSettings = useMutation(api.settings.update);
 	const convex = useConvex();
+	const getConvexToken = useConvexToken();
 	const [exporting, setExporting] = useState(false);
 	const lockedGps = useLockedGps();
+	const reminders = useRoundReminderSwitch();
 
 	const homeCourse =
 		settings?.homeCourseId && courses
@@ -73,8 +82,9 @@ export function ProfileScreen() {
 	async function onExportData() {
 		setExporting(true);
 		try {
-			await shareDataExport((step) =>
-				convex.query(api.account.exportPage, { step }),
+			await shareDataExport(
+				(step) => convex.query(api.account.exportPage, { step }),
+				suggestionPhotoFetcher(CONVEX_SITE_URL, getConvexToken, fetch),
 			);
 		} catch (e) {
 			toast.error(convexErrorMessage(e, t.profile.exportError));
@@ -117,6 +127,12 @@ export function ProfileScreen() {
 					}
 					chevron
 					onPress={() => router.push("/profile/clubs")}
+				/>
+				<InsetRow
+					leading={{ symbol: "trophy" }}
+					title={t.competitions.profileRow}
+					chevron
+					onPress={() => router.push("/competitions")}
 				/>
 				<InsetRow
 					leading={{ symbol: "location.viewfinder" }}
@@ -170,6 +186,20 @@ export function ProfileScreen() {
 					onChange={setLocale}
 				/>
 			</InsetSection>
+
+			<InsetList footer={t.profile.roundReminderHint}>
+				<InsetRow
+					leading={{ symbol: "bell" }}
+					title={t.profile.roundReminder}
+					trailing={
+						<Switch
+							value={reminders.on}
+							onValueChange={reminders.setOn}
+							accessibilityLabel={t.profile.roundReminder}
+						/>
+					}
+				/>
+			</InsetList>
 
 			<InsetList footer={t.profile.locationLockedHint}>
 				<InsetRow
@@ -266,13 +296,18 @@ export function ProfileScreen() {
 				<InsetRow
 					title={t.profile.signOut}
 					destructive
-					onPress={() => {
+					onPress={async () => {
+						// Scores still waiting to sync are only on this phone.
+						const discard = await confirmUnsynced();
+						if (!discard) return;
 						// Confirmed sign-out: delete the saved round copy and the
 						// account marker (convex-query-caching, offline copy), and
 						// the watch forgets the round.
 						clearLastKnown();
 						clearWatchRound();
-						void signOut();
+						forgetRoundReminder();
+						forgetTraces();
+						signOut().then(discard, () => toast.error(t.outbox.signOutFailed));
 					}}
 				/>
 				<InsetRow

@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing sign-in, the web app shell, or who may read or write a user's data in Convex.
-version: 1.6.2
+version: 1.7.0
 status: current
 ---
 
@@ -56,8 +56,29 @@ signing in with Clerk.
   apps and a changed subject (`accountChanged`), has no blocker, and keeps the
   login.
 - **Public pages:** the paths in `PUBLIC_PATHS` (`src/components/public-paths.ts`),
-  today only `/` ("Open the Fairway app"), render without `AuthGate` and
-  without the tab bar, so anyone can open them. They read no user data.
+  `/` ("Open the Fairway app"), and every page under `PUBLIC_SECTIONS`, `/live`
+  (live scoring, APP-1731), render without `AuthGate` and without the tab bar,
+  so anyone can open them. `/` reads no user data; `/live` reads only the
+  competition shared below.
+- **Shared competitions (APP-1731):** a competition belongs to its organiser
+  (`competitions.ownerId`); its flights are its children
+  (`competitionFlights`). Anyone with the 6-character code reads the
+  competition and its flights through `competitions.live`: names, handicap
+  indexes, tees and hole results, never `ownerId` or a flight's `key`. A wrong
+  code and a deleted competition answer the same. While sign-up is open, anyone
+  with the code registers a flight (`register`) and receives its 128-bit key;
+  the key, or the organiser, is the only way to write that card (`saveHole`,
+  `correctHole`), until the organiser finishes the competition. The key reaches
+  another device only in a link's fragment (`#key=`), never a path, query or
+  server log, and the browser keeps it in localStorage. Every organiser
+  function goes through `getUserId` or `getOptionalUserId` and answers
+  `notFound` for someone else's competition; connected apps may read the
+  organiser's list but write nothing, and cannot read a flight key
+  (`flightKey` is a mutation). `mineByCode` gives the organiser their own
+  competition's id for a code and anyone else `null`, so a tapped board link
+  opens the manage screen only for the organiser (APP-124). Account deletion
+  purges the competitions and their flights; the export carries them without
+  flight keys.
 - **Privacy and support:** the shared policy and support page live on
   appelent.nl (APP-630). `/privacy` and `/support` answer a 301 there from the
   Worker (`src/server.ts`, `src/lib/legal-redirect.ts`), in the visitor's
@@ -92,9 +113,15 @@ signing in with Clerk.
   only writes are logging a past round (`rounds.logPast`) and correcting a
   round's scores or notes (`rounds.amend`), each with `fairway:write` and at
   most once per idempotency key (`mcpReceipts`); every other mutation,
-  account deletion included, refuses it.
+  account deletion included, refuses it. A connected app corrects only the
+  golfer's own card; the app's own session may also fix the other players'
+  scores on a round the golfer owns (APP-2065), which stamps `amendedAt` on a
+  finished round.
+  Course hole notes are private to the authenticated golfer across tees and rounds.
+  The course must be visible to them. Export and account deletion include these notes.
   Round notes and receipts are the golfer's: account deletion and the Clerk
-  webhook purge both, the export carries the notes but not the receipts.
+  webhook purge both, the export carries the notes and `amendedAt` but not
+  the receipts.
 - **Admin-only functions:** seeds and the course catalog sync are internal
   functions, callable only with an admin key. Catalog courses are read-only to
   users ([course catalog](../runbooks/course-catalog.md#users)).
@@ -106,7 +133,8 @@ signing in with Clerk.
 
 ## Out of scope
 
-- Shared or group data: every row belongs to one user.
+- Shared or group data, except a competition's public half above: every row
+  belongs to one user.
 
 ## Acceptance
 

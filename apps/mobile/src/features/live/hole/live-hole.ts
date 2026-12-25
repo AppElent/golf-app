@@ -22,7 +22,9 @@ function holeActivity() {
 export type LiveHole = {
 	anchors: HoleAnchors;
 	/** Everything but the three distances, already formatted. */
-	props: Omit<HoleActivityProps, "front" | "center" | "back">;
+	props: Omit<HoleActivityProps, "front" | "center" | "back" | "playsLike">;
+	/** Recompute for each fix, including while locked. */
+	playsLike?: (position: LatLng) => string | undefined;
 	/** Meters → the number shown ("152"). */
 	format: (meters: number) => string;
 	/** Opened when the activity is tapped. */
@@ -100,13 +102,14 @@ function show(position: LatLng, trigger: FixSource | "hole") {
 	const numbers = greenNumbers(position, current.anchors);
 	const props: HoleActivityProps = {
 		...current.props,
+		playsLike: current.playsLike?.(position),
 		front: current.format(numbers.front),
 		center: current.format(numbers.center),
 		back: current.format(numbers.back),
 	};
 	// iOS starts activities only from the foreground.
 	if (!activity && trigger === "background") return;
-	const key = `${props.hole}|${props.score}|${props.front}|${props.center}|${props.back}`;
+	const key = JSON.stringify(props);
 	const now = Date.now();
 	if (key === lastShown) return;
 	if (

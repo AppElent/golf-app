@@ -32,8 +32,9 @@ export type WatchEntryRunnerDeps = {
 	active: () => Active;
 	/** In simulation mode a real round's entries wait, never dropped. */
 	simulating: () => boolean;
-	saveHole: (args: Save) => Promise<unknown>;
-	setCurrentHole: (args: Move) => Promise<unknown>;
+	/** `id`: the Watch's entry id, the same on every resend. */
+	saveHole: (args: Save, id: string | undefined) => Promise<unknown>;
+	setCurrentHole: (args: Move, id: string | undefined) => Promise<unknown>;
 	/** Sentry: an entry rejected because saving it can never succeed. */
 	reportRejected: (rejection: WatchEntryRejection) => void;
 	/** The context revision clock (`watch-context-rev.ts`). */
@@ -90,17 +91,17 @@ export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
 	/** Server errors in a row, per entry id. */
 	const failures = new Map<string, number>();
 
-	async function run(plan: WatchEntryPlan): Promise<WatchAnswer> {
+	async function run(plan: WatchEntryPlan, id?: string): Promise<WatchAnswer> {
 		switch (plan.action) {
 			case "retry":
 				return { result: "retry" };
 			case "reject":
 				return { result: "rejected" };
 			case "saveHole":
-				await deps.saveHole(plan.args);
+				await deps.saveHole(plan.args, id);
 				return saved();
 			case "setCurrentHole":
-				await deps.setCurrentHole(plan.args);
+				await deps.setCurrentHole(plan.args, id);
 				return saved();
 		}
 	}
@@ -133,7 +134,7 @@ export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
 		if (id) running.add(id);
 		let answer: WatchAnswer;
 		try {
-			answer = await run(plan);
+			answer = await run(plan, id ?? undefined);
 		} catch (error) {
 			answer = { result: afterFailure(id, entry, plan, error) };
 		}

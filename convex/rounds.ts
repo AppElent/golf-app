@@ -11,6 +11,7 @@ import {
 import { LEAK_WINDOW, type LeakRound } from "@fairway/core/leak";
 import { checkHoleRefs } from "@fairway/core/loops";
 import {
+	completedHoles,
 	countedStrokes,
 	derivedGir,
 	type FormatOptions,
@@ -25,6 +26,12 @@ import {
 	scoreAt,
 } from "@fairway/core/round";
 import {
+	type BestRound,
+	canQualify,
+	cleanMarker,
+	personalBests as findPersonalBests,
+} from "@fairway/core/round-complete";
+import {
 	comparedScores,
 	countsForPlayer,
 	formatFits,
@@ -38,8 +45,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { canSee } from "./courses";
-import { getOptionalUserId, getUserId } from "./lib";
-import { withRoundReceipt } from "./receipts";
+import { getOptionalUserId, getUserId, isConnectedApp } from "./lib";
+import { runOnce, withRoundReceipt } from "./receipts";
 import {
 	formatOptions,
 	holeScoreFields,
@@ -309,8 +316,10 @@ export const start = mutation({
 		players: v.array(playerInput),
 		simulated: v.optional(v.boolean()),
 		startHoleIndex: v.optional(v.number()),
+		/** A qualifying round, with the marker's name (APP-1250). */
+		qualifying: v.optional(v.object({ marker: v.string() })),
 	},
-	handler: async (ctx, { simulated, startHoleIndex, ...args }) => {
+	handler: async (ctx, { simulated, startHoleIndex, qualifying, ...args }) => {
 		const userId = await getUserId(ctx);
 
 		const existing = await findActiveRound(ctx, userId);
@@ -330,6 +339,23 @@ export const start = mutation({
 			throw new Error("startHoleIndex out of range.");
 		}
 		const players = await checkSetup(ctx, userId, args);
+		const marker = qualifying ? cleanMarker(qualifying.marker) : null;
+		if (qualifying) {
+			const tee = await ctx.db.get(args.teeId);
+			if (
+				!canQualify({
+					holeCount: args.holeRefs.length,
+					rated: !!tee && tee.courseRating > 0 && tee.slopeRating > 0,
+					ownBall: countsForPlayer(args.format),
+					simulated: simulated === true,
+				})
+			) {
+				throw new Refusal(
+					"A qualifying round needs 9 or 18 holes on a rated tee, played with your own ball.",
+				);
+			}
+			if (!marker) throw new Refusal("A qualifying round needs a marker.");
+		}
 
 		if (simulated) {
 			const previous = await findSimulation(ctx, userId);
@@ -351,6 +377,7 @@ export const start = mutation({
 			currentHoleIndex: startHoleIndex ?? 0,
 			...(startHoleIndex !== undefined ? { startHoleIndex } : {}),
 			...(simulated ? { simulated: true } : {}),
+			...(marker ? { qualifying: { marker } } : {}),
 		});
 	},
 });
@@ -380,6 +407,52 @@ export const lastTee = query({
 		if (!round) return null;
 		const tee = await ctx.db.get(round.teeId);
 		return tee && !tee.retired ? tee._id : null;
+	},
+});
+
+/** How many earlier guests round setup offers (APP-1247). */
+const RECENT_GUESTS = 5;
+/** How many of the latest rounds `recentGuests` looks through. */
+const GUEST_ROUNDS = 50;
+/** The name setup gives a guest left unnamed ("Guest 2", "Gast 2"). */
+const UNNAMED_GUEST = /^(guest|gast) \d+$/;
+
+/**
+ * Guests of the user's latest real rounds, newest first, one per name (any
+ * case): the name as last written, the index they last played off (`null`
+ * without one) and when. For round setup to add them again with one tap.
+ */
+export const recentGuests = query({
+	args: {},
+	handler: async (ctx) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return [];
+		const rounds = await ctx.db
+			.query("rounds")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.order("desc")
+			.filter((q) => q.neq(q.field("simulated"), true))
+			.take(GUEST_ROUNDS);
+		const seen = new Set<string>();
+		const guests: {
+			name: string;
+			handicapIndex: number | null;
+			lastUsed: number;
+		}[] = [];
+		for (const round of rounds) {
+			for (const player of round.players.slice(1)) {
+				const key = player.name.trim().toLowerCase();
+				if (key === "" || UNNAMED_GUEST.test(key) || seen.has(key)) continue;
+				seen.add(key);
+				guests.push({
+					name: player.name.trim(),
+					handicapIndex: player.handicapIndex ?? null,
+					lastUsed: round.startedAt,
+				});
+				if (guests.length === RECENT_GUESTS) return guests;
+			}
+		}
+		return guests;
 	},
 });
 
@@ -428,7 +501,12 @@ async function writeScore(
 	startingPar = false,
 	/** Store `gir` as sent (connected apps), not derived as the sheet's is. */
 	explicitGir = false,
-) {
+	/**
+	 * A write replayed from the phone's outbox: the row's revision it read.
+	 * Another write since then wins, and this one is skipped (APP-1244).
+	 */
+	expectedRevision?: number,
+): Promise<boolean> {
 	assertHoleOfRound(round, holeIndex);
 	if (playerIndex < 0 || playerIndex >= sideCount(round)) {
 		throw new Error("playerIndex out of range.");
@@ -457,6 +535,10 @@ async function writeScore(
 				.eq("playerIndex", playerIndex),
 		)
 		.first();
+	const revision = existing?.revision ?? 0;
+	if (expectedRevision !== undefined && expectedRevision !== revision) {
+		return false;
+	}
 	// Another device can store the first result after this phone sent its
 	// starting par; par never replaces it (APP-925).
 	if (startingPar && hasResult(existing ?? undefined)) {
@@ -528,16 +610,26 @@ async function writeScore(
 		delete set.firMiss;
 		cleared.firMiss = undefined;
 	}
+	// Every save, from any device, restarts the open-round reminder (APP-2090).
+	const updatedAt = Date.now();
 	if (existing) {
-		await ctx.db.patch(existing._id, { ...set, ...cleared });
+		await ctx.db.patch(existing._id, {
+			...set,
+			...cleared,
+			updatedAt,
+			revision: revision + 1,
+		});
 	} else {
 		await ctx.db.insert("holeScores", {
 			roundId: round._id,
 			holeIndex,
 			playerIndex,
 			...set,
+			updatedAt,
+			revision: 1,
 		});
 	}
+	return true;
 }
 
 /**
@@ -570,10 +662,93 @@ export const setScore = mutation({
 	},
 });
 
+/** Why a write replayed from the phone's outbox was not stored (APP-1244). */
+export type Refused = "gone" | "finished";
+
+/**
+ * A write with an `operationId` (the phone's outbox, APP-1244): it runs once
+ * per key, and is refused rather than thrown when its round was deleted or
+ * finished since. The outbox drops a refused write and tells the user; a
+ * throw would hold up every write queued behind it. A repeat of a key that
+ * already ran answers what the first run answered.
+ *
+ * A round that is missing or someone else's is refused before any receipt
+ * is written: nothing is stored for it.
+ */
+export async function replayed<T>(
+	ctx: MutationCtx,
+	roundId: Id<"rounds">,
+	operationId: string,
+	payload: unknown,
+	run: (round: Doc<"rounds">) => Promise<T>,
+): Promise<{ refused?: Refused; value?: T }> {
+	const userId = await getUserId(ctx);
+	const round = await ctx.db.get(roundId);
+	if (!round || round.userId !== userId) return { refused: "gone" };
+	const once = await runOnce(
+		ctx,
+		userId,
+		operationId,
+		payload,
+		roundId,
+		async (): Promise<{ refused?: Refused; value?: T }> => {
+			if (round.status !== "active") return { refused: "finished" };
+			return { value: await run(round) };
+		},
+	);
+	return once ?? {};
+}
+
+/** One hole and player whose stored result won over a replayed write. */
+export type ScoreConflict = { holeIndex: number; playerIndex: number };
+
+async function writeHole(
+	ctx: MutationCtx,
+	round: Doc<"rounds">,
+	holeIndex: number,
+	scores: ReadonlyArray<
+		ScoreUpdate & {
+			playerIndex: number;
+			startingPar?: boolean;
+			revision?: number;
+		}
+	>,
+	advanceTo: number | undefined,
+): Promise<ScoreConflict[]> {
+	const seen = new Set<number>();
+	for (const { playerIndex } of scores) {
+		if (seen.has(playerIndex)) throw new Error("Duplicate playerIndex.");
+		seen.add(playerIndex);
+	}
+	if (advanceTo !== undefined) assertHoleOfRound(round, advanceTo);
+	const conflicts: ScoreConflict[] = [];
+	for (const { playerIndex, startingPar, revision, ...fields } of scores) {
+		const stored = await writeScore(
+			ctx,
+			round,
+			holeIndex,
+			playerIndex,
+			fields,
+			startingPar,
+			false,
+			revision,
+		);
+		if (!stored) conflicts.push({ holeIndex, playerIndex });
+	}
+	if (advanceTo !== undefined) {
+		await ctx.db.patch(round._id, { currentHoleIndex: advanceTo });
+	}
+	return conflicts;
+}
+
 /**
  * Save every player's result on one hole and, with `advanceTo`, move the
  * round to that hole: one transaction, so the phone waits for one round trip.
  * Same checks and per-field semantics as `setScore` + `setCurrentHole`.
+ *
+ * From the phone's outbox (APP-1244) a save carries an `operationId`, and
+ * each score the `revision` it read: a result stored since wins, and comes
+ * back in `conflicts`. Without a `revision` the last write wins.
  */
 export const saveHole = mutation({
 	args: {
@@ -584,34 +759,60 @@ export const saveHole = mutation({
 				playerIndex: v.number(),
 				// The strokes are the sheet's untouched starting par.
 				startingPar: v.optional(v.boolean()),
+				revision: v.optional(v.number()),
 				...scoreUpdateFields,
 			}),
 		),
 		advanceTo: v.optional(v.number()),
+		operationId: v.optional(v.string()),
 	},
-	handler: async (ctx, { roundId, holeIndex, scores, advanceTo }) => {
-		const round = await requireActiveRound(ctx, roundId);
-		const seen = new Set<number>();
-		for (const { playerIndex } of scores) {
-			if (seen.has(playerIndex)) throw new Error("Duplicate playerIndex.");
-			seen.add(playerIndex);
+	handler: async (
+		ctx,
+		{ roundId, holeIndex, scores, advanceTo, operationId },
+	): Promise<{ conflicts: ScoreConflict[]; refused?: Refused }> => {
+		if (operationId === undefined) {
+			const round = await requireActiveRound(ctx, roundId);
+			return {
+				conflicts: await writeHole(ctx, round, holeIndex, scores, advanceTo),
+			};
 		}
-		if (advanceTo !== undefined) assertHoleOfRound(round, advanceTo);
-		for (const { playerIndex, startingPar, ...fields } of scores) {
-			await writeScore(ctx, round, holeIndex, playerIndex, fields, startingPar);
-		}
-		if (advanceTo !== undefined) {
-			await ctx.db.patch(roundId, { currentHoleIndex: advanceTo });
-		}
+		const { refused, value } = await replayed(
+			ctx,
+			roundId,
+			operationId,
+			{ kind: "saveHole", roundId, holeIndex, scores, advanceTo },
+			(round) => writeHole(ctx, round, holeIndex, scores, advanceTo),
+		);
+		return { conflicts: value ?? [], ...(refused ? { refused } : {}) };
 	},
 });
 
 export const setCurrentHole = mutation({
-	args: { roundId: v.id("rounds"), holeIndex: v.number() },
-	handler: async (ctx, { roundId, holeIndex }) => {
-		const round = await requireActiveRound(ctx, roundId);
-		assertHoleOfRound(round, holeIndex);
-		await ctx.db.patch(roundId, { currentHoleIndex: holeIndex });
+	args: {
+		roundId: v.id("rounds"),
+		holeIndex: v.number(),
+		operationId: v.optional(v.string()),
+	},
+	handler: async (
+		ctx,
+		{ roundId, holeIndex, operationId },
+	): Promise<{ refused?: Refused }> => {
+		const move = async (round: Doc<"rounds">) => {
+			assertHoleOfRound(round, holeIndex);
+			await ctx.db.patch(roundId, { currentHoleIndex: holeIndex });
+		};
+		if (operationId === undefined) {
+			await move(await requireActiveRound(ctx, roundId));
+			return {};
+		}
+		const { refused } = await replayed(
+			ctx,
+			roundId,
+			operationId,
+			{ kind: "setCurrentHole", roundId, holeIndex },
+			move,
+		);
+		return refused ? { refused } : {};
 	},
 });
 
@@ -625,8 +826,9 @@ export const abandon = mutation({
 });
 
 /**
- * The owner's WHS score differential for a round as it is stored now, or
- * null where the round cannot count for one.
+ * The owner's WHS score differential for a round as it is stored now, over
+ * the holes every player finished, or null where the round cannot count for
+ * one (fewer than 9 such holes, among others).
  */
 async function ownerDifferential(ctx: QueryCtx, round: Doc<"rounds">) {
 	const [tee, allHoles, scores] = await Promise.all([
@@ -645,28 +847,48 @@ async function ownerDifferential(ctx: QueryCtx, round: Doc<"rounds">) {
 				playingHandicap: owner.playingHandicap,
 				handicapIndex: owner.handicapIndex,
 				tee,
+				// A round finished early counts its complete holes (APP-2061).
+				played: completedHoles(holes.length, scores, sideCount(round)),
 			});
 }
 
 /**
- * Finish the round: stamp the owner's WHS score differential, where the round
- * can count for one. Totals are computed from holeScores when read. A simulated
+ * Finish the round, also early: stamp the owner's WHS score differential,
+ * where the round can count for one; holes not every player finished count
+ * as not played. Totals are computed from holeScores when read. A simulated
  * round is deleted instead, so it never reaches history or the handicap.
  */
 export const finish = mutation({
-	args: { roundId: v.id("rounds") },
-	handler: async (ctx, { roundId }) => {
-		const round = await requireActiveRound(ctx, roundId);
-		if (round.simulated) {
-			await deleteRoundData(ctx, roundId);
-			return;
+	args: { roundId: v.id("rounds"), operationId: v.optional(v.string()) },
+	handler: async (
+		ctx,
+		{ roundId, operationId },
+	): Promise<{ refused?: Refused }> => {
+		const close = async (round: Doc<"rounds">) => {
+			if (round.simulated) {
+				await deleteRoundData(ctx, roundId);
+				return;
+			}
+			const differential = await ownerDifferential(ctx, round);
+			await ctx.db.patch(roundId, {
+				status: "finished",
+				scoreDifferential: differential,
+			});
+		};
+		if (operationId === undefined) {
+			await close(await requireActiveRound(ctx, roundId));
+			return {};
 		}
-		const differential = await ownerDifferential(ctx, round);
-
-		await ctx.db.patch(roundId, {
-			status: "finished",
-			scoreDifferential: differential,
-		});
+		// From the outbox, a round finished since is what was asked: the phone
+		// treats `finished` as done.
+		const { refused } = await replayed(
+			ctx,
+			roundId,
+			operationId,
+			{ kind: "finish", roundId },
+			close,
+		);
+		return refused ? { refused } : {};
 	},
 });
 
@@ -791,6 +1013,74 @@ export const detail = query({
 	handler: async (ctx, { roundId }) => {
 		const round = await findOwnRound(ctx, roundId);
 		return round ? assembleRound(ctx, round) : null;
+	},
+});
+
+/** The most earlier rounds personal bests compare against, so a query stays
+ *  well within its read limits. Past it no bests are claimed: a lifetime
+ *  record against only the newest rounds could be false. */
+const BEST_WINDOW = 200;
+
+/**
+ * The personal bests a finished round set against the owner's earlier
+ * rounds (APP-1250), for Round complete. Computed when read, never stored.
+ * Empty for a team round, a round still being played, or someone else's.
+ */
+export const personalBests = query({
+	args: { roundId: v.id("rounds") },
+	handler: async (ctx, { roundId }) => {
+		const round = await findOwnRound(ctx, roundId);
+		if (round?.status !== "finished" || !countsForPlayer(round.format))
+			return [];
+		const holesOf = perCourse((courseId) => courseHoles(ctx, courseId));
+		const asBest = async (r: Doc<"rounds">): Promise<BestRound> => {
+			const [holes, scores] = await Promise.all([
+				holesOf(r.courseId),
+				roundScores(ctx, r._id),
+			]);
+			return {
+				courseId: r.courseId,
+				teeId: r.teeId,
+				holes: holesOfRound(r, holes).map((hole, i) => {
+					const score = scoreAt(scores, i, OWNER_INDEX);
+					return {
+						ref: hole.ref,
+						par: hole.par,
+						strokes: countedStrokes(score),
+						putts: score?.putts,
+						played: hasResult(score),
+					};
+				}),
+			};
+		};
+		const earlier = (
+			await finishedRounds(ctx, round.userId, { limit: Infinity })
+		).filter((r) => r._id !== roundId && r.startedAt < round.startedAt);
+		if (earlier.length > BEST_WINDOW) return [];
+		return findPersonalBests(
+			await asBest(round),
+			await Promise.all(earlier.map(asBest)),
+		);
+	},
+});
+
+/**
+ * Mark a qualifying round's scores as entered in GOLF.NL, or not yet
+ * (APP-1250). Refuses a round that is not qualifying.
+ */
+export const setQualifyingEntered = mutation({
+	args: { roundId: v.id("rounds"), entered: v.boolean() },
+	handler: async (ctx, { roundId, entered }) => {
+		const round = await requireOwnRound(ctx, roundId);
+		if (!round.qualifying) {
+			throw new Refusal("This round is not a qualifying round.");
+		}
+		await ctx.db.patch(roundId, {
+			qualifying: {
+				marker: round.qualifying.marker,
+				...(entered ? { enteredAt: Date.now() } : {}),
+			},
+		});
 	},
 });
 
@@ -926,9 +1216,24 @@ export const leakRounds = query({
 		const userId = await getOptionalUserId(ctx);
 		if (!userId) return { rounds: [], round: null };
 		const rounds = await finishedRounds(ctx, userId, { limit: LEAK_WINDOW });
+		const courseOf = perCourse((courseId) => ctx.db.get(courseId));
+		const holesOf = perCourse((courseId) => courseHoles(ctx, courseId));
 		const load = {
-			holesOf: perCourse((courseId) => courseHoles(ctx, courseId)),
+			holesOf,
 			greensOf: perCourse(async (courseId) => {
+				const [holes, course] = await Promise.all([
+					holesOf(courseId),
+					courseOf(courseId),
+				]);
+				const fromHoles = new Map(
+					holes.flatMap((h) =>
+						h.ref && h.greenCentroid ? [[h.ref, h.greenCentroid] as const] : [],
+					),
+				);
+				// Synced catalog courses store green centroids on `holes`, and
+				// unmapped courses (`holesMapped === 0`) have no greens: only
+				// fall back to reading polygon `holeGeometry` for older rows.
+				if (fromHoles.size > 0 || course?.holesMapped === 0) return fromHoles;
 				const geometry = await ctx.db
 					.query("holeGeometry")
 					.withIndex("by_course", (q) => q.eq("courseId", courseId))
@@ -941,7 +1246,7 @@ export const leakRounds = query({
 			}),
 			nameOf: perCourse(
 				async (courseId) =>
-					(await ctx.db.get(courseId))?.name ?? "Unknown course",
+					(await courseOf(courseId))?.name ?? "Unknown course",
 			),
 		};
 		const asked = roundId ? await findOwnRound(ctx, roundId) : null;
@@ -991,6 +1296,69 @@ function assertScoredHoles(round: Doc<"rounds">, holeIndexes: number[]) {
 		assertHoleOfRound(round, holeIndex);
 		if (seen.has(holeIndex)) throw new Refusal("Duplicate holeIndex.");
 		seen.add(holeIndex);
+	}
+}
+
+/** `amend`'s scores: each a hole and side of the round, at most once. */
+/**
+ * The stored values of the fields an amend sends, to tell whether it changed
+ * any. Derived fields (GIR filled in for an old card) don't count.
+ */
+async function amendedCards(
+	ctx: MutationCtx,
+	round: Doc<"rounds">,
+	scores: readonly ({
+		holeIndex: number;
+		playerIndex?: number;
+		startingPar?: boolean;
+	} & ScoreUpdate)[],
+): Promise<string> {
+	const cards = await Promise.all(
+		scores.map(
+			async ({
+				holeIndex,
+				playerIndex = OWNER_INDEX,
+				startingPar: _,
+				...fields
+			}) => {
+				const card = await ctx.db
+					.query("holeScores")
+					.withIndex("by_round_hole_player", (q) =>
+						q
+							.eq("roundId", round._id)
+							.eq("holeIndex", holeIndex)
+							.eq("playerIndex", playerIndex),
+					)
+					.first();
+				return Object.keys(fields).map(
+					// No pick-up is stored as false or left out.
+					(key) =>
+						card?.[key as keyof ScoreUpdate] ?? (key === "nr" ? false : null),
+				);
+			},
+		),
+	);
+	return JSON.stringify(cards);
+}
+
+function assertAmendedScores(
+	round: Doc<"rounds">,
+	scores: { holeIndex: number; playerIndex?: number }[],
+) {
+	const seen = new Set<string>();
+	for (const { holeIndex, playerIndex = OWNER_INDEX } of scores) {
+		if (!Number.isInteger(holeIndex))
+			throw new Refusal("holeIndex out of range.");
+		assertHoleOfRound(round, holeIndex);
+		if (
+			!Number.isInteger(playerIndex) ||
+			playerIndex < 0 ||
+			playerIndex >= sideCount(round)
+		)
+			throw new Refusal("playerIndex out of range.");
+		const key = `${holeIndex}:${playerIndex}`;
+		if (seen.has(key)) throw new Refusal("Duplicate holeIndex.");
+		seen.add(key);
 	}
 }
 
@@ -1083,19 +1451,31 @@ export const logPast = mutation({
 });
 
 /**
- * Correct the owner's results on holes of one of their rounds (active or
- * finished) and/or its notes (`null` clears them). Per-field semantics as in
- * `setScore`, except that `gir` is stored as sent. A finished round's
- * differential is stamped again from the new scores. Simulated rounds are
- * not the user's record and read as not found. `operationId` makes a retry a
- * no-op, so it cannot undo a change made since (`receipts.ts`).
+ * Correct results on holes of one of the owner's rounds (active or finished)
+ * and/or its notes (`null` clears them). A score without `playerIndex` is the
+ * owner's; the app's own session may send any player's (APP-2065): the
+ * owner keeps every card in their round. Connected apps keep to the owner's.
+ * Per-field semantics as in `saveHole`, except that a connected app's `gir` is
+ * stored as sent. A finished round's differential is
+ * stamped again from the new scores, and `amendedAt` says when; points and
+ * games are computed when read. Simulated rounds are not the user's record
+ * and read as not found. `operationId` makes a retry a no-op, so it cannot
+ * undo a change made since (`receipts.ts`).
  */
 export const amend = mutation({
 	args: {
 		operationId: v.string(),
 		roundId: v.id("rounds"),
 		scores: v.optional(
-			v.array(v.object({ holeIndex: v.number(), ...scoreUpdateFields })),
+			v.array(
+				v.object({
+					holeIndex: v.number(),
+					playerIndex: v.optional(v.number()),
+					// The app's untouched starting par: a stored result stays.
+					startingPar: v.optional(v.boolean()),
+					...scoreUpdateFields,
+				}),
+			),
 		),
 		notes: v.optional(v.union(v.string(), v.null())),
 	},
@@ -1111,19 +1491,31 @@ export const amend = mutation({
 				if (scores.length === 0 && notes === undefined) {
 					throw new Refusal("Nothing to change.");
 				}
-				assertScoredHoles(
-					round,
-					scores.map((score) => score.holeIndex),
-				);
-				for (const { holeIndex, ...fields } of scores) {
+				assertAmendedScores(round, scores);
+				// Connected apps keep to the golfer's own card, as before, and
+				// set GIR by hand; the app's sheet derives it as in play.
+				const connected = await isConnectedApp(ctx);
+				if (
+					connected &&
+					scores.some((s) => (s.playerIndex ?? OWNER_INDEX) !== OWNER_INDEX)
+				) {
+					throw new Refusal("Connected apps can only correct your own scores.");
+				}
+				const before = await amendedCards(ctx, round, scores);
+				for (const {
+					holeIndex,
+					playerIndex = OWNER_INDEX,
+					startingPar = false,
+					...fields
+				} of scores) {
 					await writeScore(
 						ctx,
 						round,
 						holeIndex,
-						OWNER_INDEX,
+						playerIndex,
 						fields,
-						false,
-						true,
+						startingPar,
+						connected,
 					);
 				}
 				if (notes !== undefined) {
@@ -1131,9 +1523,16 @@ export const amend = mutation({
 						notes: notes === null ? undefined : cleanNotes(notes),
 					});
 				}
-				if (round.status === "finished" && scores.length > 0) {
+				// Only a real change dates the round: saving what was stored
+				// already leaves no "Gewijzigd op".
+				if (
+					round.status === "finished" &&
+					scores.length > 0 &&
+					(await amendedCards(ctx, round, scores)) !== before
+				) {
 					await ctx.db.patch(roundId, {
 						scoreDifferential: await ownerDifferential(ctx, round),
+						amendedAt: Date.now(),
 					});
 				}
 				return roundId;

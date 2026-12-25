@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staat je baan er niet bij? · APP-2060</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap');
+*{box-sizing:border-box}body{margin:0;padding:24px;background:#dfe3dc;color:#16241c;font:15px/1.4 "Hanken Grotesk",system-ui,sans-serif}
+h1{font:700 24px "Space Grotesk";margin:0 0 4px}h2{font:700 18px "Space Grotesk";margin:34px 0 4px}body>p,section>p{max-width:86ch;margin:4px 0 14px}
+.boards{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}figure{margin:0;padding:12px;background:#dfe3dc}figcaption{font-size:13px;margin:0 0 6px;font-weight:600;max-width:375px}
+/* phone: small screen (iPhone SE, 375 × 667 pt) */
+.ph{--bg:#f3f4ef;--s:#fff;--t:#16241c;--m:#506157;--g:#1a7348;--gi:#1c6b45;--l:#1a201522;--dim:#1a734819;--on:#fff;--bad:#b3261e;--fld:#eef0ea;
+width:375px;height:667px;border-radius:30px;background:var(--bg);color:var(--t);overflow:hidden;font:17px/1.3 -apple-system,system-ui,sans-serif;position:relative;padding:0 16px}
+.ph.dark{--bg:#08130d;--s:#11201a;--t:#f1f5f0;--m:#9aaa9f;--g:#3fbf7a;--gi:#7fe0a6;--l:#ffffff24;--dim:#3fbf7a24;--on:#06110b;--bad:#ff8a7a;--fld:#1a2c23}
+.st{display:flex;justify-content:space-between;font-size:14px;font-weight:650;padding:12px 10px 8px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;margin-bottom:6px}.bar b{font-size:17px;font-weight:600}.bar span{min-width:84px;color:var(--gi)}.bar span:last-child{text-align:right;font-weight:600}.bar .off{color:var(--m);opacity:.55}
+.circ{background:var(--s);border-radius:99px;width:40px;height:40px;display:grid;place-items:center;font-size:22px;color:var(--t)}
+.ph h3{font-size:30px;margin:0 0 10px;letter-spacing:-.6px}
+.hdr{color:var(--m);font-size:14px;margin:14px 14px 6px}.g{background:var(--s);border-radius:12px;overflow:hidden}
+.r{display:flex;gap:12px;align-items:center;padding:10px 14px;min-height:48px}.r+.r{border-top:1px solid var(--l)}.r>div{flex:1;min-width:0}.r small,.ft{display:block;color:var(--m);font-size:13.5px;margin-top:1px}.r em{font-style:normal;color:var(--m);white-space:nowrap}
+.ic{width:24px;text-align:center;color:var(--g)}.ft{margin:6px 14px 0}.acc{color:var(--gi);font-weight:550}
+.srch{background:var(--s);border-radius:11px;padding:9px 12px;color:var(--m)}.srch.v{color:var(--t)}
+.fld{background:var(--s);border-radius:12px;padding:11px 14px;min-height:46px}.fld.ph2{color:var(--m)}
+.map{position:relative;height:190px;border-radius:12px;overflow:hidden;background:
+ radial-gradient(ellipse 70px 46px at 48% 52%,#5f8f4e 0 60%,transparent 62%),
+ radial-gradient(ellipse 40px 22px at 30% 30%,#6b9b55 0 60%,transparent 62%),
+ radial-gradient(ellipse 30px 14px at 70% 70%,#3f6f8f 0 60%,transparent 62%),
+ linear-gradient(115deg,transparent 0 44%,#c9c3a8 44% 46%,transparent 46%),
+ linear-gradient(160deg,#4d6b3f,#6e8a53 40%,#56733f)}
+.map .pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);font-size:34px;line-height:1;filter:drop-shadow(0 2px 2px #0007)}
+.map .loc{position:absolute;right:8px;top:8px;width:36px;height:36px;border-radius:9px;background:#fffffff0;color:#1a7348;display:grid;place-items:center;font-size:18px}
+.map .att{position:absolute;left:8px;bottom:6px;font-size:10px;color:#fff;text-shadow:0 1px 2px #000}
+.map.nl{background:linear-gradient(160deg,#a9c4d6,#cfdcc4 30%,#d9e3c9 60%,#b7cfa6)}.map.nl::after{content:"Nederland";position:absolute;left:50%;top:22%;transform:translateX(-50%);font-size:13px;color:#33433a;font-weight:600}
+.btns{display:flex;gap:8px}.sb{flex:1;background:var(--s);border-radius:12px;padding:11px;text-align:center;color:var(--gi);font-weight:600;font-size:15.5px}
+.thumb{display:flex;gap:12px;align-items:center;background:var(--s);border-radius:12px;padding:8px 14px 8px 8px}.thumb i{width:52px;height:64px;border-radius:7px;background:repeating-linear-gradient(0deg,#e8e4d6 0 7px,#cfc9b3 7px 8px),#f1ede0;box-shadow:inset 0 0 0 1px #0002}.thumb div{flex:1;font-size:15px}.thumb small{display:block;color:var(--m);font-size:13px}.thumb b{color:var(--bad);font-weight:600;font-size:15px}
+.err{display:flex;gap:8px;align-items:flex-start;color:var(--bad);font-size:14px;font-weight:600;margin:8px 4px 0}
+.pb{background:var(--g);color:var(--on);border-radius:99px;text-align:center;padding:13px;font-weight:650}.pb.o{background:var(--s);color:var(--gi)}
+.done{text-align:center;padding:40px 10px 0}.done .ok{width:64px;height:64px;border-radius:99px;background:var(--dim);color:var(--g);display:grid;place-items:center;font-size:34px;margin:0 auto 14px}.done b{font-size:22px;display:block;margin-bottom:6px}.done p{color:var(--m);font-size:15.5px;margin:0 0 22px}
+.ov{position:absolute;inset:0;background:#0007;display:flex;flex-direction:column;justify-content:flex-end;padding:0 8px 22px}.as{background:var(--s);border-radius:14px;overflow:hidden;text-align:center}.as small{display:block;color:var(--m);font-size:13px;padding:13px 16px}.as div{border-top:1px solid var(--l);padding:15px;font-size:18px;color:var(--gi)}.as .red{color:var(--bad)}.as+.as{margin-top:8px;font-weight:600}
+.lg{font-size:22px}.lg .r small,.lg .ft{font-size:19px}.lg .hdr{font-size:19px}.lg .r{flex-wrap:wrap}.lg .bar b{font-size:20px}.lg .fld,.lg .sb{font-size:20px}
+.src{font-size:13px;color:#425049;max-width:86ch}.src li{margin:2px 0}
+</style>
+<body>
+<h1>Staat je baan er niet bij? · final</h1>
+<p>APP-2060, gebouwd in APP-2064. Klein scherm (375 × 667), licht en donker, Nederlands (de telefoon kent ook Engels; alle teksten staan in <a href="course-not-listed_final.md">course-not-listed_final.md</a>). Voorbeeldgegevens: de Noordwijkse Golfclub bestaat, maar staat in dit voorbeeld niet in de catalogus. Datamodel: <a href="datamodel.md">datamodel.md § 3</a>.</p>
+<div id="app"></div>
+<script>
+const ph=(h,c='')=>`<div class="ph ${c}"><div class="st"><span>9:41</span><span>5G ▮</span></div>${h}</div>`
+const r=(i,t,s,e)=>`<div class="r"><span class="ic">${i}</span><div>${t}${s?`<small>${s}</small>`:''}</div>${e?`<em>${e}</em>`:''}</div>`
+const notListed=(q)=>`<div class="hdr">Staat je baan er niet bij?</div><div class="g">${r('✉︎',`<span class="acc">${q?`‘${q}’ doorgeven`:'Club doorgeven'}</span>`,'Wij vragen de club om de baan en zetten hem erin','›')}${r('＋','<span class="acc">Nieuwe baan van scorekaart</span>','Vandaag spelen: typ de kaart over op het web','↗')}</div>`
+const picker=`<div class="bar"><span class="circ">‹</span></div><h3>Kies een baan</h3><div class="srch">⌕ Zoek op naam of plaats</div><div class="hdr">In de buurt</div><div class="g">${r('⌂','De Oosterhoutse Golf Club','Thuisbaan · Oosterhout','4,2 km ›')}${r('⚑','Golfbaan Landgoed Welderen','Elst','71 km ›')}</div>${notListed()}`
+const nores=`<div class="bar"><span class="circ">‹</span></div><h3>Kies een baan</h3><div class="srch v">⌕ Noordwijk</div><div style="text-align:center;margin:44px 20px 26px;color:var(--m)"><b style="color:var(--t);display:block">Geen resultaten</b>Geen banen gevonden voor “Noordwijk”.</div>${notListed('Noordwijk')}`
+const bar=(ok)=>`<div class="bar"><span>Annuleer</span><b>Club doorgeven</b><span class="${ok?'':'off'}">Verstuur</span></div>`
+const map=(nl)=>`<div class="map ${nl?'nl':''}">${nl?'':'<span class="pin">📍</span>'}<span class="loc">➤</span><span class="att">Kaarten · Juridisch</span>${nl?'<span class="pin">📍</span>':''}</div>`
+const form=({club='Noordwijkse Golfclub',nl=false,photo=false,err=false,ok=true}={})=>`${bar(ok)}<div class="hdr" style="margin-top:4px">Club</div><div class="fld ${club?'':'ph2'}">${club||'Naam van de club'}</div>
+<div class="hdr">Waar ligt de club?</div>${map(nl)}<div class="ft">${nl?'Locatie staat uit. Zoom in en schuif de kaart tot de speld op de club staat.':'Schuif de kaart tot de speld op de baan staat.'}</div>
+<div class="hdr">Scorekaart (optioneel)</div>${photo?`<div class="thumb"><i></i><div>Scorekaart.jpg<small>Alleen het Fairway-team ziet de foto.</small></div><b>Verwijder</b></div>`:`<div class="btns"><div class="sb">📷 Foto maken</div><div class="sb">🖼 Kies foto</div></div><div class="ft">Met de kaart gaat het sneller. Alleen het Fairway-team ziet de foto.</div>`}
+${err?'<div class="err">⚠︎ <span>Niet verstuurd. Controleer je verbinding en probeer opnieuw.</span></div>':''}`
+const sent=`<div class="bar"><span></span><b></b><span>Klaar</span></div><div class="done"><div class="ok">✓</div><b>Doorgegeven</b><p>We vragen de Noordwijkse Golfclub om toestemming voor hun baangegevens. Dat kan een paar weken duren; daarna staat de baan in de lijst.</p></div><div class="hdr">Vandaag al spelen?</div><div class="g">${r('＋','<span class="acc">Nieuwe baan van scorekaart</span>','Typ de kaart over op het web','↗')}</div>`
+const discard=form({photo:true})+`<div class="ov"><div class="as"><small>Je doorgave is nog niet verstuurd.</small><div class="red">Weggooien</div></div><div class="as"><div>Verder invullen</div></div></div>`
+const S=[
+['picker','Kiezer · einde van de lijst','De sectie bestaat al met één rij (de webkaart van APP-1251). Daarboven komt “Club doorgeven”: de weg voor wie de club wil laten toevoegen, niet zelf overtypen. Zonder resultaten neemt de rij de zoekterm over, die ook als clubnaam wordt ingevuld.',
+ [['a1','Einde van de lijst',ph(picker)],['a2','Geen resultaten: zoekterm gaat mee',ph(nores)],['a3','Donker',ph(picker,'dark')]]],
+['form','Club doorgeven · een eigen scherm','Een geduwd scherm, geen sheet: de kaart heeft hoogte nodig en het scherm heeft drie onderdelen (editors-standaard). Verstuur staat in de werkbalk en is pas actief met een clubnaam. De speld staat vast in het midden; je schuift de kaart. Met locatie begint de kaart op je positie, anders op heel Nederland. De foto is optioneel.',
+ [['b1','Ingevuld vanuit de zoekterm',ph(form())],['b2','Leeg, locatie uit',ph(form({club:'',nl:true,ok:false}))],['b3','Met foto, donker',ph(form({photo:true}),'dark')],['b4','Versturen mislukt: alles blijft staan',ph(form({photo:true,err:true}))]]],
+['after','Na het versturen en bij annuleren','Bevestiging zonder belofte van een datum, met de weg om vandaag al te spelen. Annuleren met iets ingevuld vraagt eerst; leeg sluit meteen.',
+ [['c1','Doorgegeven',ph(sent)],['c2','Doorgegeven, donker',ph(sent,'dark')],['c3','Annuleren met ingevulde gegevens',ph(discard)],['c4','Grote tekst',ph(form(),'lg')]]],
+]
+app.innerHTML=S.map(([id,h,p,b])=>`<section><h2>${h}</h2><p>${p}</p><div class="boards">${b.map(([i,c,x])=>`<figure id="${i}"><figcaption>${c}</figcaption>${x}</figure>`).join('')}</div></section>`).join('')+`<h2>Bronnen</h2><ul class="src"><li>Bestaande kiezer: <code>course-picker-screen.tsx</code> (sectie “Staat je baan er niet bij?”) en <a href="../courses/scorecard-course_final.md">scorecard-course_final.md</a>: rijen, kopteksten en de webkoppeling.</li><li>Vaste speld met schuivende kaart: het gangbare patroon voor een locatie kiezen in iOS-apps (Kaarten, taxi-apps); levert alleen het patroon, geen beeld.</li><li>Editors-standaard: geduwd scherm voor werk met meerdere onderdelen, werkbalkactie, vragen bij weggooien van een ingevuld concept.</li></ul>`
+</script></body></html>
