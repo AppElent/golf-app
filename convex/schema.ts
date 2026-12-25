@@ -226,6 +226,10 @@ export default defineSchema({
 		// Counts the writes to this row; absent is 0. A write replayed from the
 		// phone's outbox applies only at the revision it read (APP-1244).
 		revision: v.optional(v.number()),
+		// The `operationId` of the write that made this revision, when it came
+		// from the phone's outbox; any other write clears it. The outbox tells
+		// by it that a save whose answer was lost is stored (APP-2146).
+		operationId: v.optional(v.string()),
 	})
 		.index("by_round", ["roundId"])
 		.index("by_round_hole_player", ["roundId", "holeIndex", "playerIndex"]),

@@ -46,6 +46,7 @@ let mockOutbox: object[] = [];
 let mockOpening = false;
 jest.mock("../features/rounds/outbox/outbox-store", () => ({
 	readOutbox: () => mockOutbox,
+	subscribeOutbox: () => () => {},
 }));
 jest.mock("../features/rounds/reminder/round-reminder", () => ({
 	useReminderOpening: () => mockOpening,
@@ -265,4 +266,40 @@ describe("a tapped open-round reminder (APP-2135)", () => {
 		expect(mockPush).toHaveBeenCalledTimes(1);
 		expect(mockPush).toHaveBeenCalledWith("/play");
 	});
+});
+
+it("draws the scorecard, not play, for a round finished on the kept screens (APP-2146)", async () => {
+	const view = await render(app());
+	// A dead zone long enough to hold the copy of the round being played.
+	mockAuth = { isAuthenticated: false };
+	mockConnected = false;
+	mockStalled = true;
+	mockCopy = { account: "u1", active: { round: { _id: "r1" } } };
+	await view.rerender(app());
+	expect(screen.getByText("screens")).toBeTruthy();
+	// Finished there; read again, the copy is the waiting round.
+	mockOutbox = [{ id: "e1", roundId: "r1", kind: "finish", args: {} }];
+	mockCopy = { account: "u1", waiting: true, active: { round: { _id: "r1" } } };
+	// Signal back, Convex not signed in yet.
+	mockConnected = true;
+	mockStalled = false;
+	await view.rerender(app());
+	expect(screen.getByText("waiting round")).toBeTruthy();
+	expect(screen.queryByText("offline play")).toBeNull();
+});
+
+it("draws nothing rather than play when the finished round's copy is unreadable", async () => {
+	const view = await render(app());
+	mockAuth = { isAuthenticated: false };
+	mockConnected = false;
+	mockStalled = true;
+	mockCopy = { account: "u1", active: { round: { _id: "r1" } } };
+	await view.rerender(app());
+	mockOutbox = [{ id: "e1", roundId: "r1", kind: "finish", args: {} }];
+	mockCopy = null;
+	mockConnected = true;
+	mockStalled = false;
+	await view.rerender(app());
+	expect(screen.queryByText("offline play")).toBeNull();
+	expect(screen.queryByText("screens")).toBeNull();
 });

@@ -34,6 +34,9 @@
  * Convex already confirmed in this run, the screens stay mounted while the
  * socket is down, so scoring goes on into the outbox. Back in signal they
  * wait for Convex to sign in again (`convex/reauth.tsx`), then reopen play.
+ * The fallback shown meanwhile is read again with the outbox as it is now:
+ * a round finished on the kept screens draws its scorecard, not play
+ * (APP-2146).
  */
 import { useAuth } from "@clerk/expo";
 import { useConvexAuth, useConvexConnectionState } from "convex/react";
@@ -45,6 +48,7 @@ import {
 	useEffect,
 	useMemo,
 	useState,
+	useSyncExternalStore,
 } from "react";
 import { StyleSheet, View } from "react-native";
 import { OfflineBanner, useStalledOffline } from "../convex/offline-banner";
@@ -56,7 +60,10 @@ import {
 } from "../features/play/offline/offline-round";
 import { OfflineWaitingRound } from "../features/play/offline/offline-waiting-round";
 import { finishWaits } from "../features/rounds/outbox/outbox-model";
-import { readOutbox } from "../features/rounds/outbox/outbox-store";
+import {
+	readOutbox,
+	subscribeOutbox,
+} from "../features/rounds/outbox/outbox-store";
 import { useReminderOpening } from "../features/rounds/reminder/round-reminder";
 import { type Tokens, useThemedStyles } from "../theme";
 
@@ -123,6 +130,18 @@ export function ConvexSessionGate({ children }: { children: ReactNode }) {
 		confirmed === userId &&
 		!isWebSocketConnected;
 
+	// The writes made on the kept screens since the copy was held: what the
+	// fallback draws is read again with them (a finish, scores).
+	const entries = useSyncExternalStore(subscribeOutbox, () =>
+		readOutbox(userId),
+	);
+	const shown = useMemo(() => {
+		if (!mine || isAuthenticated || keep) return mine;
+		// Unreadable now: never play for a round whose finish waits.
+		const waits = finishWaits(entries, mine.active.round._id);
+		return offlineRound(mine.account) ?? (waits ? null : mine);
+	}, [mine, entries, isAuthenticated, keep]);
+
 	const resumeValue = useMemo(
 		() => ({
 			resume: resume && resume.account === userId ? resume.target : null,
@@ -141,10 +160,10 @@ export function ConvexSessionGate({ children }: { children: ReactNode }) {
 	const blank = (
 		<View style={styles.root}>{stalled ? <OfflineBanner /> : null}</View>
 	);
-	if (held?.waiting) {
-		return <OfflineWaitingRound round={held} fallback={blank} />;
+	if (shown?.waiting) {
+		return <OfflineWaitingRound round={shown} fallback={blank} />;
 	}
-	if (held) return <OfflinePlay round={held} fallback={blank} />;
+	if (shown) return <OfflinePlay round={shown} fallback={blank} />;
 	return blank;
 }
 

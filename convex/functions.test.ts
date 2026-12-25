@@ -5241,6 +5241,109 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 		expect((await stored(t, roundId, 3))?.strokes).toBe(5);
 	});
 
+	it("keeps the save's operationId on the row; any other write clears it (APP-2146)", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [score(5, 0)],
+			operationId: "phone:op1",
+		});
+		expect(await stored(t, roundId, 0)).toMatchObject({
+			revision: 1,
+			operationId: "phone:op1",
+		});
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [score(4)],
+		});
+		const row = await stored(t, roundId, 0);
+		expect(row?.revision).toBe(2);
+		expect(row?.operationId).toBeUndefined();
+	});
+
+	it("leaves the row's operationId out of the data export (APP-2146)", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [score(5, 0)],
+			operationId: "phone:op1",
+		});
+		const data = await collectExport((step) =>
+			alice.query(api.account.exportPage, { step }),
+		);
+		const [row] = data.tables.holeScores as Record<string, unknown>[];
+		expect(row).toMatchObject({ strokes: 5, revision: 1 });
+		expect(row).not.toHaveProperty("operationId");
+	});
+
+	it("refuses a readOperationId longer than an operation id may be", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await expect(
+			alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [{ ...score(5, 0), readOperationId: "x".repeat(201) }],
+				operationId: "phone:op1",
+			}),
+		).rejects.toThrow("200");
+	});
+
+	it("refuses a revision read over a queued save that another write replaced (APP-2146)", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		// The phone queued phone:q over revision 0; another device stored a
+		// result first, so phone:q conflicts and the row is at revision 1.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 4,
+			scores: [score(3)],
+		});
+		expect(
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 4,
+				scores: [score(6, 0)],
+				operationId: "phone:q",
+			}),
+		).toEqual({ conflicts: [{ holeIndex: 4, playerIndex: 0 }] });
+		// An edit begun over phone:q read revision 1 too: by chance the same.
+		expect(
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 4,
+				scores: [{ ...score(7, 1), readOperationId: "phone:q" }],
+				operationId: "phone:edit",
+			}),
+		).toEqual({ conflicts: [{ holeIndex: 4, playerIndex: 0 }] });
+		expect((await stored(t, roundId, 4))?.strokes).toBe(3);
+		// Over a queued save that was stored, the same edit applies.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 5,
+			scores: [score(6, 0)],
+			operationId: "phone:q2",
+		});
+		expect(
+			await alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 5,
+				scores: [{ ...score(5, 1), readOperationId: "phone:q2" }],
+				operationId: "phone:edit2",
+			}),
+		).toEqual({ conflicts: [] });
+		expect(await stored(t, roundId, 5)).toMatchObject({
+			strokes: 5,
+			revision: 2,
+			operationId: "phone:edit2",
+		});
+	});
+
 	it("applies a write sent twice once", async () => {
 		const { t, alice, course } = await setup();
 		const roundId = await startRound(alice, course);
