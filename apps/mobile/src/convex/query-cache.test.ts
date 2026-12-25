@@ -7,6 +7,7 @@ jest.mock("convex-helpers/react/cache", () => ({
 	useQueries: (queries: unknown) => mockQueries(queries),
 }));
 jest.mock("./last-known", () => ({}));
+jest.mock("@clerk/expo", () => ({ useAuth: () => ({}) }));
 
 const read = async (args: { courseId: never } | "skip") =>
 	(

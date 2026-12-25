@@ -28,7 +28,9 @@ jest.mock("../convex/last-known", () => ({
 	...jest.requireActual("../convex/last-known"),
 	confirmAccount: jest.fn(),
 }));
-jest.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: "u1" }) }));
+jest.mock("@clerk/expo", () => ({
+	useAuth: () => ({ userId: "u1", sessionId: "sess_1" }),
+}));
 jest.mock("expo-router", () => ({
 	usePathname: () => "/",
 	useRouter: () => ({ push: jest.fn() }),
