@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>APP-1319 · Scorekaart met statistieken</title>
+<style>
+  :root { font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+  body { margin: 0; padding: 24px; background: #d9ddd5; color: #16241c; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 20px; max-width: 900px; font-size: 14px; }
+  .boards { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .board { display: flex; flex-direction: column; gap: 6px; }
+  .board > .cap { font-size: 13px; font-weight: 600; }
+  .phone { border-radius: 36px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+  .screen { padding: 16px; box-sizing: border-box; }
+  .card { border-radius: 24px; padding: 16px; }
+  .hdr { font-size: 13px; margin: 0 0 6px 16px; text-transform: none; }
+  .grid { display: flex; flex-direction: column; gap: 14px; }
+  .line { display: flex; align-items: center; min-height: 34px; }
+  .line.head { border-bottom: .5px solid var(--sep); }
+  .name { flex: none; padding-right: 2px; font-size: 13px; white-space: nowrap; overflow: hidden; }
+  .cell { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; align-self: stretch; padding: 0 1px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .tot { flex: none; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .mid { padding-right: 4px; }
+  .strong { font-weight: 700; color: var(--text); }
+  .score { width: 100%; max-width: 36px; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; }
+  .score.f { font-weight: 700; }
+  .sumtot { font-size: 15px; font-weight: 800; }
+  .stats { border-top: .5px solid var(--sep); padding: 2px 0; }
+  .stats .line { min-height: 26px; }
+  .stats .cell, .stats .name, .stats .tot { font-size: 12px; color: var(--muted); }
+  .stats .tot { color: var(--text); font-weight: 700; }
+  .mark { width: 8px; height: 8px; border-radius: 4px; box-sizing: border-box; border: 1.5px solid var(--muted); }
+  .mark.on { background: var(--text); border-color: var(--text); }
+  .arrow { font-size: 12px; font-weight: 700; line-height: 1; }
+  .arrow.hit { color: var(--text); }
+  .cur { background: var(--accentDim); border-radius: 6px; }
+  .notes { max-width: 900px; font-size: 13px; margin-top: 24px; }
+  .notes li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<h1>APP-1319 · Scorekaart: statistieken en lopende stand t.o.v. par</h1>
+<p class="lead">Onder de scores van de eigenaar (of van een andere speler die statistieken heeft): een lopende stand t.o.v. par, dan putts, fairway (pijl: geraakt, links, rechts), green in regulation, bunker en straf. Een rij zonder iets erin valt weg. Liggend toont een ronde van 18 holes alles in één rij met Uit, In en Tot. Bouwt voort op de kleuren van APP-1248 en de scorekaart van APP-1292 (<code>round-detail_final.md</code>).</p>
+<div class="boards" id="boards"></div>
+<ol class="notes">
+  <li><b>Lopende stand</b> telt hole voor hole in de volgorde van de ronde (een start op 10 begint bij 10). Een opgeraapte hole toont "–" en laat de stand staan. Uit en In tonen de stand van die negen, Tot die van de ronde.</li>
+  <li><b>Fairway</b> is leeg op een par 3 en telt daar niet mee. Percentages tellen alleen holes met een vastgelegde afslag of green; een opgeraapte hole telt in geen enkel totaal.</li>
+  <li><b>Alleen rijen met gegevens:</b> wie geen bunker of straf had, ziet die rij niet. De rij t.o.v. par staat er zodra de eigenaar een score heeft.</li>
+  <li><b>VoiceOver</b> leest per hole: "hole 4: 5 slagen, 3 putts, fairway geraakt, green gemist". Tijdens het spelen zegt de knop van de score dat; de statistiekrijen zelf zijn verborgen.</li>
+  <li><b>Liggend:</b> de scorekaart in de ronde en het rondedetail draaien mee; de rest van de app blijft staand. Dit vraagt een nieuwe dev-client/native build (<code>expo-screen-orientation</code>).</li>
+</ol>
+<script>
+const T = {
+  light: { bg:"#f3f4ef", surface:"#ffffff", text:"#16241c", muted:"#506157", sep:"rgba(60,62,50,0.10)", accentDim:"rgba(26,115,72,0.10)",
+    fills:{ eagle:["#17683f","#ffffff",1], birdie:["#b9e3c7","#0c3a21",1], bogey:["#f9d6cf","#6e1b12",0], double:["#ee8c7c","#3f0a04",0], triple:["#b8302a","#ffffff",0] } },
+  dark: { bg:"#08130d", surface:"#11201a", text:"#f1f5f0", muted:"#9aaa9f", sep:"rgba(255,255,255,0.14)", accentDim:"rgba(63,191,122,0.14)",
+    fills:{ eagle:["#3fbf7a","#03130a",1], birdie:["#1d5236","#d6f4e2",1], bogey:["#5c2b26","#ffd7cf",0], double:["#9c3a2d","#ffffff",0], triple:["#e45a4b","#1a0402",0] } },
+};
+const step = d => d <= -2 ? "eagle" : d === -1 ? "birdie" : d === 0 ? null : d === 1 ? "bogey" : d === 2 ? "double" : "triple";
+const vs = n => n === 0 ? "E" : (n > 0 ? "+" : "−") + Math.abs(n);
+const ARROW = { hit:"↑", left:"↖", right:"↗", miss:"✕" };
+
+// A realistic owner round on a par-72 course: [strokes|"nr", putts, fir, gir, bunker, penalties]
+const PARS = [4,4,3,5,4,4,3,4,5, 4,3,5,4,4,4,3,5,4];
+const OWNER = [
+  [5,2,"left",0,0,0],[4,2,"hit",1,0,0],[3,2,null,1,0,0],[6,2,"right",0,1,0],[4,1,"hit",0,0,0],
+  [5,2,"hit",0,0,0],[2,1,null,1,0,0],[6,2,"miss",0,0,1],[5,2,"hit",1,0,0],
+  [4,2,"hit",1,0,0],[4,2,null,0,1,0],["nr",null,"left",null,0,0],[5,3,"hit",1,0,0],[4,2,"right",0,0,0],
+  [3,1,"hit",1,0,0],[3,2,null,1,0,0],[6,2,"hit",0,1,0],[4,2,"hit",1,0,0],
+];
+const PIET = [5,4,4,6,5,5,3,5,6, 5,3,6,4,5,4,4,5,5];
+
+function sideStats(holes, data) {
+  let run = 0;
+  return holes.map((h, k) => {
+    const [s,p,f,g,b,pen] = data[k] || [];
+    const nr = s === "nr";
+    if (typeof s === "number") run += s - h.par;
+    return { toPar: typeof s === "number" ? run : null, nr, putts: nr ? null : p ?? null,
+      fairway: nr || h.par <= 3 ? null : f ?? null, green: nr || g == null ? null : !!g, bunker: !nr && !!b, pen: nr ? 0 : pen || 0 };
+  });
+}
+function totals(cells, from, to) {
+  const r = cells.slice(from, to);
+  const last = a => { for (let i = a.length - 1; i >= 0; i--) if (a[i].toPar !== null) return a[i].toPar; return null; };
+  const before = last(cells.slice(0, from)) ?? 0, after = last(r);
+  const pct = (m, o) => o ? Math.round(m / o * 100) + "%" : "";
+  const fw = r.filter(c => c.fairway), gr = r.filter(c => c.green !== null);
+  const putts = r.filter(c => c.putts !== null);
+  return { toPar: after === null ? "" : vs(after - before), putts: putts.length ? putts.reduce((a,c)=>a+c.putts,0) : "",
+    fairway: pct(fw.filter(c=>c.fairway==="hit").length, fw.length), green: pct(gr.filter(c=>c.green).length, gr.length),
+    bunker: r.filter(c=>c.bunker).length, pen: r.reduce((a,c)=>a+c.pen,0) };
+}
+
+function grid({ holes, sides, theme, wide, cols, current }) {
+  const t = T[theme];
+  const n = holes.length, solo = n <= 9;
+  const blocks = wide ? [[[0,9,"Uit"],[9,18,"In"]]] : solo ? [[[0,n,"Totaal"]]] : [[[0,9,"Uit"]],[[9,18,"In"]]];
+  const C = cols;
+  const tot = (html, mid) => `<div class="tot ${mid?"mid":""}" style="width:${C.total}px">${html}</div>`;
+  const line = (cls, name, cellsHtml, total) => `<div class="line ${cls}"><div class="name" style="width:${C.name}px">${name}</div>${cellsHtml}${tot(total)}</div>`;
+  let out = "";
+  for (const b of blocks) {
+    const with_ = (cell, nineTot) => b.map(([f,to,l]) => Array.from({length:to-f},(_,k)=>cell(f+k)).join("") + (wide ? tot(nineTot(f,to,l), true) : "")).join("");
+    const rowTot = (nineTot, grand) => wide ? grand : nineTot(...b[0]);
+    const parOf = (f,to) => holes.slice(f,to).reduce((a,h)=>a+h.par,0);
+    let html = line("head", `<span class="strong">Hole</span>`,
+      with_(i => `<div class="cell strong ${i===current?"cur":""}">${holes[i].ref}</div>`, (f,to,l)=>`<span class="strong">${l}</span>`),
+      `<span class="strong">${rowTot((f,to,l)=>l, "Tot")}</span>`);
+    html += line("", "Par", with_(i => `<div class="cell">${holes[i].par}</div>`, (f,to)=>parOf(f,to)), rowTot((f,to)=>parOf(f,to), parOf(0,n)));
+    for (const side of sides) {
+      const strokes = side.strokes;
+      const sum = (f,to) => { const v = strokes.slice(f,to).filter(x=>typeof x==="number"); return v.length ? v.reduce((a,b)=>a+b,0) : ""; };
+      html += line("", `<span class="strong">${side.name}</span>`,
+        with_(i => { const s = strokes[i]; if (s === "nr") return `<div class="cell"><div class="score">–</div></div>`;
+          if (s == null) return `<div class="cell"></div>`;
+          const st = step(s - holes[i].par), f = st && t.fills[st];
+          return `<div class="cell"><div class="score ${f?"f":""}" style="${f?`background:${f[0]};color:${f[1]};border-radius:${f[2]?"50%":"6px"}`:""}">${s}</div></div>`; },
+          (f,to)=>`<span class="sumtot">${sum(f,to)}</span>`),
+        `<span class="sumtot">${rowTot((f,to)=>sum(f,to), sum(0,n))}</span>`);
+      if (side.stats) {
+        const cells = side.stats;
+        const rows = [["+/−","toPar"],["Putts","putts"],["FW","fairway"],["GIR","green"],["Bunker","bunker"],["Straf","pen"]]
+          .filter(([,k]) => k==="toPar" || cells.some(c => k==="bunker"||k==="pen" ? c[k] : c[k] !== null));
+        html += `<div class="stats">` + rows.map(([label,k]) => line("", label,
+          with_(i => { const c = cells[i];
+            if (k === "fairway" && !c.fairway && !c.nr) return `<div class="cell"></div>`;
+            if (c.nr) return `<div class="cell">–</div>`;
+            let v = "";
+            if (k==="toPar") v = c.toPar===null?"":vs(c.toPar);
+            if (k==="putts") v = c.putts ?? "";
+            if (k==="fairway") v = `<span class="arrow ${c.fairway==="hit"?"hit":""}">${ARROW[c.fairway]}</span>`;
+            if (k==="green") v = c.green===null?"":`<div class="mark ${c.green?"on":""}"></div>`;
+            if (k==="bunker") v = c.bunker?`<div class="mark on"></div>`:"";
+            if (k==="pen") v = c.pen||"";
+            return `<div class="cell">${v}</div>`; },
+            (f,to) => totals(cells,f,to)[k]),
+          rowTot((f,to)=>totals(cells,f,to)[k], totals(cells,0,n)[k]))).join("") + `</div>`;
+      }
+    }
+    out += `<div>${html}</div>`;
+  }
+  return `<div class="grid" style="--text:${t.text};--muted:${t.muted};--sep:${t.sep};--accentDim:${t.accentDim};color:${t.muted}">${out}</div>`;
+}
+
+function board({ id, cap, w, h, theme, wide, holes, sides, cols, current, side = 16 }) {
+  const t = T[theme];
+  return `<div class="board" id="${id}"><div class="cap">${cap}</div>
+    <div class="phone" style="width:${w}px;background:${t.bg}">
+      <div class="screen" style="padding:16px ${side}px">
+        <div class="hdr" style="color:${t.muted}">Scorekaart</div>
+        <div class="card" style="background:${t.surface}">${grid({ holes, sides, theme, wide, cols, current })}</div>
+      </div></div></div>`;
+}
+
+const H18 = PARS.map((par, i) => ({ ref: String(i+1), par }));
+const H9 = H18.slice(0, 9);
+const owner18 = { name: "Eric", strokes: OWNER.map(r => r[0]), stats: sideStats(H18, OWNER) };
+const piet18 = { name: "Piet", strokes: PIET, stats: null };
+const COLS = { name: 42, total: 30 }, SOLO = { name: 38, total: 44 };
+// Back nine start, in play: holes 10–18 then 1–9, through hole 13.
+const BACK = [...H18.slice(9), ...H18.slice(0, 9)];
+const backData = [...OWNER.slice(9, 13)];
+const ownerBack = { name: "Eric", strokes: backData.map(r=>r[0]), stats: sideStats(BACK, backData) };
+// Scramble: the team's row, with its stats.
+const teamData = OWNER.slice(0, 9).map(([s,p,f,g]) => [typeof s==="number" ? Math.max(2, s-1) : 4, Math.max(1,(p??2)-1), f, 1, 0, 0]);
+const team = { name: "Team", strokes: teamData.map(r=>r[0]), stats: sideStats(H9, teamData) };
+
+const boards = [
+  { id:"portrait-light", cap:"Staand · licht · rondedetail, 18 holes met een flightgenoot", w:390, theme:"light", holes:H18, sides:[owner18, piet18], cols:COLS },
+  { id:"portrait-dark", cap:"Staand · donker", w:390, theme:"dark", holes:H18, sides:[owner18, piet18], cols:COLS },
+  { id:"landscape-light", cap:"Liggend · licht · alle 18 holes in één rij met Uit, In en Tot", w:844, side:75, theme:"light", wide:true, holes:H18, sides:[owner18, piet18], cols:COLS },
+  { id:"landscape-dark", cap:"Liggend · donker", w:844, side:75, theme:"dark", wide:true, holes:H18, sides:[owner18, piet18], cols:COLS },
+  { id:"small", cap:"iPhone SE (320 pt) · licht", w:320, theme:"light", holes:H18, sides:[owner18], cols:COLS },
+  { id:"back-nine", cap:"In de ronde · start op hole 10, nu op hole 14", w:390, theme:"light", holes:BACK, sides:[ownerBack], cols:COLS, current:4 },
+  { id:"scramble", cap:"Texas scramble, 9 holes · de rijen tonen het team", w:390, theme:"dark", holes:H9, sides:[team], cols:SOLO },
+];
+document.getElementById("boards").innerHTML = boards.map(board).join("");
+</script>
+</body>
+</html>
