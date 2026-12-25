@@ -16,7 +16,7 @@ const fn = {
 	active: makeFunctionReference<"query">("rounds:active"),
 	abandon: makeFunctionReference<"mutation">("rounds:abandon"),
 	start: makeFunctionReference<"mutation">("rounds:start"),
-	setScore: makeFunctionReference<"mutation">("rounds:setScore"),
+	saveHole: makeFunctionReference<"mutation">("rounds:saveHole"),
 	hole: makeFunctionReference<"mutation">("rounds:setCurrentHole"),
 	list: makeFunctionReference<"query">("courses:list"),
 	get: makeFunctionReference<"query">("courses:get"),
@@ -110,11 +110,10 @@ test("a live link shows a saved score signed out, and stops", async ({
 	})) as string;
 
 	try {
-		await client.mutation(fn.setScore, {
+		await client.mutation(fn.saveHole, {
 			roundId,
 			holeIndex: 0,
-			playerIndex: 0,
-			strokes: 5,
+			scores: [{ playerIndex: 0, strokes: 5 }],
 		});
 		const { token } = (await client.mutation(fn.share, { roundId })) as {
 			token: string;
@@ -134,11 +133,10 @@ test("a live link shows a saved score signed out, and stops", async ({
 		await expect(live.page.getByText("Eva Jansen")).toHaveCount(0);
 
 		// The next save reaches the signed-out page within 5 s.
-		await client.mutation(fn.setScore, {
+		await client.mutation(fn.saveHole, {
 			roundId,
 			holeIndex: 1,
-			playerIndex: 0,
-			strokes: 7,
+			scores: [{ playerIndex: 0, strokes: 7 }],
 		});
 		await expect(eva).toContainText("12", { timeout: 5_000 });
 		// Play moves on to hole 3, as the phone does after a hole is saved.

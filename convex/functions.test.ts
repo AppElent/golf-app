@@ -93,6 +93,30 @@ async function startRound(
 	});
 }
 
+/** One player's result on one hole, through the phone's `saveHole`. */
+async function saveScore(
+	who: Awaited<ReturnType<typeof setup>>["alice"],
+	{
+		roundId,
+		holeIndex,
+		playerIndex,
+		...fields
+	}: Omit<
+		FunctionArgs<typeof api.rounds.saveHole>["scores"][number],
+		"playerIndex"
+	> & {
+		roundId: Id<"rounds">;
+		holeIndex: number;
+		playerIndex: number;
+	},
+) {
+	return await who.mutation(api.rounds.saveHole, {
+		roundId,
+		holeIndex,
+		scores: [{ playerIndex, ...fields }],
+	});
+}
+
 describe("private course hole notes", () => {
 	it("rejects retired or missing holes and writes by connected apps", async () => {
 		const { alice, course, t } = await setup();
@@ -276,7 +300,7 @@ describe("rounds", () => {
 		expect(active?.round.players[0].playingHandicap).toBeTypeOf("number");
 
 		for (const [holeIndex, hole] of active?.holes.entries() ?? []) {
-			await alice.mutation(api.rounds.setScore, {
+			await saveScore(alice, {
 				roundId,
 				holeIndex,
 				playerIndex: 0,
@@ -578,12 +602,12 @@ describe("rounds", () => {
 		const { alice, course } = await setup();
 		const roundId = await startRound(alice, course);
 		const score = { roundId, holeIndex: 0, playerIndex: 0 };
-		await alice.mutation(api.rounds.setScore, {
+		await saveScore(alice, {
 			...score,
 			strokes: 5,
 			putts: 2,
 		});
-		await alice.mutation(api.rounds.setScore, { ...score, putts: null });
+		await saveScore(alice, { ...score, putts: null });
 		const [row] = (await alice.query(api.rounds.active, {}))?.scores ?? [];
 		expect(row).toMatchObject({ strokes: 5 });
 		expect(row.putts).toBeUndefined();
@@ -1020,14 +1044,6 @@ describe("rounds", () => {
 		const { alice, bob, course } = await setup();
 		const roundId = await startRound(alice, course);
 		expect(await bob.query(api.rounds.active, {})).toBeNull();
-		await expect(
-			bob.mutation(api.rounds.setScore, {
-				roundId,
-				holeIndex: 0,
-				playerIndex: 0,
-				strokes: 1,
-			}),
-		).rejects.toThrow("Round not found.");
 		await expect(
 			bob.mutation(api.rounds.saveHole, {
 				roundId,
@@ -2460,7 +2476,7 @@ describe("biggest leak", () => {
 	it("returns the owner's per-hole fields and never another user's", async () => {
 		const { t, alice, bob, course } = await setup();
 		const roundId = await startRound(alice, course);
-		await alice.mutation(api.rounds.setScore, {
+		await saveScore(alice, {
 			roundId,
 			holeIndex: 0,
 			playerIndex: 0,
@@ -2709,7 +2725,7 @@ async function fillEveryTable(who: Who, course: Course, name: string) {
 	});
 	await who.mutation(api.clubs.create, { name: "7i", carryMeters: 150 });
 	const roundId = await startRound(who, course);
-	await who.mutation(api.rounds.setScore, {
+	await saveScore(who, {
 		roundId,
 		holeIndex: 0,
 		playerIndex: 0,
@@ -3566,7 +3582,7 @@ describe("simulated rounds", () => {
 	it("replaces the previous simulation, deleting its scores and shots", async () => {
 		const { t, alice, course } = await setup();
 		const first = await startSimulation(alice, course);
-		await alice.mutation(api.rounds.setScore, {
+		await saveScore(alice, {
 			roundId: first,
 			holeIndex: 0,
 			playerIndex: 0,
@@ -3587,40 +3603,10 @@ describe("simulated rounds", () => {
 		expect(left).toEqual({ round: null, scores: [], shots: [] });
 	});
 
-	it("accepts a queued score for a deleted simulation, storing nothing", async () => {
-		const { t, alice, course } = await setup();
-		const roundId = await startSimulation(alice, course);
-		await alice.mutation(api.rounds.abandon, { roundId });
-		await alice.mutation(api.rounds.setScore, {
-			roundId,
-			holeIndex: 0,
-			playerIndex: 0,
-			strokes: 4,
-		});
-		const scores = await t.run((ctx) => ctx.db.query("holeScores").collect());
-		expect(scores).toEqual([]);
-	});
-
-	it("accepts a queued score for a finished round, storing nothing", async () => {
-		const { t, alice, bob, course } = await setup();
-		const roundId = await startRound(alice, course);
-		await alice.mutation(api.rounds.finish, { roundId });
-		const score = { roundId, holeIndex: 0, playerIndex: 0, strokes: 4 };
-		await alice.mutation(api.rounds.setScore, { ...score, queued: true });
-		const scores = await t.run((ctx) => ctx.db.query("holeScores").collect());
-		expect(scores).toEqual([]);
-		await expect(alice.mutation(api.rounds.setScore, score)).rejects.toThrow(
-			"Round is not active.",
-		);
-		await expect(
-			bob.mutation(api.rounds.setScore, { ...score, queued: true }),
-		).rejects.toThrow("Round not found.");
-	});
-
 	it("never reaches history, stats or the learned bag", async () => {
 		const { alice, course } = await setup();
 		const roundId = await startSimulation(alice, course);
-		await alice.mutation(api.rounds.setScore, {
+		await saveScore(alice, {
 			roundId,
 			holeIndex: 0,
 			playerIndex: 0,
@@ -4416,9 +4402,6 @@ it("protects personal recovery fields and reconciles direction with the stored s
 	const base = { roundId, holeIndex: 0, playerIndex: 0 };
 	for (const stat of [{ girMiss: "left" as const }, { bunker: true }]) {
 		await expect(
-			bob.mutation(api.rounds.setScore, { ...base, ...stat }),
-		).rejects.toThrow();
-		await expect(
 			bob.mutation(api.rounds.saveHole, {
 				roundId,
 				holeIndex: 0,
@@ -4427,13 +4410,13 @@ it("protects personal recovery fields and reconciles direction with the stored s
 		).rejects.toThrow();
 	}
 	const row = async () => (await alice.query(api.rounds.active, {}))?.scores[0];
-	await alice.mutation(api.rounds.setScore, {
+	await saveScore(alice, {
 		...base,
 		strokes: par + 1,
 		putts: 2,
 		gir: true,
 	});
-	await alice.mutation(api.rounds.setScore, {
+	await saveScore(alice, {
 		...base,
 		girMiss: "left",
 		bunker: true,
@@ -4443,21 +4426,21 @@ it("protects personal recovery fields and reconciles direction with the stored s
 		gir: false,
 		bunker: true,
 	});
-	await alice.mutation(api.rounds.setScore, { ...base, girMiss: null });
+	await saveScore(alice, { ...base, girMiss: null });
 	expect(await row()).not.toHaveProperty("girMiss");
-	await alice.mutation(api.rounds.setScore, { ...base, girMiss: "long" });
-	await alice.mutation(api.rounds.setScore, { ...base, strokes: par });
+	await saveScore(alice, { ...base, girMiss: "long" });
+	await saveScore(alice, { ...base, strokes: par });
 	expect(await row()).toMatchObject({ gir: true });
 	expect(await row()).not.toHaveProperty("girMiss");
-	await alice.mutation(api.rounds.setScore, { ...base, girMiss: "left" });
+	await saveScore(alice, { ...base, girMiss: "left" });
 	expect(await row()).not.toHaveProperty("girMiss");
-	await alice.mutation(api.rounds.setScore, {
+	await saveScore(alice, {
 		...base,
 		strokes: par + 1,
 		girMiss: "short",
 	});
 	expect(await row()).toMatchObject({ girMiss: "short" });
-	await alice.mutation(api.rounds.setScore, { ...base, putts: null });
+	await saveScore(alice, { ...base, putts: null });
 	expect(await row()).not.toHaveProperty("girMiss");
 	expect(await row()).not.toHaveProperty("gir");
 	await alice.mutation(api.rounds.finish, { roundId });
@@ -4493,7 +4476,7 @@ describe("round complete (APP-1250)", () => {
 		for (const [holeIndex, hole] of active?.holes.entries() ?? []) {
 			const by = typeof over === "number" ? over : over(holeIndex);
 			if (by === null) continue;
-			await who.mutation(api.rounds.setScore, {
+			await saveScore(who, {
 				roundId,
 				holeIndex,
 				playerIndex: 0,
@@ -4620,7 +4603,7 @@ describe("score save time", () => {
 			const start = Date.UTC(2099, 11, 24, 10);
 			vi.setSystemTime(start);
 			const roundId = await startRound(alice, course);
-			await alice.mutation(api.rounds.setScore, {
+			await saveScore(alice, {
 				roundId,
 				holeIndex: 0,
 				playerIndex: 0,
@@ -4631,7 +4614,7 @@ describe("score save time", () => {
 
 			// Corrected 70 minutes later: same row, `_creationTime` kept.
 			vi.setSystemTime(start + 70 * 60_000);
-			await alice.mutation(api.rounds.setScore, {
+			await saveScore(alice, {
 				roundId,
 				holeIndex: 0,
 				playerIndex: 0,
@@ -5500,7 +5483,7 @@ describe("live links (APP-1249)", () => {
 				{ name: "Bram de Vries", handicapIndex: 30 },
 			],
 		});
-		await ctx.alice.mutation(api.rounds.setScore, {
+		await saveScore(ctx.alice, {
 			roundId,
 			holeIndex: 0,
 			playerIndex: 0,
@@ -5569,7 +5552,7 @@ describe("live links (APP-1249)", () => {
 
 	it("updates the page with the next save", async () => {
 		const { t, alice, roundId, token } = await shared();
-		await alice.mutation(api.rounds.setScore, {
+		await saveScore(alice, {
 			roundId,
 			holeIndex: 0,
 			playerIndex: 1,
@@ -5649,7 +5632,7 @@ describe("live links (APP-1249)", () => {
 		});
 		// A shotgun start on hole 5: 5 to 9, then round to 1.
 		for (const holeIndex of [4, 5, 6, 7, 8, 0]) {
-			await alice.mutation(api.rounds.setScore, {
+			await saveScore(alice, {
 				roundId,
 				holeIndex,
 				playerIndex: 0,

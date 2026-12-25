@@ -639,36 +639,6 @@ async function writeScore(
 	return true;
 }
 
-/**
- * Upsert one player's result on one hole. Last write wins (single scorer).
- * Omitted fields keep their value; `null` clears what can be unknown.
- */
-export const setScore = mutation({
-	args: {
-		roundId: v.id("rounds"),
-		holeIndex: v.number(),
-		playerIndex: v.number(),
-		queued: v.optional(v.boolean()),
-		...scoreUpdateFields,
-	},
-	handler: async (
-		ctx,
-		{ roundId, holeIndex, playerIndex, queued, ...args },
-	) => {
-		await getUserId(ctx);
-		// A web queue can still hold scores for a round deleted since. They have
-		// nowhere to go, and failing would block the queue's other scores for good.
-		if (!(await ctx.db.get(roundId))) return;
-		// Same for a round finished since. The phone saves live, so it must hear
-		// that this score was not stored.
-		if (queued && (await requireOwnRound(ctx, roundId)).status !== "active") {
-			return;
-		}
-		const round = await requireActiveRound(ctx, roundId);
-		await writeScore(ctx, round, holeIndex, playerIndex, args);
-	},
-});
-
 /** Why a write replayed from the phone's outbox was not stored (APP-1244). */
 export type Refused = "gone" | "finished";
 
@@ -751,7 +721,8 @@ async function writeHole(
 /**
  * Save every player's result on one hole and, with `advanceTo`, move the
  * round to that hole: one transaction, so the phone waits for one round trip.
- * Same checks and per-field semantics as `setScore` + `setCurrentHole`.
+ * Same checks as `setCurrentHole`. Omitted fields keep their value; `null`
+ * clears what can be unknown.
  *
  * From the phone's outbox (APP-1244) a save carries an `operationId`, and
  * each score the `revision` it read: a result stored since wins, and comes
