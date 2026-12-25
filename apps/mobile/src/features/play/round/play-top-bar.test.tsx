@@ -30,9 +30,11 @@ async function renderBar(
 	notice: PlayNotice | null = null,
 	{
 		playsLike = { on: true, setOn: jest.fn() },
+		note,
 		wind = null,
 	}: {
 		playsLike?: { on: boolean; setOn: (on: boolean) => void };
+		note?: ComponentProps<typeof PlayTopBar>["note"];
 		wind?: ComponentProps<typeof PlayTopBar>["wind"];
 	} = {},
 ) {
@@ -52,6 +54,7 @@ async function renderBar(
 					ringZoom={1.5}
 					onRingZoom={jest.fn()}
 					playsLike={playsLike}
+					note={note}
 					wind={wind}
 					lockedGps={lockedGps}
 					notice={notice}
@@ -178,4 +181,23 @@ describe("PlayTopBar's plays-like (APP-237)", () => {
 		const { queryByTestId } = await renderBar();
 		expect(queryByTestId("hole-wind")).toBeNull();
 	});
+});
+
+describe("hole note menu action", () => {
+	it.each([
+		[false, true, "Notitie toevoegen"],
+		[true, true, "Notitie bekijken en wijzigen"],
+		[true, false, "Notitie bekijken"],
+	] as const)(
+		"opens the right sheet (exists %s, editable %s)",
+		async (exists, editable, title) => {
+			const open = jest.fn();
+			await renderBar(undefined, !editable, null, {
+				note: { exists, editable, open },
+			});
+			expect(mockMenu[0]).toMatchObject({ id: "hole-note", title });
+			mockMenu[0].onPress?.();
+			expect(open).toHaveBeenCalledTimes(1);
+		},
+	);
 });
