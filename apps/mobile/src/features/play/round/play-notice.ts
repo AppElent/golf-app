@@ -9,12 +9,18 @@ export interface PlayNotice {
 	text: string;
 	/** In full, for VoiceOver. */
 	spoken: string;
+	/**
+	 * Holes waiting for signal while a GPS notice holds the line (APP-2163):
+	 * a cloud and the count after it, whole, so neither is lost.
+	 */
+	sync?: { kind: "waiting" | "sending"; holes: number };
 }
 
 /**
  * What the numbers are worth comes before where the game stands, and writes
- * waiting for signal (APP-1244) come between. None in a simulation: its
- * banner stands there.
+ * waiting for signal (APP-1244) come between. A GPS notice keeps the line and
+ * the waiting holes' count rides beside it (APP-2163). None in a simulation:
+ * its banner stands there.
  */
 export function playNotice(
 	{
@@ -32,11 +38,23 @@ export function playNotice(
 ): PlayNotice | null {
 	if (simulated) return null;
 	if (sync && (!status || status.kind === "offline")) {
-		return { ...sync, spoken: sync.text };
+		return { kind: sync.kind, text: sync.text, spoken: sync.text };
 	}
 	if (!status) {
 		return standing ? { kind: "game", text: standing, spoken: standing } : null;
 	}
+	const notice = statusNotice(status, t);
+	if (sync?.holes && sync.kind !== "synced") {
+		return {
+			...notice,
+			spoken: `${notice.spoken}. ${sync.text}.`,
+			sync: { kind: sync.kind, holes: sync.holes },
+		};
+	}
+	return notice;
+}
+
+function statusNotice(status: PlayStatus, t: Messages["play"]): PlayNotice {
 	if (status.kind === "weak") {
 		const text = fmt(t.gpsWeak, { m: status.meters });
 		return { kind: "weak", text, spoken: text };

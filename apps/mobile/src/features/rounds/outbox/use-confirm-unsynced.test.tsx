@@ -34,6 +34,7 @@ function wrapper(entries: OutboxEntry[]) {
 		queueing: true,
 		sending: false,
 		synced: false,
+		justSettled: null,
 		admit: jest.fn(() => ({ live: false, id: null })),
 		release: jest.fn(),
 		pickClub: jest.fn((): "pending" | string | null => "pending"),

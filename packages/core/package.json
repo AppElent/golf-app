@@ -28,6 +28,7 @@
 		"./loops": "./src/loops.ts",
 		"./match-play": "./src/match-play.ts",
 		"./par-stats": "./src/par-stats.ts",
+		"./plays-like": "./src/plays-like.ts",
 		"./recap": "./src/recap.ts",
 		"./round-complete": "./src/round-complete.ts",
 		"./round": "./src/round.ts",

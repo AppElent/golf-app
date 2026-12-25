@@ -56,6 +56,8 @@ import {
 	listSectionMargins,
 	listStyle,
 	monospacedDigit,
+	onAppear,
+	onDisappear,
 	onTapGesture,
 	padding,
 	scrollContentBackground,
@@ -66,6 +68,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { Children, Fragment, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { useShakeToReportHold } from "../monitoring/shake-to-report";
 import {
 	metrics,
 	SECTION_FOOTER_INK,
@@ -211,6 +214,7 @@ export function InsetRow({
 	const limit = illustrated || fontScale > 1 ? [] : [lineLimit(2)];
 	const spoken = rowSpokenLabel({ leading, title, secondary, value });
 	const swipe = swipeActions(actions ?? []);
+	const shake = useShakeToReportHold();
 	const hint = accessibilityHint
 		? [accessibilityHintModifier(accessibilityHint)]
 		: [];
@@ -334,9 +338,17 @@ export function InsetRow({
 			</ContextMenu.Items>
 			<ContextMenu.Trigger>{row}</ContextMenu.Trigger>
 			<ContextMenu.Preview>
+				{/* The menu is presented from the root view controller, so shake waits
+				    while its preview is on screen. SwiftUI has no open or close
+				    callback for a context menu; the preview's appearance is the signal. */}
 				<VStack
 					spacing={0}
-					modifiers={[frame({ width: width - 64 }), padding({ all: 16 })]}
+					modifiers={[
+						frame({ width: width - 64 }),
+						padding({ all: 16 }),
+						onAppear(shake.hold),
+						onDisappear(shake.release),
+					]}
 				>
 					{row}
 				</VStack>

@@ -25,6 +25,11 @@ export type OutboxApi = {
 	/** True for `SYNCED_MS` after the outbox drained. */
 	synced: boolean;
 	/**
+	 * The round whose finish waited and has just landed (APP-2163), by the
+	 * replay or a late live answer, for `SYNCED_MS`; else null.
+	 */
+	justSettled: string | null;
+	/**
 	 * Takes a new write in. `live` when the socket is up and nothing waits
 	 * (read at this moment): the entry is held at the head while the caller
 	 * sends it live. Otherwise it queues behind the rest. `id` null when it

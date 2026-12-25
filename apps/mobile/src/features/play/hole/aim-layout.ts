@@ -36,6 +36,9 @@ const CLUB_LABEL_ROOM = 120;
 const CLUB_LABEL_ROOM_LARGE = 150;
 const NUMBER_LABEL_ROOM = 70;
 const LABEL_HEIGHT = 22;
+/** The "speelt 168" line under leg 1's distance (APP-237); taller with large text. */
+const PLAYS_LINE_HEIGHT = 16;
+const PLAYS_LINE_HEIGHT_LARGE = 26;
 
 const clamp = (n: number, min: number, max: number) =>
 	Math.max(min, Math.min(max, n));
@@ -109,6 +112,7 @@ export function legLabelPosition({
 	area,
 	withClub,
 	largeText,
+	playsLine = false,
 }: {
 	ring: Point;
 	/** The leg's other end: the player or the green. */
@@ -116,6 +120,8 @@ export function legLabelPosition({
 	area: AimArea;
 	withClub: boolean;
 	largeText: boolean;
+	/** The label has a plays-like line under it. */
+	playsLine?: boolean;
 }): Point {
 	const seen = clipped(ring, end, area);
 	const room = !withClub
@@ -132,7 +138,14 @@ export function legLabelPosition({
 		y: clamp(
 			(ring.y + seen.y) / 2 - 13,
 			area.top + LABEL_GUTTER,
-			area.bottom - LINE_GUTTER - LABEL_HEIGHT,
+			area.bottom -
+				LINE_GUTTER -
+				LABEL_HEIGHT -
+				(playsLine
+					? largeText
+						? PLAYS_LINE_HEIGHT_LARGE
+						: PLAYS_LINE_HEIGHT
+					: 0),
 		),
 	};
 }

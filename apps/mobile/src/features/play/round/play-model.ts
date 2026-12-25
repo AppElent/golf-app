@@ -17,6 +17,13 @@ import {
 	type HoleGeometry,
 } from "@fairway/core/hole-view";
 import {
+	type ElevationSample,
+	playsLike,
+	riseBetween,
+	showsPlaysLike,
+	type Wind,
+} from "@fairway/core/plays-like";
+import {
 	type HoleScore,
 	hasResult,
 	OWNER_INDEX,
@@ -77,19 +84,44 @@ export function walkedPast(
 /** Closer to the green than this, the ring has no second leg. */
 const AT_GREEN_M = 10;
 
-/** The numbers on the line: you → ring with its club, ring → green. */
+/**
+ * The numbers on the line: you → ring with its club, ring → green. With
+ * conditions (APP-237) leg 1 also says what it plays like, when that differs
+ * by 2 m or more, and the club is picked for that distance.
+ */
 export function aimLegs(
 	player: LatLng,
 	target: LatLng,
 	green: LatLng,
 	bag: ReadonlyArray<Club>,
 	units: Units,
-): { toTarget: string; club: string | null; toGreen: string | null } {
+	conditions?: {
+		samples: ReadonlyArray<ElevationSample> | null;
+		wind: Wind | null;
+	},
+): {
+	toTarget: string;
+	club: string | null;
+	playsLike: string | null;
+	toGreen: string | null;
+} {
 	const first = haversineMeters(player, target);
 	const second = haversineMeters(target, green);
+	const plays =
+		conditions && (conditions.samples || conditions.wind)
+			? playsLike(player, target, {
+					rise: conditions.samples
+						? riseBetween(player, target, conditions.samples)
+						: null,
+					wind: conditions.wind,
+				})
+			: null;
+	const shown = plays && showsPlaysLike(plays) ? plays.playsMeters : null;
 	return {
 		toTarget: distanceValue(first, units),
-		club: suggestClub(bag, first)?.name ?? null,
+		// The club follows the plays-like distance even below the label's 2 m.
+		club: suggestClub(bag, plays?.playsMeters ?? first)?.name ?? null,
+		playsLike: shown === null ? null : distanceValue(shown, units),
 		toGreen: second <= AT_GREEN_M ? null : distanceValue(second, units),
 	};
 }
@@ -289,4 +321,39 @@ export function nextTeeHole(
 ): number | null {
 	const leaving = { holeIndex, playerIndex: OWNER_INDEX, nr: true };
 	return nextHole(holeCount, [...scores, leaving], holeIndex, startHoleIndex);
+}
+
+export type WindRelation = "head" | "tail" | "left" | "right";
+
+/** Below this the wind is calm and the title leaves it out. */
+const CALM_MS = 0.5;
+
+/**
+ * The wind as the hole title shows it: its speed in the player's units
+ * (km/h with metres, mph with yards), the angle to turn an up arrow so it
+ * points where the wind blows on a map with the line of play upwards, and
+ * where it comes from for a player facing the green. Null when calm.
+ */
+export function windDisplay(
+	wind: Wind | null,
+	playBearing: number,
+	units: Units,
+): { speed: number; rotateDegrees: number; relation: WindRelation } | null {
+	if (!wind || wind.speedMs < CALM_MS) return null;
+	const speed = Math.round(wind.speedMs * (units === "yd" ? 2.23694 : 3.6));
+	// From the line of play, -180..180: 0 straight at the player.
+	const from = ((((wind.fromDegrees - playBearing) % 360) + 540) % 360) - 180;
+	const relation: WindRelation =
+		Math.abs(from) <= 45
+			? "head"
+			: Math.abs(from) >= 135
+				? "tail"
+				: from > 0
+					? "right"
+					: "left";
+	return {
+		speed,
+		rotateDegrees: (((from + 180) % 360) + 360) % 360,
+		relation,
+	};
 }

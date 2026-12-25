@@ -38,6 +38,7 @@ function setup(queueing: boolean) {
 		queueing,
 		sending: false,
 		synced: false,
+		justSettled: null,
 		admit: jest.fn(
 			(entry: { id?: string }): { live: boolean; id: string | null } => ({
 				live: !queueing,
