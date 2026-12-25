@@ -57,17 +57,17 @@ it("lays up before the first crossing and excludes wedge shots into water or san
 	const choices = layUps(
 		tee,
 		pin,
-		{ water: [strip(190, 210), strip(170, 180)], bunkers: [strip(223, 230)] },
+		{ water: [strip(190, 210), strip(173, 180)], bunkers: [strip(223, 230)] },
 		"m",
 	);
 	expect(choices.map((c) => c.distance)).toEqual([15, 50]);
 	expect(aimLegs(tee, choices[0].at, pin, DEFAULT_BAG, "m")).toMatchObject({
-		toTarget: "155",
+		toTarget: "158",
 		club: "6i",
-		toGreen: "145",
+		toGreen: "142",
 	});
 	expect(
-		layUps(at(260), pin, { water: [strip(170, 180)], bunkers: [] }, "m"),
+		layUps(at(260), pin, { water: [strip(173, 180)], bunkers: [] }, "m"),
 	).toEqual([]);
 });
 
