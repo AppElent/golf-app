@@ -21,6 +21,8 @@ export const liveShareEn = {
 		"The link stops working. Anyone who opens it sees that the round is no longer shared.",
 	stopConfirm: "Stop sharing",
 	stopped: "The link no longer works.",
+	replaced:
+		"This link was already stopped. If the round shows a link now, it is a newer one that still works.",
 	actionError: "That didn't work. Check your connection and try again.",
 	offline:
 		"You're offline. Sharing live needs a connection: try again when you have signal.",
@@ -48,6 +50,8 @@ export const liveShareNl: typeof liveShareEn = {
 		"De link werkt dan niet meer. Wie hem opent, ziet dat de ronde niet meer wordt gedeeld.",
 	stopConfirm: "Stop met delen",
 	stopped: "De link werkt niet meer.",
+	replaced:
+		"Deze link was al gestopt. Staat er nu een link bij de ronde, dan is dat een nieuwere die nog werkt.",
 	actionError:
 		"Dat lukte niet. Controleer je verbinding en probeer het opnieuw.",
 	offline:

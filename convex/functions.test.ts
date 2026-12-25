@@ -5538,7 +5538,9 @@ describe("live links (APP-1249)", () => {
 		const { t, alice, roundId, token: old } = await shared();
 		await alice.mutation(api.liveShares.stop, { roundId, token: old });
 		const { token } = await alice.mutation(api.liveShares.start, { roundId });
-		await alice.mutation(api.liveShares.stop, { roundId, token: old });
+		expect(
+			await alice.mutation(api.liveShares.stop, { roundId, token: old }),
+		).toEqual({ stopped: false });
 		await expect(
 			alice.mutation(api.liveShares.setShowNames, {
 				roundId,

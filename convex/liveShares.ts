@@ -93,15 +93,16 @@ export const setShowNames = mutation({
 
 /** Stops the live link the caller shows: the page then says the round is no
  *  longer shared. A link already stopped, or replaced by a newer one, is
- *  left alone, so a stale screen cannot stop the newer link. */
+ *  left alone, so a stale screen cannot stop the newer link: `stopped`
+ *  says which happened. */
 export const stop = mutation({
 	args: { roundId: v.id("rounds"), token: v.string() },
 	handler: async (ctx, { roundId, token }) => {
 		const round = await requireOwnRound(ctx, roundId);
 		const share = await activeShare(ctx, round._id);
-		if (share?.token === token) {
-			await ctx.db.patch(share._id, { revokedAt: Date.now() });
-		}
+		if (share?.token !== token) return { stopped: false };
+		await ctx.db.patch(share._id, { revokedAt: Date.now() });
+		return { stopped: true };
 	},
 });
 

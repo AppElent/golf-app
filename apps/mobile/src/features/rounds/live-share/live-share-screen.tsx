@@ -124,8 +124,9 @@ export function LiveShareScreen({
 		});
 		if (!ok) return;
 		await run(async () => {
-			await stop({ roundId, token });
-			toast.success(l.stopped);
+			const { stopped } = await stop({ roundId, token });
+			if (stopped) toast.success(l.stopped);
+			else toast.error(l.replaced);
 		});
 	};
 

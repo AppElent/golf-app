@@ -18,6 +18,7 @@ const mockState = {
 	back: jest.fn(),
 	current: undefined as unknown,
 	connection: { hasEverConnected: true, isWebSocketConnected: true },
+	toast: { error: jest.fn(), success: jest.fn() },
 };
 jest.mock("expo-router", () => ({
 	Stack: { Screen: () => null },
@@ -36,7 +37,11 @@ jest.mock("convex/react", () => ({
 	useConvexConnectionState: () => mockState.connection,
 	useMutation: (ref: unknown) => {
 		const name = mockFunctionName(ref as never);
-		mockState.mutation[name] ??= jest.fn().mockResolvedValue(undefined);
+		mockState.mutation[name] ??= jest
+			.fn()
+			.mockResolvedValue(
+				name === "liveShares:stop" ? { stopped: true } : undefined,
+			);
 		return mockState.mutation[name];
 	},
 }));
@@ -49,7 +54,7 @@ jest.mock("../../../ui/confirm-dialog", () => ({
 	useConfirm: () => mockState.confirm,
 }));
 jest.mock("../../../ui/toast", () => ({
-	useToast: () => ({ error: jest.fn(), success: jest.fn() }),
+	useToast: () => mockState.toast,
 }));
 jest.mock("../../../ui/nav-header", () => ({ NavHeader: () => null }));
 jest.mock("react-native-safe-area-context", () => ({
@@ -71,6 +76,7 @@ beforeEach(() => {
 	mockState.confirm.mockReset();
 	mockState.share.mockReset().mockResolvedValue(undefined);
 	mockState.current = undefined;
+	mockState.toast = { error: jest.fn(), success: jest.fn() };
 	mockState.connection = { hasEverConnected: true, isWebSocketConnected: true };
 });
 
@@ -127,6 +133,18 @@ it("stops sharing only after confirming", async () => {
 			token: TOKEN,
 		}),
 	);
+});
+
+it("does not claim a stop when a newer link replaced the shown one", async () => {
+	mockState.current = { token: TOKEN, showNames: false };
+	mockState.mutation["liveShares:stop"] = jest
+		.fn()
+		.mockResolvedValue({ stopped: false });
+	await open();
+	mockState.confirm.mockResolvedValueOnce(true);
+	fireEvent.press(screen.getByText("Stop sharing"));
+	await waitFor(() => expect(mockState.toast.error).toHaveBeenCalled());
+	expect(mockState.toast.success).not.toHaveBeenCalled();
 });
 
 it("says it needs a connection when signal drops", async () => {
