@@ -146,3 +146,9 @@ describe("HoleListSheet", () => {
 		expect(screen.queryByText("© OpenStreetMap-bijdragers")).toBeNull();
 	});
 });
+it("marks only noted course holes even from a back-nine start", async () => {
+	await open({ active: active(9), notedRefs: new Set(["10"]) });
+	expect(rows().filter((label) => label.includes("Holenotitie"))).toEqual([
+		expect.stringMatching(/^Hole 10,/),
+	]);
+});

@@ -11,7 +11,7 @@ import { stepAlongPlay } from "@fairway/core/hole-view";
 import { isScorecardCourse } from "@fairway/core/scorecard";
 import { learnedBag } from "@fairway/core/shots";
 import type { HoleAverages } from "@fairway/core/stats";
-import { useConvexConnectionState } from "convex/react";
+import { useConvexConnectionState, useMutation } from "convex/react";
 import { useKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -19,7 +19,11 @@ import { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../convex/api";
-import { useOptionalQuery, useQuery } from "../../../convex/query-cache";
+import {
+	useLiveQuery,
+	useOptionalQuery,
+	useQuery,
+} from "../../../convex/query-cache";
 import { useAnnounceChange } from "../../../feedback/announce";
 import { fmt, useI18n } from "../../../i18n";
 import { course, spacing } from "../../../theme";
@@ -43,6 +47,8 @@ import { useWatchDistances } from "../../watch/round/use-watch-distances";
 import { useRingZoom } from "../hole/ring-zoom";
 import { HoleListSheet } from "../hole-list/hole-list-sheet";
 import { hudLayout, isLargeHudText, playLayout } from "../hud/hud-layout";
+import type { HoleNote } from "../offline/offline-round";
+import { HoleNoteSheet, type NoteDraft } from "./hole-note-sheet";
 import { PlayBottomBar } from "./play-bottom-bar";
 import { PlayClubTray } from "./play-club-tray";
 import { PlayHoleView, PlayNoMap } from "./play-hole-view";
@@ -51,6 +57,7 @@ import { PlayMapAccess } from "./play-map-access";
 import {
 	aimLegs,
 	defaultTarget,
+	greenPlaysMeters,
 	nextTeeAction,
 	nextTeeHole,
 	pillScore,
@@ -94,6 +101,10 @@ export function PlayScreen() {
 		api.courses.get,
 		active ? { courseId: active.round.courseId } : "skip",
 	);
+	const noteArgs = active ? { courseId: active.round.courseId } : "skip";
+	const notes = useQuery(api.courses.holeNotes, noteArgs);
+	const liveNotes = useLiveQuery(api.courses.holeNotes, noteArgs);
+	const saveNote = useMutation(api.courses.saveHoleNote);
 	const clubs = useQuery(api.clubs.list, { exact: true });
 	const units = useUnits();
 	const shots = useQuery(api.shots.mine);
@@ -117,6 +128,13 @@ export function PlayScreen() {
 			key={`${fromCopy ? "copy" : "live"}:${active.round._id}`}
 			active={active}
 			offline={fromCopy}
+			notes={liveNotes ?? notes}
+			saveNote={
+				!fromCopy && liveNotes
+					? (holeNumber, text) =>
+							saveNote({ courseId: active.round.courseId, holeNumber, text })
+					: undefined
+			}
 			detail={detail}
 			bag={learnedBag(effectiveBag(clubs ?? []), shots ?? [])}
 			units={units}
@@ -154,6 +172,8 @@ export function PlayHole({
 	bag,
 	units,
 	averages,
+	notes,
+	saveNote,
 	onListHoles,
 	offline = false,
 }: {
@@ -163,6 +183,8 @@ export function PlayHole({
 	units: Units;
 	/** The owner's averages here; undefined while loading, and offline. */
 	averages?: HoleAverages;
+	notes?: HoleNote[];
+	saveNote?: (holeNumber: number, text: string) => Promise<unknown>;
 	/** The hole list opens: time to load `averages`. */
 	onListHoles?: () => void;
 	/** Drawn from the saved copy without a connection: display only. */
@@ -194,6 +216,15 @@ export function PlayHole({
 		enabled: !simulated,
 	});
 	const meta = holes[holeIndex];
+	const [draft, setDraft] = useState<NoteDraft | null>(null);
+	const noteNumber = detail?.holes.find((h) => h.ref === meta?.ref)?.number;
+	const note = notes?.find((n) => n.holeNumber === noteNumber);
+	const canEdit = !!saveNote && outbox?.connected !== false;
+	const notedRefs = new Set(
+		detail?.holes
+			.filter((h) => notes?.some((n) => n.holeNumber === h.number))
+			.map((h) => h.ref),
+	);
 	const nextIndex = nextTeeHole(
 		round.holeRefs.length,
 		active.scores,
@@ -236,17 +267,6 @@ export function PlayHole({
 	};
 	const holeNumber = numberOf(holeIndex);
 	const lockedGps = useLockedGps();
-	// The lock screen and the watch follow the round, not what is browsed.
-	useLockScreenHole({
-		anchors: current.anchors,
-		meta: holes[currentIndex],
-		holeTitle: fmt(t.play.hole, { n: numberOf(currentIndex) }),
-		courseName: active.course.name,
-		score: scoreSoFar(holes, active.scores),
-		units,
-		position: gps.position,
-		enabled: !simulated,
-	});
 	const [greenView, setGreenView] = useHoleState(holeKey, () => false);
 	const { target, moved, setTarget, aimFrom, reset } = useHoleTarget({
 		holeKey,
@@ -261,17 +281,30 @@ export function PlayHole({
 	const [frame, setFrame] = useState(0);
 	const { ringZoom, setRingZoom } = useRingZoom();
 	const { playsLikeOn, setPlaysLikeOn } = usePlaysLikeSetting();
-	const conditions = usePlayConditions(
-		anchors && geometry
-			? {
-					key: holeKey,
-					holeLine: geometry.holeLine ?? [anchors.tee, anchors.green],
-					green: anchors.green,
-				}
-			: null,
-		// Signal lost mid-round counts as offline too: the real distance shows.
-		playsLikeOn && !offline && outbox?.connected !== false,
+	const conditionsEnabled =
+		playsLikeOn && !offline && outbox?.connected !== false;
+	const currentConditions = usePlayConditions(
+		conditionsHole(current),
+		conditionsEnabled,
 	);
+	const browsing = holeIndex !== currentIndex;
+	const previewConditions = usePlayConditions(
+		browsing ? conditionsHole(shown) : null,
+		conditionsEnabled,
+	);
+	const conditions = browsing ? previewConditions : currentConditions;
+	// The lock screen and the watch follow the round, not what is browsed.
+	useLockScreenHole({
+		anchors: current.anchors,
+		conditions: currentConditions,
+		meta: holes[currentIndex],
+		holeTitle: fmt(t.play.hole, { n: numberOf(currentIndex) }),
+		courseName: active.course.name,
+		score: scoreSoFar(holes, active.scores),
+		units,
+		position: gps.position,
+		enabled: !simulated,
+	});
 	const hasConditions = !!(conditions.samples || conditions.wind);
 	const [holesOpen, setHolesOpen] = useState(false);
 	const { holeShots, pendingShot, marking, onMarkShot, pickClub } = useMarking({
@@ -295,6 +328,10 @@ export function PlayHole({
 		holeIndex: currentIndex,
 		anchors: current.anchors,
 		fix: inPlay.fix,
+		playsMeters:
+			inPlay.fix && current.anchors
+				? greenPlaysMeters(inPlay.fix, current.anchors, currentConditions)
+				: null,
 		onTee: offerNext && nextIndex !== null,
 	});
 
@@ -417,7 +454,29 @@ export function PlayHole({
 					scorecard={detail ? isScorecardCourse(detail.course) : false}
 				/>
 			)}
+			{draft ? (
+				<HoleNoteSheet
+					draft={draft}
+					save={canEdit ? saveNote : undefined}
+					onClose={() => setDraft(null)}
+				/>
+			) : null}
 			<PlayTopBar
+				note={
+					noteNumber && (note || canEdit)
+						? {
+								exists: !!note,
+								editable: canEdit,
+								open: () =>
+									setDraft({
+										holeNumber: noteNumber,
+										label: holeNumber,
+										text: note?.text ?? "",
+										readOnly: !canEdit,
+									}),
+							}
+						: undefined
+				}
 				top={layout.top}
 				holeNumber={holeNumber}
 				meta={meta}
@@ -554,6 +613,7 @@ export function PlayHole({
 				offline={offline}
 			/>
 			<HoleListSheet
+				notedRefs={notedRefs}
 				visible={holesOpen}
 				active={active}
 				detail={detail}
@@ -587,3 +647,17 @@ const styles = StyleSheet.create({
 		padding: spacing.lg,
 	},
 });
+
+function conditionsHole({
+	anchors,
+	geometry,
+	holeKey,
+}: ReturnType<typeof useHoleAnchors>) {
+	return anchors && geometry
+		? {
+				key: holeKey,
+				holeLine: geometry.holeLine ?? [anchors.tee, anchors.green],
+				green: anchors.green,
+			}
+		: null;
+}

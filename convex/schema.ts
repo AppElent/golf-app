@@ -205,6 +205,14 @@ export default defineSchema({
 		result: v.optional(v.string()),
 	}).index("by_user_and_operation", ["userId", "operationId"]),
 
+	holeNotes: defineTable({
+		userId: v.string(),
+		courseId: v.id("courses"),
+		holeNumber: v.number(),
+		text: v.string(),
+		updatedAt: v.number(),
+	}).index("by_user_course", ["userId", "courseId", "holeNumber"]),
+
 	holeScores: defineTable({
 		roundId: v.id("rounds"),
 		// 0-based position in the round's holeRefs.

@@ -84,9 +84,38 @@ export const scorecardEn = {
 	missing: "{name}: no score",
 	/** The line above a nine at the large text sizes: "Out · par 36". */
 	nineLine: "{nine} · par {par}",
-	/** VoiceOver, one side's nine: "Eric, Out 44: hole 1 5, hole 2 6". */
+	/** The Total column when Out and In are on the same row (landscape). */
+	totalShort: "Tot",
+	/** The stat rows' names, in a column 42 pt wide. */
+	stats: {
+		toPar: "+/−",
+		putts: "Putts",
+		fairway: "FIR",
+		green: "GIR",
+		bunker: "Sand",
+		penalties: "Pen.",
+	},
+	/** VoiceOver, one side's nine: "Eric, Out 44: hole 1: 5 strokes, 2 putts; hole 2: 6 strokes". */
 	rowSpoken: "{name}, {nine}: {holes}",
-	holeSpoken: "hole {n} {score}",
+	holeSpoken: "hole {n}: {score}",
+	strokesSpoken: { one: "{count} stroke", other: "{count} strokes" },
+	statsSpoken: {
+		running: {
+			even: "even overall",
+			over: "{count} over overall",
+			under: "{count} under overall",
+		},
+		putts: { one: "{count} putt", other: "{count} putts" },
+		fairway: {
+			hit: "fairway hit",
+			left: "fairway missed left",
+			right: "fairway missed right",
+			miss: "fairway missed",
+		},
+		green: { hit: "green in regulation", miss: "green missed" },
+		bunker: "in a bunker",
+		penalties: { one: "{count} penalty", other: "{count} penalties" },
+	},
 	pickedUp: "picked up",
 	notPlayed: "not played",
 };
@@ -186,8 +215,35 @@ export const scorecardNl: typeof scorecardEn = {
 	editHole: "Hole {n} bewerken",
 	missing: "{name}: geen score",
 	nineLine: "{nine} · par {par}",
+	totalShort: "Tot",
+	stats: {
+		toPar: "+/−",
+		putts: "Putts",
+		fairway: "FW",
+		green: "GIR",
+		bunker: "Bunker",
+		penalties: "Straf",
+	},
 	rowSpoken: "{name}, {nine}: {holes}",
-	holeSpoken: "hole {n} {score}",
+	holeSpoken: "hole {n}: {score}",
+	strokesSpoken: { one: "{count} slag", other: "{count} slagen" },
+	statsSpoken: {
+		running: {
+			even: "totaal gelijk",
+			over: "totaal {count} boven",
+			under: "totaal {count} onder",
+		},
+		putts: { one: "{count} putt", other: "{count} putts" },
+		fairway: {
+			hit: "fairway geraakt",
+			left: "fairway links gemist",
+			right: "fairway rechts gemist",
+			miss: "fairway gemist",
+		},
+		green: { hit: "green in regulation", miss: "green gemist" },
+		bunker: "in een bunker",
+		penalties: { one: "{count} strafslag", other: "{count} strafslagen" },
+	},
 	pickedUp: "opgeraapt",
 	notPlayed: "niet gespeeld",
 };

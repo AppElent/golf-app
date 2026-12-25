@@ -88,6 +88,13 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		pageSize: 20,
 		references: (r) => ({ courses: [r.courseId], tees: [r.teeId] }),
 	},
+	holeNotes: {
+		kind: "owned",
+		index: "by_user_course",
+		field: "userId",
+		pageSize: 200,
+		references: (note) => ({ courses: [note.courseId] }),
+	},
 	holeScores: {
 		kind: "child",
 		parent: "rounds",

@@ -38,6 +38,7 @@ export function PlayTopBar({
 	lockedGps,
 	notice,
 	offline = false,
+	note,
 	onClosed,
 	onShareLive,
 }: {
@@ -67,6 +68,7 @@ export function PlayTopBar({
 	/** No close or scorecard: the offline fallback has nowhere else to go. */
 	offline?: boolean;
 	/** Runs once Play has closed through its close button. */
+	note?: { exists: boolean; editable: boolean; open: () => void };
 	onClosed?: () => void;
 	/** "Deel live" (APP-1249); absent in a simulation. */
 	onShareLive?: () => void;
@@ -118,6 +120,20 @@ export function PlayTopBar({
 					},
 				]
 			: [magnification, plays];
+	const noteActions: HudMenuAction[] = note
+		? [
+				{
+					id: "hole-note",
+					title: !note.exists
+						? t.play.note.add
+						: note.editable
+							? t.play.note.edit
+							: t.play.note.view,
+					image: "note.text",
+					onPress: note.open,
+				},
+			]
+		: [];
 	const windUnit = t.play.windUnit[units];
 	const windLabel = wind
 		? fmt(t.play.windSpoken, {
@@ -246,11 +262,17 @@ export function PlayTopBar({
 			<View style={styles.button}>
 				<HudMenuButton
 					symbol={{ ios: "list.number", android: "format_list_numbered" }}
-					label={t.play.roundMenu}
+					hasNote={note?.exists}
+					label={
+						note?.exists
+							? `${t.play.roundMenu}. ${t.play.note.label}`
+							: t.play.roundMenu
+					}
 					actions={
 						offline
-							? phone
+							? [...noteActions, ...phone]
 							: [
+									...noteActions,
 									{
 										id: "scorecard",
 										title: t.play.scorecard,

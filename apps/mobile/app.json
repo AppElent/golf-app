@@ -9,7 +9,6 @@
 		"updates": {
 			"url": "https://u.expo.dev/e42512f9-8d86-4f78-8dd5-85383f239df7"
 		},
-		"orientation": "portrait",
 		"icon": "./assets/images/icon.png",
 		"userInterfaceStyle": "automatic",
 		"backgroundColor": "#f3f4ef",
@@ -45,6 +44,7 @@
 			["expo-secure-store", { "faceIDPermission": false }],
 			["expo-localization", { "supportedLocales": ["en", "nl"] }],
 			"expo-sqlite",
+			["expo-screen-orientation", { "initialOrientation": "PORTRAIT_UP" }],
 			[
 				"@sentry/react-native/expo",
 				{
@@ -85,6 +85,7 @@
 				}
 			],
 			"./plugins/disable-shake-to-edit",
+			"./plugins/android-portrait",
 			["expo-notifications", { "enableRemoteNotifications": false }]
 		],
 		"locales": {

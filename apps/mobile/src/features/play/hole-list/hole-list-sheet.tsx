@@ -37,6 +37,7 @@ import { HoleSnapshots, useHoleSnapshots } from "./hole-snapshots";
 import { type ThumbnailFrame, thumbnailFrame } from "./hole-thumbnail-frame";
 
 interface HoleListProps {
+	notedRefs?: ReadonlySet<string | undefined>;
 	active: ActiveRound;
 	detail: CourseDetail | null;
 	/** Undefined while loading and without a connection. */
@@ -71,6 +72,7 @@ const IS_SHEET = Platform.OS === "ios";
 const CURRENT_FROM_TOP = 150;
 
 function HoleList({
+	notedRefs,
 	active,
 	detail,
 	averages,
@@ -210,6 +212,7 @@ function HoleList({
 											collapsable={false}
 										>
 											<HoleListRow
+												hasNote={notedRefs?.has(hole.ref)}
 												hole={hole}
 												average={averageOf.get(hole.ref)}
 												hasAverages={hasAverages}

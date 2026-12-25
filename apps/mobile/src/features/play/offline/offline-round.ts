@@ -19,7 +19,18 @@ import { queuedHoles, withOutbox } from "../../rounds/outbox/outbox-model";
 import { readOutbox } from "../../rounds/outbox/outbox-store";
 import type { ActiveRound } from "../../rounds/use-active-round";
 
+export type HoleNote = { holeNumber: number; text: string };
+
+function isNote(value: unknown): value is HoleNote {
+	return (
+		isRecord(value) &&
+		Number.isInteger(value.holeNumber) &&
+		typeof value.text === "string"
+	);
+}
+
 export interface OfflineRound {
+	notes?: HoleNote[];
 	account: string;
 	active: ActiveRound;
 	detail: CourseDetail;
@@ -105,12 +116,16 @@ export function offlineRound(
 			isRecord(settings) && (settings.units === "m" || settings.units === "yd")
 				? settings.units
 				: DEFAULT_UNITS;
+		const notes = read(account, "courses:holeNotes", {
+			courseId: active.round.courseId,
+		});
 		const clubs = read(account, "clubs:list", { exact: true });
 		return {
 			account,
 			active,
 			detail,
 			units,
+			notes: Array.isArray(notes) ? notes.filter(isNote) : [],
 			clubs: Array.isArray(clubs) ? (clubs as unknown as Club[]) : [],
 		};
 	} catch {

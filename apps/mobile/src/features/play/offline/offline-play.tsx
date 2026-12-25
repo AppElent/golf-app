@@ -29,6 +29,7 @@ export function OfflinePlay({
 					key={round.active.round._id}
 					active={round.active}
 					detail={round.detail}
+					notes={round.notes}
 					bag={effectiveBag(round.clubs)}
 					units={round.units}
 					offline

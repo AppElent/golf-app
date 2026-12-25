@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="nl"><meta charset="utf-8"><title>Fairway · Hole 7</title>
+<style>
+body{margin:0;font:15px system-ui}section{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:16px}
+article{background:black;color:#f1f5f0;padding:14px;border-radius:26px;text-align:center;font-variant-numeric:tabular-nums}
+.watch{width:162px;border-radius:38px}.cards{display:grid;gap:12px;max-width:100%}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+small{font-size:11px;color:#9aa59e;display:block}strong{color:#ffd60a;font-size:54px;line-height:1.1}b{color:#3fbf7a}
+footer{background:#ffd60a;color:#1d1608;justify-content:center;border-radius:25px;padding:9px;margin-top:8px;font-weight:650}
+.lock{width:302px;max-width:86%;font-size:19px;font-weight:600}.lock strong{font-size:34px}.stack{width:160px;font-size:14px}.stack strong{font-size:23px}
+</style>
+<body><script>
+for(const plays of ['speelt 162','']){
+ document.body.insertAdjacentHTML('beforeend',`<section>
+ <article class="watch"><header><b>Hole 7</b>10:09</header>
+ <small>Par 4 · SI 8</small><small>MIDDEN${plays?' · '+plays:''}</small>
+ <strong>152</strong> m<div class="row"><small>VOOR</small>139 <small>ACHTER</small>166</div>
+ <footer>Score hole 7</footer></article>
+ <div class="cards"><article class="lock row"><div style="text-align:left">Hole 7<small>Par 4 · SI 8<br>De Oosterhoutse</small></div>
+ <div><small>Voor</small>139</div><div><small>Midden</small><strong>152</strong><small>${plays}</small></div><div><small>Achter</small>166</div></article>
+ <article class="stack"><header>Hole 7 <small>Par 4</small>+3</header><div class="row"><div><small>Voor</small>139</div><div><small>${plays||'Midden'}</small><strong>152</strong> m</div><div><small>Achter</small>166</div></div></article></div>
+ </section>`)
+}
+</script></body></html>
