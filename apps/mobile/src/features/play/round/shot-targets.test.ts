@@ -1,5 +1,6 @@
 import { DEFAULT_BAG } from "@fairway/core/club-suggest";
-import { haversineMeters } from "@fairway/core/geo";
+import { distanceValue } from "@fairway/core/format";
+import { haversineMeters, pointInPolygon } from "@fairway/core/geo";
 import { act, renderHook } from "@testing-library/react-native";
 import {
 	PREFERENCE_KEYS,
@@ -59,15 +60,22 @@ it("lays up before the first crossing and excludes wedge shots into water or san
 		pin,
 		{ water: [strip(190, 210), strip(173, 180)], bunkers: [strip(223, 230)] },
 		"m",
+		[{ name: "Driver", carryMeters: 260 }],
 	);
-	expect(choices.map((c) => c.distance)).toEqual([15, 50]);
+	expect(choices.map((c) => c.meters)).toEqual([15, 50]);
 	expect(aimLegs(tee, choices[0].at, pin, DEFAULT_BAG, "m")).toMatchObject({
 		toTarget: "158",
 		club: "6i",
 		toGreen: "142",
 	});
 	expect(
-		layUps(at(260), pin, { water: [strip(173, 180)], bunkers: [] }, "m"),
+		layUps(
+			at(260),
+			pin,
+			{ water: [strip(173, 180)], bunkers: [] },
+			"m",
+			DEFAULT_BAG,
+		),
 	).toEqual([]);
 });
 
@@ -78,8 +86,11 @@ it("leaves the selected direct distance in yards across a dogleg", () => {
 		pin,
 		{ holeLine: [tee, at(150), pin], water: [], bunkers: [] },
 		"yd",
+		DEFAULT_BAG,
 	);
-	const point = choices.find((c) => c.distance === 100)?.at;
+	const point = choices.find(
+		(c) => distanceValue(c.meters, "yd") === "100",
+	)?.at;
 	if (!point) throw new Error("Missing wedge target");
 	expect(point.lng).toBe(0);
 	expect(aimLegs(tee, point, pin, DEFAULT_BAG, "yd").toGreen).toBe("100");
@@ -107,4 +118,45 @@ it("restores pins per hole only in this round and clears them with Center", asyn
 	expect(
 		(await renderHook(() => useRoundPins("next", 1))).result.current.pin,
 	).toBe("center");
+});
+
+it("uses the last approach on a dogleg and keeps concave pins inside", () => {
+	const back = pinPoint(anchors, [tee, at(150, -80), anchors.green], "back");
+	expect(back.lat).toBe(anchors.green.lat);
+	expect(back.lng).toBeGreaterThan(0);
+	const greenRing = [
+		at(135, -15),
+		at(165, -15),
+		at(165, 15),
+		at(135, 15),
+		at(135, 5),
+		at(156, 5),
+		at(156, -5),
+		at(135, -5),
+	];
+	const front = pinPoint({ ...anchors, greenRing }, undefined, "front");
+	expect(pointInPolygon(front, greenRing)).toBe(true);
+	expect(front.lat).toBeLessThan(anchors.green.lat);
+});
+it("skips unusable crossings and shots longer than the bag", () => {
+	for (const first of [strip(5, 12), strip(-5, 25), strip(80, 90)]) {
+		const choices = layUps(
+			tee,
+			at(350),
+			{ water: [first, strip(200, 220)], bunkers: [strip(60, 70)] },
+			"m",
+			DEFAULT_BAG,
+		);
+		expect(choices[0].kind).toBe("water");
+		expect(haversineMeters(tee, choices[0].at)).toBeCloseTo(185, 1);
+	}
+	expect(
+		layUps(
+			tee,
+			at(480),
+			{ water: [strip(350, 360)], bunkers: [] },
+			"m",
+			DEFAULT_BAG,
+		),
+	).toEqual([]);
 });

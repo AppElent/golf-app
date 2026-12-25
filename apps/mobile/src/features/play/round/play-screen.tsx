@@ -255,15 +255,17 @@ export function PlayHole({
 		enabled: !simulated,
 	});
 	const [greenView, setGreenView] = useHoleState(holeKey, () => false);
-	const { target, moved, setTarget, aimAtPin, aimFrom, reset } = useHoleTarget({
-		holeKey,
-		anchors,
-		holeLine: geometry?.holeLine,
-		player,
-		fix,
-		bag,
-		greenView,
-	});
+	const { target, moved, setTarget, changePin, aimFrom, reset } = useHoleTarget(
+		{
+			holeKey,
+			anchors,
+			holeLine: geometry?.holeLine,
+			player,
+			fix,
+			bag,
+			greenView,
+		},
+	);
 	const [cameraMoved, setCameraMoved] = useHoleState(holeKey, () => false);
 	const [frame, setFrame] = useState(0);
 	const { ringZoom, setRingZoom } = useRingZoom();
@@ -365,9 +367,9 @@ export function PlayHole({
 	const choices = useMemo(
 		() =>
 			player && anchors && geometry
-				? layUps(player, anchors.green, geometry, units)
+				? layUps(player, anchors.green, geometry, units, bag)
 				: [],
-		[player, anchors, geometry, units],
+		[player, anchors, geometry, units, bag],
 	);
 	const tray = pendingShot ? (
 		<PlayClubTray bag={bag} onPick={pickClub} />
@@ -453,7 +455,7 @@ export function PlayHole({
 								onPin: (choice) => {
 									setPin(choice);
 									if (shown.anchors)
-										aimAtPin(
+										changePin(
 											pinPoint(shown.anchors, geometry?.holeLine, choice),
 										);
 									setFrame((n) => n + 1);

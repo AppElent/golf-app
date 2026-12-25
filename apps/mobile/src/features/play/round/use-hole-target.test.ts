@@ -63,3 +63,18 @@ describe("useHoleTarget", () => {
 		expect(result.current.target).toEqual(green);
 	});
 });
+
+it("keeps automatic and manual lay-ups but follows a moved flag when aimed at it", async () => {
+	const { result } = await target();
+	const back = { ...green, lat: 52.0041 };
+	await act(async () => result.current.changePin(back));
+	expect(result.current.target?.lat).toBeCloseTo(layUp, 4);
+	expect(result.current.moved).toBe(false);
+	const water = { ...tee, lat: 52.001 };
+	await act(async () => result.current.setTarget(water));
+	await act(async () => result.current.changePin(back));
+	expect(result.current.target).toEqual(water);
+	await act(async () => result.current.setTarget(green));
+	await act(async () => result.current.changePin(back));
+	expect(result.current.target).toEqual(back);
+});

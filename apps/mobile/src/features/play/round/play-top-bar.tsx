@@ -134,13 +134,11 @@ export function PlayTopBar({
 				title: t.play.layUp,
 				image: "scope",
 				submenu: targets.layUps.map((choice) => ({
-					id: `lay-${choice.kind}-${choice.distance}`,
-					title:
-						choice.kind === "water"
-							? fmt(t.play.shortWater, {
-									distance: formatDistance(choice.distance, units),
-								})
-							: fmt(t.play.leave, { distance: `${choice.distance} ${units}` }),
+					id: `lay-${choice.kind}-${choice.meters}`,
+					title: fmt(
+						choice.kind === "water" ? t.play.shortWater : t.play.leave,
+						{ distance: formatDistance(choice.meters, units) },
+					),
 					onPress: () => targets.onLayUp(choice),
 				})),
 			});

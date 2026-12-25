@@ -1,3 +1,4 @@
+import { type Club, playingDistance } from "@fairway/core/club-suggest";
 import { metersToYards, type Units } from "@fairway/core/format";
 import {
 	haversineMeters,
@@ -38,10 +39,26 @@ export function pinPoint(
 		if (pointInPolygon(along(mid), greenRing)) near = mid;
 		else far = mid;
 	}
-	return along((near * 2) / 3);
+	const point = along((near * 2) / 3);
+	if (near > 0 && pointInPolygon(point, greenRing)) return point;
+	// A concave outline can put its centroid outside. Choose an interior
+	// point near the requested end, moving inward from the nearest edge.
+	const desired = along(8);
+	const candidates = greenRing
+		.map((a, i) => interpolate(a, greenRing[(i + 1) % greenRing.length], 0.5))
+		.flatMap((mid) => [
+			interpolate(mid, green, 0.25),
+			interpolate(mid, green, -0.05),
+		])
+		.filter((p) => pointInPolygon(p, greenRing));
+	return (
+		candidates.sort(
+			(a, b) => haversineMeters(a, desired) - haversineMeters(b, desired),
+		)[0] ?? green
+	);
 }
 
-export type LayUp = { kind: "water" | "leave"; distance: number; at: LatLng };
+export type LayUp = { kind: "water" | "leave"; meters: number; at: LatLng };
 
 /** Find the point whose straight second shot matches the label, even on a bend. */
 function leaveDistance(line: LatLng[], pin: LatLng, meters: number) {
@@ -65,34 +82,41 @@ export function layUps(
 	pin: LatLng,
 	geometry: Pick<HoleGeometry, "holeLine" | "water" | "bunkers">,
 	units: Units,
+	bag: readonly Club[],
 ): LayUp[] {
 	const line = lineOfPlay(player, pin, geometry.holeLine);
 	const choices: LayUp[] = [];
-	const first = Math.min(
-		...geometry.water.flatMap((ring) => {
-			const entry = polylineCrossings(line, ring)[0];
-			return entry ? [locateOnPolyline(entry, line).along] : [];
-		}),
-	);
-	if (Number.isFinite(first) && first > WATER_MARGIN_M) {
-		choices.push({
-			kind: "water",
-			distance: WATER_MARGIN_M,
-			at: pointAlongPolyline(line, first - WATER_MARGIN_M),
-		});
+	const hazards = [...geometry.water, ...geometry.bunkers];
+	const reach = Math.max(0, ...bag.map(playingDistance));
+	function playable(at: LatLng) {
+		const shot = haversineMeters(player, at);
+		return (
+			shot > 5 &&
+			shot <= reach &&
+			!hazards.some((ring) => pointInPolygon(at, ring))
+		);
+	}
+	// A ditch at the tee, a GPS fix in water or a bunker at the intended
+	// landing must not hide a later crossing that we can actually lay up to.
+	const entries = geometry.water
+		.flatMap((ring) => {
+			const firstEntry = pointInPolygon(player, ring) ? 1 : 0;
+			return polylineCrossings(line, ring)
+				.filter((_, i) => i % 2 === firstEntry)
+				.map((entry) => locateOnPolyline(entry, line).along);
+		})
+		.sort((a, b) => a - b);
+	for (const entry of entries) {
+		if (entry <= WATER_MARGIN_M) continue;
+		const at = pointAlongPolyline(line, entry - WATER_MARGIN_M);
+		if (!playable(at)) continue;
+		choices.push({ kind: "water", meters: WATER_MARGIN_M, at });
+		break;
 	}
 	for (const distance of [50, 75, 100, 125]) {
-		const at = leaveDistance(
-			line,
-			pin,
-			units === "yd" ? distance / metersToYards(1) : distance,
-		);
-		if (at) choices.push({ kind: "leave", distance, at });
+		const meters = units === "yd" ? distance / metersToYards(1) : distance;
+		const at = leaveDistance(line, pin, meters);
+		if (at && playable(at)) choices.push({ kind: "leave", meters, at });
 	}
-	const hazards = [...geometry.water, ...geometry.bunkers];
-	return choices.filter(
-		({ at }) =>
-			haversineMeters(player, at) > 5 &&
-			!hazards.some((ring) => pointInPolygon(at, ring)),
-	);
+	return choices;
 }
