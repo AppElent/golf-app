@@ -8,6 +8,7 @@ import {
 } from "../../../feedback/reduce-motion";
 import { fmt, useI18n } from "../../../i18n";
 import { spacing, useTokens } from "../../../theme";
+import { useConfirm } from "../../../ui/confirm-dialog";
 import {
 	FormScreen,
 	FormSection,
@@ -41,23 +42,42 @@ export function HoleNoteSheet({
 	const insets = useSafeAreaInsets();
 	const reduce = useReduceMotion();
 	const [text, setText] = useState(draft.text);
-	const [discarding, setDiscarding] = useState(false);
+	const confirm = useConfirm();
 	const { pending, error, setError, run } = useSubmit();
 	const dirty = text.trim() !== draft.text;
 	const removing = dirty && !text.trim();
-	function cancel() {
-		// Leaving cannot cancel a sent mutation. useSubmit ignores a late
-		// success once this sheet unmounts, even if another note is open.
-		if (dirty && !pending) setDiscarding(!discarding);
-		else onClose();
+	async function cancel() {
+		if (
+			dirty &&
+			!pending &&
+			!(await confirm({
+				title: copy.discardTitle,
+				confirmLabel: copy.discard,
+				cancelLabel: copy.resume,
+				destructive: true,
+			}))
+		)
+			return;
+		onClose();
+	}
+	async function remove() {
+		if (
+			await confirm({
+				title: fmt(copy.deleteTitle, { n: draft.label }),
+				confirmLabel: t.common.delete,
+				cancelLabel: t.common.cancel,
+				destructive: true,
+			})
+		)
+			submit("");
 	}
 	function done() {
-		if (!dirty) {
-			onClose();
-			return;
-		}
+		if (!dirty) onClose();
+		else submit(text);
+	}
+	function submit(value: string) {
 		if (save)
-			void run(() => save(draft.holeNumber, text), {
+			void run(() => save(draft.holeNumber, value), {
 				errorFallback: copy.failed,
 				onSuccess: onClose,
 			});
@@ -83,40 +103,33 @@ export function HoleNoteSheet({
 				<FormScreen
 					nativeSheet={Platform.OS === "ios"}
 					header={
-						discarding ? undefined : (
-							<View style={styles.bar}>
-								{!draft.readOnly && (
-									<TextAction
-										label={pending ? t.play.close : t.common.cancel}
-										onPress={cancel}
-									/>
-								)}
-								<AppText variant="control">
-									{fmt(t.play.hole, { n: draft.label })}
-								</AppText>
-								{pending ? (
-									<ActivityIndicator
-										accessibilityLabel={copy.saving}
-										color={colors.accent}
-									/>
-								) : (
-									<TextAction
-										label={removing ? t.common.delete : t.common.done}
-										destructive={removing}
-										disabled={dirty && !save}
-										onPress={done}
-									/>
-								)}
-							</View>
-						)
+						<View style={styles.bar}>
+							{!draft.readOnly && (
+								<TextAction
+									label={pending ? t.play.close : t.common.cancel}
+									onPress={cancel}
+								/>
+							)}
+							<AppText variant="control">
+								{fmt(t.play.hole, { n: draft.label })}
+							</AppText>
+							{pending ? (
+								<ActivityIndicator
+									accessibilityLabel={copy.saving}
+									color={colors.accent}
+								/>
+							) : (
+								<TextAction
+									label={removing ? t.common.delete : t.common.done}
+									destructive={removing}
+									disabled={dirty && !save}
+									onPress={removing ? remove : done}
+								/>
+							)}
+						</View>
 					}
 				>
-					{discarding ? (
-						<FormSection title={copy.discardTitle}>
-							<TextAction label={copy.resume} onPress={cancel} />
-							<TextAction label={copy.discard} destructive onPress={onClose} />
-						</FormSection>
-					) : draft.readOnly ? (
+					{draft.readOnly ? (
 						<>
 							<GroupedSurface>
 								<AppText selectable>{draft.text}</AppText>
@@ -126,13 +139,7 @@ export function HoleNoteSheet({
 					) : (
 						<FormSection
 							footer={
-								pending
-									? copy.savingHint
-									: !save
-										? copy.offline
-										: draft.text
-											? copy.removeHint
-											: copy.hint
+								pending ? copy.savingHint : !save ? copy.offline : copy.hint
 							}
 						>
 							<FormTextField
@@ -149,9 +156,18 @@ export function HoleNoteSheet({
 								style={styles.input}
 								error={error ?? undefined}
 							/>
-							<AppText variant="footnote" style={styles.counter}>
-								{text.length} / 280
-							</AppText>
+							<View style={styles.actions}>
+								{draft.text && save && !pending && !removing ? (
+									<TextAction
+										label={copy.deleteNote}
+										destructive
+										onPress={remove}
+									/>
+								) : null}
+								<AppText variant="footnote" style={styles.counter}>
+									{text.length} / 280
+								</AppText>
+							</View>
 						</FormSection>
 					)}
 				</FormScreen>
@@ -161,7 +177,13 @@ export function HoleNoteSheet({
 }
 const styles = StyleSheet.create({
 	sheet: { flex: 1 },
-	counter: { padding: spacing.md },
+	actions: {
+		flexDirection: "row",
+		alignItems: "center",
+		flexWrap: "wrap",
+		paddingHorizontal: spacing.md,
+	},
+	counter: { paddingVertical: spacing.md, marginLeft: "auto" },
 	bar: {
 		flexDirection: "row",
 		alignItems: "center",

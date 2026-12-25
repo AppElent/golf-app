@@ -58,20 +58,23 @@ export function HudMenuButton({
 					accessibilityLabel={label}
 					style={[styles.button, styles.trigger]}
 				>
-					<SymbolView
-						name={symbol}
-						size={hasNote ? 16 : 20}
-						tintColor={course.hudText}
-					/>
-					{hasNote ? (
-						<SymbolView
-							name={{ ios: "note.text", android: "description" }}
-							size={15}
-							tintColor={course.hudText}
-						/>
-					) : null}
+					<SymbolView name={symbol} size={20} tintColor={course.hudText} />
 				</View>
 			</MenuView>
+			{hasNote ? (
+				<View
+					pointerEvents="none"
+					accessibilityElementsHidden
+					importantForAccessibility="no-hide-descendants"
+					style={styles.note}
+				>
+					<SymbolView
+						name={{ ios: "note.text", android: "description" }}
+						size={17}
+						tintColor={course.holeMask}
+					/>
+				</View>
+			) : null}
 		</HudGlass>
 	);
 }
@@ -79,9 +82,20 @@ export function HudMenuButton({
 const SIZE = hudLayout.button;
 const styles = StyleSheet.create({
 	button: { width: SIZE, height: SIZE },
+	note: {
+		position: "absolute",
+		right: -6,
+		bottom: -4,
+		width: 24,
+		height: 24,
+		borderRadius: 12,
+		backgroundColor: course.hudText,
+		borderColor: course.hudFill,
+		borderWidth: 1,
+		alignItems: "center",
+		justifyContent: "center",
+	},
 	trigger: {
-		flexDirection: "row",
-		gap: 2,
 		alignItems: "center",
 		justifyContent: "center",
 	},
