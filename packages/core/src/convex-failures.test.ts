@@ -77,22 +77,22 @@ describe("withholdConvexCallFailure", () => {
 					],
 				},
 			},
-			{ func: "rounds:setScore", kind: "mutation", errorClass: "Error" },
+			{ func: "rounds:saveHole", kind: "mutation", errorClass: "Error" },
 		);
 		expect(JSON.stringify(event)).not.toContain("Vries");
 		expect(event).toEqual({
 			level: "error",
 			tags: {
 				app: "fairway-web",
-				func: "rounds:setScore",
+				func: "rounds:saveHole",
 				func_type: "mutation",
 			},
-			fingerprint: ["convex-call-failure", "rounds:setScore"],
+			fingerprint: ["convex-call-failure", "rounds:saveHole"],
 			exception: {
 				values: [
 					{
 						type: "ConvexCallFailed",
-						value: "rounds:setScore: Error (message withheld)",
+						value: "rounds:saveHole: Error (message withheld)",
 						stacktrace,
 						mechanism: { type: "convex.client", handled: true },
 					},
@@ -141,7 +141,7 @@ describe("reportConvexCallFailures", () => {
 		const run = ok.target.mutation as unknown as (
 			...a: unknown[]
 		) => Promise<unknown>;
-		await expect(run("rounds:setScore")).resolves.toBe("fine");
+		await expect(run("rounds:saveHole")).resolves.toBe("fine");
 		expect(ok.report).not.toHaveBeenCalled();
 
 		const refusal = Object.assign(new Error("Course not found."), {

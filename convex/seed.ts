@@ -129,14 +129,20 @@ async function seedFinishedRound(
 	for (let i = 0; i < course.holeRefs.length; i++) {
 		const par = course.pars[i];
 		const strokes = Math.max(1, par + offsets[i % offsets.length]);
-		await ctx.runMutation(api.rounds.setScore, {
+		await ctx.runMutation(api.rounds.saveHole, {
 			roundId,
 			holeIndex: i,
-			playerIndex: OWNER_INDEX,
-			strokes,
-			putts: PUTTS_PATTERN[i % PUTTS_PATTERN.length],
-			fir: hasFairway(par) ? FIR_PATTERN[i % FIR_PATTERN.length] : undefined,
-			gir: GIR_PATTERN[i % GIR_PATTERN.length],
+			scores: [
+				{
+					playerIndex: OWNER_INDEX,
+					strokes,
+					putts: PUTTS_PATTERN[i % PUTTS_PATTERN.length],
+					fir: hasFairway(par)
+						? FIR_PATTERN[i % FIR_PATTERN.length]
+						: undefined,
+					gir: GIR_PATTERN[i % GIR_PATTERN.length],
+				},
+			],
 		});
 	}
 	await ctx.runMutation(api.rounds.finish, { roundId });
@@ -156,20 +162,23 @@ async function seedActiveRound(
 	const holesPlayed = 4;
 	for (let i = 0; i < holesPlayed; i++) {
 		const par = course.pars[i];
-		await ctx.runMutation(api.rounds.setScore, {
+		await ctx.runMutation(api.rounds.saveHole, {
 			roundId,
 			holeIndex: i,
-			playerIndex: OWNER_INDEX,
-			strokes: par + OFFSET_PATTERNS[0][i % OFFSET_PATTERNS[0].length],
-			putts: PUTTS_PATTERN[i % PUTTS_PATTERN.length],
-			fir: hasFairway(par) ? FIR_PATTERN[i % FIR_PATTERN.length] : undefined,
-			gir: GIR_PATTERN[i % GIR_PATTERN.length],
+			scores: [
+				{
+					playerIndex: OWNER_INDEX,
+					strokes: par + OFFSET_PATTERNS[0][i % OFFSET_PATTERNS[0].length],
+					putts: PUTTS_PATTERN[i % PUTTS_PATTERN.length],
+					fir: hasFairway(par)
+						? FIR_PATTERN[i % FIR_PATTERN.length]
+						: undefined,
+					gir: GIR_PATTERN[i % GIR_PATTERN.length],
+				},
+			],
+			advanceTo: i + 1,
 		});
 	}
-	await ctx.runMutation(api.rounds.setCurrentHole, {
-		roundId,
-		holeIndex: holesPlayed,
-	});
 }
 
 /**
