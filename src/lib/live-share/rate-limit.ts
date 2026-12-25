@@ -2,12 +2,14 @@
  * Rate limits for a round's live link (APP-1249), at the Worker edge: the
  * only place that sees the visitor's address. Convex serves the page's data
  * over its own socket, where a query can neither see the address nor write a
- * counter, so the 128-bit token is what keeps a round private and these
- * limits keep page loads of `/r/<token>` from being hammered, per address
- * and per token (docs/contracts/app-shell-and-access.md).
+ * counter, so the 128-bit token is what keeps a round private and this
+ * limit keeps page loads of `/r/<token>` from being hammered per address
+ * (docs/contracts/app-shell-and-access.md). There is no per-token limit: a
+ * known token already reads the round, so it would only let someone with
+ * many addresses lock the real viewers out.
  *
- * The bindings are Cloudflare Workers Rate Limiting (`ratelimits` in
- * wrangler.jsonc). Without them (local dev, tests) nothing is limited.
+ * The binding is Cloudflare Workers Rate Limiting (`ratelimits` in
+ * wrangler.jsonc). Without it (local dev, tests) nothing is limited.
  */
 
 /** A Workers Rate Limiting binding. */
@@ -18,14 +20,36 @@ export interface RateLimiter {
 export type LiveShareLimits = {
 	/** Page loads per visitor address. */
 	LIVE_SHARE_IP_LIMITER?: RateLimiter;
-	/** Page loads per token, from every address together. */
-	LIVE_SHARE_TOKEN_LIMITER?: RateLimiter;
 };
 
 /** The token in `/r/<token>`, or null for any other path. */
 export function liveShareToken(pathname: string): string | null {
-	const match = /^\/r\/([^/]+)\/?$/.exec(pathname);
+	// Case-insensitive like the router, so /R/<token> is limited too.
+	const match = /^\/r\/([^/]+)\/?$/i.exec(pathname);
 	return match ? match[1] : null;
+}
+
+/**
+ * The limiter key for a visitor: the IPv4 address, or an IPv6 address's /64
+ * (one subscriber usually holds a whole /64).
+ */
+export function addressKey(address: string | null): string {
+	if (!address) return "ip:unknown";
+	if (!address.includes(":")) return `ip:${address}`;
+	const [head, tail = ""] = address.toLowerCase().split("::");
+	const left = head ? head.split(":") : [];
+	const right = tail ? tail.split(":") : [];
+	const groups = address.includes("::")
+		? [
+				...left,
+				...Array(Math.max(0, 8 - left.length - right.length)).fill("0"),
+				...right,
+			]
+		: left;
+	return `ip6:${groups
+		.slice(0, 4)
+		.map((group) => group.replace(/^0+(?=.)/, "") || "0")
+		.join(":")}::/64`;
 }
 
 const TOO_MANY = {
@@ -56,8 +80,8 @@ function tooMany(request: Request): Response {
 }
 
 /**
- * A 429 page when a `/r/<token>` load is over either limit; null to let it
- * through (other paths, or within the limits).
+ * A 429 page when a `/r/<token>` load is over its address's limit; null to
+ * let it through (other paths, or within the limit).
  */
 export async function liveShareLimit(
 	request: Request,
@@ -66,14 +90,8 @@ export async function liveShareLimit(
 	if (request.method !== "GET" && request.method !== "HEAD") return null;
 	const token = liveShareToken(new URL(request.url).pathname);
 	if (token === null) return null;
-	const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
-	const [byAddress, byToken] = await Promise.all([
-		env.LIVE_SHARE_IP_LIMITER?.limit({ key: `ip:${address}` }),
-		// Bounded, so a long made-up path cannot grow the key.
-		env.LIVE_SHARE_TOKEN_LIMITER?.limit({ key: `r:${token.slice(0, 64)}` }),
-	]);
-	if (byAddress?.success === false || byToken?.success === false) {
-		return tooMany(request);
-	}
-	return null;
+	const outcome = await env.LIVE_SHARE_IP_LIMITER?.limit({
+		key: addressKey(request.headers.get("CF-Connecting-IP")),
+	});
+	return outcome?.success === false ? tooMany(request) : null;
 }

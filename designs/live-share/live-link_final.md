@@ -60,7 +60,7 @@ roundShares: defineTable({
 - **The token** comes from `crypto.getRandomValues(16 bytes)`. It is the only
   secret: `liveShares.view` takes no identity, validates the token's shape, and
   returns a projection (course, tee, format, holes with par and stroke index,
-  player labels and playing handicaps, scores with strokes and pick-ups only).
+  player labels and, only for formats that score with them, playing handicaps; scores with strokes and pick-ups only).
 - **Owner functions** (`forRound`, `start`, `setShowNames`, `stop`) need the
   round's owner. A connected (MCP) app gets `null` or an error, and practice
   rounds are refused.
@@ -74,8 +74,10 @@ roundShares: defineTable({
 
 A Convex query cannot see the visitor's IP or write a counter. The Worker
 therefore limits page loads of `/r/<token>` with Cloudflare Workers Rate
-Limiting bindings: 30 a minute per IP and 300 a minute per token, answered with
-a 429 page in nl or en. Live updates arrive over the Convex socket, so one viewer
+Limiting binding: 30 a minute per IP (an IPv6 address counts per /64), answered
+with a 429 page in nl or en. There is no per-token limit: a known token can
+already read the round, so such a limit would only let someone lock real viewers
+out. Live updates arrive over the Convex socket, so one viewer
 costs one load. All viewers of one token share one cached query result.
 
 ## Out of scope

@@ -18,7 +18,9 @@ import { findOwnRound, Refusal, requireOwnRound } from "./rounds";
  * tell a guess from a stopped link.
  *
  * `view` returns course, tee, holes, player labels (initials unless the owner
- * turns names on), playing handicaps and strokes per hole: never the owner's
+ * turns names on), strokes per hole and, only where the format scores with
+ * them (Stableford, net match, skins, sixes, scramble), playing handicaps
+ * (0 otherwise): never the owner's
  * id, a handicap index, putts, fairways, greens, notes, shots or any
  * location. Rate limits sit at the Worker edge (`src/lib/live-share`), which
  * sees the visitor's address; a Convex query sees neither the address nor
@@ -103,6 +105,10 @@ async function publicRound(
 	round: Doc<"rounds">,
 	showNames: boolean,
 ) {
+	// A gross or stroke round's page needs no handicap, so it shows none.
+	const usesHandicaps =
+		round.format === "stableford" ||
+		(round.format !== "stroke" && round.formatOptions?.scoring !== "gross");
 	const [course, tee, holes, scores] = await Promise.all([
 		ctx.db.get(round.courseId),
 		ctx.db.get(round.teeId),
@@ -142,7 +148,7 @@ async function publicRound(
 		}),
 		players: round.players.map((p, i) => ({
 			label: labels[i],
-			playingHandicap: p.playingHandicap,
+			playingHandicap: usesHandicaps ? p.playingHandicap : 0,
 		})),
 		scores: scores.map((s) => ({
 			holeIndex: s.holeIndex,

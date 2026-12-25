@@ -5402,7 +5402,7 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 });
 
 describe("live links (APP-1249)", () => {
-	async function shared() {
+	async function shared(format: "stroke" | "stableford" = "stroke") {
 		const ctx = await setup();
 		const roundId = await ctx.alice.mutation(api.rounds.start, {
 			courseId: ctx.course.course._id,
@@ -5410,7 +5410,7 @@ describe("live links (APP-1249)", () => {
 			holeRefs: ctx.course.holes
 				.slice(0, 9)
 				.flatMap((h) => (h.ref ? [h.ref] : [])),
-			format: "stroke",
+			format,
 			players: [
 				{ name: "Alice Smit", handicapIndex: 18 },
 				{ name: "Bram de Vries", handicapIndex: 30 },
@@ -5466,6 +5466,21 @@ describe("live links (APP-1249)", () => {
 		]) {
 			expect(text, secret).not.toContain(secret);
 		}
+	});
+
+	it("shows playing handicaps only where the format scores with them", async () => {
+		const stroke = await shared();
+		const gross = await stroke.t.query(api.liveShares.view, {
+			token: stroke.token,
+		});
+		expect(gross?.players.map((p) => p.playingHandicap)).toEqual([0, 0]);
+		const stableford = await shared("stableford");
+		const points = await stableford.t.query(api.liveShares.view, {
+			token: stableford.token,
+		});
+		expect(points?.players.every((p) => (p.playingHandicap ?? 0) > 0)).toBe(
+			true,
+		);
 	});
 
 	it("updates the page with the next save", async () => {

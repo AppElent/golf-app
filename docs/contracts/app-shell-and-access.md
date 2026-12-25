@@ -86,14 +86,15 @@ signing in with Clerk.
   round, the owner, `showNames` and `revokedAt`; one live row per round,
   and sharing again after stopping makes a new token. Anyone with the token
   reads the round, signed out, through `liveShares.view`: course, tee, holes,
-  initials (names when the owner turns them on), playing handicaps and
+  initials (names when the owner turns them on), playing handicaps (only for
+  formats that score with them) and
   strokes or pick-ups per hole; never the owner's id, a handicap index,
   putts, fairways, greens, notes, shots or a location. A stopped link, a
   deleted round, a practice round and a token that names nothing all answer
   `null`, which the page shows as "this round is no longer shared". The token
   sits in the path (`/r/<token>`), so the page sends no referrer and asks not
   to be indexed. Page loads are rate-limited at the Worker edge, per visitor
-  address (30 a minute) and per token (300 a minute), with a 429 page
+  address (30 a minute; an IPv6 address counts per /64), with a 429 page
   (`src/lib/live-share/rate-limit.ts`, Workers Rate Limiting bindings in
   `wrangler.jsonc`): a Convex query can neither see the address nor write a
   counter, so the token's 128 bits are what keep a round private, and Convex

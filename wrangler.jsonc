@@ -8,11 +8,10 @@
   // Production only. Routes are inherited, so each env sets its own.
   "routes": [{ "pattern": "fairway.appelent.nl", "custom_domain": true }],
   // A round's live link (APP-1249): loads of /r/<token> per visitor address
-  // and per token (src/lib/live-share/rate-limit.ts). Bindings are not
+  // (src/lib/live-share/rate-limit.ts). Bindings are not
   // inherited, so each env repeats them with its own namespaces.
   "ratelimits": [
-    { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124901", "simple": { "limit": 30, "period": 60 } },
-    { "name": "LIVE_SHARE_TOKEN_LIMITER", "namespace_id": "124902", "simple": { "limit": 300, "period": 60 } }
+    { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124901", "simple": { "limit": 30, "period": 60 } }
   ],
   "env": {
     // What a merge to main deploys first (.github/workflows/deploy.yml). A
@@ -22,8 +21,7 @@
       "workers_dev": true,
       "routes": [{ "pattern": "fairway-stg.appelent.nl", "custom_domain": true }],
       "ratelimits": [
-        { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124911", "simple": { "limit": 30, "period": 60 } },
-        { "name": "LIVE_SHARE_TOKEN_LIMITER", "namespace_id": "124912", "simple": { "limit": 300, "period": 60 } }
+        { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124911", "simple": { "limit": 30, "period": 60 } }
       ]
     },
     // PR previews (.github/workflows/preview.yml) build with CLOUDFLARE_ENV=pr
@@ -34,8 +32,7 @@
       "workers_dev": true,
       "routes": [],
       "ratelimits": [
-        { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124921", "simple": { "limit": 30, "period": 60 } },
-        { "name": "LIVE_SHARE_TOKEN_LIMITER", "namespace_id": "124922", "simple": { "limit": 300, "period": 60 } }
+        { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124921", "simple": { "limit": 30, "period": 60 } }
       ]
     }
   }

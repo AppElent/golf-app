@@ -86,6 +86,46 @@ describe("sanitizeEvent", () => {
 		]);
 	});
 
+	it("keeps a live link's token out of errors and transactions (APP-1249)", () => {
+		const token = "e5c72331a0b14c2d9f00112233445566";
+		const event: Event = {
+			type: "transaction",
+			transaction: `/r/${token}`,
+			request: { url: `https://golf.test/r/${token}?utm=x` },
+			message: `Failed to load https://golf.test/r/${token}`,
+			exception: { values: [{ value: `GET /r/${token} 500` }] },
+			contexts: {
+				trace: {
+					trace_id: "t",
+					span_id: "s",
+					data: {
+						"url.path.parameter.token": token,
+						"params.token": token,
+						"http.route": "/r/$token",
+						"url.full": `https://golf.test/r/${token}`,
+					},
+				},
+			},
+			spans: [
+				{
+					span_id: "a",
+					trace_id: "t",
+					start_timestamp: 0,
+					status: "ok",
+					description: `GET /r/${token}`,
+					data: { "http.url": `/r/${token}/`, token },
+				},
+			],
+			breadcrumbs: [
+				{ category: "navigation", data: { from: "/", to: `/r/${token}` } },
+			],
+		};
+		const serialized = JSON.stringify(sanitizeEvent(event));
+		expect(serialized).not.toContain(token);
+		expect(serialized).toContain("/r/[Filtered]");
+		expect(serialized).toContain("/r/$token");
+	});
+
 	it("drops a user without an id instead of sending its other fields", () => {
 		expect(
 			sanitizeEvent({ user: { email: "golfer@example.com" } }).user,

@@ -23,9 +23,28 @@ export function sanitizeText(value: string): string {
 				/([?&](?:token|key|password|secret|email|code|authorization)=)[^&#\s]*/gi,
 				"$1[Filtered]",
 			)
+			// A live link's path is its credential (APP-1249).
+			.replace(/(\/r\/)(?!\$)[^/?#\s"'<>]+/gi, "$1[Filtered]")
 			// Convex validator errors echo the rejected arguments.
 			.replace(/^(\s*(?:Object|Value):).*$/gm, "$1 [Filtered]")
 	);
+}
+
+/** Span and trace attribute keys that carry a route parameter's raw value. */
+const TOKEN_KEY = /(?:^|\.)token$/i;
+
+function sanitizeAttributes<T extends Record<string, unknown>>(
+	data: T | undefined,
+): T | undefined {
+	if (!data) return data;
+	return Object.fromEntries(
+		Object.entries(data)
+			.filter(([key]) => !TOKEN_KEY.test(key))
+			.map(([key, value]) => [
+				key,
+				typeof value === "string" ? sanitizeText(value) : value,
+			]),
+	) as T;
 }
 
 export function sanitizeBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
@@ -62,6 +81,18 @@ export function sanitizeEvent<T extends Event>(event: T): T {
 	// Caller-supplied payloads are never needed to debug.
 	delete event.extra;
 	if (event.message) event.message = sanitizeText(event.message);
+	if (event.transaction) event.transaction = sanitizeText(event.transaction);
+	const trace = event.contexts?.trace;
+	if (trace) {
+		trace.data = sanitizeAttributes(trace.data);
+		if (typeof trace.description === "string") {
+			trace.description = sanitizeText(trace.description);
+		}
+	}
+	for (const span of event.spans ?? []) {
+		span.data = sanitizeAttributes(span.data) ?? {};
+		if (span.description) span.description = sanitizeText(span.description);
+	}
 	for (const exception of event.exception?.values ?? []) {
 		if (exception.value) exception.value = sanitizeText(exception.value);
 		for (const frame of exception.stacktrace?.frames ?? []) delete frame.vars;
