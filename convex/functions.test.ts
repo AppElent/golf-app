@@ -94,6 +94,30 @@ async function startRound(
 }
 
 describe("private course hole notes", () => {
+	it("rejects retired or missing holes and writes by connected apps", async () => {
+		const { alice, course, t } = await setup();
+		const args = {
+			courseId: course.course._id,
+			holeNumber: course.holes[0].number,
+			text: "Oak",
+		};
+		const writer = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "fairway:read fairway:write",
+		});
+		await expect(
+			writer.mutation(api.courses.saveHoleNote, args),
+		).rejects.toThrow(/readOnly/);
+		await t.run((ctx) => ctx.db.patch(course.holes[0]._id, { retired: true }));
+		await expect(
+			alice.mutation(api.courses.saveHoleNote, args),
+		).rejects.toThrow(/invalidHoleNote/);
+		await t.run((ctx) => ctx.db.delete(course.holes[0]._id));
+		await expect(
+			alice.mutation(api.courses.saveHoleNote, args),
+		).rejects.toThrow(/invalidHoleNote/);
+	});
 	it("isolates golfers, courses and holes, upserts and clears without a round", async () => {
 		const { alice, bob, t, course } = await setup();
 		const args = { courseId: course.course._id };

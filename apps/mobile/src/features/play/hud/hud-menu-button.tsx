@@ -81,6 +81,7 @@ const styles = StyleSheet.create({
 	button: { width: SIZE, height: SIZE },
 	trigger: {
 		flexDirection: "row",
+		gap: 2,
 		alignItems: "center",
 		justifyContent: "center",
 	},

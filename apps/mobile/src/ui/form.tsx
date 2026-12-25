@@ -354,18 +354,24 @@ export function TextAction({
 	label,
 	onPress,
 	destructive = false,
+	disabled = false,
 }: {
 	label: string;
 	onPress: () => void;
 	destructive?: boolean;
+	disabled?: boolean;
 }) {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
 	return (
 		<Pressable
 			onPress={onPress}
+			disabled={disabled}
 			accessibilityRole="button"
-			style={({ pressed }) => [styles.textAction, pressed && styles.pressedRow]}
+			style={({ pressed }) => [
+				styles.textAction,
+				(pressed || disabled) && styles.pressedRow,
+			]}
 		>
 			<AppText
 				style={[

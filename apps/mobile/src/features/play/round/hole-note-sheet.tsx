@@ -1,13 +1,20 @@
 import { useState } from "react";
-import { Button, Platform, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSubmit } from "../../../convex/use-submit";
 import {
 	modalAnimation,
 	useReduceMotion,
 } from "../../../feedback/reduce-motion";
 import { fmt, useI18n } from "../../../i18n";
 import { spacing, useTokens } from "../../../theme";
-import { FormScreen, FormTextField, TextAction } from "../../../ui/form";
+import {
+	FormScreen,
+	FormSection,
+	FormTextField,
+	GroupedSurface,
+	TextAction,
+} from "../../../ui/form";
 import { Modal } from "../../../ui/modal";
 import { AppText } from "../../../ui/text";
 
@@ -34,35 +41,31 @@ export function HoleNoteSheet({
 	const insets = useSafeAreaInsets();
 	const reduce = useReduceMotion();
 	const [text, setText] = useState(draft.text);
-	const [status, setStatus] = useState<
-		"editing" | "saving" | "failed" | "discard"
-	>("editing");
+	const [discarding, setDiscarding] = useState(false);
+	const { pending, error, setError, run } = useSubmit();
 	const dirty = text.trim() !== draft.text;
-	const pending = status === "saving";
 	const removing = dirty && !text.trim();
 	function cancel() {
 		if (pending) return;
-		if (dirty) setStatus("discard");
+		if (dirty) setDiscarding(!discarding);
 		else onClose();
 	}
-	async function done() {
+	function done() {
 		if (!dirty) {
 			onClose();
 			return;
 		}
-		if (!save || pending) return;
-		setStatus("saving");
-		try {
-			await save(draft.holeNumber, text);
-			onClose();
-		} catch {
-			setStatus("failed");
-		}
+		if (save)
+			void run(() => save(draft.holeNumber, text), {
+				errorFallback: copy.failed,
+				onSuccess: onClose,
+			});
 	}
 	return (
 		<Modal
 			visible
 			presentationStyle="pageSheet"
+			allowSwipeDismissal={!dirty && !pending}
 			animationType={modalAnimation(reduce)}
 			onRequestClose={cancel}
 		>
@@ -78,57 +81,72 @@ export function HoleNoteSheet({
 				<FormScreen
 					nativeSheet={Platform.OS === "ios"}
 					header={
-						<View style={styles.bar}>
-							{!draft.readOnly && (
-								<Button
-									title={t.common.cancel}
-									disabled={pending}
-									color={colors.accent}
-									onPress={cancel}
-								/>
-							)}
-							<AppText variant="control">
-								{fmt(t.play.hole, { n: draft.label })}
-							</AppText>
-							<Button
-								title={removing ? t.common.delete : t.common.done}
-								color={removing ? colors.danger : colors.accent}
-								disabled={pending || status === "discard" || (dirty && !save)}
-								onPress={done}
-							/>
-						</View>
+						discarding ? undefined : (
+							<View style={styles.bar}>
+								{!draft.readOnly && (
+									<TextAction
+										label={t.common.cancel}
+										disabled={pending}
+										onPress={cancel}
+									/>
+								)}
+								<AppText variant="control">
+									{fmt(t.play.hole, { n: draft.label })}
+								</AppText>
+								{pending ? (
+									<ActivityIndicator
+										accessibilityLabel={copy.saving}
+										color={colors.accent}
+									/>
+								) : (
+									<TextAction
+										label={removing ? t.common.delete : t.common.done}
+										destructive={removing}
+										disabled={dirty && !save}
+										onPress={done}
+									/>
+								)}
+							</View>
+						)
 					}
 				>
-					{status === "discard" ? (
-						<View>
-							<AppText accessibilityRole="alert">{copy.discardTitle}</AppText>
-							<TextAction
-								label={copy.resume}
-								onPress={() => setStatus("editing")}
-							/>
+					{discarding ? (
+						<FormSection title={copy.discardTitle}>
+							<TextAction label={copy.resume} onPress={cancel} />
 							<TextAction label={copy.discard} destructive onPress={onClose} />
-						</View>
+						</FormSection>
 					) : draft.readOnly ? (
-						<AppText selectable>{draft.text}</AppText>
-					) : (
 						<>
+							<GroupedSurface>
+								<AppText selectable>{draft.text}</AppText>
+							</GroupedSurface>
+							<AppText variant="footnote">{copy.offline}</AppText>
+						</>
+					) : (
+						<FormSection
+							footer={
+								!save ? copy.offline : draft.text ? copy.removeHint : copy.hint
+							}
+						>
 							<FormTextField
 								autoFocus
 								multiline
 								label={copy.label}
 								value={text}
 								editable={!pending}
-								onChangeText={setText}
+								onChangeText={(value) => {
+									setError(null);
+									setText(value);
+								}}
 								maxLength={280}
 								style={styles.input}
-								error={status === "failed" ? copy.failed : undefined}
+								error={error ?? undefined}
 							/>
-							<AppText variant="footnote">{text.length} / 280</AppText>
-						</>
+							<AppText variant="footnote" style={styles.counter}>
+								{text.length} / 280
+							</AppText>
+						</FormSection>
 					)}
-					<AppText variant="footnote">
-						{draft.readOnly || !save ? copy.offline : copy.hint}
-					</AppText>
 				</FormScreen>
 			</View>
 		</Modal>
@@ -136,6 +154,7 @@ export function HoleNoteSheet({
 }
 const styles = StyleSheet.create({
 	sheet: { flex: 1 },
+	counter: { padding: spacing.md },
 	bar: {
 		flexDirection: "row",
 		alignItems: "center",
