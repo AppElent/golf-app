@@ -15,18 +15,19 @@ async function open(readOnly = false) {
 	writePreference(PREFERENCE_KEYS.locale, "nl");
 	const save = jest.fn().mockResolvedValue(null);
 	const close = jest.fn();
-	await render(
+	const sheet = (connected: boolean) => (
 		<AppearanceProvider>
 			<LocaleProvider>
 				<HoleNoteSheet
 					draft={{ holeNumber: 10, label: "10", text: "Eik", readOnly }}
-					save={readOnly ? undefined : save}
+					save={readOnly || !connected ? undefined : save}
 					onClose={close}
 				/>
 			</LocaleProvider>
-		</AppearanceProvider>,
+		</AppearanceProvider>
 	);
-	return { save, close };
+	await render(sheet(true));
+	return { save, close, sheet };
 }
 const press = (name: string) =>
 	fireEvent.press(screen.getByRole("button", { name }));
@@ -73,6 +74,8 @@ it("lets the golfer return to Play during a stalled save without closing twice o
 	await fireEvent.changeText(screen.getByDisplayValue("Eik"), "Links");
 	await press("Klaar");
 	expect(close).not.toHaveBeenCalled();
+	expect(screen.getByLabelText("Opslaan…")).toBeTruthy();
+	expect(screen.queryByRole("button", { name: "Klaar" })).toBeNull();
 	await press("Sluiten");
 	expect(close).toHaveBeenCalledTimes(1);
 	await screen.unmount();
@@ -80,4 +83,33 @@ it("lets the golfer return to Play during a stalled save without closing twice o
 	await stalled;
 	expect(close).toHaveBeenCalledTimes(1);
 	expect(save).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a dirty draft while offline and allows saving after reconnecting", async () => {
+	const { save, sheet } = await open();
+	await fireEvent.changeText(screen.getByDisplayValue("Eik"), "Links");
+	await screen.rerender(sheet(false));
+	expect(screen.getByRole("button", { name: "Klaar" })).toBeDisabled();
+	expect(
+		screen.getByText(
+			"Je kunt deze notitie wijzigen zodra je weer online bent.",
+		),
+	).toBeTruthy();
+	expect(screen.getByDisplayValue("Links")).toBeTruthy();
+	await screen.rerender(sheet(true));
+	await press("Klaar");
+	expect(save).toHaveBeenCalledWith(10, "Links");
+});
+it("handles Back on a dirty draft and lets the golfer discard without saving", async () => {
+	const { save, close } = await open();
+	await fireEvent.changeText(screen.getByDisplayValue("Eik"), "Links");
+	const back = () =>
+		fireEvent(screen.getByTestId("hole-note-sheet"), "requestClose");
+	await back();
+	await back();
+	expect(screen.getByDisplayValue("Links")).toBeTruthy();
+	await back();
+	await press("Weggooien");
+	expect(close).toHaveBeenCalledTimes(1);
+	expect(save).not.toHaveBeenCalled();
 });

@@ -368,15 +368,17 @@ export function TextAction({
 			onPress={onPress}
 			disabled={disabled}
 			accessibilityRole="button"
+			accessibilityState={{ disabled }}
 			style={({ pressed }) => [
 				styles.textAction,
-				(pressed || disabled) && styles.pressedRow,
+				pressed && !disabled && styles.pressedRow,
 			]}
 		>
 			<AppText
 				style={[
 					styles.textActionLabel,
 					destructive && { color: colors.danger },
+					disabled && { color: colors.textMuted },
 				]}
 			>
 				{label}

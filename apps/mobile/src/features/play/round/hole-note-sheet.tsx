@@ -64,6 +64,7 @@ export function HoleNoteSheet({
 	}
 	return (
 		<Modal
+			testID="hole-note-sheet"
 			visible
 			presentationStyle="pageSheet"
 			allowSwipeDismissal={!dirty || pending}
