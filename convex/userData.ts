@@ -94,6 +94,15 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		index: "by_round",
 		field: "roundId",
 	},
+	// A round's live links (APP-1249). The token is a credential: the export
+	// says whether and how a round was shared, never the link itself.
+	roundShares: {
+		kind: "child",
+		parent: "rounds",
+		index: "by_round",
+		field: "roundId",
+		exportRow: ({ token: _token, userId: _user, ...rest }) => rest,
+	},
 	shots: { kind: "owned", index: "by_user", field: "userId", pageSize: 500 },
 	// Before the suggestions that attach them (APP-2064). The file goes with
 	// the row; the export serves the photo itself from the owner-only

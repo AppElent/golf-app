@@ -91,6 +91,16 @@ a web page; the scorer's card `/live/<code>/score` is never claimed, because
 its flight key lives in the browser's storage. Android app links wait for Android
 builds (APP-2187).
 
+**Share targets: a round's live link** (APP-1249, amended 25 Dec 2026). The
+owner shares a round from the round menu on Play or from round detail
+("Deel live", `live-round-share`, phone only); anyone with the link opens
+`/r/<token>` on the web (`live-round`, `exclusive` to the web like
+`live-leaderboard`): the scorecard, the standings and the current hole,
+read-only, updated live, initials unless the owner turns names on, never a
+location. The phone keeps sharing a round's image and text as before. The
+link does not open the app: claiming `/r/*` with universal links waits for
+the APP-124 follow-up, and the page stays usable without the app.
+
 **One web client.** Expo web is not a deploy target. `apps/mobile` sets no
 `platforms`, so `expo config` still lists `web` by default. Removing it changes
 the native runtime fingerprint, so it waits for a change that ships with a new

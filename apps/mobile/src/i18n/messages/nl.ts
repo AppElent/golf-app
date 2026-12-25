@@ -8,6 +8,7 @@ import { feedbackNl } from "./feedback";
 import { formatsNl } from "./formats";
 import { clubsNl, profileNl, roundsNl, statsNl } from "./history";
 import { leakNl } from "./leak";
+import { liveShareNl } from "./live-share";
 import { outboxNl } from "./outbox";
 import { playNl } from "./play";
 import { handicapTableNl, scorecardNl, scoreNl } from "./score";
@@ -51,4 +52,5 @@ export const nl = {
 	feedback: feedbackNl,
 	whatsNew: whatsNewNl,
 	competitions: competitionsNl,
+	liveShare: liveShareNl,
 } satisfies Messages;

@@ -17,6 +17,7 @@ import { QualifyingSection } from "../complete/qualifying-section";
 import { ScorecardGrid } from "../components/scorecard-grid";
 import { formatName } from "../formats/game-text";
 import { GameResultCard } from "../formats/game-totals";
+import { LiveShareRow } from "../live-share/live-share-row";
 import { useOptionalOutbox } from "../outbox/outbox-context";
 import { finishWaits, queuedHoles, withOutbox } from "../outbox/outbox-model";
 import { useFinishWaitingRound } from "../outbox/use-finish-waiting-round";
@@ -251,6 +252,9 @@ export function RoundDetailBody({
 					}))}
 				/>
 			) : null}
+			{waiting || standalone ? null : (
+				<LiveShareRow roundId={round._id} course={course.name} />
+			)}
 			{waiting ? null : (
 				<RoundNotes key={round._id} roundId={round._id} notes={round.notes} />
 			)}

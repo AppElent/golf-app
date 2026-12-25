@@ -380,6 +380,28 @@ export const FEATURES = defineFeatures([
 		reason: `A share target (${ADR}): one player per flight keeps the card in the browser from the competition's code, without an account or the app.`,
 		routes: { web: ["live.$code.score"] },
 	},
+	// A round's live link (APP-1249). The owner shares it from the round menu
+	// or round detail on the phone; anyone with the link follows the round
+	// read-only on the web, without an account or the app.
+	{
+		id: "live-round",
+		kind: "share-target",
+		status: "exclusive",
+		platforms: ["web"],
+		reason: `A share target (${ADR}): friends and family follow a round from a link without the app; the owner starts, changes and stops the link in the app (live-round-share).`,
+		layout: "large-screen",
+		layoutReason:
+			"Standings and the whole scorecard sit side by side on a laptop or clubhouse screen.",
+		routes: { web: ["r.$token"] },
+	},
+	{
+		id: "live-round-share",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason: `Sharing a round live belongs to playing it, on the phone (${ADR}); the web shows only the public page.`,
+		routes: { mobile: ["(app)/live-share"] },
+	},
 	{
 		id: "competitions",
 		kind: "product",

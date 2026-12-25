@@ -39,6 +39,7 @@ export function PlayTopBar({
 	notice,
 	offline = false,
 	onClosed,
+	onShareLive,
 }: {
 	top: number;
 	holeNumber: string | number;
@@ -67,6 +68,8 @@ export function PlayTopBar({
 	offline?: boolean;
 	/** Runs once Play has closed through its close button. */
 	onClosed?: () => void;
+	/** "Deel live" (APP-1249); absent in a simulation. */
+	onShareLive?: () => void;
 }) {
 	const { t, numbers } = useI18n();
 	const router = useRouter();
@@ -254,6 +257,16 @@ export function PlayTopBar({
 										image: "list.number",
 										onPress: () => router.push("/scorecard"),
 									},
+									...(onShareLive
+										? [
+												{
+													id: "share-live",
+													title: t.liveShare.menu,
+													image: "dot.radiowaves.left.and.right" as const,
+													onPress: onShareLive,
+												},
+											]
+										: []),
 									{
 										id: "handicap-table",
 										title: t.handicapTable.title,

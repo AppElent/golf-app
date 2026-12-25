@@ -23,3 +23,4 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Catalog | [Nog geen kaart (No map yet)](catalog/no-map-yet_final.md) | APP-2060 (build APP-2066) | 23 Dec 2026 | Local HTML: [`no-map-yet_final.html`](catalog/no-map-yet_final.html) |
 | Rounds | [Finish early, discard, open round](rounds/finish-early_final.md) | APP-2061 | Owner, 23 Dec 2026 | Local HTML: [`finish-early_final.html`](rounds/finish-early_final.html) |
 | Rounds | [Round complete and the qualifying card](rounds/round-complete_final.md) | APP-1250 | Owner, 23 Dec 2026 | Simulator screenshots on the PR |
+| Rounds | [A round's live link](live-share/live-link_final.md) | APP-1249 | Owner, 25 Dec 2026 | Screenshots in [`live-share/`](live-share/) |

@@ -439,6 +439,18 @@ export function PlayHole({
 				notice={notice}
 				offline={offline}
 				onClosed={onPlayClosed}
+				onShareLive={
+					simulated
+						? undefined
+						: () =>
+								router.push({
+									pathname: "/live-share",
+									params: {
+										roundId: active.round._id,
+										course: active.course.name,
+									},
+								})
+				}
 			/>
 			{simulated ? (
 				<PlaySimulationBanner

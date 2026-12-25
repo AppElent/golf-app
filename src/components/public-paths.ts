@@ -8,9 +8,10 @@ export const PUBLIC_PATHS = ["/"] as const;
 
 /**
  * Sections anyone can open, with every page below them: `/live` is live
- * scoring for competitions (APP-1731), joined with a code.
+ * scoring for competitions (APP-1731), joined with a code; `/r/<token>` is a
+ * round's live link (APP-1249).
  */
-export const PUBLIC_SECTIONS = ["/live"] as const;
+export const PUBLIC_SECTIONS = ["/live", "/r"] as const;
 
 export function isPublicPath(pathname: string): boolean {
 	const path = pathname.replace(/\/+$/, "") || "/";
