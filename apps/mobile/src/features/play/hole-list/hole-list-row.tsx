@@ -24,6 +24,7 @@ export function useHoleListColumns() {
 }
 
 export function HoleListRow({
+	hasNote,
 	hole,
 	average,
 	hasAverages,
@@ -33,6 +34,7 @@ export function HoleListRow({
 	thumbnail,
 	onPress,
 }: {
+	hasNote?: boolean;
 	hole: ListHole;
 	average: HoleAverage | undefined;
 	/** Some hole of the list has averages, so this row keeps their place. */
@@ -54,14 +56,16 @@ export function HoleListRow({
 	return (
 		<Pressable
 			accessibilityRole="button"
-			accessibilityLabel={holeRowLabel({
-				hole,
-				average,
-				current,
-				units,
-				decimal: numbers.decimal,
-				t,
-			})}
+			accessibilityLabel={
+				holeRowLabel({
+					hole,
+					average,
+					current,
+					units,
+					decimal: numbers.decimal,
+					t,
+				}) + (hasNote ? ` ${t.play.note.label}.` : "")
+			}
 			onPress={onPress}
 			style={({ pressed }) => [
 				styles.row,
@@ -76,6 +80,13 @@ export function HoleListRow({
 					<AppText variant="control">
 						{fmt(t.play.hole, { n: holeLabel(hole.ref) })}
 					</AppText>
+					{hasNote ? (
+						<SymbolView
+							name={{ ios: "note.text", android: "description" }}
+							size={16}
+							tintColor={colors.accent}
+						/>
+					) : null}
 					{current ? (
 						<View style={styles.badge}>
 							<AppText variant="railLabel" style={styles.badgeText}>

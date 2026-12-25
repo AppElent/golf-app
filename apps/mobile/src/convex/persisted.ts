@@ -12,6 +12,7 @@
 export const PERSISTED = new Set([
 	"rounds:active",
 	"courses:get",
+	"courses:holeNotes",
 	"settings:get",
 	"clubs:list",
 ]);
