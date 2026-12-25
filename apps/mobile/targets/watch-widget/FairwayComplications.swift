@@ -86,6 +86,14 @@ struct RoundView: View {
           Text("B \(snapshot.back.map(String.init) ?? "–")")
         }
         .font(.system(size: 15).monospacedDigit())
+        if let plays = snapshot.playsLike {
+          ViewThatFits(in: .vertical) {
+            Text("plays \(plays)")
+              .font(.caption2.monospacedDigit())
+              .accessibilityLabel(Text("plays \(plays) \(snapshot.unit)"))
+            Color.clear.frame(height: 0)
+          }
+        }
       }
     }
   }

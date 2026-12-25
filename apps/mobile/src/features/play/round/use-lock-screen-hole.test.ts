@@ -57,6 +57,7 @@ const anchors = {
 const onHole: LatLng = { lat: 52.001, lng: 5 };
 
 const props = {
+	conditions: { samples: null, wind: null },
 	anchors: anchors as typeof anchors | null,
 	meta: { ref: "1", par: 4, strokeIndex: 7 },
 	holeTitle: "Hole 1",

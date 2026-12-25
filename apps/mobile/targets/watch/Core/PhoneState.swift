@@ -32,6 +32,7 @@ public struct WatchHole: Equatable, Codable, Sendable {
 public struct Distances: Equatable, Codable, Sendable {
   public var front: Int
   public var center: Int
+  public var playsLike: Int?
   public var back: Int
   /// When the phone took the fix.
   public var at: Date
@@ -138,6 +139,7 @@ public enum PhoneState: Equatable, Sendable {
     {
       let at = (d["at"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
       distances = Distances(front: front, center: center, back: back, at: at)
+      distances?.playsLike = int(d["playsLike"])
     }
     var standing: Standing?
     if let s = raw["standing"] as? [String: Any], let title = s["title"] as? String {

@@ -50,6 +50,7 @@ import { PlayMapAccess } from "./play-map-access";
 import {
 	aimLegs,
 	defaultTarget,
+	greenPlaysMeters,
 	nextTeeAction,
 	nextTeeHole,
 	pillScore,
@@ -230,17 +231,6 @@ export function PlayHole({
 	};
 	const holeNumber = numberOf(holeIndex);
 	const lockedGps = useLockedGps();
-	// The lock screen and the watch follow the round, not what is browsed.
-	useLockScreenHole({
-		anchors: current.anchors,
-		meta: holes[currentIndex],
-		holeTitle: fmt(t.play.hole, { n: numberOf(currentIndex) }),
-		courseName: active.course.name,
-		score: scoreSoFar(holes, active.scores),
-		units,
-		position: gps.position,
-		enabled: !simulated,
-	});
 	const [greenView, setGreenView] = useHoleState(holeKey, () => false);
 	const { target, moved, setTarget, aimFrom, reset } = useHoleTarget({
 		holeKey,
@@ -255,17 +245,30 @@ export function PlayHole({
 	const [frame, setFrame] = useState(0);
 	const { ringZoom, setRingZoom } = useRingZoom();
 	const { playsLikeOn, setPlaysLikeOn } = usePlaysLikeSetting();
-	const conditions = usePlayConditions(
-		anchors && geometry
-			? {
-					key: holeKey,
-					holeLine: geometry.holeLine ?? [anchors.tee, anchors.green],
-					green: anchors.green,
-				}
-			: null,
-		// Signal lost mid-round counts as offline too: the real distance shows.
-		playsLikeOn && !offline && outbox?.connected !== false,
+	const conditionsEnabled =
+		playsLikeOn && !offline && outbox?.connected !== false;
+	const currentConditions = usePlayConditions(
+		conditionsHole(current),
+		conditionsEnabled,
 	);
+	const browsing = holeIndex !== currentIndex;
+	const previewConditions = usePlayConditions(
+		browsing ? conditionsHole(shown) : null,
+		conditionsEnabled,
+	);
+	const conditions = browsing ? previewConditions : currentConditions;
+	// The lock screen and the watch follow the round, not what is browsed.
+	useLockScreenHole({
+		anchors: current.anchors,
+		conditions: currentConditions,
+		meta: holes[currentIndex],
+		holeTitle: fmt(t.play.hole, { n: numberOf(currentIndex) }),
+		courseName: active.course.name,
+		score: scoreSoFar(holes, active.scores),
+		units,
+		position: gps.position,
+		enabled: !simulated,
+	});
 	const hasConditions = !!(conditions.samples || conditions.wind);
 	const [holesOpen, setHolesOpen] = useState(false);
 	const { holeShots, pendingShot, marking, onMarkShot, pickClub } = useMarking({
@@ -289,6 +292,10 @@ export function PlayHole({
 		holeIndex: currentIndex,
 		anchors: current.anchors,
 		fix: inPlay.fix,
+		playsMeters:
+			inPlay.fix && current.anchors
+				? greenPlaysMeters(inPlay.fix, current.anchors, currentConditions)
+				: null,
 		onTee: offerNext && nextIndex !== null,
 	});
 
@@ -569,3 +576,17 @@ const styles = StyleSheet.create({
 		padding: spacing.lg,
 	},
 });
+
+function conditionsHole({
+	anchors,
+	geometry,
+	holeKey,
+}: ReturnType<typeof useHoleAnchors>) {
+	return anchors && geometry
+		? {
+				key: holeKey,
+				holeLine: geometry.holeLine ?? [anchors.tee, anchors.green],
+				green: anchors.green,
+			}
+		: null;
+}

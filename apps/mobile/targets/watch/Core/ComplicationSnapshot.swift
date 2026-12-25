@@ -11,6 +11,7 @@ public struct ComplicationSnapshot: Codable, Equatable, Sendable {
   public var score: String
   public var front: Int?
   public var center: Int?
+  public var playsLike: Int?
   public var back: Int?
   public var unit: String
   public var played: Int
@@ -47,5 +48,6 @@ public struct ComplicationSnapshot: Codable, Equatable, Sendable {
       score: totals.scored == 0 ? "" : RoundMath.formatVsPar(totals.toPar),
       front: round.distances?.front, center: round.distances?.center, back: round.distances?.back,
       unit: round.unit, played: totals.played, holeCount: round.holes.count)
+    playsLike = round.distances?.playsLike
   }
 }
