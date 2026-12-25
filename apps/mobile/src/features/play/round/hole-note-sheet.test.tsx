@@ -62,3 +62,22 @@ it("reads offline with no field or mutation", async () => {
 	expect(close).toHaveBeenCalled();
 	expect(save).not.toHaveBeenCalled();
 });
+
+it("lets the golfer return to Play during a stalled save without closing twice on acknowledgement", async () => {
+	const { save, close } = await open();
+	let acknowledge!: () => void;
+	const stalled = new Promise<void>((resolve) => {
+		acknowledge = resolve;
+	});
+	save.mockReturnValueOnce(stalled);
+	await fireEvent.changeText(screen.getByDisplayValue("Eik"), "Links");
+	await press("Klaar");
+	expect(close).not.toHaveBeenCalled();
+	await press("Sluiten");
+	expect(close).toHaveBeenCalledTimes(1);
+	await screen.unmount();
+	acknowledge();
+	await stalled;
+	expect(close).toHaveBeenCalledTimes(1);
+	expect(save).toHaveBeenCalledTimes(1);
+});

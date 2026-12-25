@@ -46,8 +46,9 @@ export function HoleNoteSheet({
 	const dirty = text.trim() !== draft.text;
 	const removing = dirty && !text.trim();
 	function cancel() {
-		if (pending) return;
-		if (dirty) setDiscarding(!discarding);
+		// Leaving cannot cancel a sent mutation. useSubmit ignores a late
+		// success once this sheet unmounts, even if another note is open.
+		if (dirty && !pending) setDiscarding(!discarding);
 		else onClose();
 	}
 	function done() {
@@ -65,7 +66,7 @@ export function HoleNoteSheet({
 		<Modal
 			visible
 			presentationStyle="pageSheet"
-			allowSwipeDismissal={!dirty && !pending}
+			allowSwipeDismissal={!dirty || pending}
 			animationType={modalAnimation(reduce)}
 			onRequestClose={cancel}
 		>
@@ -85,8 +86,7 @@ export function HoleNoteSheet({
 							<View style={styles.bar}>
 								{!draft.readOnly && (
 									<TextAction
-										label={t.common.cancel}
-										disabled={pending}
+										label={pending ? t.play.close : t.common.cancel}
 										onPress={cancel}
 									/>
 								)}
@@ -125,7 +125,13 @@ export function HoleNoteSheet({
 					) : (
 						<FormSection
 							footer={
-								!save ? copy.offline : draft.text ? copy.removeHint : copy.hint
+								pending
+									? copy.savingHint
+									: !save
+										? copy.offline
+										: draft.text
+											? copy.removeHint
+											: copy.hint
 							}
 						>
 							<FormTextField

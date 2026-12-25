@@ -55,6 +55,8 @@ export const playEn = {
 		edit: "View or edit hole note",
 		view: "View hole note",
 		saving: "Saving…",
+		savingHint:
+			"Saving continues if you close this sheet. Check the note when you’re back online.",
 		removeHint: "Clear the text and choose Delete to remove this note.",
 		hint: "This note stays with this hole for future rounds.",
 		offline: "You can edit this note when you’re back online.",
@@ -219,6 +221,8 @@ export const playNl: typeof playEn = {
 		edit: "Notitie bekijken en wijzigen",
 		view: "Notitie bekijken",
 		saving: "Opslaan…",
+		savingHint:
+			"Het opslaan gaat door als je dit scherm sluit. Controleer de notitie zodra je weer online bent.",
 		removeHint: "Wis de tekst en kies Verwijderen om de notitie weg te halen.",
 		hint: "Deze notitie zie je ook in volgende rondes.",
 		offline: "Je kunt deze notitie wijzigen zodra je weer online bent.",
