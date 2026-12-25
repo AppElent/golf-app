@@ -264,8 +264,11 @@ export function WakeOnForeground() {
 	const auth = useAuth();
 	const latest = useRef(auth);
 	latest.current = auth;
-	// When the app last came to the foreground; 0 until it first does.
-	const [armedAt, setArmedAt] = useState(0);
+	// When the app last came to the foreground, or mounted there; 0 while it
+	// has not been in front.
+	const [armedAt, setArmedAt] = useState(() =>
+		AppState.currentState === "active" ? Date.now() : 0,
+	);
 	const [active, setActive] = useState(AppState.currentState === "active");
 	useEffect(() => {
 		const listener = AppState.addEventListener("change", (state) => {

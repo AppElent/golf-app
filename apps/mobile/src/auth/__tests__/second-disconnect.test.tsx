@@ -8,20 +8,20 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { FunctionReference } from "convex/server";
 import { Pressable, Text } from "react-native";
-import { AppQueryCacheProvider } from "../convex/query-cache";
+import { AppQueryCacheProvider } from "../../convex/query-cache";
 import {
 	type OutboxApi,
 	OutboxContext,
-} from "../features/rounds/outbox/outbox-context";
-import type { OutboxEntry } from "../features/rounds/outbox/outbox-model";
-import { useActiveRound } from "../features/rounds/use-active-round";
-import { SimulationModeProvider } from "../features/simulation/mode/simulation-mode-provider";
-import { useSimulationMode } from "../features/simulation/mode/use-simulation-mode";
-import { AppearanceProvider } from "../theme/appearance";
+} from "../../features/rounds/outbox/outbox-context";
+import type { OutboxEntry } from "../../features/rounds/outbox/outbox-model";
+import { useActiveRound } from "../../features/rounds/use-active-round";
+import { SimulationModeProvider } from "../../features/simulation/mode/simulation-mode-provider";
+import { useSimulationMode } from "../../features/simulation/mode/use-simulation-mode";
+import { AppearanceProvider } from "../../theme/appearance";
 import {
 	ConvexSessionGate,
 	ResumePlayAfterOffline,
-} from "./convex-session-gate";
+} from "../convex-session-gate";
 
 let mockAuthenticated = true;
 let mockConnected = true;
@@ -29,7 +29,10 @@ let mockStalled = false;
 let mockOutbox: OutboxEntry[] = [];
 // A new account and Clerk session per test: what is held in memory
 // outlasts a mount.
+let mockAccount = 0;
 let mockSession = 0;
+// The live viewer answers; false while its first answer is on its way.
+let mockViewerAnswered = true;
 const mockPush = jest.fn();
 
 jest.mock("convex/react", () => ({
@@ -40,11 +43,13 @@ jest.mock("convex/react", () => ({
 	useConvexConnectionState: () => ({ isWebSocketConnected: mockConnected }),
 	// Only the provider's viewer batch.
 	useQueries: (queries: Record<string, unknown>) =>
-		"viewer" in queries ? { viewer: `u${mockSession}` } : {},
+		"viewer" in queries
+			? { viewer: mockViewerAnswered ? `u${mockAccount}` : undefined }
+			: {},
 }));
 jest.mock("@clerk/expo", () => ({
 	useAuth: () => ({
-		userId: `u${mockSession}`,
+		userId: `u${mockAccount}`,
 		sessionId: `sess_${mockSession}`,
 	}),
 }));
@@ -61,7 +66,7 @@ jest.mock("convex-helpers/react/cache", () => ({
 			: { round: { _id: "r1" }, holes: [], scores: [] };
 	},
 }));
-jest.mock("../convex/last-known", () => ({
+jest.mock("../../convex/last-known", () => ({
 	confirmAccount: () => {},
 	diskScope: (account: string) => account,
 	entryKey: () => "key",
@@ -72,17 +77,17 @@ jest.mock("expo-router", () => ({
 	usePathname: () => "/",
 	useRouter: () => ({ push: mockPush }),
 }));
-jest.mock("../convex/offline-banner", () => ({
+jest.mock("../../convex/offline-banner", () => ({
 	OfflineBanner: () => null,
 	useStalledOffline: () => mockStalled,
 }));
-jest.mock("../features/play/offline/offline-play", () => ({
+jest.mock("../../features/play/offline/offline-play", () => ({
 	OfflinePlay: () => {
 		const { Text } = jest.requireActual("react-native");
 		return <Text>offline play</Text>;
 	},
 }));
-jest.mock("../features/play/offline/offline-waiting-round", () => ({
+jest.mock("../../features/play/offline/offline-waiting-round", () => ({
 	OfflineWaitingRound: () => {
 		const { Text } = jest.requireActual("react-native");
 		return <Text>waiting round</Text>;
@@ -90,20 +95,20 @@ jest.mock("../features/play/offline/offline-waiting-round", () => ({
 }));
 // The saved copy, read with the outbox as it is: a queued finish makes it
 // the waiting round's.
-jest.mock("../features/play/offline/offline-round", () => ({
+jest.mock("../../features/play/offline/offline-round", () => ({
 	offlineRound: () => ({
-		account: `u${mockSession}`,
+		account: `u${mockAccount}`,
 		active: { round: { _id: "r1" } },
 		...(mockOutbox.some((entry) => entry.kind === "finish")
 			? { waiting: true }
 			: {}),
 	}),
 }));
-jest.mock("../features/rounds/outbox/outbox-store", () => ({
+jest.mock("../../features/rounds/outbox/outbox-store", () => ({
 	readOutbox: () => mockOutbox,
 	subscribeOutbox: () => () => {},
 }));
-jest.mock("../features/rounds/reminder/round-reminder", () => ({
+jest.mock("../../features/rounds/reminder/round-reminder", () => ({
 	useReminderOpening: () => false,
 }));
 
@@ -128,7 +133,7 @@ const app = () => (
 	<AppearanceProvider>
 		<ConvexSessionGate>
 			<AppQueryCacheProvider
-				account={`u${mockSession}`}
+				account={`u${mockAccount}`}
 				fallback={<Text>blank</Text>}
 			>
 				<OutboxContext.Provider
@@ -136,10 +141,10 @@ const app = () => (
 				>
 					<SimulationModeProvider>
 						<Screens />
+						<ResumePlayAfterOffline />
 					</SimulationModeProvider>
 				</OutboxContext.Provider>
 			</AppQueryCacheProvider>
-			<ResumePlayAfterOffline />
 		</ConvexSessionGate>
 	</AppearanceProvider>
 );
@@ -162,7 +167,9 @@ const back = { authenticated: true, connected: true };
 
 beforeEach(() => {
 	jest.useFakeTimers();
+	mockAccount += 1;
 	mockSession += 1;
+	mockViewerAnswered = true;
 	mockAuthenticated = true;
 	mockConnected = true;
 	mockStalled = false;
@@ -186,7 +193,17 @@ it("keeps the round through a second disconnect before auth came back", async ()
 	await set(view, offline);
 	expect(screen.queryByText("blank")).toBeNull();
 	expect(screen.getByText("round r1")).toBeTruthy();
+	// Signed in again, the viewer's answer still on its way: the provider
+	// draws its fallback, and Play waits for the screens.
+	mockViewerAnswered = false;
 	await set(view, back);
+	expect(screen.getByText("blank")).toBeTruthy();
+	await act(async () => {
+		jest.runOnlyPendingTimers();
+	});
+	expect(mockPush).not.toHaveBeenCalled();
+	mockViewerAnswered = true;
+	await view.rerender(app());
 	expect(screen.getByText("round r1")).toBeTruthy();
 	await act(async () => {
 		jest.runOnlyPendingTimers();
@@ -237,6 +254,17 @@ it("keeps nothing for another account", async () => {
 	await set(view, offline);
 	await set(view, lapse);
 	// Another account signed in meanwhile: nothing confirmed for it.
+	mockAccount += 1;
+	mockSession += 1;
+	await set(view, offline);
+	expect(screen.queryByText("round r1")).toBeNull();
+});
+
+it("keeps nothing for a new Clerk session of the same account", async () => {
+	const view = await render(app());
+	await set(view, offline);
+	await set(view, lapse);
+	// Signed out and in again: the provider was never ready in this session.
 	mockSession += 1;
 	await set(view, offline);
 	expect(screen.queryByText("round r1")).toBeNull();

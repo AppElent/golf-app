@@ -148,11 +148,11 @@ function DiskScope({
 	);
 }
 
-// The accounts this provider was ready for, per Clerk session: in memory,
-// so they outlast the session gate unmounting it through a lapse with the
-// socket up (it mounts again on the next disconnect), not a restart or a
+// The Clerk session and account this provider was last ready for: in
+// memory, so it outlasts the session gate unmounting it through a lapse with
+// the socket up (it mounts again on the next disconnect), not a restart or a
 // new session (APP-2181).
-const readyIn = new Set<string>();
+let readyFor: string | null = null;
 
 /**
  * Mount below the session gate, keyed by nothing: it keys the retention
@@ -187,11 +187,14 @@ export function AppQueryCacheProvider({
 	const ready = confirmed || (isAuthenticated && viewerFailed);
 	const { sessionId } = useAuth();
 	const readyKey = sessionId ? `${sessionId}:${account}` : null;
-	if (ready && readyKey) readyIn.add(readyKey);
+	// Committed renders only: one that React abandons proves nothing.
+	useLayoutEffect(() => {
+		if (ready && readyKey) readyFor = readyKey;
+	}, [ready, readyKey]);
 	const keep =
 		!isAuthenticated &&
 		!!readyKey &&
-		readyIn.has(readyKey) &&
+		readyFor === readyKey &&
 		!isWebSocketConnected;
 	const [foreground, setForeground] = useState(
 		() => AppState.currentState === "active",
