@@ -71,7 +71,16 @@ struct HoleScreen: View {
         if stale, let at = d?.at {
           Text("CENTER · \(at.formatted(date: .omitted, time: .shortened))")
         } else {
-          Text("CENTER")
+          HStack(spacing: 3) {
+            Text("CENTER")
+            if let plays = d?.playsLike {
+              Text("· plays \(plays)")
+                .foregroundStyle(dimmed ? Theme.muted : Theme.text)
+                .accessibilityLabel(Text("plays \(plays) \(round.unit)"))
+            }
+          }
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
         }
       }
       .font(.system(size: 11, weight: .semibold))

@@ -1,6 +1,6 @@
 import type { LatLng } from "@fairway/core/geo";
 import { greenNumbers, type HoleAnchors } from "@fairway/core/hole-view";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { setWatchDistances } from "./watch-round-store";
 
 /**
@@ -13,6 +13,7 @@ export function useWatchDistances({
 	holeIndex,
 	anchors,
 	fix,
+	playsMeters,
 	onTee,
 }: {
 	roundId: string;
@@ -20,10 +21,17 @@ export function useWatchDistances({
 	anchors: HoleAnchors | null;
 	/** The phone's position when it is on this hole, else null. */
 	fix: LatLng | null;
+	playsMeters: number | null;
 	/** The next-tee offer is showing. */
 	onTee: boolean;
 }) {
-	// biome-ignore lint/correctness/useExhaustiveDependencies: on a new fix, hole or offer only
+	// A weather refresh is not a newer GPS fix.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: timestamp only a change of position or hole
+	const at = useMemo(
+		() => Date.now(),
+		[roundId, holeIndex, fix?.lat, fix?.lng],
+	);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: fix is identified by its coordinates
 	useEffect(() => {
 		setWatchDistances(
 			anchors && fix
@@ -31,11 +39,12 @@ export function useWatchDistances({
 						roundId,
 						holeIndex,
 						numbers: greenNumbers(fix, anchors),
-						at: Date.now(),
+						at,
+						playsMeters,
 						onTee,
 					}
 				: null,
 		);
-	}, [roundId, holeIndex, anchors, fix?.lat, fix?.lng, onTee]);
+	}, [roundId, holeIndex, anchors, fix?.lat, fix?.lng, at, playsMeters, onTee]);
 	useEffect(() => () => setWatchDistances(null), []);
 }

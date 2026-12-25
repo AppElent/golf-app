@@ -288,3 +288,25 @@ describe("while a round is being abandoned (APP-1511)", () => {
 		expect(mockFactory.getInstances).not.toHaveBeenCalled();
 	});
 });
+
+it("updates the adjustment while stationary, recalculates while locked and clears it without conditions", () => {
+	const current = hole("1");
+	live.setLiveHole(current);
+	live.liveHolePosition(anchors.tee, "foreground");
+	live.setLiveHole({
+		...current,
+		playsLike: (position) => (position.lat === 52 ? "plays 350" : "plays 235"),
+	});
+	expect(mockInstance.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ center: "334", playsLike: "plays 350" }),
+	);
+	jest.advanceTimersByTime(2000);
+	live.liveHolePosition({ lat: 52.001, lng: 5 }, "background");
+	expect(mockInstance.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ center: "222", playsLike: "plays 235" }),
+	);
+	live.setLiveHole(current);
+	expect(mockInstance.update).toHaveBeenLastCalledWith(
+		expect.objectContaining({ center: "222", playsLike: undefined }),
+	);
+});

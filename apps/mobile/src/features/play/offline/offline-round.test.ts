@@ -63,6 +63,12 @@ describe("offlineRound", () => {
 	it("draws the saved round and its course for the confirmed account", () => {
 		confirmAccount("alice");
 		saveRound();
+		save("alice", "courses:holeNotes", [{ holeNumber: 5, text: "Oak" }, null], {
+			courseId: "c1",
+		});
+		save("alice", "courses:holeNotes", [{ holeNumber: 5, text: "Lake" }], {
+			courseId: "c2",
+		});
 		save("alice", "settings:get", { units: "yd" });
 		const round = offlineRound("alice");
 		if (round?.waiting !== undefined) throw new Error("not a round to play");
@@ -70,6 +76,7 @@ describe("offlineRound", () => {
 		expect(round?.detail).toEqual(DETAIL);
 		expect(round?.units).toBe("yd");
 		expect(round?.clubs).toEqual([]);
+		expect(round?.notes).toEqual([{ holeNumber: 5, text: "Oak" }]);
 	});
 
 	it("draws a round finished without signal as waiting, with its queued holes (APP-2152)", () => {

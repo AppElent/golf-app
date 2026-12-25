@@ -108,7 +108,7 @@ Project decisions below select implementations and explain deviations from share
   `src/convex/last-known.ts` on `expo-sqlite/kv-store`, values up to 1,000,000
   characters (a course with all hole geometry is ~300k), at most 50 entries,
   bundle version = runtime fingerprint + OTA update id. Persisted, whole:
-  `rounds:active`, `courses:get`, `settings:get`, `clubs:list`
+  `rounds:active`, `courses:get`, `courses:holeNotes`, `settings:get`, `clubs:list`
   (`src/convex/persisted.ts`). Offline-readable: the same four modules. The
   session gate's offline fallback draws the active round's play screen from
   them (`src/features/play/offline/`), display only: no Convex calls, no hole

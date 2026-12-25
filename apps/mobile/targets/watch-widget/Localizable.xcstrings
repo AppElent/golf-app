@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "plays %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "speelt %lld"
+          }
+        }
+      }
+    },
+    "plays %lld %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "speelt %lld %@"
+          }
+        }
+      }
+    },
     "B %@": {
       "localizations": {
         "nl": {

@@ -281,7 +281,8 @@ describe("lockScreenHole", () => {
 		par: "Par 4",
 		score: "+2",
 		units: "yd" as const,
-		labels: { front: "F", center: "C", back: "B" },
+		labels: { front: "F", center: "C", back: "B", playsLike: "speelt {d}" },
+		conditions: { samples: null, wind: null },
 		url: "fairway://play",
 	};
 
@@ -300,6 +301,24 @@ describe("lockScreenHole", () => {
 		});
 		expect(hole.format(150)).toBe("164");
 		expect(hole.url).toBe("fairway://play");
+	});
+	it("uses the aim distance in yards from the 2 m threshold, before rounding", () => {
+		const { tee, green } = anchors;
+		for (const rise of [1.99, 2, 8]) {
+			const conditions = {
+				samples: [
+					{ ...tee, meters: 0 },
+					{ ...green, meters: rise },
+				],
+				wind: { speedMs: 0, fromDegrees: 0 },
+			};
+			const hole = lockScreenHole({ ...input, conditions });
+			const aim = aimLegs(tee, green, green, [], "yd", conditions);
+			expect(hole.playsLike?.(tee)).toBe(
+				rise < 2 ? undefined : `speelt ${aim.playsLike}`,
+			);
+			expect(hole.playsLike?.(green)).toBeUndefined();
+		}
 	});
 	it("accepts only fixes on the hole", () => {
 		const hole = lockScreenHole(input);

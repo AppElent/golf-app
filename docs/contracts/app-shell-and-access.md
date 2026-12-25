@@ -117,6 +117,8 @@ signing in with Clerk.
   golfer's own card; the app's own session may also fix the other players'
   scores on a round the golfer owns (APP-2065), which stamps `amendedAt` on a
   finished round.
+  Course hole notes are private to the authenticated golfer across tees and rounds.
+  The course must be visible to them. Export and account deletion include these notes.
   Round notes and receipts are the golfer's: account deletion and the Clerk
   webhook purge both, the export carries the notes and `amendedAt` but not
   the receipts.
