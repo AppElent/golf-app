@@ -80,7 +80,28 @@ already read the round, so such a limit would only let someone lock real viewers
 out. Live updates arrive over the Convex socket, so one viewer
 costs one load. All viewers of one token share one cached query result.
 
-## Out of scope
+The limit caps page loads, not access. The page reads the round over the
+Convex socket, and anyone with a token can also subscribe to `liveShares.view`
+directly, so a visitor over the limit who calls Convex still gets the round.
+That is accepted: holding the token is what allows a read, a guess is hopeless
+at 128 bits, and Convex has no visitor address to limit on. Cloudflare's
+counters are also per location, so the limit is a brake per region, not a
+global quota.
+
+## Rollback
+
+Reverting the code alone leaves the `roundShares` rows in Convex without the
+purge entry that deletes them with an account, and a later redeploy would
+bring old links back for rounds that still exist. To roll back:
+
+1. Ship a change that keeps the schema table and its `USER_DATA` purge entry
+   but makes `liveShares.view` answer `null` and removes the share entry points.
+2. Revoke every issued link: set `revokedAt` on every `roundShares` row without
+   one (a one-off internal mutation).
+3. Only then remove the code. Re-enabling sharing later starts with new tokens,
+   because `start` never reuses a revoked row.
+
+
 
 - Opening the app from the link (universal links, APP-124 follow-up).
 - Linked players (part B) and claiming a card later (part C): their own issues.

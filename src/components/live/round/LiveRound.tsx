@@ -121,12 +121,16 @@ function Game({ line, t }: { line: GameLine; t: LiveText }) {
 	const r = t.round;
 	const text =
 		line.kind === "match"
-			? [
-					line.leader === null ? r.allSquare : r.up(line.leader, line.up),
-					line.toPlay > 0 ? r.toPlay(line.toPlay) : null,
-				]
-					.filter(Boolean)
-					.join(" · ")
+			? line.result
+				? r.won(line.result.winner, line.result.up, line.result.left)
+				: line.halved
+					? r.halved
+					: [
+							line.leader === null ? r.allSquare : r.up(line.leader, line.up),
+							line.toPlay > 0 ? r.toPlay(line.toPlay) : null,
+						]
+							.filter(Boolean)
+							.join(" · ")
 			: line.kind === "skins"
 				? [
 						...line.won.map((w) => `${w.label} ${r.skins(w.skins)}`),
@@ -191,7 +195,7 @@ function Standings({
 							className="border-b border-card-line last:border-b-0"
 						>
 							<td className="py-2.5 pl-3 font-display text-control font-bold text-ink tabular-nums">
-								{side.thru === 0 ? "–" : side.position}
+								{side.position === 0 ? "–" : side.position}
 							</td>
 							<td className="px-1.5 py-2 font-semibold text-ink [overflow-wrap:anywhere]">
 								{side.label}
@@ -200,7 +204,16 @@ function Standings({
 								{side.thru}
 							</td>
 							<td className="px-1.5 text-right font-display text-row font-bold text-ink tabular-nums">
-								{side.thru === 0 ? "–" : signed(side.vsPar)}
+								{side.thru === 0 ? (
+									"–"
+								) : !stableford && !side.complete ? (
+									<span title={t.round.picked}>
+										<span aria-hidden="true">×</span>
+										<span className="sr-only">{t.round.picked}</span>
+									</span>
+								) : (
+									signed(side.vsPar)
+								)}
 							</td>
 							<td className="pr-3 pl-1.5 text-right text-callout text-moss tabular-nums">
 								{side.thru === 0

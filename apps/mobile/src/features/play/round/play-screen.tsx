@@ -11,6 +11,7 @@ import { stepAlongPlay } from "@fairway/core/hole-view";
 import { isScorecardCourse } from "@fairway/core/scorecard";
 import { learnedBag } from "@fairway/core/shots";
 import type { HoleAverages } from "@fairway/core/stats";
+import { useConvexConnectionState } from "convex/react";
 import { useKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -171,6 +172,11 @@ export function PlayHole({
 	const outbox = useOptionalOutbox();
 	const insets = useSafeAreaInsets();
 	const router = useRouter();
+	// "Deel live" needs the server: Play's own `offline` only means it renders
+	// the saved copy, so signal lost after a good load hides the item too.
+	const connection = useConvexConnectionState();
+	const serverDown =
+		connection.hasEverConnected && !connection.isWebSocketConnected;
 	const endSimulation = useEndSimulation();
 	const game = useGame();
 
@@ -440,7 +446,7 @@ export function PlayHole({
 				offline={offline}
 				onClosed={onPlayClosed}
 				onShareLive={
-					simulated
+					simulated || serverDown
 						? undefined
 						: () =>
 								router.push({

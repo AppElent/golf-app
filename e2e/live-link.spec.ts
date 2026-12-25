@@ -86,11 +86,12 @@ test("a live link shows a saved score signed out, and stops", async ({
 	// Clerk's Convex tokens last a minute: take a fresh one before each phase.
 	let client = await signedInClient(page, url);
 
-	const previous = (await client.query(fn.active, {})) as {
-		round: { _id: string };
-	} | null;
-	if (previous)
-		await client.mutation(fn.abandon, { roundId: previous.round._id });
+	// Never touch a round this test did not start: abandoning deletes it.
+	const previous = await client.query(fn.active, {});
+	expect(
+		previous,
+		"The e2e account already has an active round. Finish or abandon it, or sign in with an account without one.",
+	).toBeNull();
 
 	const [summary] = (await client.query(fn.list, {})) as { _id: string }[];
 	const course = (await client.query(fn.get, { courseId: summary._id })) as {
@@ -165,13 +166,13 @@ test("a live link shows a saved score signed out, and stops", async ({
 		}
 
 		client = await signedInClient(page, url);
-		await client.mutation(fn.names, { roundId, showNames: true });
+		await client.mutation(fn.names, { roundId, token, showNames: true });
 		await expect(live.page.getByText("Eva Jansen").first()).toBeVisible({
 			timeout: 5_000,
 		});
 
 		// Stopped: the open page says so, and so does a fresh load.
-		await client.mutation(fn.stop, { roundId });
+		await client.mutation(fn.stop, { roundId, token });
 		await expect(
 			live.page.getByRole("heading", {
 				name: "This round is no longer shared",

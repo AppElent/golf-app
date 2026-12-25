@@ -5499,6 +5499,7 @@ describe("live links (APP-1249)", () => {
 		const { t, alice, roundId, token } = await shared();
 		await alice.mutation(api.liveShares.setShowNames, {
 			roundId,
+			token,
 			showNames: true,
 		});
 		const round = await t.query(api.liveShares.view, { token });
@@ -5522,7 +5523,7 @@ describe("live links (APP-1249)", () => {
 
 	it("answers null once stopped, and a new share makes a new token", async () => {
 		const { t, alice, roundId, token } = await shared();
-		await alice.mutation(api.liveShares.stop, { roundId });
+		await alice.mutation(api.liveShares.stop, { roundId, token });
 		expect(await t.query(api.liveShares.view, { token })).toBeNull();
 		expect(await alice.query(api.liveShares.forRound, { roundId })).toBeNull();
 		const again = await alice.mutation(api.liveShares.start, { roundId });
@@ -5531,6 +5532,35 @@ describe("live links (APP-1249)", () => {
 		expect(
 			await t.query(api.liveShares.view, { token: again.token }),
 		).not.toBeNull();
+	});
+
+	it("lets a stale screen neither stop nor change a newer link", async () => {
+		const { t, alice, roundId, token: old } = await shared();
+		await alice.mutation(api.liveShares.stop, { roundId, token: old });
+		const { token } = await alice.mutation(api.liveShares.start, { roundId });
+		await alice.mutation(api.liveShares.stop, { roundId, token: old });
+		await expect(
+			alice.mutation(api.liveShares.setShowNames, {
+				roundId,
+				token: old,
+				showNames: true,
+			}),
+		).rejects.toThrow("This link is no longer shared.");
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.players.map((p) => p.label)).toEqual(["AS", "BV"]);
+	});
+
+	it("never shows strokes kept under a pick-up", async () => {
+		const { t, roundId, token } = await shared();
+		await t.run(async (ctx) => {
+			const row = await ctx.db
+				.query("holeScores")
+				.filter((q) => q.eq(q.field("roundId"), roundId))
+				.first();
+			if (row) await ctx.db.patch(row._id, { strokes: 7, nr: true });
+		});
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.scores).toEqual([{ holeIndex: 0, playerIndex: 0, nr: true }]);
 	});
 
 	it("answers null for a deleted round, and deletes its links", async () => {
@@ -5554,10 +5584,14 @@ describe("live links (APP-1249)", () => {
 			bob.mutation(api.liveShares.start, { roundId }),
 		).rejects.toThrow("Round not found.");
 		await expect(
-			bob.mutation(api.liveShares.setShowNames, { roundId, showNames: true }),
+			bob.mutation(api.liveShares.setShowNames, {
+				roundId,
+				token: "0".repeat(32),
+				showNames: true,
+			}),
 		).rejects.toThrow("Round not found.");
 		await expect(
-			bob.mutation(api.liveShares.stop, { roundId }),
+			bob.mutation(api.liveShares.stop, { roundId, token: "0".repeat(32) }),
 		).rejects.toThrow("Round not found.");
 		await expect(t.mutation(api.liveShares.start, { roundId })).rejects.toThrow(
 			"Not signed in.",
@@ -5578,7 +5612,7 @@ describe("live links (APP-1249)", () => {
 			app.mutation(api.liveShares.start, { roundId }),
 		).rejects.toThrow(ConvexError);
 		await expect(
-			app.mutation(api.liveShares.stop, { roundId }),
+			app.mutation(api.liveShares.stop, { roundId, token: "0".repeat(32) }),
 		).rejects.toThrow(ConvexError);
 	});
 

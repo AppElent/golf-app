@@ -121,6 +121,9 @@ const en = {
 		noScoresYet: "No scores yet. They appear here as soon as they are saved.",
 		allSquare: "All square",
 		up: (leader: string, up: number) => `${leader} ${up} up`,
+		won: (winner: string, up: number, left: number) =>
+			`${winner} wins ${left > 0 ? `${up}&${left}` : `${up} up`}`,
+		halved: "Match halved",
 		toPlay: (n: number) => (n === 1 ? "1 to play" : `${n} to play`),
 		carried: (n: number) => (n === 1 ? "1 skin carried" : `${n} skins carried`),
 		skins: (n: number) => (n === 1 ? "1 skin" : `${n} skins`),
@@ -251,6 +254,9 @@ const nl: LiveText = {
 			"Nog geen scores. Ze verschijnen hier zodra ze zijn opgeslagen.",
 		allSquare: "All square",
 		up: (leader: string, up: number) => `${leader} ${up} up`,
+		won: (winner: string, up: number, left: number) =>
+			`${winner} wint ${left > 0 ? `${up}&${left}` : `${up} up`}`,
+		halved: "Match gelijk geëindigd",
 		toPlay: (n: number) => `nog ${n} te spelen`,
 		carried: (n: number) =>
 			n === 1 ? "1 skin doorgeschoven" : `${n} skins doorgeschoven`,

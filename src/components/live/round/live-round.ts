@@ -1,5 +1,5 @@
 import { countedStrokes, hasResult, scoreAt } from "@fairway/core/round";
-import { formatStanding } from "@fairway/core/round-formats";
+import { formatStanding, isNet } from "@fairway/core/round-formats";
 import { stablefordPoints, strokesPerHole } from "@fairway/core/scoring";
 import type { LiveRound } from "../../../../convex/liveShares";
 
@@ -14,10 +14,13 @@ export interface LiveSide {
 	/** Holes with a result. */
 	thru: number;
 	strokes: number;
-	/** Strokes against par over the holes with strokes. */
+	/** Strokes against par over the holes with strokes; net in a net scramble. */
 	vsPar: number;
 	/** Stableford points with the side's playing handicap. */
 	points: number;
+	/** No hole picked up, so the stroke total is a full card. */
+	complete: boolean;
+	/** 0 for a side that is not ranked: nothing played, or a gross card picked up. */
 	position: number;
 }
 
@@ -31,60 +34,108 @@ function sideLabels(round: LiveRound, unnamed: (n: number) => string) {
 }
 
 function handicapOf(round: LiveRound, side: number): number {
-	if (round.format !== "scramble" || !round.teams?.length) {
-		return round.players[side]?.playingHandicap ?? 0;
-	}
-	// The live page ranks a scramble on gross; points use no allowance.
-	return 0;
+	return round.players[side]?.playingHandicap ?? 0;
+}
+
+function isScramble(round: LiveRound): boolean {
+	return round.format === "scramble" && (round.teams?.length ?? 0) > 0;
 }
 
 /**
  * The live page's standings: every side with its card, ranked by points for
- * Stableford and by strokes against par for everything else. A side that has
- * played no hole goes last.
+ * Stableford and by strokes against par for everything else. A scramble ranks
+ * on Fairway's own team totals (net unless played gross) over the holes every
+ * team has scored. A side that has played nothing, or picked up a hole in a
+ * stroke game, is not ranked and goes last.
  */
 export function liveSides(
 	round: LiveRound,
 	unnamed: (n: number) => string,
 ): LiveSide[] {
 	const labels = sideLabels(round, unnamed);
+	const scramble = isScramble(round) ? scrambleTotals(round) : null;
 	const sides = labels.map((label, index): LiveSide => {
-		const received = strokesPerHole(round.holes, handicapOf(round, index));
 		const cells: LiveCell[] = round.holes.map((_, h) => {
 			const score = scoreAt(round.scores, h, index);
 			if (!hasResult(score)) return null;
 			return { strokes: countedStrokes(score), nr: score?.nr === true };
 		});
+		const team = scramble?.teams[index];
+		if (scramble && team) {
+			return {
+				index,
+				label,
+				cells,
+				thru: scramble.played,
+				strokes: team.strokes,
+				vsPar: isNet(round.formatOptions) ? team.netVsPar : team.vsPar,
+				points: 0,
+				complete: team.pickedUp === 0,
+				position: 0,
+			};
+		}
+		const received = strokesPerHole(round.holes, handicapOf(round, index));
 		let thru = 0;
 		let strokes = 0;
 		let vsPar = 0;
 		let points = 0;
+		let complete = true;
 		cells.forEach((cell, h) => {
 			if (!cell) return;
 			thru += 1;
 			points += stablefordPoints(round.holes[h], cell.strokes, received[h]);
-			if (cell.strokes === null) return;
+			if (cell.strokes === null) {
+				complete = false;
+				return;
+			}
 			strokes += cell.strokes;
 			vsPar += cell.strokes - round.holes[h].par;
 		});
-		return { index, label, cells, thru, strokes, vsPar, points, position: 0 };
+		return {
+			index,
+			label,
+			cells,
+			thru,
+			strokes,
+			vsPar,
+			points,
+			complete,
+			position: 0,
+		};
 	});
 	const stableford = round.format === "stableford";
+	// Stableford counts a pick-up as 0 points; a stroke total without it is short.
+	const ranked = (s: LiveSide) => s.thru > 0 && (stableford || s.complete);
 	const key = (s: LiveSide) => (stableford ? -s.points : s.vsPar);
-	const ranked = [...sides].sort(
+	const order = [...sides].sort(
 		(a, b) =>
+			Number(!ranked(a)) - Number(!ranked(b)) ||
 			Number(a.thru === 0) - Number(b.thru === 0) ||
-			key(a) - key(b) ||
+			(ranked(a) && ranked(b) ? key(a) - key(b) : 0) ||
 			a.index - b.index,
 	);
-	ranked.forEach((side, i) => {
-		const previous = ranked[i - 1];
+	order.forEach((side, i) => {
+		if (!ranked(side)) return;
+		const previous = order[i - 1];
 		side.position =
-			previous && previous.thru > 0 && key(previous) === key(side)
+			previous && ranked(previous) && key(previous) === key(side)
 				? previous.position
 				: i + 1;
 	});
-	return ranked;
+	return order;
+}
+
+function scrambleTotals(round: LiveRound) {
+	const standing = formatStanding({
+		format: round.format,
+		formatOptions: round.formatOptions,
+		teams: round.teams,
+		players: round.players,
+		startHoleIndex: round.startHoleIndex,
+		holes: round.holes,
+		scores: round.scores,
+	});
+	return standing?.kind === "scramble" ? standing : null;
 }
 
 /** The hole the group is on: the round's current hole, until it is over. */
@@ -98,7 +149,15 @@ export function currentHole(round: LiveRound) {
 }
 
 export type GameLine =
-	| { kind: "match"; leader: string | null; up: number; toPlay: number }
+	| {
+			kind: "match";
+			leader: string | null;
+			up: number;
+			toPlay: number;
+			/** Set once the match is decided: "3&2", or "2 up" when `left` is 0. */
+			result: { winner: string; up: number; left: number } | null;
+			halved: boolean;
+	  }
 	| { kind: "skins"; won: { label: string; skins: number }[]; carried: number }
 	| { kind: "sixes"; totals: { label: string; points: number }[] };
 
@@ -125,6 +184,14 @@ export function gameLine(
 				leader: standing.leader === null ? null : labels[standing.leader],
 				up: standing.up,
 				toPlay: standing.toPlay,
+				result: standing.result
+					? {
+							winner: labels[standing.result.winner],
+							up: standing.result.up,
+							left: standing.result.left,
+						}
+					: null,
+				halved: standing.halved,
 			};
 		case "skins":
 			return {

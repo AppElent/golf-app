@@ -22,6 +22,8 @@ export const liveShareEn = {
 	stopConfirm: "Stop sharing",
 	stopped: "The link no longer works.",
 	actionError: "That didn't work. Check your connection and try again.",
+	offline:
+		"You're offline. Sharing live needs a connection: try again when you have signal.",
 };
 
 export const liveShareNl: typeof liveShareEn = {
@@ -48,4 +50,6 @@ export const liveShareNl: typeof liveShareEn = {
 	stopped: "De link werkt niet meer.",
 	actionError:
 		"Dat lukte niet. Controleer je verbinding en probeer het opnieuw.",
+	offline:
+		"Je bent offline. Live delen werkt alleen met verbinding: probeer het opnieuw als je bereik hebt.",
 };

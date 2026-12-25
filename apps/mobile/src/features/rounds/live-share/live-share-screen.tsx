@@ -1,5 +1,5 @@
 import { liveShareUrl } from "@fairway/core/live-share";
-import { useMutation } from "convex/react";
+import { useConvexConnectionState, useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -47,6 +47,9 @@ export function LiveShareScreen({
 	const setShowNames = useMutation(api.liveShares.setShowNames);
 	const stop = useMutation(api.liveShares.stop);
 	const [busy, setBusy] = useState(false);
+	const connection = useConvexConnectionState();
+	const offline =
+		connection.hasEverConnected && !connection.isWebSocketConnected;
 
 	const run = async (action: () => Promise<unknown>) => {
 		setBusy(true);
@@ -65,6 +68,17 @@ export function LiveShareScreen({
 			right={{ label: t.common.done, onPress: () => router.back() }}
 		/>
 	);
+
+	if (offline) {
+		return (
+			<>
+				{header}
+				<FormScreen nativeSheet={Platform.OS === "ios"} avoidKeyboard={false}>
+					<AppText testID="live-share-offline">{l.offline}</AppText>
+				</FormScreen>
+			</>
+		);
+	}
 
 	if (current === undefined) {
 		return (
@@ -97,7 +111,10 @@ export function LiveShareScreen({
 		);
 	}
 
-	const link = liveShareUrl(current.token);
+	// The link this sheet shows: a change made from a stale sheet must not
+	// reach a newer link made on another phone.
+	const token = current.token;
+	const link = liveShareUrl(token);
 	const onStop = async () => {
 		const ok = await confirm({
 			title: l.stopTitle,
@@ -107,7 +124,7 @@ export function LiveShareScreen({
 		});
 		if (!ok) return;
 		await run(async () => {
-			await stop({ roundId });
+			await stop({ roundId, token });
 			toast.success(l.stopped);
 		});
 	};
@@ -148,7 +165,7 @@ export function LiveShareScreen({
 						value={current.showNames}
 						disabled={busy}
 						onValueChange={(showNames) =>
-							void run(() => setShowNames({ roundId, showNames }))
+							void run(() => setShowNames({ roundId, token, showNames }))
 						}
 					/>
 				</FormSection>

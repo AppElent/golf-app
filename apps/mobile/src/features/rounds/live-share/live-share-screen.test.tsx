@@ -17,6 +17,7 @@ const mockState = {
 	share: jest.fn(),
 	back: jest.fn(),
 	current: undefined as unknown,
+	connection: { hasEverConnected: true, isWebSocketConnected: true },
 };
 jest.mock("expo-router", () => ({
 	Stack: { Screen: () => null },
@@ -32,6 +33,7 @@ jest.mock("../../../convex/query-cache", () => ({
 	useLiveQuery: () => mockState.current,
 }));
 jest.mock("convex/react", () => ({
+	useConvexConnectionState: () => mockState.connection,
 	useMutation: (ref: unknown) => {
 		const name = mockFunctionName(ref as never);
 		mockState.mutation[name] ??= jest.fn().mockResolvedValue(undefined);
@@ -69,6 +71,7 @@ beforeEach(() => {
 	mockState.confirm.mockReset();
 	mockState.share.mockReset().mockResolvedValue(undefined);
 	mockState.current = undefined;
+	mockState.connection = { hasEverConnected: true, isWebSocketConnected: true };
 });
 
 it("makes a link for a round that is not shared", async () => {
@@ -103,6 +106,7 @@ it("switches between initials and names", async () => {
 	await waitFor(() =>
 		expect(mockState.mutation["liveShares:setShowNames"]).toHaveBeenCalledWith({
 			roundId: "round1",
+			token: TOKEN,
 			showNames: true,
 		}),
 	);
@@ -120,6 +124,18 @@ it("stops sharing only after confirming", async () => {
 	await waitFor(() =>
 		expect(mockState.mutation["liveShares:stop"]).toHaveBeenCalledWith({
 			roundId: "round1",
+			token: TOKEN,
 		}),
 	);
+});
+
+it("says it needs a connection when signal drops", async () => {
+	mockState.current = { token: TOKEN, showNames: false };
+	mockState.connection = {
+		hasEverConnected: true,
+		isWebSocketConnected: false,
+	};
+	await open();
+	expect(screen.getByTestId("live-share-offline")).toBeTruthy();
+	expect(screen.queryByText("Stop sharing")).toBeNull();
 });

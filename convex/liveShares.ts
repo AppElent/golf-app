@@ -77,25 +77,31 @@ export const start = mutation({
 	},
 });
 
-/** Names or initials on the live page. */
+/** Names or initials on the live page. `token` is the link the caller
+ *  shows, so a stale screen cannot change a newer link. */
 export const setShowNames = mutation({
-	args: { roundId: v.id("rounds"), showNames: v.boolean() },
-	handler: async (ctx, { roundId, showNames }) => {
+	args: { roundId: v.id("rounds"), token: v.string(), showNames: v.boolean() },
+	handler: async (ctx, { roundId, token, showNames }) => {
 		const round = await requireOwnRound(ctx, roundId);
 		const share = await activeShare(ctx, round._id);
-		if (!share) throw new Refusal("This round is not shared.");
+		if (!share || share.token !== token) {
+			throw new Refusal("This link is no longer shared.");
+		}
 		await ctx.db.patch(share._id, { showNames });
 	},
 });
 
-/** Stops the live link: the page then shows the round is no longer shared.
- *  Stopping a round that is not shared does nothing. */
+/** Stops the live link the caller shows: the page then says the round is no
+ *  longer shared. A link already stopped, or replaced by a newer one, is
+ *  left alone, so a stale screen cannot stop the newer link. */
 export const stop = mutation({
-	args: { roundId: v.id("rounds") },
-	handler: async (ctx, { roundId }) => {
+	args: { roundId: v.id("rounds"), token: v.string() },
+	handler: async (ctx, { roundId, token }) => {
 		const round = await requireOwnRound(ctx, roundId);
 		const share = await activeShare(ctx, round._id);
-		if (share) await ctx.db.patch(share._id, { revokedAt: Date.now() });
+		if (share?.token === token) {
+			await ctx.db.patch(share._id, { revokedAt: Date.now() });
+		}
 	},
 });
 
@@ -153,7 +159,8 @@ async function publicRound(
 		scores: scores.map((s) => ({
 			holeIndex: s.holeIndex,
 			playerIndex: s.playerIndex,
-			strokes: s.strokes,
+			// A pick-up can keep the strokes typed before it; the page shows ×.
+			strokes: s.nr ? undefined : s.strokes,
 			nr: s.nr,
 			// Penalties already count in `strokes`; kept off the page.
 		})),
