@@ -57,7 +57,8 @@ export const playEn = {
 		saving: "Saving…",
 		savingHint:
 			"Saving continues if you close this sheet. Check the note when you’re back online.",
-		removeHint: "Clear the text and choose Delete to remove this note.",
+		deleteNote: "Delete note",
+		deleteTitle: "Delete the note for hole {n}?",
 		hint: "This note stays with this hole for future rounds.",
 		offline: "You can edit this note when you’re back online.",
 		failed: "Couldn’t save. Try again.",
@@ -223,7 +224,8 @@ export const playNl: typeof playEn = {
 		saving: "Opslaan…",
 		savingHint:
 			"Het opslaan gaat door als je dit scherm sluit. Controleer de notitie zodra je weer online bent.",
-		removeHint: "Wis de tekst en kies Verwijderen om de notitie weg te halen.",
+		deleteNote: "Notitie verwijderen",
+		deleteTitle: "Notitie voor hole {n} verwijderen?",
 		hint: "Deze notitie zie je ook in volgende rondes.",
 		offline: "Je kunt deze notitie wijzigen zodra je weer online bent.",
 		failed: "Opslaan mislukt. Probeer het opnieuw.",
