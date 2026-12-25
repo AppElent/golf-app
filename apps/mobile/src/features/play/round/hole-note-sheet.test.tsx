@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { LocaleProvider } from "../../../i18n";
 import {
 	PREFERENCE_KEYS,
@@ -20,11 +20,12 @@ async function open(readOnly = false) {
 	writePreference(PREFERENCE_KEYS.locale, "nl");
 	const save = jest.fn().mockResolvedValue(null);
 	const close = jest.fn();
+	const draft = { holeNumber: 10, label: "10", text: "Eik", readOnly };
 	const sheet = (connected: boolean) => (
 		<AppearanceProvider>
 			<LocaleProvider>
 				<HoleNoteSheet
-					draft={{ holeNumber: 10, label: "10", text: "Eik", readOnly }}
+					draft={draft}
 					save={readOnly || !connected ? undefined : save}
 					onClose={close}
 				/>
@@ -141,3 +142,28 @@ it("keeps the draft on cancel and deletes the saved note only on confirmation", 
 	expect(save).toHaveBeenCalledWith(10, "");
 	expect(close).toHaveBeenCalledTimes(1);
 });
+
+it.each(["offline", "unmounted"])(
+	"ignores a delete confirmed after the editor goes %s",
+	async (state) => {
+		const { save, close, sheet } = await open();
+		let answer!: (result: boolean) => void;
+		const confirmation = new Promise<boolean>((resolve) => {
+			answer = resolve;
+		});
+		mockConfirm.mockReturnValueOnce(confirmation);
+		const button = screen.getByRole("button", { name: "Notitie verwijderen" });
+		await fireEvent.press(button);
+		expect(mockConfirm).toHaveReturnedWith(confirmation);
+		if (state === "offline") await screen.rerender(sheet(false));
+		else await screen.unmount();
+		await act(async () => {
+			answer(true);
+			await confirmation;
+		});
+		expect(save).not.toHaveBeenCalled();
+		expect(close).not.toHaveBeenCalled();
+		if (state === "offline")
+			expect(screen.getByDisplayValue("Eik")).toBeTruthy();
+	},
+);

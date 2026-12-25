@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSubmit } from "../../../convex/use-submit";
@@ -44,6 +44,14 @@ export function HoleNoteSheet({
 	const [text, setText] = useState(draft.text);
 	const confirm = useConfirm();
 	const { pending, error, setError, run } = useSubmit();
+	// A system confirmation can outlive the connection or the entire sheet.
+	const editor = useRef<{ draft: NoteDraft; save: typeof save } | null>(null);
+	useLayoutEffect(() => {
+		editor.current = { draft, save };
+		return () => {
+			editor.current = null;
+		};
+	}, [draft, save]);
 	const dirty = text.trim() !== draft.text;
 	const removing = dirty && !text.trim();
 	async function cancel() {
@@ -58,7 +66,7 @@ export function HoleNoteSheet({
 			}))
 		)
 			return;
-		onClose();
+		if (editor.current?.draft === draft) onClose();
 	}
 	async function remove() {
 		if (
@@ -76,11 +84,13 @@ export function HoleNoteSheet({
 		else submit(text);
 	}
 	function submit(value: string) {
-		if (save)
-			void run(() => save(draft.holeNumber, value), {
-				errorFallback: copy.failed,
-				onSuccess: onClose,
-			});
+		const current = editor.current;
+		if (current?.draft !== draft || !current.save) return;
+		const write = current.save;
+		void run(() => write(draft.holeNumber, value), {
+			errorFallback: copy.failed,
+			onSuccess: onClose,
+		});
 	}
 	return (
 		<Modal
@@ -161,7 +171,7 @@ export function HoleNoteSheet({
 									<TextAction
 										label={copy.deleteNote}
 										destructive
-										onPress={remove}
+										onPress={() => void remove()}
 									/>
 								) : null}
 								<AppText variant="footnote" style={styles.counter}>
