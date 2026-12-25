@@ -107,6 +107,72 @@ export async function roundsOnCourse(
 	return rounds.flat();
 }
 
+function courseNotes(ctx: QueryCtx, userId: string, courseId: Id<"courses">) {
+	return ctx.db
+		.query("holeNotes")
+		.withIndex("by_user_course", (q) =>
+			q.eq("userId", userId).eq("courseId", courseId),
+		);
+}
+
+/** The golfer's own reminders, regardless of tee, round or playing order. */
+export const holeNotes = query({
+	args: { courseId: v.id("courses") },
+	handler: async (ctx, { courseId }) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return [];
+		const course = await ctx.db.get(courseId);
+		if (!course || !canSee(course, userId)) return [];
+		const notes = await courseNotes(ctx, userId, courseId).collect();
+		return notes.map(({ holeNumber, text }) => ({ holeNumber, text }));
+	},
+});
+
+export const saveHoleNote = mutation({
+	args: { courseId: v.id("courses"), holeNumber: v.number(), text: v.string() },
+	handler: async (ctx, { courseId, holeNumber, text }) => {
+		const userId = await getUserId(ctx);
+		const course = await ctx.db.get(courseId);
+		if (
+			!course ||
+			!canSee(course, userId) ||
+			!Number.isInteger(holeNumber) ||
+			holeNumber < 1 ||
+			holeNumber > 18 ||
+			text.length > 280
+		) {
+			throw new ConvexError({ code: "invalidHoleNote" });
+		}
+		const holes = await ctx.db
+			.query("holes")
+			.withIndex("by_course", (q) => q.eq("courseId", courseId))
+			.collect();
+		if (!holes.some((h) => !h.retired && h.number === holeNumber)) {
+			throw new ConvexError({ code: "invalidHoleNote" });
+		}
+		const prior = await ctx.db
+			.query("holeNotes")
+			.withIndex("by_user_course", (q) =>
+				q
+					.eq("userId", userId)
+					.eq("courseId", courseId)
+					.eq("holeNumber", holeNumber),
+			)
+			.unique();
+		const note = { text: text.trim(), updatedAt: Date.now() };
+		if (!note.text) {
+			if (prior) await ctx.db.delete(prior._id);
+		} else if (prior) await ctx.db.patch(prior._id, note);
+		else
+			await ctx.db.insert("holeNotes", {
+				userId,
+				courseId,
+				holeNumber,
+				...note,
+			});
+	},
+});
+
 /** Delete a course with its tees, holes and geometry. */
 export async function deleteCourseData(
 	ctx: MutationCtx,
@@ -298,7 +364,18 @@ async function removeOwnCourse(ctx: MutationCtx, course: Doc<"courses">) {
 	const suggestion = await openNewCourseSuggestion(ctx, course);
 	if (suggestion) await ctx.db.delete(suggestion._id);
 	if (rounds.length > 0) await ctx.db.patch(course._id, { retired: true });
-	else await deleteCourseData(ctx, course._id);
+	else {
+		if (course.ownerId) {
+			for (const note of await courseNotes(
+				ctx,
+				course.ownerId,
+				course._id,
+			).collect()) {
+				await ctx.db.delete(note._id);
+			}
+		}
+		await deleteCourseData(ctx, course._id);
+	}
 }
 
 /**

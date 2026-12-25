@@ -15,6 +15,8 @@ import { RoundLeakLine } from "../../stats/leak/round-leak-line";
 import { qualifyingStatus } from "../complete/qualifying-model";
 import { QualifyingSection } from "../complete/qualifying-section";
 import { ScorecardGrid } from "../components/scorecard-grid";
+import { cardStatsBySide } from "../components/scorecard-model";
+import { useScorecardRotation } from "../components/scorecard-rotation";
 import { formatName } from "../formats/game-text";
 import { GameResultCard } from "../formats/game-totals";
 import { useOptionalOutbox } from "../outbox/outbox-context";
@@ -34,6 +36,7 @@ export function RoundDetailScreen() {
 	const router = useRouter();
 	const styles = useThemedStyles(createStyles);
 	const { roundId } = useLocalSearchParams<{ roundId: string }>();
+	useScorecardRotation();
 	const detail = useQuery(api.rounds.detail, {
 		roundId: roundId as Id<"rounds">,
 	});
@@ -227,6 +230,12 @@ export function RoundDetailBody({
 							holes={holes}
 							players={text.sides}
 							rows={rows}
+							stats={cardStatsBySide(
+								holes,
+								detail.scores,
+								rows,
+								round.startHoleIndex,
+							)}
 							received={text.standing ? text.received : undefined}
 							gameRows={text.cardRows()}
 							waitingHoles={waitingHoles}

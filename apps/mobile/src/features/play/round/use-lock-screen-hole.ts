@@ -8,6 +8,7 @@ import { liveHolePosition, setLiveHole } from "../../live/hole/live-hole";
 import { useBackgroundLocationWhilePlaying } from "../../location/background/background-location";
 import { useBackgroundLocationActive } from "../../location/background/background-location-preference";
 import { lockScreenHole } from "./play-model";
+import type { PlayConditions } from "./use-play-conditions";
 
 /**
  * Keeps the lock screen on this hole while playing: background tracking and the
@@ -17,6 +18,7 @@ import { lockScreenHole } from "./play-model";
  */
 export function useLockScreenHole({
 	anchors,
+	conditions,
 	meta,
 	holeTitle,
 	courseName,
@@ -26,6 +28,7 @@ export function useLockScreenHole({
 	enabled,
 }: {
 	anchors: HoleAnchors | null;
+	conditions: PlayConditions;
 	meta: { ref: string; par: number; strokeIndex: number } | undefined;
 	holeTitle: string;
 	courseName: string;
@@ -37,19 +40,19 @@ export function useLockScreenHole({
 }) {
 	const { t } = useI18n();
 	const active = useBackgroundLocationActive();
+	const canShow = enabled && active && !!anchors && !!meta;
 	useBackgroundLocationWhilePlaying(
 		{ title: t.play.trackingTitle, body: t.play.trackingBody },
 		{ enabled, active },
 	);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: per hole, score and language
 	useEffect(() => {
-		if (!enabled) return;
 		// Nothing would update it while locked, and stale distances mislead.
-		if (!active) {
+		if (!canShow || !anchors || !meta) {
 			setLiveHole(null);
 			return;
 		}
-		if (!anchors || !meta) return;
+
 		setLiveHole(
 			lockScreenHole({
 				anchors,
@@ -60,16 +63,17 @@ export function useLockScreenHole({
 				score,
 				units,
 				labels: t.play,
+				conditions,
 				url: Linking.createURL("/play"),
 			}),
 		);
-	}, [anchors, holeTitle, score, units, t, enabled, active]);
+	}, [anchors, conditions, holeTitle, score, units, t, canShow]);
 	useEffect(() => () => setLiveHole(null), []);
 	// Real fixes only: the tee fallback would read as where the player stands.
 	// Switched on mid-round it takes the fix there is: standing at the ball
 	// brings no new one.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: on a new fix, or switched on
+	// biome-ignore lint/correctness/useExhaustiveDependencies: replay a stationary fix when the hole becomes available
 	useEffect(() => {
-		if (position && enabled) liveHolePosition(position, "foreground");
-	}, [position?.lat, position?.lng, active]);
+		if (position && canShow) liveHolePosition(position, "foreground");
+	}, [position?.lat, position?.lng, canShow]);
 }
