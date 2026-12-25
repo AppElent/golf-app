@@ -295,7 +295,7 @@ describe("ScorecardGrid stat rows (APP-1319)", () => {
 		await renderGrid(props());
 		expect(
 			screen.getByLabelText(
-				/^Piet, Total 11: hole 1: 5 strokes, 2 putts, fairway missed right, green missed, 1 penalty; hole 2: 3 strokes, 2 putts, green in regulation; hole 3: picked up; /,
+				/^Piet, Total 11: hole 1: 5 strokes, 1 over overall, 2 putts, fairway missed right, green missed, 1 penalty; hole 2: 3 strokes, 1 over overall, 2 putts, green in regulation; hole 3: picked up; /,
 			),
 		).toBeTruthy();
 	});
@@ -304,7 +304,7 @@ describe("ScorecardGrid stat rows (APP-1319)", () => {
 		await renderGrid({ ...props(), onHolePress: jest.fn() });
 		expect(
 			screen.getByLabelText(
-				"Edit hole 4, Piet, 3 strokes, 1 putt, fairway hit, green in regulation",
+				"Edit hole 4, Piet, 3 strokes, even overall, 1 putt, fairway hit, green in regulation",
 			),
 		).toBeTruthy();
 		// The rows themselves are hidden from VoiceOver.

@@ -59,3 +59,7 @@ Reference: Golfshot's scorecard (Eric's comparison, 8 Dec 2026): a running +/- r
 - `useScorecardRotation` (`features/rounds/components/scorecard-rotation.ts`) allows all orientations but upside down while the screen is focused and locks upright again when it loses focus (the score sheet, another tab, closing).
 - On iOS 27 a resizable window may refuse a lock (Expo docs); the grid follows the window's shape, not the device orientation.
 - Open on a device: the landscape layout of the screen around the grid (safe areas, header, the Finish button) was not run on a simulator for this PR, because the worktree had no local env (Infisical unavailable). See the Test lines on APP-1319.
+
+## After review
+
+The HTML study and its PNGs come from before the review fixes. Two things differ from the build. First, they leave a picked-up hole's fairway out of FW%: the landscape board shows 69% where the app shows 64%. Second, the back-nine board shows the holes in playing order, while the app keeps card order and runs only the to-par in playing order. VoiceOver also reads the running to-par per hole ("1 over overall"). Where the study and this companion disagree, the decisions above win.

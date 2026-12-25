@@ -136,7 +136,15 @@ export function ScorecardGrid({
 		const cell = stats[p]?.cells[i];
 		if (!cell) return [];
 		const spoken = t.scorecard.statsSpoken;
+		const { toPar } = cell;
 		return [
+			toPar === null
+				? null
+				: toPar === 0
+					? spoken.running.even
+					: fmt(toPar > 0 ? spoken.running.over : spoken.running.under, {
+							count: Math.abs(toPar),
+						}),
 			cell.putts === null ? null : plural(locale, cell.putts, spoken.putts),
 			cell.fairway && spoken.fairway[cell.fairway],
 			cell.green === null
@@ -492,6 +500,7 @@ function TotalText({ children }: { children: ReactNode }) {
 	return (
 		<AppText
 			numberOfLines={1}
+			adjustsFontSizeToFit
 			maxFontSizeMultiplier={GRID_FONT_SCALE}
 			style={styles.total}
 		>

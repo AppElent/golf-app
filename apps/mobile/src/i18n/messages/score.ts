@@ -100,6 +100,11 @@ export const scorecardEn = {
 	holeSpoken: "hole {n}: {score}",
 	strokesSpoken: { one: "{count} stroke", other: "{count} strokes" },
 	statsSpoken: {
+		running: {
+			even: "even overall",
+			over: "{count} over overall",
+			under: "{count} under overall",
+		},
 		putts: { one: "{count} putt", other: "{count} putts" },
 		fairway: {
 			hit: "fairway hit",
@@ -223,6 +228,11 @@ export const scorecardNl: typeof scorecardEn = {
 	holeSpoken: "hole {n}: {score}",
 	strokesSpoken: { one: "{count} slag", other: "{count} slagen" },
 	statsSpoken: {
+		running: {
+			even: "totaal gelijk",
+			over: "totaal {count} boven",
+			under: "totaal {count} onder",
+		},
 		putts: { one: "{count} putt", other: "{count} putts" },
 		fairway: {
 			hit: "fairway geraakt",

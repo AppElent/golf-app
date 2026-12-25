@@ -157,7 +157,7 @@ describe("RoundDetailScreen", () => {
 		expect(screen.getByLabelText(/^Eric, Uit 12: /)).toBeTruthy();
 		// A screen reader hears which hole waits, as the dot shows.
 		expect(
-			screen.getByLabelText(/hole 3: 3 slagen, Wacht op sync/),
+			screen.getByLabelText(/hole 3: 3 slagen, totaal gelijk, Wacht op sync/),
 		).toBeTruthy();
 		expect(screen.queryByLabelText(/4 slagen, Wacht op sync/)).toBeNull();
 		// Amend, notes and delete wait for the server to finish it.
@@ -306,7 +306,9 @@ describe("RoundDetailScreen", () => {
 			screen.getByText("Tik op een hole om de scores te wijzigen."),
 		).toBeTruthy();
 		await fireEvent.press(
-			screen.getByRole("button", { name: "Hole 7 bewerken, Eric, 5 slagen" }),
+			screen.getByRole("button", {
+				name: "Hole 7 bewerken, Eric, 5 slagen, totaal 7 boven",
+			}),
 		);
 		expect(mockPush).toHaveBeenCalledWith({
 			pathname: "/score",
@@ -469,7 +471,7 @@ describe("RoundDetailScreen", () => {
 		expect(screen.getByLabelText("Teamscore, 72")).toBeTruthy();
 		expect(screen.getByLabelText("T.o.v. par, E")).toBeTruthy();
 		expect(
-			screen.getByLabelText(/^Team, Uit 36: hole 1: 4 slagen; /),
+			screen.getByLabelText(/^Team, Uit 36: hole 1: 4 slagen, totaal gelijk; /),
 		).toBeTruthy();
 	});
 
