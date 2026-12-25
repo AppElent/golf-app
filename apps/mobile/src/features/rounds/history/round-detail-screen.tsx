@@ -230,7 +230,12 @@ export function RoundDetailBody({
 							holes={holes}
 							players={text.sides}
 							rows={rows}
-							stats={cardStatsBySide(holes, detail.scores, rows)}
+							stats={cardStatsBySide(
+								holes,
+								detail.scores,
+								rows,
+								round.startHoleIndex,
+							)}
 							received={text.standing ? text.received : undefined}
 							gameRows={text.cardRows()}
 							waitingHoles={waitingHoles}

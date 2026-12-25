@@ -134,7 +134,7 @@ export function ScorecardGrid({
 	};
 	const spokenStats = (p: number, i: number) => {
 		const cell = stats[p]?.cells[i];
-		if (!cell || cell.nr) return [];
+		if (!cell) return [];
 		const spoken = t.scorecard.statsSpoken;
 		return [
 			cell.putts === null ? null : plural(locale, cell.putts, spoken.putts),
@@ -152,7 +152,10 @@ export function ScorecardGrid({
 	};
 	const spokenCell = (p: number, i: number) => {
 		const { nr, missing, strokes } = rows[p].cells[i];
-		if (nr) return t.scorecard.pickedUp;
+		if (nr)
+			return [t.scorecard.pickedUp, ...spokenStats(p, i)]
+				.filter(Boolean)
+				.join(", ");
 		if (missing) return fmt(t.scorecard.missing, { name: players[p].name });
 		if (strokes === null) return t.scorecard.notPlayed;
 		return [
@@ -368,16 +371,21 @@ export function ScorecardGrid({
 												.filter((key) => key === "toPar" || side.rows[key])
 												.map((key) => {
 													const totals = (from: number, to: number) =>
-														statTotals(side, holes, from, to);
+														statTotals(side, from, to);
 													return (
 														<View key={key}>
 															{large ? (
-																<AppText
-																	variant="footnote"
-																	style={styles.statAbove}
+																<View
+																	style={[styles.aboveRow, styles.statAbove]}
 																>
-																	{statName[key]}
-																</AppText>
+																	<StatText>{statName[key]}</StatText>
+																	<View style={styles.aboveTotal}>
+																		<StatTotal
+																			stat={key}
+																			totals={totals(first.from, first.to)}
+																		/>
+																	</View>
+																</View>
 															) : null}
 															<Line
 																testID={`stat-${key}`}
@@ -524,8 +532,10 @@ function StatCell({
 	cell: CardStats["cells"][number];
 }) {
 	const styles = useThemedStyles(createStyles);
-	if (stat === "fairway" && cell.fairway === null && !cell.nr) return null;
-	if (cell.nr) return <StatText>{PICKED_UP}</StatText>;
+	// A pick-up's tee shot and green still count; its other rows read "–".
+	if (cell.nr && stat !== "fairway" && stat !== "green")
+		return <StatText>{PICKED_UP}</StatText>;
+	if (stat === "fairway" && cell.fairway === null) return null;
 	switch (stat) {
 		case "toPar":
 			return cell.toPar === null ? null : (
@@ -785,7 +795,7 @@ const createStyles = (colors: Tokens) =>
 		},
 		statLine: { minHeight: STAT_ROW },
 		statCell: { minHeight: STAT_ROW },
-		statAbove: { color: colors.textMuted, paddingTop: spacing.xs },
+		statAbove: { paddingVertical: 2 },
 		statText: { color: colors.textMuted },
 		statStrong: { color: colors.text, fontWeight: "700" },
 		/** Out in a wide row: a little room on both sides of the total. */

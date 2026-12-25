@@ -1,3 +1,4 @@
+import { ownerRoundStats } from "@fairway/core/round";
 import {
 	cardRows,
 	cardStats,
@@ -130,29 +131,83 @@ describe("cardStats", () => {
 		expect(cells[2].nr).toBe(true);
 	});
 
-	it("leaves the fairway out on a par 3 and on a pick-up", () => {
+	it("leaves the fairway out on a par 3, and keeps a pick-up's tee shot", () => {
 		const { cells } = cardStats(holes, scores, 0);
 		expect(cells.map((c) => c.fairway).slice(0, 5)).toEqual([
 			"left",
 			null,
-			null,
+			"hit",
 			"hit",
 			"miss",
 		]);
 	});
 
-	it("totals over played holes, a pick-up in none of them", () => {
+	it("totals over played holes, as the round's own stats count them", () => {
 		const stats = cardStats(holes, scores, 0);
-		expect(statTotals(stats, holes, 0, 9)).toEqual({
+		expect(statTotals(stats, 0, 9)).toEqual({
 			toPar: 0,
+			// The pick-up's 3 putts never holed out: not a putting result.
 			putts: 5,
-			// Hole 1 left, hole 4 hit, hole 5 missed: the par 3 and the pick-up don't count.
-			fairway: 33,
-			// Holes 1, 2 and 4 have a green; the pick-up's doesn't count.
-			green: 67,
+			// Holes 1 left, 3 (picked up) hit, 4 hit, 5 missed; the par 3 has none.
+			fairway: 50,
+			// Holes 1, 2, 3 and 4 have a green, the pick-up's too.
+			green: 50,
 			bunker: 1,
 			penalties: 1,
 		});
+		const own = ownerRoundStats(holes, scores);
+		expect(own.firMade / own.firEligible).toBe(0.5);
+		expect(own.putts).toBe(5);
+	});
+
+	it("runs the to-par in playing order on a start at hole 10", () => {
+		const eighteen = Array.from({ length: 18 }, (_, i) => ({
+			ref: String(i + 1),
+			par: 4,
+			strokeIndex: i + 1,
+		}));
+		const played = [
+			{ holeIndex: 9, playerIndex: 0, strokes: 5 },
+			...Array.from({ length: 8 }, (_, i) => ({
+				holeIndex: 10 + i,
+				playerIndex: 0,
+				strokes: 4,
+			})),
+			{ holeIndex: 0, playerIndex: 0, strokes: 3 },
+		];
+		const stats = cardStats(eighteen, played, 0, 9);
+		expect(stats.cells[17].toPar).toBe(1);
+		expect(stats.cells[0].toPar).toBe(0);
+		expect(statTotals(stats, 0, 9).toPar).toBe(-1);
+		expect(statTotals(stats, 9, 18).toPar).toBe(1);
+		expect(statTotals(stats, 0, 18).toPar).toBe(0);
+	});
+
+	it("shows nothing on a hole whose strokes were cleared", () => {
+		const stats = cardStats(
+			holes,
+			[
+				{
+					holeIndex: 0,
+					playerIndex: 0,
+					putts: 2,
+					fir: true,
+					gir: true,
+					bunker: true,
+					penalties: 1,
+				},
+			],
+			0,
+		);
+		expect(stats.cells[0]).toMatchObject({
+			toPar: null,
+			putts: null,
+			fairway: null,
+			green: null,
+			bunker: false,
+			penalties: 0,
+		});
+		expect(hasCardStats(stats)).toBe(false);
 	});
 
 	it("gives a nine its own to-par", () => {
@@ -169,11 +224,11 @@ describe("cardStats", () => {
 			],
 			0,
 		);
-		expect(statTotals(stats, eighteen, 0, 9).toPar).toBe(2);
-		expect(statTotals(stats, eighteen, 9, 18).toPar).toBe(-1);
-		expect(statTotals(stats, eighteen, 0, 18).toPar).toBe(1);
+		expect(statTotals(stats, 0, 9).toPar).toBe(2);
+		expect(statTotals(stats, 9, 18).toPar).toBe(-1);
+		expect(statTotals(stats, 0, 18).toPar).toBe(1);
 		// No putts, fairways or greens recorded: nothing to total.
-		expect(statTotals(stats, eighteen, 9, 18)).toMatchObject({
+		expect(statTotals(stats, 9, 18)).toMatchObject({
 			putts: null,
 			fairway: null,
 			green: null,

@@ -275,7 +275,7 @@ describe("ScorecardGrid stat rows (APP-1319)", () => {
 		expect(toPar.getByText("–")).toBeTruthy();
 	});
 
-	it("leaves the par 3 out of the fairways and the pick-up out of every total", async () => {
+	it("leaves the par 3 out of the fairways and the pick-up out of the putts", async () => {
 		await renderGrid(props());
 		expect(screen.getByTestId("fairway-right")).toBeTruthy();
 		expect(screen.getAllByTestId(/^fairway-/)).toHaveLength(2);
@@ -309,6 +309,36 @@ describe("ScorecardGrid stat rows (APP-1319)", () => {
 		).toBeTruthy();
 		// The rows themselves are hidden from VoiceOver.
 		expect(screen.queryByText("Putts")).toBeNull();
+	});
+
+	it("keeps each stat's total beside its name in large text", async () => {
+		mockWindow.fontScale = 1.35;
+		await renderGrid(props());
+		const putts = within(screen.getByTestId("stats-0"));
+		expect(putts.getByText("Putts")).toBeTruthy();
+		expect(putts.getByText("5")).toBeTruthy();
+		expect(putts.getByText("50%")).toBeTruthy();
+		expect(putts.getByText("67%")).toBeTruthy();
+	});
+
+	it("counts a pick-up's tee shot, as the round's stats do", async () => {
+		const scores = statScores.map((s) =>
+			s.holeIndex === 2 ? { ...s, fir: false, firMiss: "left" as const } : s,
+		);
+		const rows = cardRows(statHoles, scores, [zero, zero]);
+		await renderGrid({
+			holes: statHoles,
+			rows,
+			stats: cardStatsBySide(statHoles, scores, rows),
+		});
+		expect(screen.getByTestId("fairway-left")).toBeTruthy();
+		// Right on 1, left on 3 (picked up), hit on 4: one of three.
+		expect(
+			within(screen.getByTestId("stat-fairway")).getByText("33%"),
+		).toBeTruthy();
+		expect(
+			screen.getByLabelText(/hole 3: picked up, fairway missed left; /),
+		).toBeTruthy();
 	});
 
 	describe("in landscape", () => {

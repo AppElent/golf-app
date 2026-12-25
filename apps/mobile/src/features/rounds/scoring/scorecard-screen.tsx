@@ -197,7 +197,7 @@ export function ScorecardScreen() {
 						holes={holes}
 						players={sides}
 						rows={rows}
-						stats={cardStatsBySide(holes, scores, rows)}
+						stats={cardStatsBySide(holes, scores, rows, round.startHoleIndex)}
 						received={standing ? received : undefined}
 						gameRows={text.cardRows()}
 						currentHole={round.currentHoleIndex}

@@ -18,10 +18,10 @@ Reference: Golfshot's scorecard (Eric's comparison, 8 Dec 2026): a running +/- r
 | --- | --- |
 | 1 | The rows sit under the side's score row, in this order: `+/−` (running to-par), Putts, FW, GIR, Bunker, Straf. The owner's side gets them once it has a score; another side only when it has stats of its own (in practice only the owner records them). In a scramble the side is the team. |
 | 2 | **A row without data is left out** (no bunker, no penalties: no row). The `+/−` row is always there for a side that has rows. |
-| 3 | The running to-par counts in the round's hole order, so a back-nine start counts from hole 10. A picked-up hole shows "–" and keeps the running value. Uit and In show that nine's own to-par, Tot the round's. |
+| 3 | The running to-par counts in playing order (`playingOrder`, from the round's start hole), so a start on hole 10 runs 10 to 18 and then 1 to 9. A picked-up hole shows "–" and keeps the running value. Uit and In show that nine's own to-par, Tot the round's. |
 | 4 | Fairway: ↑ hit (`text`), ↖ left, ↗ right, ✕ missed without a side (older scores) in `textMuted`. Empty on a par 3, which does not count in the percentage. |
 | 5 | GIR: a filled dot when hit, a ring when missed. Bunker: a filled dot on a hole with a bunker. Straf: the number when over 0. |
-| 6 | Totals: putts and straf are sums, bunker a count, FW and GIR whole percentages over holes with a recorded result. A picked-up hole shows "–" in every stat row and counts in no total. |
+| 6 | Totals: putts and straf are sums, bunker a count, FW and GIR whole percentages over holes with a recorded result. A picked-up hole shows "–" in the to-par, putts, bunker and straf rows and counts in none of their totals. Its tee shot and green still show and count, as in the round's own stats (`ownerRoundStats`), so the grid and the figures above it agree. A hole without a result (strokes cleared) shows nothing. In large text each stat's nine total sits beside its label above the cells. |
 | 7 | Landscape (window wider than tall, 18 holes, normal text size): one row of 18 holes with Uit after hole 9, In after 18 and Tot at the end ("Tot", so it fits 30 pt). Portrait keeps the two nines; 9 holes stay one nine. |
 | 8 | Only the scorecard in a round and round detail turn sideways; the rest of the app stays upright. |
 | 9 | Score cells keep `SCORE_FILLS` (APP-1248) unchanged. |
@@ -55,7 +55,7 @@ Reference: Golfshot's scorecard (Eric's comparison, 8 Dec 2026): a running +/- r
 
 ## Runtime
 
-- `expo-screen-orientation` (native module, new dev client and native build). `app.json` drops `"orientation": "portrait"`; the plugin's `initialOrientation: PORTRAIT_UP` keeps iOS upright at launch, and Android locks upright in `app/_layout.tsx`.
+- `expo-screen-orientation` (native module, new dev client and native build). `app.json` drops `"orientation": "portrait"`; the plugin's `initialOrientation: PORTRAIT_UP` keeps iOS upright at launch, and `plugins/android-portrait.js` sets Android's main activity to portrait in the manifest. The module is native: it ships with a native build, not an OTA update.
 - `useScorecardRotation` (`features/rounds/components/scorecard-rotation.ts`) allows all orientations but upside down while the screen is focused and locks upright again when it loses focus (the score sheet, another tab, closing).
 - On iOS 27 a resizable window may refuse a lock (Expo docs); the grid follows the window's shape, not the device orientation.
 - Open on a device: the landscape layout of the screen around the grid (safe areas, header, the Finish button) was not run on a simulator for this PR, because the worktree had no local env (Infisical unavailable). See the Test lines on APP-1319.

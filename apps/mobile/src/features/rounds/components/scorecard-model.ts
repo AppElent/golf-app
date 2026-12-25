@@ -4,6 +4,7 @@ import {
 	hasFairway,
 	hasResult,
 	OWNER_INDEX,
+	playingOrder,
 	scoreAt,
 } from "@fairway/core/round";
 import {
@@ -85,9 +86,15 @@ export function cardRows(
 export type CardFairway = "hit" | "left" | "right" | "miss";
 
 interface CardStatCell {
-	/** The running to-par after this hole; null while it has no score. */
+	/** The running to-par after this hole, in playing order; null while it has no score. */
 	toPar: number | null;
-	/** Picked up: "–" in every stat row, counted in no total. */
+	/** This hole alone against par; null while it has no score. */
+	vsPar: number | null;
+	/**
+	 * Picked up: "–" in the to-par, putts, bunker and penalty rows, counted in
+	 * none of their totals. The tee shot and green still count, as they do in
+	 * the round's own stats (`ownerRoundStats`).
+	 */
 	nr: boolean;
 	putts: number | null;
 	/** Null on a par 3 and when the tee shot was not recorded. */
@@ -123,36 +130,45 @@ export interface CardStatTotals {
 
 /**
  * The stat rows under one side's scores: a running to-par, then putts,
- * fairway, green, bunker and penalties. Holes run in the order of `holes`, so a
- * back-nine start runs from its first hole. A picked-up hole keeps the running
- * to-par where it was.
+ * fairway, green, bunker and penalties. Cells stay in card order; the running
+ * to-par adds up in playing order, so a start on hole 10 runs 10 to 18 and then
+ * 1 to 9. A picked-up hole keeps the running to-par where it was. A hole
+ * without a result (never played, or its strokes cleared) shows nothing.
  */
 export function cardStats(
 	holes: readonly CardHole[],
 	scores: readonly HoleScore[],
 	playerIndex: number,
+	startHoleIndex?: number,
 ): CardStats {
-	let running = 0;
 	const cells = holes.map((hole, holeIndex): CardStatCell => {
 		const s = scoreAt(scores, holeIndex, playerIndex);
+		if (!hasResult(s)) return EMPTY_STAT_CELL;
 		const nr = s?.nr ?? false;
 		const strokes = countedStrokes(s);
-		if (strokes !== null) running += strokes - hole.par;
 		return {
-			toPar: strokes === null ? null : running,
+			toPar: null,
+			vsPar: strokes === null ? null : strokes - hole.par,
 			nr,
 			putts: nr ? null : (s?.putts ?? null),
 			fairway:
-				nr || !hasFairway(hole.par) || s?.fir === undefined
+				!hasFairway(hole.par) || s?.fir === undefined
 					? null
 					: s.fir
 						? "hit"
 						: (s.firMiss ?? "miss"),
-			green: nr ? null : (s?.gir ?? null),
+			green: s?.gir ?? null,
 			bunker: !nr && s?.bunker === true,
 			penalties: nr ? 0 : (s?.penalties ?? 0),
 		};
 	});
+	let running = 0;
+	for (const holeIndex of playingOrder(holes.length, scores, startHoleIndex)) {
+		const cell = cells[holeIndex];
+		if (cell.vsPar === null) continue;
+		running += cell.vsPar;
+		cells[holeIndex] = { ...cell, toPar: running };
+	}
 	return {
 		cells,
 		rows: {
@@ -165,6 +181,17 @@ export function cardStats(
 	};
 }
 
+const EMPTY_STAT_CELL: CardStatCell = {
+	toPar: null,
+	vsPar: null,
+	nr: false,
+	putts: null,
+	fairway: null,
+	green: null,
+	bunker: false,
+	penalties: 0,
+};
+
 /** A side has stats when any stat row has something in it. */
 export const hasCardStats = ({ rows }: CardStats): boolean =>
 	Object.values(rows).some(Boolean);
@@ -172,26 +199,20 @@ export const hasCardStats = ({ rows }: CardStats): boolean =>
 /** Out, In or Total of the stat rows over holes `from` up to `to`. */
 export function statTotals(
 	{ cells }: CardStats,
-	holes: readonly CardHole[],
 	from: number,
 	to: number,
 ): CardStatTotals {
 	const range = cells.slice(from, to);
-	const scored = range
-		.map((c, i) => ({ c, par: holes[from + i].par }))
-		.filter(({ c }) => c.toPar !== null);
 	const sum = (values: number[]) =>
 		values.length > 0 ? values.reduce((a, b) => a + b, 0) : null;
 	const percent = (made: number, of: number) =>
 		of > 0 ? Math.round((made / of) * 100) : null;
 	const fairways = range.filter((c) => c.fairway !== null);
 	const greens = range.filter((c) => c.green !== null);
-	const played = range.filter((c) => c.toPar !== null && !c.nr);
-	// A nine's own to-par: the running value at its end less the one before it.
-	const before = from > 0 ? lastToPar(cells.slice(0, from)) : 0;
-	const after = lastToPar(range);
+	const played = range.filter((c) => c.vsPar !== null);
 	return {
-		toPar: scored.length > 0 && after !== null ? after - (before ?? 0) : null,
+		// The range's own to-par, whichever hole the round started on.
+		toPar: sum(played.map((c) => c.vsPar ?? 0)),
 		putts: sum(range.flatMap((c) => (c.putts === null ? [] : [c.putts]))),
 		fairway: percent(
 			fairways.filter((c) => c.fairway === "hit").length,
@@ -204,14 +225,6 @@ export function statTotals(
 	};
 }
 
-function lastToPar(cells: readonly CardStatCell[]): number | null {
-	for (let i = cells.length - 1; i >= 0; i--) {
-		const { toPar } = cells[i];
-		if (toPar !== null) return toPar;
-	}
-	return null;
-}
-
 /**
  * The stat rows a scorecard shows per side: the owner's side (the owner's
  * team in a scramble) once it has a score, another side only when it has
@@ -221,9 +234,10 @@ export function cardStatsBySide(
 	holes: readonly CardHole[],
 	scores: readonly HoleScore[],
 	rows: readonly CardPlayerRow[],
+	startHoleIndex?: number,
 ): (CardStats | null)[] {
 	return rows.map((row, side) => {
-		const stats = cardStats(holes, scores, side);
+		const stats = cardStats(holes, scores, side, startHoleIndex);
 		return (side === OWNER_INDEX && row.scored > 0) || hasCardStats(stats)
 			? stats
 			: null;
