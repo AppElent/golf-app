@@ -105,11 +105,13 @@ Project decisions below select implementations and explain deviations from share
   the socket is back. Back in the foreground, a socket still down
   while Clerk answers past its cache is woken, never while Convex has a
   token request out and only for the session probed (Convex can leave it
-  stopped when auth is set during a pending reauth, APP-2146; watched again
-  when the socket drops in front), and during a lapse the active round holds
-  its last signed-in answer instead of Convex's `null`, per account in
-  memory, as simulation mode does, so the gate remounting the screens loses
-  neither. Keep it one
+  stopped when auth is set during a pending reauth, APP-2146; read from the
+  client every `RETRY_MS` while in front, since Convex stops it without
+  telling the connection hook, APP-2181), and during a lapse the active round
+  holds its last signed-in answer instead of Convex's `null`, per account in
+  memory, as simulation mode does, and the query cache remembers it was ready
+  per Clerk session, so the gate remounting the screens in a second
+  disconnect loses none of them. Keep it one
   list: no local database or schema (Eric: "zo best effort mogelijk").
 - **Convex query caching: `last-known`** (Layers 1 and 2), adopted for
   APP-146 under [convex-query-caching](docs/standards/convex-query-caching.md)
