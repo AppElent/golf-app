@@ -226,3 +226,14 @@ it("starts neither when Play opens without Always", async () => {
 	expect(Location.startLocationUpdatesAsync).not.toHaveBeenCalled();
 	await unmount();
 });
+
+it("restores the card at the same position when the hole map returns", async () => {
+	await setBackgroundLocationPreferred(true);
+	const { rerender, unmount } = await play();
+	expect(mockStart).toHaveBeenCalledTimes(1);
+	await rerender({ ...props, anchors: null });
+	expect(mockCard.end).toHaveBeenCalledWith("immediate");
+	await rerender(props);
+	expect(mockStart).toHaveBeenCalledTimes(2);
+	await unmount();
+});

@@ -40,6 +40,7 @@ export function useLockScreenHole({
 }) {
 	const { t } = useI18n();
 	const active = useBackgroundLocationActive();
+	const canShow = enabled && active && !!anchors && !!meta;
 	useBackgroundLocationWhilePlaying(
 		{ title: t.play.trackingTitle, body: t.play.trackingBody },
 		{ enabled, active },
@@ -47,7 +48,7 @@ export function useLockScreenHole({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: per hole, score and language
 	useEffect(() => {
 		// Nothing would update it while locked, and stale distances mislead.
-		if (!enabled || !active || !anchors || !meta) {
+		if (!canShow || !anchors || !meta) {
 			setLiveHole(null);
 			return;
 		}
@@ -66,13 +67,13 @@ export function useLockScreenHole({
 				url: Linking.createURL("/play"),
 			}),
 		);
-	}, [anchors, conditions, holeTitle, score, units, t, enabled, active]);
+	}, [anchors, conditions, holeTitle, score, units, t, canShow]);
 	useEffect(() => () => setLiveHole(null), []);
 	// Real fixes only: the tee fallback would read as where the player stands.
 	// Switched on mid-round it takes the fix there is: standing at the ball
 	// brings no new one.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: on a new fix, or switched on
+	// biome-ignore lint/correctness/useExhaustiveDependencies: replay a stationary fix when the hole becomes available
 	useEffect(() => {
-		if (position && enabled) liveHolePosition(position, "foreground");
-	}, [position?.lat, position?.lng, active]);
+		if (position && canShow) liveHolePosition(position, "foreground");
+	}, [position?.lat, position?.lng, canShow]);
 }
