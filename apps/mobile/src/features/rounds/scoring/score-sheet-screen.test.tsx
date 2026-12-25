@@ -503,6 +503,7 @@ it("saves a draft begun over a queued save naming that save, so its conflict win
 		queueing: true,
 		sending: false,
 		synced: false,
+		justSettled: null,
 		admit: jest.fn((_entry: unknown) => ({ live: false, id: "q2" })),
 		release: jest.fn(),
 		pickClub: jest.fn((): "pending" | string | null => "pending"),
