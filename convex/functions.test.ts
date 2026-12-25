@@ -93,6 +93,60 @@ async function startRound(
 	});
 }
 
+describe("private course hole notes", () => {
+	it("isolates golfers, courses and holes, upserts and clears without a round", async () => {
+		const { alice, bob, t, course } = await setup();
+		const args = { courseId: course.course._id };
+		const first = { ...args, holeNumber: 1, text: "Oak" };
+		await alice.mutation(api.courses.saveHoleNote, first);
+		expect(await bob.query(api.courses.holeNotes, args)).toEqual([]);
+		expect(await t.query(api.courses.holeNotes, args)).toEqual([]);
+		await expect(t.mutation(api.courses.saveHoleNote, first)).rejects.toThrow();
+		await bob.mutation(api.courses.saveHoleNote, { ...first, text: "Lake" });
+		await alice.mutation(api.courses.saveHoleNote, {
+			...first,
+			text: " Left ",
+		});
+		await alice.mutation(api.courses.saveHoleNote, { ...first, holeNumber: 2 });
+		expect(await alice.query(api.courses.holeNotes, args)).toEqual([
+			{ holeNumber: 1, text: "Left" },
+			{ holeNumber: 2, text: "Oak" },
+		]);
+		await alice.mutation(api.courses.saveHoleNote, { ...first, text: " " });
+		expect(await alice.query(api.courses.holeNotes, args)).toEqual([
+			{ holeNumber: 2, text: "Oak" },
+		]);
+		expect(await bob.query(api.courses.holeNotes, args)).toEqual([
+			{ holeNumber: 1, text: "Lake" },
+		]);
+		const courseId = await alice.mutation(api.courses.fork, args);
+		expect(await alice.query(api.courses.holeNotes, { courseId })).toEqual([]);
+		await alice.mutation(api.courses.saveHoleNote, {
+			...first,
+			courseId,
+			text: "a".repeat(280),
+		});
+		await expect(
+			bob.mutation(api.courses.saveHoleNote, { ...first, courseId }),
+		).rejects.toThrow();
+		expect(await bob.query(api.courses.holeNotes, { courseId })).toEqual([]);
+		for (const invalid of [
+			{ holeNumber: 0 },
+			{ holeNumber: 1.5 },
+			{ holeNumber: 19 },
+			{ text: "a".repeat(281) },
+		]) {
+			await expect(
+				alice.mutation(api.courses.saveHoleNote, { ...first, ...invalid }),
+			).rejects.toThrow();
+		}
+		await alice.mutation(api.courses.remove, { courseId });
+		expect(
+			await t.run((ctx) => ctx.db.query("holeNotes").collect()),
+		).toHaveLength(2);
+	});
+});
+
 describe("auth", () => {
 	it("refuses per-user writes without a session", async () => {
 		const t = convexTest(schema, modules);
@@ -2620,6 +2674,11 @@ type Course = Awaited<ReturnType<typeof setup>>["course"];
  *  receipt), two course copies (tees, holes, geometry) and a suggestion. */
 async function fillEveryTable(who: Who, course: Course, name: string) {
 	const catalogId = course.course._id;
+	await who.mutation(api.courses.saveHoleNote, {
+		courseId: catalogId,
+		holeNumber: 1,
+		text: name,
+	});
 	await who.mutation(api.settings.update, {
 		homeCourseId: catalogId,
 		handicapIndex: 12.4,
@@ -2955,6 +3014,7 @@ describe("account portal", () => {
 			lastActiveAt: null,
 			counts: [
 				{ key: "rounds", count: 2, more: false },
+				{ key: "holeNotes", count: 1, more: false },
 				{ key: "shots", count: 1, more: false },
 				{ key: "clubs", count: 1, more: false },
 				{ key: "clubDistanceChanges", count: 1, more: false },

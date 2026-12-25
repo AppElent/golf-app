@@ -12,6 +12,7 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Rounds | [Round setup and score entry](rounds/round-setup-scoring_final.md) | APP-807 (APP-808..813) | 24 Nov 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj) |
 | Rounds | [Round detail](rounds/round-detail_final.md) | APP-1292 | 10 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-rd) |
 | Play | [Target ring and hole list](play/aiming_final.md) | APP-1317, APP-1318 | 9 Dec 2026 | [Fairway — Play](https://claude.ai/artifact/VYPjtoBowitiupzHkKh2Ly) |
+| Play | [Hole notes](play/hole-notes_final.md) | APP-1321 | 25 Dec 2026 | [Study](play/hole-notes_final.html) |
 | Play | [Hole view without covers](play/hole-view_final.md) | APP-1410 | 10 Dec 2026 | [Fairway — Play](https://claude.ai/artifact/VYPjtoBowitiupzHkKh2Ly#page-app1410) |
 | Play | [Offline scoring with one outbox](play/offline-scoring_final.md) | APP-1244 | 24 Dec 2026 | Local HTML: [`offline-scoring_final.html`](play/offline-scoring_final.html) |
 | Watch | [Fairway Watch: play a round](watch/play_final.md) | APP-1106 | 4 Dec 2026 | Local HTML: [`play_final.html`](watch/play_final.html) |
