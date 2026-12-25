@@ -167,15 +167,18 @@ export function gameLine(
 	unnamed: (n: number) => string,
 ): GameLine | null {
 	const labels = sideLabels(round, unnamed);
-	const standing = formatStanding({
-		format: round.format,
-		formatOptions: round.formatOptions,
-		teams: round.teams,
-		players: round.players,
-		startHoleIndex: round.startHoleIndex,
-		holes: round.holes,
-		scores: round.scores,
-	});
+	const standing = formatStanding(
+		{
+			format: round.format,
+			formatOptions: round.formatOptions,
+			teams: round.teams,
+			players: round.players,
+			startHoleIndex: round.startHoleIndex,
+			holes: round.holes,
+			scores: round.scores,
+		},
+		round.playingOrder,
+	);
 	if (!standing) return null;
 	switch (standing.kind) {
 		case "match":

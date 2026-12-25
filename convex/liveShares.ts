@@ -3,6 +3,7 @@ import {
 	playerLabels,
 	shareTokenFromBytes,
 } from "@fairway/core/live-share";
+import { playingOrder } from "@fairway/core/round";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -145,6 +146,13 @@ async function publicRound(
 		finished: round.status === "finished",
 		currentHoleIndex: round.currentHoleIndex ?? 0,
 		startHoleIndex: round.startHoleIndex,
+		// Inferred here from when each hole was saved: an older round has no
+		// start hole, and the page never gets the scores' save times.
+		playingOrder: playingOrder(
+			round.holeRefs.length,
+			scores,
+			round.startHoleIndex,
+		),
 		holes: round.holeRefs.map((ref) => {
 			const hole = byRef.get(ref);
 			return {

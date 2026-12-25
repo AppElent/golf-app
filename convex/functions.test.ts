@@ -5552,6 +5552,30 @@ describe("live links (APP-1249)", () => {
 		expect(round?.players.map((p) => p.label)).toEqual(["AS", "BV"]);
 	});
 
+	it("infers the playing order of an older round without a start hole", async () => {
+		const { t, alice, roundId, token } = await shared();
+		await t.run(async (ctx) => {
+			await ctx.db.patch(roundId, { startHoleIndex: undefined });
+			for (const row of await ctx.db
+				.query("holeScores")
+				.filter((q) => q.eq(q.field("roundId"), roundId))
+				.collect()) {
+				await ctx.db.delete(row._id);
+			}
+		});
+		// A shotgun start on hole 5: 5 to 9, then round to 1.
+		for (const holeIndex of [4, 5, 6, 7, 8, 0]) {
+			await alice.mutation(api.rounds.setScore, {
+				roundId,
+				holeIndex,
+				playerIndex: 0,
+				strokes: 4,
+			});
+		}
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.playingOrder).toEqual([4, 5, 6, 7, 8, 0, 1, 2, 3]);
+	});
+
 	it("never shows strokes kept under a pick-up", async () => {
 		const { t, roundId, token } = await shared();
 		await t.run(async (ctx) => {

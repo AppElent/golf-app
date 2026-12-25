@@ -16,6 +16,7 @@ function round(overrides: Partial<LiveRound> = {}): LiveRound {
 		finished: false,
 		currentHoleIndex: 2,
 		startHoleIndex: 0,
+		playingOrder: [0, 1, 2],
 		holes: [
 			{ ref: "1", par: 4, strokeIndex: 1 },
 			{ ref: "2", par: 3, strokeIndex: 2 },
