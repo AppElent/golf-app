@@ -34,6 +34,14 @@ export function useHoleTarget({
 	};
 	const [aim, setAim] = useHoleState(holeKey, () => aimedFrom(player));
 	const aimFrom = (from: LatLng) => setAim(aimedFrom(from));
+	function changePin(pin: LatLng) {
+		if (!player || !anchors || !aim) return;
+		const home = defaultTarget(player, pin, bag, holeLine);
+		const onFlag = !isMoved(aim.target, anchors.green);
+		const manual = isMoved(aim.target, aim.home);
+		const target = greenView || onFlag ? pin : manual ? aim.target : home;
+		setAim({ target, home });
+	}
 	const setTarget = (target: LatLng) =>
 		setAim((previous) => previous && { ...previous, target });
 
@@ -63,5 +71,12 @@ export function useHoleTarget({
 		if (player) aimFrom(player);
 	}
 
-	return { target: aim?.target ?? null, moved, setTarget, aimFrom, reset };
+	return {
+		target: aim?.target ?? null,
+		moved,
+		setTarget,
+		changePin,
+		aimFrom,
+		reset,
+	};
 }

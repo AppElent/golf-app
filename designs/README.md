@@ -15,6 +15,7 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Play | [Hole notes](play/hole-notes_final.md) | APP-1321 | 25 Dec 2026 | [Study](play/hole-notes_final.html) |
 | Play | [Hole view without covers](play/hole-view_final.md) | APP-1410 | 10 Dec 2026 | [Fairway — Play](https://claude.ai/artifact/VYPjtoBowitiupzHkKh2Ly#page-app1410) |
 | Play | [Offline scoring with one outbox](play/offline-scoring_final.md) | APP-1244 | 24 Dec 2026 | Local HTML: [`offline-scoring_final.html`](play/offline-scoring_final.html) |
+| Play | [Pin position and lay-ups](play/targets_final.md) | APP-2213 | 25 Dec 2026 | [Local HTML](play/targets_final.html) |
 | Watch | [Fairway Watch: play a round](watch/play_final.md) | APP-1106 | 4 Dec 2026 | Local HTML: [`play_final.html`](watch/play_final.html) |
 | Watch | [Plays-like distances](watch/plays-like_final.md) | APP-2189 | 25 Dec 2026 | Local HTML: [`plays-like_final.html`](watch/plays-like_final.html) |
 | Profile | [Club distances and history](profile/club-distances_final.md) | APP-1447 | 12 Dec 2026 | [Fairway — Profile & bag](https://claude.ai/artifact/LBTAbSuuJ8jnrau2dxCEq8#page-app1447) |

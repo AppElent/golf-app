@@ -1,5 +1,5 @@
 import type { Units } from "@fairway/core/format";
-import type { LatLng } from "@fairway/core/geo";
+import { haversineMeters, type LatLng } from "@fairway/core/geo";
 import type { HoleAnchors, HoleGeometry } from "@fairway/core/hole-view";
 import { railTargets } from "@fairway/core/hole-view";
 import {
@@ -33,6 +33,7 @@ export function PlayRail({
 	bottom,
 	width,
 	anchors,
+	pin,
 	geometry,
 	player,
 	target,
@@ -44,6 +45,7 @@ export function PlayRail({
 	bottom: number;
 	width: number;
 	anchors: HoleAnchors;
+	pin?: LatLng;
 	geometry: HoleGeometry;
 	player: LatLng;
 	target: LatLng;
@@ -52,17 +54,23 @@ export function PlayRail({
 }) {
 	const { height, fontScale } = useWindowDimensions();
 	const room = height - top - bottom;
-	const layout = railLayout(
-		railTargets(player, anchors, geometry),
-		room,
-		fontScale,
-	);
+	const targets = railTargets(player, anchors, geometry);
+	const middle = targets.find((row) => row.kind === "center");
+	if (pin && middle) {
+		middle.at = pin;
+		middle.meters = haversineMeters(player, pin);
+	}
+	const layout = railLayout(targets, room, fontScale);
 	// Two targets can share a place (the green without its outline).
-	const selected = layout.rows.find((row) => isAimedAt(target, row.at));
+	const selected =
+		pin && isAimedAt(target, pin)
+			? layout.rows.find((row) => row.kind === "center")
+			: layout.rows.find((row) => isAimedAt(target, row.at));
 	const rows = layout.rows.map((row) => (
 		<Row
 			key={`${row.kind}${row.side ?? ""}${row.at.lat},${row.at.lng}`}
 			row={row}
+			pinned={!!pin && row.kind === "center"}
 			layout={layout}
 			units={units}
 			selected={row === selected}
@@ -91,12 +99,14 @@ export function PlayRail({
 }
 
 function Row({
+	pinned,
 	row,
 	layout: { form, scale },
 	units,
 	selected,
 	onPress,
 }: {
+	pinned: boolean;
 	row: RailRow;
 	layout: RailLayout;
 	units: Units;
@@ -108,7 +118,9 @@ function Row({
 		row,
 		units,
 		selected,
-		t.play,
+		pinned
+			? { ...t.play, center: t.play.pin, railCenterLabel: t.play.pin }
+			: t.play,
 	);
 	const size = row.kind === "center" ? form.big : form.number;
 	const muted = selected ? styles.onSelected : hudStyles.onHudMuted;

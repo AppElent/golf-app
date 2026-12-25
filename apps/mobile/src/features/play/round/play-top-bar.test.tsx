@@ -42,8 +42,12 @@ async function renderBar(
 		playsLike = { on: true, setOn: jest.fn() },
 		note,
 		wind = null,
+		units = "m",
+		targets,
 	}: {
 		playsLike?: { on: boolean; setOn: (on: boolean) => void };
+		units?: "m" | "yd";
+		targets?: ComponentProps<typeof PlayTopBar>["targets"];
 		note?: ComponentProps<typeof PlayTopBar>["note"];
 		wind?: ComponentProps<typeof PlayTopBar>["wind"];
 	} = {},
@@ -58,7 +62,7 @@ async function renderBar(
 					meta={{ par: 4, strokeIndex: 7 }}
 					holeIndex={0}
 					holeCount={18}
-					units="m"
+					units={units}
 					onGoTo={jest.fn()}
 					onOpenHoles={jest.fn()}
 					ringZoom={1.5}
@@ -66,6 +70,7 @@ async function renderBar(
 					playsLike={playsLike}
 					note={note}
 					wind={wind}
+					targets={targets}
 					lockedGps={lockedGps}
 					notice={notice}
 					offline={offline}
@@ -191,6 +196,57 @@ describe("PlayTopBar's plays-like (APP-237)", () => {
 		const { queryByTestId } = await renderBar();
 		expect(queryByTestId("hole-wind")).toBeNull();
 	});
+});
+
+it("offers the checked pin and both lay-ups offline in the round menu", async () => {
+	const onPin = jest.fn(),
+		onLayUp = jest.fn();
+	const at = { lat: 52, lng: 5 };
+	await renderBar(undefined, true, null, {
+		targets: {
+			pin: "back",
+			onPin,
+			onLayUp,
+			layUps: [
+				{ kind: "water", meters: 15, at },
+				{ kind: "leave", meters: 100, at },
+			],
+		},
+	});
+	const options = mockMenu.flatMap((item) => item.submenu ?? []);
+	expect(options.find((item) => item.title === "Achter")?.selected).toBe(true);
+	options.find((item) => item.title === "Midden")?.onPress?.();
+	expect(onPin).toHaveBeenCalledWith("center");
+	options.find((item) => item.title === "15 m voor water")?.onPress?.();
+	options.find((item) => item.title === "100 m over")?.onPress?.();
+	expect(onLayUp.mock.calls.map(([choice]) => choice.kind)).toEqual([
+		"water",
+		"leave",
+	]);
+});
+
+it("omits unavailable menus and converts water margins to yards", async () => {
+	await renderBar();
+	expect(mockMenu.some((a) => a.id === "pin" || a.id === "lay-up")).toBe(false);
+	const targets = {
+		pin: "center" as const,
+		onPin: jest.fn(),
+		onLayUp: jest.fn(),
+		layUps: [],
+	};
+	await renderBar(undefined, false, null, { targets });
+	expect(mockMenu.some((a) => a.id === "pin")).toBe(true);
+	expect(mockMenu.some((a) => a.id === "lay-up")).toBe(false);
+	await renderBar(undefined, false, null, {
+		units: "yd",
+		targets: {
+			...targets,
+			layUps: [{ kind: "water", meters: 15, at: { lat: 52, lng: 5 } }],
+		},
+	});
+	expect(mockMenu.find((a) => a.id === "lay-up")?.submenu?.[0].title).toBe(
+		"16 yd voor water",
+	);
 });
 
 describe("hole note menu action", () => {

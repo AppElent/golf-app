@@ -3,6 +3,7 @@ import {
 	haversineMeters,
 	type LatLng,
 	locateOnPolyline,
+	pointInPolygon,
 	polygonCentroid,
 	projectToLocal,
 	toRad,
@@ -143,22 +144,6 @@ function stripAround(line: ReadonlyArray<LatLng>, widthM: number): LatLng[] {
 		lng: o.p.lng + sign * o.nx * dLng,
 	});
 	return [...offsets.map(side(1)), ...[...offsets].reverse().map(side(-1))];
-}
-
-function pointInPolygon(point: LatLng, ring: ReadonlyArray<LatLng>): boolean {
-	let inside = false;
-	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-		const a = ring[i];
-		const b = ring[j];
-		if (
-			a.lat > point.lat !== b.lat > point.lat &&
-			point.lng <
-				((b.lng - a.lng) * (point.lat - a.lat)) / (b.lat - a.lat) + a.lng
-		) {
-			inside = !inside;
-		}
-	}
-	return inside;
 }
 
 /** 0 when the point is on the green, else the distance to its nearest vertex. */

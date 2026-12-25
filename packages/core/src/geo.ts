@@ -324,3 +324,22 @@ export function routeMeters(
 	});
 	return polylineLength([from, ...ahead, to]);
 }
+
+export function pointInPolygon(
+	point: LatLng,
+	ring: ReadonlyArray<LatLng>,
+): boolean {
+	let inside = false;
+	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+		const a = ring[i];
+		const b = ring[j];
+		if (
+			a.lat > point.lat !== b.lat > point.lat &&
+			point.lng <
+				((b.lng - a.lng) * (point.lat - a.lat)) / (b.lat - a.lat) + a.lng
+		) {
+			inside = !inside;
+		}
+	}
+	return inside;
+}
