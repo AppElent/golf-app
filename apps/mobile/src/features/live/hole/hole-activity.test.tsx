@@ -26,7 +26,7 @@ const props: HoleActivityProps = {
 	backLabel: "Achter",
 };
 
-function layout(): Record<string, Node> {
+function layout(input = props): Record<string, Node> {
 	const source: string = require("./hole-activity").default;
 	const { jsx, jsxs } = require("react/jsx-runtime");
 	const scope: Record<string, unknown> = {
@@ -39,7 +39,7 @@ function layout(): Record<string, Node> {
 		/^[A-Za-z_]\w*$/.test(name),
 	);
 	const build = new Function(...names, `return (${source});`);
-	return build(...names.map((name) => scope[name]))(props, {});
+	return build(...names.map((name) => scope[name]))(input, {});
 }
 
 /** The modifier names of the text that shows `text`. */
@@ -77,3 +77,13 @@ it("lets the course name give way on the Lock Screen", () => {
 	expect(modifiers).toContain("lineLimit");
 	expect(modifiers).not.toContain("fixedSize");
 });
+
+it.each(["banner", "bannerSmall"])(
+	"keeps the measured centre and speaks the adjustment on %s",
+	(slot) => {
+		const tree = layout({ ...props, playsLike: "speelt 322" })[slot];
+		expect(modifiersOf(tree, "306")).toContain("fixedSize");
+		expect(modifiersOf(tree, "speelt 322")).toContain("accessibilityLabel");
+		expect(modifiersOf(layout()[slot], "speelt 322")).toBeUndefined();
+	},
+);

@@ -40,6 +40,16 @@ const distances = (over: Partial<WatchDistances> = {}): WatchDistances => ({
 });
 
 describe("watchRound", () => {
+	it("sends the optional centre adjustment in the same units as the measured distances", () => {
+		const round = (playsMeters: number | null) =>
+			watchRound(source(), {
+				units: "yd",
+				standing: null,
+				distances: distances({ playsMeters }),
+			});
+		expect(round(150).distances).toMatchObject({ center: 155, playsLike: 164 });
+		expect(round(null).distances).not.toHaveProperty("playsLike");
+	});
 	it("sends each hole with the owner's score, handicap strokes and no nulls", () => {
 		const round = watchRound(
 			source([

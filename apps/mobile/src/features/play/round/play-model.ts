@@ -32,6 +32,7 @@ import {
 	scoreAt,
 } from "@fairway/core/round";
 import { formatVsPar, vsPar } from "@fairway/core/scoring";
+import { fmt } from "../../../i18n/core";
 import type { LiveHole } from "../../live/hole/live-hole";
 import { nextHole } from "../../rounds/scoring/score-model";
 
@@ -84,6 +85,37 @@ export function walkedPast(
 /** Closer to the green than this, the ring has no second leg. */
 const AT_GREEN_M = 10;
 
+type ShotConditions = {
+	samples: ReadonlyArray<ElevationSample> | null;
+	wind: Wind | null;
+};
+
+function shotDistance(
+	player: LatLng,
+	target: LatLng,
+	conditions?: ShotConditions,
+) {
+	const plays =
+		conditions && (conditions.samples || conditions.wind)
+			? playsLike(player, target, {
+					rise: conditions.samples
+						? riseBetween(player, target, conditions.samples)
+						: null,
+					wind: conditions.wind,
+				})
+			: null;
+	const shown = plays && showsPlaysLike(plays) ? plays.playsMeters : null;
+	return { plays, shown };
+}
+
+export function greenPlaysMeters(
+	player: LatLng,
+	anchors: HoleAnchors,
+	conditions: ShotConditions,
+) {
+	return shotDistance(player, anchors.green, conditions).shown;
+}
+
 /**
  * The numbers on the line: you → ring with its club, ring → green. With
  * conditions (APP-237) leg 1 also says what it plays like, when that differs
@@ -95,10 +127,7 @@ export function aimLegs(
 	green: LatLng,
 	bag: ReadonlyArray<Club>,
 	units: Units,
-	conditions?: {
-		samples: ReadonlyArray<ElevationSample> | null;
-		wind: Wind | null;
-	},
+	conditions?: ShotConditions,
 ): {
 	toTarget: string;
 	club: string | null;
@@ -107,16 +136,7 @@ export function aimLegs(
 } {
 	const first = haversineMeters(player, target);
 	const second = haversineMeters(target, green);
-	const plays =
-		conditions && (conditions.samples || conditions.wind)
-			? playsLike(player, target, {
-					rise: conditions.samples
-						? riseBetween(player, target, conditions.samples)
-						: null,
-					wind: conditions.wind,
-				})
-			: null;
-	const shown = plays && showsPlaysLike(plays) ? plays.playsMeters : null;
+	const { plays, shown } = shotDistance(player, target, conditions);
 	return {
 		toTarget: distanceValue(first, units),
 		// The club follows the plays-like distance even below the label's 2 m.
@@ -232,6 +252,7 @@ export function lockScreenHole({
 	score,
 	units,
 	labels,
+	conditions,
 	url,
 }: {
 	anchors: HoleAnchors;
@@ -243,7 +264,8 @@ export function lockScreenHole({
 	/** From `scoreSoFar`. */
 	score: string;
 	units: Units;
-	labels: { front: string; center: string; back: string };
+	labels: { front: string; center: string; back: string; playsLike: string };
+	conditions: ShotConditions;
 	url: string;
 }): LiveHole {
 	return {
@@ -258,6 +280,12 @@ export function lockScreenHole({
 			frontLabel: labels.front,
 			centerLabel: labels.center,
 			backLabel: labels.back,
+		},
+		playsLike: (position) => {
+			const meters = greenPlaysMeters(position, anchors, conditions);
+			return meters === null
+				? undefined
+				: fmt(labels.playsLike, { d: distanceValue(meters, units) });
 		},
 		format: (meters) => distanceValue(meters, units),
 		url,

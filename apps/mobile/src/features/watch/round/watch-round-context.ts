@@ -38,7 +38,13 @@ export type WatchRound = {
 	/** Match, skins, sixes: the game's standing, already in the phone's words. */
 	standing?: { title: string; sub?: string };
 	/** In `unit`, from the phone's GPS; absent without a fix on this hole. */
-	distances?: { front: number; center: number; back: number; at: number };
+	distances?: {
+		front: number;
+		center: number;
+		playsLike?: number;
+		back: number;
+		at: number;
+	};
 	holes: WatchHole[];
 };
 
@@ -74,6 +80,7 @@ export type WatchDistances = {
 	roundId: string;
 	holeIndex: number;
 	numbers: HoleNumbers;
+	playsMeters?: number | null;
 	/** Epoch ms of the fix. */
 	at: number;
 	onTee: boolean;
@@ -125,6 +132,9 @@ export function watchRound(
 						front: Number(distanceValue(here.numbers.front, units)),
 						center: Number(distanceValue(here.numbers.center, units)),
 						back: Number(distanceValue(here.numbers.back, units)),
+						...(here.playsMeters == null
+							? {}
+							: { playsLike: Number(distanceValue(here.playsMeters, units)) }),
 						at: here.at,
 					},
 				}

@@ -5,6 +5,7 @@
  */
 import { HStack, Image, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import {
+	accessibilityLabel,
 	fixedSize,
 	font,
 	foregroundStyle,
@@ -27,6 +28,7 @@ export type HoleActivityProps = {
 	score: string;
 	front: string;
 	center: string;
+	playsLike?: string;
 	back: string;
 	/** "m" or "yd". */
 	unit: string;
@@ -140,11 +142,18 @@ const HoleActivity = (
 						<Text
 							modifiers={[
 								font({ size: 10, weight: "semibold" }),
+								...(props.playsLike
+									? [
+											accessibilityLabel(
+												`${props.centerLabel}, ${props.playsLike} ${props.unit}`,
+											),
+										]
+									: []),
 								foregroundStyle(accent),
 								lineLimit(1),
 							]}
 						>
-							{props.centerLabel}
+							{props.playsLike ?? props.centerLabel}
 						</Text>
 						<HStack alignment="lastTextBaseline" spacing={2}>
 							<Text
@@ -214,6 +223,19 @@ const HoleActivity = (
 						>
 							{props.center}
 						</Text>
+						{props.playsLike ? (
+							<Text
+								modifiers={[
+									font({ size: 12, weight: "semibold" }),
+									monospacedDigit(),
+									lineLimit(1),
+									fixedSize(),
+									accessibilityLabel(`${props.playsLike} ${props.unit}`),
+								]}
+							>
+								{props.playsLike}
+							</Text>
+						) : null}
 					</VStack>
 					{side(props.backLabel, props.back)}
 				</HStack>

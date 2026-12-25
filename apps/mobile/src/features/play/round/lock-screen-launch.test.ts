@@ -61,6 +61,7 @@ const becomeActive = jest.mocked(AppState.addEventListener).mock.calls.map(
 
 const position = { lat: 52.001, lng: 5 };
 const props = {
+	conditions: { samples: null, wind: null },
 	anchors: {
 		tee: { lat: 52, lng: 5 },
 		green: { lat: 52.0036, lng: 5 },
