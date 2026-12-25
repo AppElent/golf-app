@@ -14,7 +14,7 @@ import type { HoleAverages } from "@fairway/core/stats";
 import { useKeepAwake } from "expo-keep-awake";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../convex/api";
@@ -66,6 +66,7 @@ import { PlayResetTarget } from "./play-reset-target";
 import { PlaySimulationBanner } from "./play-simulation-banner";
 import { PlaySimulationControls } from "./play-simulation-controls";
 import { PlayTopBar } from "./play-top-bar";
+import { layUps, pinPoint } from "./shot-targets";
 import { useCurrentHole, useLocalHole } from "./use-current-hole";
 import { useHoleAnchors } from "./use-hole-anchors";
 import { useHoleState } from "./use-hole-state";
@@ -74,6 +75,7 @@ import { useLockScreenHole } from "./use-lock-screen-hole";
 import { useNextTeeOffer } from "./use-next-tee-offer";
 import { usePlayConditions, usePlaysLikeSetting } from "./use-play-conditions";
 import { usePreview } from "./use-preview";
+import { useRoundPins } from "./use-round-pins";
 import { useShotMarking } from "./use-shot-marking";
 import {
 	SIMULATED_ACCURACY_M,
@@ -198,10 +200,21 @@ export function PlayHole({
 	const shown = useHoleAnchors(round.holeRefs, detail, holeIndex, marker);
 	const current = useHoleAnchors(round.holeRefs, detail, currentIndex, marker);
 	const next = useHoleAnchors(round.holeRefs, detail, nextIndex, marker);
-	const { geometry, anchors, holeKey } = shown;
+	const { geometry, holeKey } = shown;
+	const { pin, setPin } = useRoundPins(round._id, holeIndex);
+	const anchors = useMemo(
+		() =>
+			shown.anchors && pin !== "center"
+				? {
+						...shown.anchors,
+						green: pinPoint(shown.anchors, geometry?.holeLine, pin),
+					}
+				: shown.anchors,
+		[shown.anchors, geometry, pin],
+	);
 	const sim = useSimulatedPosition({
 		holeKey,
-		anchors,
+		anchors: shown.anchors,
 		geometry,
 		nextAnchors: next.anchors,
 	});
@@ -242,7 +255,7 @@ export function PlayHole({
 		enabled: !simulated,
 	});
 	const [greenView, setGreenView] = useHoleState(holeKey, () => false);
-	const { target, moved, setTarget, aimFrom, reset } = useHoleTarget({
+	const { target, moved, setTarget, aimAtPin, aimFrom, reset } = useHoleTarget({
 		holeKey,
 		anchors,
 		holeLine: geometry?.holeLine,
@@ -256,11 +269,14 @@ export function PlayHole({
 	const { ringZoom, setRingZoom } = useRingZoom();
 	const { playsLikeOn, setPlaysLikeOn } = usePlaysLikeSetting();
 	const conditions = usePlayConditions(
-		anchors && geometry
+		shown.anchors && geometry
 			? {
 					key: holeKey,
-					holeLine: geometry.holeLine ?? [anchors.tee, anchors.green],
-					green: anchors.green,
+					holeLine: geometry.holeLine ?? [
+						shown.anchors.tee,
+						shown.anchors.green,
+					],
+					green: shown.anchors.green,
 				}
 			: null,
 		// Signal lost mid-round counts as offline too: the real distance shows.
@@ -346,6 +362,13 @@ export function PlayHole({
 				}
 			: null;
 
+	const choices = useMemo(
+		() =>
+			player && anchors && geometry
+				? layUps(player, anchors.green, geometry, units)
+				: [],
+		[player, anchors, geometry, units],
+	);
 	const tray = pendingShot ? (
 		<PlayClubTray bag={bag} onPick={pickClub} />
 	) : offerNext && nextIndex !== null ? (
@@ -423,6 +446,27 @@ export function PlayHole({
 					onListHoles?.();
 					setHolesOpen(true);
 				}}
+				targets={
+					aim && shown.anchors
+						? {
+								pin,
+								onPin: (choice) => {
+									setPin(choice);
+									if (shown.anchors)
+										aimAtPin(
+											pinPoint(shown.anchors, geometry?.holeLine, choice),
+										);
+									setFrame((n) => n + 1);
+								},
+								layUps: choices,
+								onLayUp: ({ at }) => {
+									setGreenView(false);
+									setTarget(at);
+									setFrame((n) => n + 1);
+								},
+							}
+						: undefined
+				}
 				ringZoom={ringZoom}
 				onRingZoom={setRingZoom}
 				playsLike={{ on: playsLikeOn, setOn: setPlaysLikeOn }}
@@ -452,7 +496,8 @@ export function PlayHole({
 			{aim && !greenView ? (
 				<PlayRail
 					{...layout.rail}
-					anchors={aim.anchors}
+					anchors={shown.anchors ?? aim.anchors}
+					pin={pin === "center" ? undefined : aim.anchors.green}
 					geometry={aim.geometry}
 					player={aim.player}
 					target={aim.target}

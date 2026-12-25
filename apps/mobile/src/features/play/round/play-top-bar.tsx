@@ -1,4 +1,8 @@
-import { distanceValue, type Units } from "@fairway/core/format";
+import {
+	distanceValue,
+	formatDistance,
+	type Units,
+} from "@fairway/core/format";
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import {
@@ -21,6 +25,7 @@ import { hudStyles, hudTextCap } from "../hud/hud-styles";
 import type { WindRelation } from "./play-model";
 import type { PlayNotice } from "./play-notice";
 import { PlayNoticeLine } from "./play-notice-line";
+import type { LayUp, Pin } from "./shot-targets";
 
 export function PlayTopBar({
 	top,
@@ -33,6 +38,7 @@ export function PlayTopBar({
 	onOpenHoles,
 	ringZoom,
 	onRingZoom,
+	targets,
 	playsLike,
 	wind,
 	lockedGps,
@@ -49,6 +55,12 @@ export function PlayTopBar({
 	onGoTo: (holeIndex: number) => void;
 	/** The title was tapped: lists every hole. */
 	onOpenHoles: () => void;
+	targets?: {
+		pin: Pin;
+		onPin: (pin: Pin) => void;
+		layUps: LayUp[];
+		onLayUp: (choice: LayUp) => void;
+	};
 	ringZoom: RingZoom;
 	onRingZoom: (zoom: RingZoom) => void;
 	/** The menu's plays-like switch (APP-237). */
@@ -115,6 +127,35 @@ export function PlayTopBar({
 					},
 				]
 			: [magnification, plays];
+	if (targets) {
+		if (targets.layUps.length)
+			phone.unshift({
+				id: "lay-up",
+				title: t.play.layUp,
+				image: "scope",
+				submenu: targets.layUps.map((choice) => ({
+					id: `lay-${choice.kind}-${choice.distance}`,
+					title:
+						choice.kind === "water"
+							? fmt(t.play.shortWater, {
+									distance: formatDistance(choice.distance, units),
+								})
+							: fmt(t.play.leave, { distance: `${choice.distance} ${units}` }),
+					onPress: () => targets.onLayUp(choice),
+				})),
+			});
+		phone.unshift({
+			id: "pin",
+			title: t.play.pinPosition,
+			image: "flag",
+			submenu: (["front", "center", "back"] as const).map((pin) => ({
+				id: `pin-${pin}`,
+				title: t.play[pin],
+				selected: targets.pin === pin,
+				onPress: () => targets.onPin(pin),
+			})),
+		});
+	}
 	const windUnit = t.play.windUnit[units];
 	const windLabel = wind
 		? fmt(t.play.windSpoken, {

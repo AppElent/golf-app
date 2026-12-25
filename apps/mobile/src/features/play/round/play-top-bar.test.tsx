@@ -31,8 +31,10 @@ async function renderBar(
 	{
 		playsLike = { on: true, setOn: jest.fn() },
 		wind = null,
+		targets,
 	}: {
 		playsLike?: { on: boolean; setOn: (on: boolean) => void };
+		targets?: ComponentProps<typeof PlayTopBar>["targets"];
 		wind?: ComponentProps<typeof PlayTopBar>["wind"];
 	} = {},
 ) {
@@ -53,6 +55,7 @@ async function renderBar(
 					onRingZoom={jest.fn()}
 					playsLike={playsLike}
 					wind={wind}
+					targets={targets}
 					lockedGps={lockedGps}
 					notice={notice}
 					offline={offline}
@@ -178,4 +181,31 @@ describe("PlayTopBar's plays-like (APP-237)", () => {
 		const { queryByTestId } = await renderBar();
 		expect(queryByTestId("hole-wind")).toBeNull();
 	});
+});
+
+it("offers the checked pin and both lay-ups offline in the round menu", async () => {
+	const onPin = jest.fn(),
+		onLayUp = jest.fn();
+	const at = { lat: 52, lng: 5 };
+	await renderBar(undefined, true, null, {
+		targets: {
+			pin: "back",
+			onPin,
+			onLayUp,
+			layUps: [
+				{ kind: "water", distance: 15, at },
+				{ kind: "leave", distance: 100, at },
+			],
+		},
+	});
+	const options = mockMenu.flatMap((item) => item.submenu ?? []);
+	expect(options.find((item) => item.title === "Achter")?.selected).toBe(true);
+	options.find((item) => item.title === "Midden")?.onPress?.();
+	expect(onPin).toHaveBeenCalledWith("center");
+	options.find((item) => item.title === "15 m voor water")?.onPress?.();
+	options.find((item) => item.title === "100 m over")?.onPress?.();
+	expect(onLayUp.mock.calls.map(([choice]) => choice.kind)).toEqual([
+		"water",
+		"leave",
+	]);
 });

@@ -1,0 +1,16 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fairway · Vlag en opleggen</title>
+<style>
+body{background:#10241b;color:white;margin:4%;font:16px system-ui}main{display:flex;gap:20px;flex-wrap:wrap}article{flex:1;min-width:220px}section{position:relative;background:radial-gradient(ellipse 29% 42% at 63% 50%,#557941 98%,transparent),#244830;height:410px;border-radius:26px;padding:14px}b,aside,span{display:block;background:#101812e8;padding:10px;border-radius:16px;text-align:center}aside{width:58px;margin-top:12px;line-height:1.55}strong{color:#ffd60a;font-size:1.3em}nav{background:#fafaf5;color:#18291d;position:absolute;top:66px;right:10px;padding:14px;border-radius:16px;line-height:2.5;box-shadow:0 6px 24px #0005}i{position:absolute;left:63%;top:20%;height:64%;border-left:2px solid white}i:before{content:'';position:absolute;background:#cf4137;border:2px solid white;border-radius:50%;width:10px;height:10px;left:-8px}i:after{content:'';position:absolute;top:var(--y,0);left:-32px;width:56px;height:56px;transform:translateY(-42%);border:3px solid #ffd60a;border-radius:50%}span{position:absolute;left:45%;top:67%;font-weight:bold}em{position:absolute;bottom:14px;left:15%;width:70%;text-align:center;background:#ffd60a;color:#10241b;font-style:normal;padding:10px 0;border-radius:30px;font-weight:bold}hr{position:absolute;top:39%;left:36%;width:64%;border:6px solid #427e99}small{font-size:1rem}p{line-height:1.5}article:nth-child(2) nav{background:#1b211e;color:white;font-size:1.2em}
+</style>
+<h1>Vlag en opleggen</h1><main id="steps"></main>
+<script>
+for(const [title,menu,rail,shot,left,water] of [
+["Rondemenu","Scorekaart<br>Handicaptabel<br>Vlagpositie　 ›<br>Opleggen　 ›<br>Vergroting richtpunt　 ›","Midden","148 · 7i"],
+["Vlagpositie","Voor<br>✓ Midden<br>Achter","Midden","148 · 7i"],
+["Achter","", "Vlag","158 · 6i"],
+["Opleggen","15 m voor water<br>50 m over<br>75 m over<br>100 m over<br>125 m over","Vlag","158 · 6i"],
+["Voor water","","Vlag","155 · 6i",145,true],
+["Wedge","","Vlag","180 · 5i",100]
+]){document.querySelector('main').insertAdjacentHTML('beforeend',`<article><h3>${title}</h3><section><b>‹　 Hole 7　 ›　 ☰</b>${water?'<hr>':''}<i style="--y:${left?'50%':'0'}"></i><aside>Achter<br>${left?305:163}<br>${rail}<br><strong>${left?Number(shot.split(' ')[0])+left:rail==='Vlag'?158:148}</strong><br>Voor<br>${left?258:133}</aside>${left?'<span style="top:28%">'+left+'</span>':''}<span>${shot}</span><em>Score hole 7</em>${menu?'<nav>'+menu+'</nav>':''}</section></article>`)}
+</script>
+<p>Offline blijven beide keuzes beschikbaar. Zonder water op de speellijn vervalt de wateroptie. Op de volgende hole staat de vlag weer in het midden. Het rondemenu volgt de tekstgrootte en het thema van de telefoon.</p></html>
