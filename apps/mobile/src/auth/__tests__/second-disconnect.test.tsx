@@ -267,5 +267,6 @@ it("keeps nothing for a new Clerk session of the same account", async () => {
 	// Signed out and in again: the provider was never ready in this session.
 	mockSession += 1;
 	await set(view, offline);
+	expect(screen.getByText("blank")).toBeTruthy();
 	expect(screen.queryByText("round r1")).toBeNull();
 });
