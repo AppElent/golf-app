@@ -1,4 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { type Locale, LocaleProvider } from "../../../i18n";
 import {
@@ -7,7 +12,7 @@ import {
 } from "../../../prefs/local-preference";
 import { AppearanceProvider, darkColors } from "../../../theme";
 import { ScorecardGrid } from "./scorecard-grid";
-import { cardRows } from "./scorecard-model";
+import { cardRows, cardStatsBySide } from "./scorecard-model";
 
 const mockWindow = { width: 375, height: 667, scale: 2, fontScale: 1 };
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
@@ -155,10 +160,10 @@ describe("ScorecardGrid for a screen reader", () => {
 		);
 		await renderGrid({ holes: eighteen, rows }, "nl");
 		const rest = (holes: number[]) =>
-			holes.map((n) => `hole ${n} niet gespeeld`).join(", ");
+			holes.map((n) => `hole ${n}: niet gespeeld`).join("; ");
 		expect(
 			screen.getByLabelText(
-				`Piet, Uit 5: hole 10 5, hole 11 opgeraapt, hole 12 Piet: geen score, ${rest([13, 14, 15, 16, 17, 18])}`,
+				`Piet, Uit 5: hole 10: 5 slagen; hole 11: opgeraapt; hole 12: Piet: geen score; ${rest([13, 14, 15, 16, 17, 18])}`,
 			),
 		).toBeTruthy();
 		// No score in this nine, so no total.
@@ -179,7 +184,7 @@ describe("ScorecardGrid for a screen reader", () => {
 		// The hole row and two sides.
 		expect(screen.getAllByRole("button")).toHaveLength(3 * 9);
 		// A score's button says whose score it is.
-		await fireEvent.press(screen.getByLabelText("Edit hole 1, Jan, 4"));
+		await fireEvent.press(screen.getByLabelText("Edit hole 1, Jan, 4 strokes"));
 		expect(onHolePress).toHaveBeenCalledWith(0);
 		expect(screen.getByLabelText("Edit hole 2, Piet, not played")).toBeTruthy();
 		const current = screen.getByLabelText("Edit hole 2");
@@ -215,5 +220,151 @@ describe("ScorecardGrid at the large text sizes", () => {
 		expect(screen.getByText("Total · par 36")).toBeTruthy();
 		expect(screen.getAllByText("11")).toHaveLength(1);
 		expect(screen.queryByText("Piet")).toBeNull();
+	});
+});
+
+describe("ScorecardGrid stat rows (APP-1319)", () => {
+	// Par 4, par 3, then seven par 4s.
+	const statHoles = holes.map((h, i) => (i === 1 ? { ...h, par: 3 } : h));
+	const statScores = [
+		{
+			holeIndex: 0,
+			playerIndex: 0,
+			strokes: 5,
+			putts: 2,
+			fir: false,
+			firMiss: "right" as const,
+			gir: false,
+			penalties: 1,
+		},
+		{ holeIndex: 1, playerIndex: 0, strokes: 3, putts: 2, gir: true },
+		{ holeIndex: 2, playerIndex: 0, nr: true, putts: 3 },
+		{
+			holeIndex: 3,
+			playerIndex: 0,
+			strokes: 3,
+			putts: 1,
+			fir: true,
+			gir: true,
+		},
+		{ holeIndex: 0, playerIndex: 1, strokes: 4 },
+	];
+	const zero = statHoles.map(() => 0);
+	const props = () => {
+		const rows = cardRows(statHoles, statScores, [zero, zero]);
+		return {
+			holes: statHoles,
+			rows,
+			stats: cardStatsBySide(statHoles, statScores, rows),
+		};
+	};
+
+	it("adds a running to-par and the rows the owner recorded", async () => {
+		await renderGrid(props());
+		// Jan has strokes only: no rows under his scores.
+		expect(screen.getByTestId("stats-0")).toBeTruthy();
+		expect(screen.queryByTestId("stats-1")).toBeNull();
+		for (const row of ["toPar", "putts", "fairway", "green", "penalties"])
+			expect(screen.getByTestId(`stat-${row}`)).toBeTruthy();
+		// No bunker on any hole.
+		expect(screen.queryByTestId("stat-bunker")).toBeNull();
+		const toPar = within(screen.getByTestId("stat-toPar"));
+		expect(toPar.getAllByText("+1")).toHaveLength(2);
+		// Hole 4's birdie brings it back to even, which is also the nine's total.
+		expect(toPar.getAllByText("E")).toHaveLength(2);
+		expect(toPar.getByText("–")).toBeTruthy();
+	});
+
+	it("leaves the par 3 out of the fairways and the pick-up out of every total", async () => {
+		await renderGrid(props());
+		expect(screen.getByTestId("fairway-right")).toBeTruthy();
+		expect(screen.getAllByTestId(/^fairway-/)).toHaveLength(2);
+		const fairway = within(screen.getByTestId("stat-fairway"));
+		expect(fairway.getByText("50%")).toBeTruthy();
+		// Two greens of three: the pick-up has none.
+		expect(
+			within(screen.getByTestId("stat-green")).getByText("67%"),
+		).toBeTruthy();
+		// 2 + 2 + 1: the pick-up's 3 putts don't count.
+		expect(
+			within(screen.getByTestId("stat-putts")).getByText("5"),
+		).toBeTruthy();
+	});
+
+	it("reads a hole with its stats, not cell by cell", async () => {
+		await renderGrid(props());
+		expect(
+			screen.getByLabelText(
+				/^Piet, Total 11: hole 1: 5 strokes, 2 putts, fairway missed right, green missed, 1 penalty; hole 2: 3 strokes, 2 putts, green in regulation; hole 3: picked up; /,
+			),
+		).toBeTruthy();
+	});
+
+	it("puts the stats on a score's button while the round is played", async () => {
+		await renderGrid({ ...props(), onHolePress: jest.fn() });
+		expect(
+			screen.getByLabelText(
+				"Edit hole 4, Piet, 3 strokes, 1 putt, fairway hit, green in regulation",
+			),
+		).toBeTruthy();
+		// The rows themselves are hidden from VoiceOver.
+		expect(screen.queryByText("Putts")).toBeNull();
+	});
+
+	describe("in landscape", () => {
+		const eighteen = Array.from({ length: 18 }, (_, i) => ({
+			ref: String(i + 1),
+			par: 4,
+			strokeIndex: i + 1,
+		}));
+		const both = [
+			{ holeIndex: 0, playerIndex: 0, strokes: 5 },
+			{ holeIndex: 9, playerIndex: 0, strokes: 3 },
+		];
+		const zero18 = eighteen.map(() => 0);
+		const wide = () => {
+			const rows = cardRows(eighteen, both, [zero18]);
+			return {
+				holes: eighteen,
+				players: [{ name: "Piet" }],
+				rows,
+				stats: cardStatsBySide(eighteen, both, rows),
+			};
+		};
+		afterEach(() => {
+			mockWindow.width = 375;
+			mockWindow.height = 667;
+		});
+
+		it("shows all 18 holes in one grid with Out, In and Total", async () => {
+			mockWindow.width = 667;
+			mockWindow.height = 375;
+			await renderGrid({ ...wide(), onHolePress: jest.fn() });
+			expect(
+				screen.getAllByText("Hole", { includeHiddenElements: true }),
+			).toHaveLength(1);
+			for (const name of ["Out", "In", "Tot"])
+				expect(screen.getByText(name)).toBeTruthy();
+			const hidden = { includeHiddenElements: true };
+			const toPar = within(screen.getByTestId("stat-toPar", hidden));
+			// Out +1, In −1, the round E.
+			expect(toPar.getAllByText("+1", hidden)).toHaveLength(2);
+			expect(toPar.getAllByText("−1", hidden)).toHaveLength(1);
+			expect(toPar.getAllByText("E", hidden)).toHaveLength(2);
+		});
+
+		it("keeps the two nines in portrait", async () => {
+			await renderGrid({ ...wide(), onHolePress: jest.fn() });
+			expect(screen.getAllByText("Hole")).toHaveLength(2);
+			expect(screen.queryByText("Tot")).toBeNull();
+		});
+
+		it("keeps one nine of nine holes in one grid", async () => {
+			mockWindow.width = 667;
+			mockWindow.height = 375;
+			await renderGrid({ onHolePress: jest.fn() });
+			expect(screen.getByText("Total")).toBeTruthy();
+			expect(screen.queryByText("Tot")).toBeNull();
+		});
 	});
 });

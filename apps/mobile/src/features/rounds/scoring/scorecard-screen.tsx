@@ -25,7 +25,8 @@ import { AppText } from "../../../ui/text";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { NoActiveRound } from "../components/no-active-round";
 import { ScorecardGrid } from "../components/scorecard-grid";
-import { cardRows } from "../components/scorecard-model";
+import { cardRows, cardStatsBySide } from "../components/scorecard-model";
+import { useScorecardRotation } from "../components/scorecard-rotation";
 import { discardRoundQuestion } from "../discard-round-question";
 import { StandingBox } from "../formats/game-boxes";
 import { GameTotals } from "../formats/game-totals";
@@ -65,6 +66,7 @@ export function ScorecardScreen() {
 			void finish.finishRound(active, active.scores);
 		}
 	}, [finishRoundId, active, finish]);
+	useScorecardRotation();
 	const abandon = useAbandonRound();
 	const submit = useSubmit();
 	// Discarding deletes the round with its scores, so until it settles nothing
@@ -195,6 +197,7 @@ export function ScorecardScreen() {
 						holes={holes}
 						players={sides}
 						rows={rows}
+						stats={cardStatsBySide(holes, scores, rows)}
 						received={standing ? received : undefined}
 						gameRows={text.cardRows()}
 						currentHole={round.currentHoleIndex}

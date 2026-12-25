@@ -1,4 +1,10 @@
-import { cardRows } from "./scorecard-model";
+import {
+	cardRows,
+	cardStats,
+	cardStatsBySide,
+	hasCardStats,
+	statTotals,
+} from "./scorecard-model";
 
 describe("cardRows", () => {
 	const holes = Array.from({ length: 18 }, (_, i) => ({
@@ -66,5 +72,157 @@ describe("cardRows", () => {
 			row.cells.flatMap((c, i) => (c.missing ? [i] : []));
 		expect(missing(guest)).toEqual([0, 2]);
 		expect(missing(own)).toEqual([]);
+	});
+});
+
+describe("cardStats", () => {
+	// Par 4, par 3, par 5, then six par 4s.
+	const holes = [4, 3, 5, 4, 4, 4, 4, 4, 4].map((par, i) => ({
+		ref: String(i + 1),
+		par,
+		strokeIndex: i + 1,
+	}));
+	const scores = [
+		{
+			holeIndex: 0,
+			playerIndex: 0,
+			strokes: 5,
+			putts: 2,
+			fir: false,
+			firMiss: "left" as const,
+			gir: false,
+			bunker: true,
+			penalties: 1,
+		},
+		{
+			holeIndex: 1,
+			playerIndex: 0,
+			strokes: 2,
+			putts: 1,
+			fir: true,
+			gir: true,
+		},
+		{ holeIndex: 2, playerIndex: 0, nr: true, putts: 3, fir: true, gir: false },
+		{
+			holeIndex: 3,
+			playerIndex: 0,
+			strokes: 4,
+			putts: 2,
+			fir: true,
+			gir: true,
+		},
+		{ holeIndex: 4, playerIndex: 0, strokes: 4, fir: false },
+	];
+
+	it("runs the to-par hole by hole and holds it over a pick-up", () => {
+		const { cells } = cardStats(holes, scores, 0);
+		expect(cells.map((c) => c.toPar)).toEqual([
+			1,
+			0,
+			null,
+			0,
+			0,
+			null,
+			null,
+			null,
+			null,
+		]);
+		expect(cells[2].nr).toBe(true);
+	});
+
+	it("leaves the fairway out on a par 3 and on a pick-up", () => {
+		const { cells } = cardStats(holes, scores, 0);
+		expect(cells.map((c) => c.fairway).slice(0, 5)).toEqual([
+			"left",
+			null,
+			null,
+			"hit",
+			"miss",
+		]);
+	});
+
+	it("totals over played holes, a pick-up in none of them", () => {
+		const stats = cardStats(holes, scores, 0);
+		expect(statTotals(stats, holes, 0, 9)).toEqual({
+			toPar: 0,
+			putts: 5,
+			// Hole 1 left, hole 4 hit, hole 5 missed: the par 3 and the pick-up don't count.
+			fairway: 33,
+			// Holes 1, 2 and 4 have a green; the pick-up's doesn't count.
+			green: 67,
+			bunker: 1,
+			penalties: 1,
+		});
+	});
+
+	it("gives a nine its own to-par", () => {
+		const eighteen = Array.from({ length: 18 }, (_, i) => ({
+			ref: String(i + 1),
+			par: 4,
+			strokeIndex: i + 1,
+		}));
+		const stats = cardStats(
+			eighteen,
+			[
+				{ holeIndex: 0, playerIndex: 0, strokes: 6 },
+				{ holeIndex: 9, playerIndex: 0, strokes: 3 },
+			],
+			0,
+		);
+		expect(statTotals(stats, eighteen, 0, 9).toPar).toBe(2);
+		expect(statTotals(stats, eighteen, 9, 18).toPar).toBe(-1);
+		expect(statTotals(stats, eighteen, 0, 18).toPar).toBe(1);
+		// No putts, fairways or greens recorded: nothing to total.
+		expect(statTotals(stats, eighteen, 9, 18)).toMatchObject({
+			putts: null,
+			fairway: null,
+			green: null,
+		});
+	});
+
+	it("shows only the rows a side has anything in", () => {
+		expect(cardStats(holes, scores, 0).rows).toEqual({
+			putts: true,
+			fairway: true,
+			green: true,
+			bunker: true,
+			penalties: true,
+		});
+		const plain = cardStats(
+			holes,
+			[
+				{
+					holeIndex: 0,
+					playerIndex: 0,
+					strokes: 4,
+					bunker: false,
+					penalties: 0,
+				},
+			],
+			0,
+		);
+		expect(hasCardStats(plain)).toBe(false);
+	});
+});
+
+describe("cardStatsBySide", () => {
+	const holes = Array.from({ length: 9 }, (_, i) => ({
+		ref: String(i + 1),
+		par: 4,
+		strokeIndex: i + 1,
+	}));
+
+	it("gives the owner's side rows once scored, another side only with stats", () => {
+		const scores = [
+			{ holeIndex: 0, playerIndex: 0, strokes: 4 },
+			{ holeIndex: 0, playerIndex: 1, strokes: 5 },
+			{ holeIndex: 0, playerIndex: 2, strokes: 5, putts: 2 },
+		];
+		const zero = holes.map(() => 0);
+		const rows = cardRows(holes, scores, [zero, zero, zero]);
+		const sides = cardStatsBySide(holes, scores, rows);
+		expect(sides.map(Boolean)).toEqual([true, false, true]);
+		const empty = cardRows(holes, [], [zero]);
+		expect(cardStatsBySide(holes, [], empty)).toEqual([null]);
 	});
 });

@@ -22,7 +22,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { publishableKey } from "../src/auth/config";
@@ -30,12 +30,15 @@ import { AppConvexProvider } from "../src/convex/provider";
 // Defines the background location task at module scope (see the module).
 import "../src/features/location/background/background-location";
 import { alwaysReadAtLaunch } from "../src/features/location/background/background-location-preference";
+import { lockPortrait } from "../src/features/rounds/components/scorecard-rotation";
 import { LocaleProvider, useI18n } from "../src/i18n";
 import { sentryEnabled, setFeedbackLocale } from "../src/monitoring/init";
 import { useNavigationBreadcrumbs } from "../src/monitoring/navigation";
 import { AppearanceProvider, useAppearance, useTokens } from "../src/theme";
 
 SplashScreen.preventAutoHideAsync();
+// Upright, apart from the scorecard (APP-1319); iOS starts so from Info.plist.
+if (Platform.OS === "android") lockPortrait();
 
 function RootLayout() {
 	return (
