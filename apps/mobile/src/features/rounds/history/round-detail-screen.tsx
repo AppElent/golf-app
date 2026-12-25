@@ -49,19 +49,13 @@ export function RoundDetailScreen() {
 	const live = finishWaiting?.round._id === roundId ? finishWaiting : null;
 	const waiting =
 		live ?? (pending && detail ? withOutbox(detail, entries) : null);
-	// "Synced" once, for this round's own finish landing: not for a refused
-	// finish (the round stays active) or a later drain of other writes.
-	const synced = !!outbox?.synced;
-	const [phase, setPhase] = useState<"idle" | "pending" | "landed" | "shown">(
-		"idle",
-	);
-	if (pending && phase !== "pending") setPhase("pending");
-	if (!pending && phase === "pending") setPhase("landed");
-	if (phase === "landed" && synced) setPhase("shown");
-	if (phase === "shown" && !synced) setPhase("idle");
+	// "Synced" for this round's own waiting finish landing (APP-2163), by the
+	// replay or a late live answer, even when it landed before this screen
+	// mounted: not for a refused finish (the round stays active) or a later
+	// drain of other writes.
 	const landed =
-		(phase === "landed" || phase === "shown") &&
-		synced &&
+		!pending &&
+		outbox?.justSettled === roundId &&
 		detail?.round.status === "finished";
 	const header = <NavHeader title={t.rounds.detailTitle} />;
 

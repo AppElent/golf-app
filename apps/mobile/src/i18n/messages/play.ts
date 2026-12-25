@@ -93,6 +93,24 @@ export const playEn = {
 	mapTargetLabel: "Map",
 	mapTargetHint: "Tap or drag to aim.",
 	mapTargetThen: ", then {d2} {unitsLong} to go",
+	/** Under leg 1's distance when height and wind change it (APP-237). */
+	playsLike: "plays {d}",
+	/** Spoken after leg 1's distance. */
+	playsLikeSpoken: ", plays like {d} {unitsLong}",
+	/** Play's menu: turns plays-like distances on or off. */
+	playsLikeMenu: "Plays like (height and wind)",
+	/** In the hole title: the wind speed. */
+	windSpeed: "{speed} {unit}",
+	windUnit: { m: "km/h", yd: "mph" },
+	windUnitLong: { m: "kilometers per hour", yd: "miles per hour" },
+	/** Appended to the hole title's label. */
+	windSpoken: " Wind {speed} {unit}, {relation}.",
+	windRelation: {
+		head: "against",
+		tail: "behind you",
+		left: "from the left",
+		right: "from the right",
+	},
 	simulationBanner: "Simulation — not saved",
 	simulationExit: "Exit",
 	simulationExitLabel: "Simulation, not saved. Exit",
@@ -114,6 +132,8 @@ export const playEn = {
 		"You play from the scorecard. Score and handicap count as usual; there are no distances to the green.",
 	/** Required by the OpenStreetMap licence wherever its data is shown. */
 	osmCredit: "© OpenStreetMap contributors",
+	/** Required by Open-Meteo's CC BY 4.0 licence while its data is used. */
+	weatherCredit: "Weather: Open-Meteo.com",
 	holeError: "Could not change hole. Check your connection.",
 	loading: "Loading round…",
 	markShot: "Mark shot",
@@ -216,6 +236,19 @@ export const playNl: typeof playEn = {
 	mapTargetLabel: "Kaart",
 	mapTargetHint: "Tik of sleep om te richten.",
 	mapTargetThen: ", daarna nog {d2} {unitsLong}",
+	playsLike: "speelt {d}",
+	playsLikeSpoken: ", speelt als {d} {unitsLong}",
+	playsLikeMenu: "Speelt als (hoogte en wind)",
+	windSpeed: "{speed} {unit}",
+	windUnit: { m: "km/u", yd: "mph" },
+	windUnitLong: { m: "kilometer per uur", yd: "mijl per uur" },
+	windSpoken: " Wind {speed} {unit}, {relation}.",
+	windRelation: {
+		head: "tegen",
+		tail: "mee",
+		left: "van links",
+		right: "van rechts",
+	},
 	simulationBanner: "Simulatie — niet opgeslagen",
 	simulationExit: "Stoppen",
 	simulationExitLabel: "Simulatie, niet opgeslagen. Stoppen",
@@ -236,6 +269,7 @@ export const playNl: typeof playEn = {
 	noMapCourseHint:
 		"Je speelt van de scorekaart. Score en handicap tellen gewoon mee; afstanden tot de green zijn er niet.",
 	osmCredit: "© OpenStreetMap-bijdragers",
+	weatherCredit: "Weer: Open-Meteo.com",
 	holeError: "Hole wisselen mislukt. Controleer je verbinding.",
 	loading: "Ronde laden…",
 	markShot: "Slag markeren",

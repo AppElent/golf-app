@@ -623,6 +623,45 @@ Store screenshots are 1320×2868 (iPhone 6.9"), one set per locale. Upload with
 `asc screenshots upload --app 6833832527 --version <v> --locale <l> --path <dir> --device-type IPHONE_69`
 after reading the contact sheets; never `--replace` an existing set without Eric's go.
 
+## App links
+
+Production and Preview claim `https://fairway.appelent.nl/live/<code>`, a
+competition's leaderboard ([app links standard](../standards/app-links.md),
+APP-124). Development claims nothing.
+
+- **What opens.** The organiser lands on the competition's manage screen; anyone
+  else, signed out included, gets the board in the default browser (Safari unless
+  the user picked another), then home
+  (`app/live/[code].tsx`, `competitions.mineByCode`). The browser, not the in-app
+  browser: a scorer's flight key lives in the browser's storage, which the in-app
+  browser does not share. The app opens `/live/<code>?open=web`, which the AASA
+  excludes, so iOS does not hand it back. A lowercase code opens too, as on the
+  web. The scorer's card (`/live/<code>/score`) and the code form (`/live/`)
+  are never claimed.
+- **Signed out.** The board is public, so it opens at once, without sign-in.
+  The link is also held in memory (`src/lib/pending-link.ts`): an organiser who
+  signs in next lands on their competition; anyone else goes home, without the
+  board a second time.
+- **One list.** `src/lib/app-links.ts` holds the links, the host, the schemes and
+  the AASA. `app.config.ts`, `app/+native-intent.tsx` and
+  `scripts/app-links.test.ts` read it. After a change, rewrite
+  `public/.well-known/apple-app-site-association` from `fairwayAasa()`; the test
+  fails until the file matches. The AASA claims `/live/??????`, exactly a code,
+  because `*` would also match `/live/` and `/live/<code>/score`, and excludes
+  it first with `?open=web`.
+- **Logins.** The same association (`webcredentials`) lets password managers
+  offer the website's saved Fairway login in the app.
+- **First claiming build.** The Associated Domains capability must be on each App
+  ID first. Eric runs, signed in to Apple, once per profile:
+  `eas credentials -p ios` (pick `preview-internal`, then `production`), from
+  `apps/mobile`. A build before that fails at signing with "doesn't include the
+  Associated Domains capability".
+- **Verify.** `curl -sI https://fairway.appelent.nl/.well-known/apple-app-site-association`
+  answers `200` and `application/json`. On the phone, tap a board link in Notes
+  or Messages (Safari's address bar never opens an app). iOS reads the AASA
+  through Apple's CDN, up to a day late:
+  `https://app-site-association.cdn-apple.com/a/v1/fairway.appelent.nl`.
+
 ## Runtime notes
 
 - Online first: Convex is the source of truth; a write counts as saved when the
@@ -650,8 +689,15 @@ after reading the contact sheets; never `--replace` an existing set without Eric
   console breadcrumbs dropped (`options.ts`). Reports from preview/production
   builds; a development bundle stays silent unless
   `EXPO_PUBLIC_SENTRY_DEBUG=1`. "Report a problem" opens Sentry User Feedback
-  when reporting is on, otherwise shows an explanation. Failed Convex crons
-  and scheduled jobs report themselves, see [Sentry](sentry.md).
+  when reporting is on, otherwise shows an explanation. Shaking the phone opens
+  the same form (`src/monitoring/shake-to-report.ts`, APP-438), except while
+  something is presented over the screen: a sheet or `Modal`, an alert, action
+  sheet or share sheet (`native-presentation.ts`), the in-app browser
+  (`openBrowser`), a long-press context menu, or a Clerk social sign-in. iOS
+  would refuse the form under it and leave only its backdrop. Present anything
+  new through those wrappers, or hold shake with `holdShakeToReport` /
+  `useShakeToReportBlocker`. Failed Convex crons and scheduled jobs report
+  themselves, see [Sentry](sentry.md).
 - Courses: the catalog is read-only on the phone; round setup links to
   "Suggest a correction". See [course catalog](course-catalog.md).
 

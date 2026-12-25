@@ -1,16 +1,19 @@
 /**
- * The only place the app presents a system alert, action sheet or share sheet.
+ * The only place the app presents a system alert, action sheet, share sheet or
+ * in-app browser.
  *
  * Each is presented from the root view controller, the same one Sentry's
  * feedback form needs, so a shake while one is open would strand the form's
  * backdrop. These wrappers hold shake-to-report for as long as the
  * presentation is up and release on every way out. `biome.json` bans importing
- * `Alert`, `ActionSheetIOS` and `Share` from `react-native` anywhere else.
+ * `Alert`, `ActionSheetIOS` and `Share` from `react-native`, and
+ * `expo-web-browser`, anywhere else.
  *
  * Copied from Foundry (AppElent/workouts `src/observability/native-presentation.ts`);
  * Fairway has no image picker, so the share sheet takes its place.
  */
 
+import { openBrowserAsync } from "expo-web-browser";
 import {
 	ActionSheetIOS,
 	type ActionSheetIOSOptions,
@@ -78,6 +81,20 @@ export async function share(...args: Parameters<typeof Share.share>) {
 	const release = holdShakeToReport();
 	try {
 		return await Share.share(...args);
+	} finally {
+		release();
+	}
+}
+
+/**
+ * `openBrowserAsync`, held until the browser closes: on iOS it resolves only
+ * then (Android resolves at once, where shake has no presentation to collide
+ * with).
+ */
+export async function openBrowser(url: string) {
+	const release = holdShakeToReport();
+	try {
+		return await openBrowserAsync(url);
 	} finally {
 		release();
 	}

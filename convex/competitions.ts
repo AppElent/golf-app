@@ -361,6 +361,20 @@ export const get = query({
 	},
 });
 
+/** The id of the organiser's own competition with this code, or null for
+ *  any other code: the app opens a tapped `/live/<code>` link on its manage
+ *  screen for the organiser, and in the browser for everyone else (APP-124). */
+export const mineByCode = query({
+	args: { code: v.string() },
+	handler: async (ctx, { code }) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return null;
+		const competition = await byCode(ctx, code);
+		if (!competition || competition.ownerId !== userId) return null;
+		return competition._id;
+	},
+});
+
 async function uniqueCode(ctx: QueryCtx): Promise<string> {
 	for (let attempt = 0; attempt < 8; attempt++) {
 		const code = codeFromBytes(randomBytes(CODE_LENGTH));

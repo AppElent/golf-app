@@ -8,11 +8,15 @@
  * development build, so a local run never replaces a store install.
  */
 import type { ConfigContext, ExpoConfig } from "expo/config";
-
-/** The Apple Developer team (docs/runbooks/mobile.md). `@bacons/apple-targets`
- * signs the watch app and its complications with it; without it the plugin
- * warns and those targets have no team (APP-1106). */
-const APPLE_TEAM_ID = "D8AMB5N29A";
+// The Apple Developer team (docs/runbooks/mobile.md) comes from the links
+// module. `@bacons/apple-targets` signs the watch app and its complications
+// with it; without it the plugin warns and those targets have no team
+// (APP-1106).
+import {
+	APP_LINK_HOST,
+	APPLE_TEAM_ID,
+	iosAssociatedDomains,
+} from "./src/lib/app-links.ts";
 
 type AppVariant = "development" | "preview" | "production";
 
@@ -53,6 +57,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 			...config.ios,
 			bundleIdentifier: id,
 			appleTeamId: APPLE_TEAM_ID,
+			// Universal links and saved website logins (APP-124). Production and
+			// Preview share the production backend and claim its web host;
+			// development claims nothing, so a local build never takes the links.
+			...iosAssociatedDomains(
+				APP_LINK_HOST,
+				variant === "production" || variant === "preview",
+			),
 			// The store icon follows the iOS 18+ dark and tinted home screens;
 			// badged install variants keep one icon so the label stays visible.
 			icon: icon
