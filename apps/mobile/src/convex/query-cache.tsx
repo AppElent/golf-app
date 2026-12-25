@@ -21,6 +21,7 @@
  * Values and allowlists are recorded in `CODING_STANDARDS.md`.
  */
 
+import { useAuth } from "@clerk/expo";
 import {
 	type OptionalRestArgsOrSkip,
 	useConvexAuth,
@@ -147,13 +148,21 @@ function DiskScope({
 	);
 }
 
+// The accounts this provider was ready for, per Clerk session: in memory,
+// so they outlast the session gate unmounting it through a lapse with the
+// socket up (it mounts again on the next disconnect), not a restart or a
+// new session (APP-2181).
+const readyIn = new Set<string>();
+
 /**
  * Mount below the session gate, keyed by nothing: it keys the retention
  * subtree by `account` itself. Until the live backend names the same account
  * Clerk selected, it draws `fallback` and no protected query runs. Once ready
- * for `account` in this run, it stays through a lapse of Convex auth without
- * signal, as the gate does (APP-1244): the round and its draft stay on
- * screen, writes queue, and the disk copy pauses until auth returns.
+ * for `account` in this Clerk session, it stays through a lapse of Convex
+ * auth without signal, as the gate does (APP-1244): the round and its draft
+ * stay on screen, writes queue, and the disk copy pauses until auth returns.
+ * That holds when the gate mounts it again in a second disconnect before
+ * auth came back (APP-2181).
  */
 export function AppQueryCacheProvider({
 	account,
@@ -176,10 +185,14 @@ export function AppQueryCacheProvider({
 	const viewerFailed = viewer instanceof Error;
 	const confirmed = isAuthenticated && !viewerFailed && viewer === account;
 	const ready = confirmed || (isAuthenticated && viewerFailed);
-	const [wasReady, setWasReady] = useState<string | null>(null);
-	if (ready && wasReady !== account) setWasReady(account);
+	const { sessionId } = useAuth();
+	const readyKey = sessionId ? `${sessionId}:${account}` : null;
+	if (ready && readyKey) readyIn.add(readyKey);
 	const keep =
-		!isAuthenticated && wasReady === account && !isWebSocketConnected;
+		!isAuthenticated &&
+		!!readyKey &&
+		readyIn.has(readyKey) &&
+		!isWebSocketConnected;
 	const [foreground, setForeground] = useState(
 		() => AppState.currentState === "active",
 	);

@@ -37,8 +37,9 @@
  * restarts a stopped socket (and only resumes one that is not). It probes
  * Clerk past its cache, never while Convex has a token request out (setting
  * auth then would drop that one too), and only for the session it probed
- * for. It checks again every `RETRY_MS` while the app stays in front with
- * the socket down, and starts over when the socket drops while in front.
+ * for. While the app stays in front it reads the socket from the client
+ * every `RETRY_MS`, as Convex stops it without telling the connection hook
+ * (APP-2181); a socket newly seen down gets the same grace before a probe.
  */
 import { useAuth } from "@clerk/expo";
 import {
@@ -263,9 +264,7 @@ export function WakeOnForeground() {
 	const auth = useAuth();
 	const latest = useRef(auth);
 	latest.current = auth;
-	const { isWebSocketConnected } = useConvexConnectionState();
-	// When the app last came to the foreground, or the socket last went down
-	// while it was there; 0 until it first comes to the foreground.
+	// When the app last came to the foreground; 0 until it first does.
 	const [armedAt, setArmedAt] = useState(0);
 	const [active, setActive] = useState(AppState.currentState === "active");
 	useEffect(() => {
@@ -275,27 +274,30 @@ export function WakeOnForeground() {
 		});
 		return () => listener.remove();
 	}, []);
-	// A socket that drops later in front (a token rejected after the first
-	// checks) is watched again, with the same grace.
-	const wasUp = useRef(isWebSocketConnected);
-	if (wasUp.current !== isWebSocketConnected) {
-		wasUp.current = isWebSocketConnected;
-		if (!isWebSocketConnected && active && armedAt !== 0) {
-			setArmedAt(Date.now());
-		}
-	}
+	// Read the socket from the client, never the connection hook: Convex
+	// stops its socket without telling the hook's subscribers, so the hook
+	// can say up while the socket is stopped (APP-2181).
 	useEffect(() => {
 		if (!active || armedAt === 0) return;
 		let stopped = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		// Since when the socket is seen down; the foreground counts as down,
+		// so the socket gets its grace to come up on its own.
+		let downSince: number | null = armedAt;
 		const check = async () => {
+			if (socketUp()) {
+				downSince = null;
+				timer = setTimeout(check, RETRY_MS);
+				return;
+			}
+			if (downSince === null) {
+				// Down since the last check: the same grace, then probe.
+				downSince = Date.now();
+				timer = setTimeout(check, FOREGROUND_GRACE_MS);
+				return;
+			}
 			const sessionId = latest.current.sessionId;
-			if (
-				latest.current.isSignedIn &&
-				sessionId &&
-				!socketUp() &&
-				inFlight === 0
-			) {
+			if (latest.current.isSignedIn && sessionId && inFlight === 0) {
 				// Clerk answers from the network: so the socket should be up.
 				const tried = await attempt(latest.current.getToken, {
 					skipCache: true,
@@ -308,7 +310,7 @@ export function WakeOnForeground() {
 					wake(sessionId);
 				}
 			}
-			if (!stopped && !socketUp()) timer = setTimeout(check, RETRY_MS);
+			if (!stopped) timer = setTimeout(check, RETRY_MS);
 		};
 		timer = setTimeout(check, FOREGROUND_GRACE_MS);
 		return () => {
