@@ -1,11 +1,19 @@
 import { ROUND_NOTES_MAX } from "@fairway/core/round";
 import { useMutation } from "convex/react";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { usePreventRemove } from "expo-router";
+import {
+	type Ref,
+	useImperativeHandle,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
 import { fmt, useI18n } from "../../../i18n";
 import { spacing } from "../../../theme";
+import { useConfirm } from "../../../ui/confirm-dialog";
 import { FormTextField } from "../../../ui/form";
 import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
@@ -37,6 +45,7 @@ export function RoundNotes({
 	notes,
 	autoFocus,
 	locked = false,
+	guardExit = false,
 	ref,
 }: {
 	roundId: Id<"rounds">;
@@ -45,6 +54,8 @@ export function RoundNotes({
 	autoFocus?: boolean;
 	/** Read-only while the screen saves the notes on its way out. */
 	locked?: boolean;
+	/** Detail can pop directly. Round complete owns its own flush on close. */
+	guardExit?: boolean;
 	ref?: Ref<RoundNotesHandle>;
 }) {
 	const { t } = useI18n();
@@ -57,27 +68,41 @@ export function RoundNotes({
 	const acked = useRef(notesToSave(notes ?? ""));
 	const wanted = useRef(acked.current);
 	const saving = useRef<Promise<boolean> | null>(null);
+	const [focused, setFocused] = useState(false);
+	// Undefined means saving. Keep the acknowledged value in state so
+	// even a save resolved within one render batch refreshes the exit guard.
+	const [saved, setSaved] = useState<string | null | undefined>(acked.current);
 	const [seen, setSeen] = useState(notes);
-	if (notes !== seen) {
+	const incoming = useRef(notes);
+	useLayoutEffect(() => {
+		incoming.current = notes;
+	}, [notes]);
+	// Defer incoming notes until the field is clean. A queued revert can
+	// match the old acknowledgement while another value is still saving.
+	if (
+		!focused &&
+		saved !== undefined &&
+		notes !== seen &&
+		notesToSave(text) === acked.current &&
+		wanted.current === acked.current
+	) {
 		setSeen(notes);
-		// Unedited here: take what was saved elsewhere.
-		if (
-			notesToSave(text) === acked.current &&
-			wanted.current === acked.current
-		) {
-			const next = notesToSave(notes ?? "");
-			acked.current = next;
-			wanted.current = next;
-			setText(notes ?? "");
-		}
+		const next = notesToSave(notes ?? "");
+		acked.current = next;
+		wanted.current = next;
+		setSaved(next);
+		setText(notes ?? "");
 	}
 
 	function save(): Promise<boolean> {
 		wanted.current = notesToSave(text);
 		// A save under way catches up to the latest text when it succeeds.
 		if (saving.current) return saving.current;
+		if (wanted.current === acked.current) return Promise.resolve(true);
+		setSaved(undefined);
 		const run$ = run().finally(() => {
 			saving.current = null;
+			setSaved(acked.current);
 		});
 		saving.current = run$;
 		return run$;
@@ -104,6 +129,8 @@ export function RoundNotes({
 					notes: next,
 				});
 				acked.current = next;
+				// The local commit supersedes any value rendered before its receipt.
+				setSeen(incoming.current);
 			}
 			return true;
 		} catch (e) {
@@ -115,11 +142,16 @@ export function RoundNotes({
 
 	return (
 		<View style={styles.root}>
+			{guardExit ? <NoteExitGuard dirty={notesToSave(text) !== saved} /> : null}
 			<FormTextField
 				label={t.rounds.notes}
 				value={text}
 				onChangeText={setText}
-				onBlur={() => void save()}
+				onFocus={() => setFocused(true)}
+				onBlur={() => {
+					setFocused(false);
+					void save();
+				}}
 				placeholder={t.rounds.notesPlaceholder}
 				multiline
 				autoFocus={autoFocus}
@@ -133,6 +165,27 @@ export function RoundNotes({
 			</AppText>
 		</View>
 	);
+}
+
+function NoteExitGuard({ dirty }: { dirty: boolean }) {
+	const { t } = useI18n();
+	const confirm = useConfirm();
+	const [leaving, setLeaving] = useState(false);
+	usePreventRemove(dirty && !leaving, async ({ repeat }) => {
+		if (
+			await confirm({
+				title: t.rounds.leaveNotesTitle,
+				message: t.rounds.leaveNotesMessage,
+				confirmLabel: t.rounds.leaveNotes,
+				cancelLabel: t.common.cancel,
+				destructive: true,
+			})
+		) {
+			setLeaving(true);
+			repeat();
+		}
+	});
+	return null;
 }
 
 const styles = StyleSheet.create({

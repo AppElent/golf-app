@@ -265,7 +265,12 @@ export function RoundDetailBody({
 				<LiveShareRow roundId={round._id} course={course.name} />
 			)}
 			{waiting ? null : (
-				<RoundNotes key={round._id} roundId={round._id} notes={round.notes} />
+				<RoundNotes
+					guardExit
+					key={round._id}
+					roundId={round._id}
+					notes={round.notes}
+				/>
 			)}
 			{recap.scored > 0 ? (
 				<View
