@@ -192,40 +192,54 @@ describe("RoundCompleteScreen", () => {
 		expect(screen.queryByText(/Beste 9 holes ooit/)).toBeNull();
 	});
 
-	it("recovers a failed offline note on detail after leaving", async () => {
-		const { showDetail } = await open({ notes: "A" });
-		await fireEvent.changeText(screen.getByLabelText("Notities"), "B");
-		let fail!: () => void;
-		mockSetEntered.mockReturnValueOnce(
-			new Promise((_, reject) => {
-				fail = () => reject(new Error("rejected"));
-			}),
-		);
-		mockConfirm.mockResolvedValueOnce(true);
-		jest.useFakeTimers();
-		try {
-			await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
-			await act(async () => {
-				jest.advanceTimersByTime(4000);
-			});
-			expect(mockDismissTo).toHaveBeenCalledTimes(1);
-			await showDetail();
-			await act(async () => fail());
-			expect(screen.getByDisplayValue("A")).toBeTruthy();
-			mockSetEntered.mockRejectedValueOnce(new Error("still offline"));
-			await fireEvent.press(screen.getByText("Dit concept opslaan"));
-			expect(screen.getByText("Dit concept opslaan")).toBeEnabled();
-			await fireEvent.press(screen.getByText("Dit concept opslaan"));
-			expect(screen.queryByText("Dit concept opslaan")).toBeNull();
-			expect(screen.getByDisplayValue("B")).toBeTruthy();
-			expect(mockSetEntered).toHaveBeenCalledTimes(3);
-			expect(mockSetEntered).toHaveBeenLastCalledWith(
-				expect.objectContaining({ notes: "B" }),
+	it.each(["retry", "new edit"])(
+		"recovers a failed offline note until a successful %s",
+		async (action) => {
+			const { showDetail } = await open({ notes: "A" });
+			await fireEvent.changeText(screen.getByLabelText("Notities"), "B");
+			let fail!: () => void;
+			mockSetEntered.mockReturnValueOnce(
+				new Promise((_, reject) => {
+					fail = () => reject(new Error("rejected"));
+				}),
 			);
-		} finally {
-			jest.useRealTimers();
-		}
-	});
+			mockConfirm.mockResolvedValueOnce(true);
+			jest.useFakeTimers();
+			try {
+				await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+				await act(async () => {
+					jest.advanceTimersByTime(4000);
+				});
+				expect(mockDismissTo).toHaveBeenCalledTimes(1);
+				await showDetail();
+				await act(async () => fail());
+				expect(screen.getByDisplayValue("A")).toBeTruthy();
+				if (action === "new edit") {
+					const field = screen.getByDisplayValue("A");
+					await fireEvent.changeText(field, "C");
+					await fireEvent(field, "blur");
+					expect(mockSetEntered).toHaveBeenLastCalledWith(
+						expect.objectContaining({ notes: "C" }),
+					);
+					expect(screen.queryByText("Dit concept opslaan")).toBeNull();
+					expect(screen.getByDisplayValue("C")).toBeTruthy();
+					return;
+				}
+				mockSetEntered.mockRejectedValueOnce(new Error("still offline"));
+				await fireEvent.press(screen.getByText("Dit concept opslaan"));
+				expect(screen.getByText("Dit concept opslaan")).toBeEnabled();
+				await fireEvent.press(screen.getByText("Dit concept opslaan"));
+				expect(screen.queryByText("Dit concept opslaan")).toBeNull();
+				expect(screen.getByDisplayValue("B")).toBeTruthy();
+				expect(mockSetEntered).toHaveBeenCalledTimes(3);
+				expect(mockSetEntered).toHaveBeenLastCalledWith(
+					expect.objectContaining({ notes: "B" }),
+				);
+			} finally {
+				jest.useRealTimers();
+			}
+		},
+	);
 
 	it("keeps the draft if a delayed write fails while choosing to leave", async () => {
 		await open({ notes: "A" });

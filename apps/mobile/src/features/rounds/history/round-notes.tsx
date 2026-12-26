@@ -65,13 +65,18 @@ export function RoundNotes({
 	const { t } = useI18n();
 	const toast = useToast();
 	const recovery = useContext(NoteRecovery);
-	const draft = guardExit ? recovery?.drafts[roundId] : undefined;
+	const candidate = guardExit ? recovery?.drafts[roundId] : undefined;
 	const amend = useMutation(api.rounds.amend);
 	const [text, setText] = useState(notes ?? "");
 	// What the server acknowledged, and what the golfer last left the field
 	// with. One save runs at a time and the loop catches up to the latest
 	// text, so a quick revert or a failed save never hides a later edit.
 	const acked = useRef(notesToSave(notes ?? ""));
+	const draft =
+		candidate?.base === acked.current &&
+		candidate.base === notesToSave(notes ?? "")
+			? candidate.text
+			: undefined;
 	const wanted = useRef(acked.current);
 	const saving = useRef<Promise<boolean> | null>(null);
 	const [focused, setFocused] = useState(false);
@@ -120,7 +125,7 @@ export function RoundNotes({
 		flush: save,
 		recoverOnFailure(pending) {
 			void pending.then((ok) => {
-				if (!ok) recovery?.update(roundId, text);
+				if (!ok) recovery?.update(roundId, { text, base: acked.current });
 			});
 		},
 	}));
@@ -135,6 +140,7 @@ export function RoundNotes({
 					notes: next,
 				});
 				acked.current = next;
+				recovery?.update(roundId, undefined);
 				// The local commit supersedes any value rendered before its receipt.
 				setSeen(incoming.current);
 			}
