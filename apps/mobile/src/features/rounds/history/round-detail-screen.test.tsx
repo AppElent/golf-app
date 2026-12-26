@@ -311,12 +311,14 @@ describe("RoundDetailScreen", () => {
 			screen.queryByText("Tik op een hole om de scores te wijzigen."),
 		).toBeNull();
 
+		expect(screen.getByText("Ronde verwijderen")).toBeTruthy();
 		await fireEvent.press(
 			screen.getByRole("button", { name: "Scores wijzigen" }),
 		);
 		expect(
 			screen.getByText("Tik op een hole om de scores te wijzigen."),
 		).toBeTruthy();
+		expect(screen.queryByText("Ronde verwijderen")).toBeNull();
 		await fireEvent.press(
 			screen.getByRole("button", {
 				name: "Hole 7 bewerken, Eric, 5 slagen, totaal 7 boven",
@@ -328,6 +330,7 @@ describe("RoundDetailScreen", () => {
 		});
 
 		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+		expect(screen.getByText("Ronde verwijderen")).toBeTruthy();
 		expect(screen.getByLabelText(/^Eric, Uit 45: /)).toBeTruthy();
 	});
 

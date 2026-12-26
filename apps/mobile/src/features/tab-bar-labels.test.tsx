@@ -8,6 +8,10 @@ import TabsLayout from "../../app/(app)/(tabs)/_layout";
 import { type Locale, LocaleProvider, useI18n } from "../i18n";
 import { AppearanceProvider } from "../theme";
 
+let mockSegments = ["(app)", "(tabs)", "rounds"];
+jest.mock("expo-router", () => ({ useSegments: () => mockSegments }));
+let mockHidden = false;
+
 interface TriggerProps {
 	name: string;
 	accessibilityLabel?: string;
@@ -31,7 +35,16 @@ jest.mock("expo-router/native-tabs", () => {
 		mockTabs.set(name, { visible, spoken: accessibilityLabel });
 		return null;
 	};
-	const NativeTabs = ({ children }: { children: ReactNode }) => children;
+	const NativeTabs = ({
+		children,
+		hidden,
+	}: {
+		children: ReactNode;
+		hidden: boolean;
+	}) => {
+		mockHidden = hidden;
+		return children;
+	};
 	return {
 		NativeTabs: Object.assign(NativeTabs, {
 			Trigger: Object.assign(Trigger, { Label, Icon: () => null }),
@@ -78,4 +91,22 @@ it("gives each tab its visible label as accessibility label, in the chosen langu
 		await act(async () => setLocale(locale));
 		expect(Object.fromEntries(mockTabs)).toEqual(tabs);
 	}
+});
+
+it("keeps the floating iOS tab off a round card and restores it on return", async () => {
+	const layout = () => (
+		<AppearanceProvider>
+			<LocaleProvider>
+				<TabsLayout />
+			</LocaleProvider>
+		</AppearanceProvider>
+	);
+	const view = await render(layout());
+	expect(mockHidden).toBe(false);
+	mockSegments = ["(app)", "(tabs)", "rounds", "[roundId]"];
+	await view.rerender(layout());
+	expect(mockHidden).toBe(true);
+	mockSegments = ["(app)", "(tabs)", "rounds"];
+	await view.rerender(layout());
+	expect(mockHidden).toBe(false);
 });

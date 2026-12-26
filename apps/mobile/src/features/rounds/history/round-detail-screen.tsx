@@ -218,10 +218,22 @@ export function RoundDetailBody({
 			{notCounting ? (
 				<AppText variant="footnote">{t.rounds.notCounting}</AppText>
 			) : null}
-			<InsetSection
-				header={t.scorecard.title}
-				footer={editHole ? t.rounds.editHint : undefined}
-			>
+			{settled ? (
+				<GhostButton
+					label={editing ? t.common.done : t.rounds.editScores}
+					onPress={() => setEditing((on) => !on)}
+				/>
+			) : null}
+			<InsetSection header={t.scorecard.title}>
+				{editHole ? (
+					<AppText
+						variant="control"
+						accessibilityLiveRegion="polite"
+						style={styles.editHint}
+					>
+						{t.rounds.editHint}
+					</AppText>
+				) : null}
 				<RoundRecapCard
 					recap={recap}
 					holes={holes}
@@ -246,12 +258,6 @@ export function RoundDetailBody({
 					footer={settled ? <RoundLeakLine roundId={round._id} /> : null}
 				/>
 			</InsetSection>
-			{settled ? (
-				<GhostButton
-					label={editing ? t.common.done : t.rounds.editScores}
-					onPress={() => setEditing((on) => !on)}
-				/>
-			) : null}
 			{settled && round.qualifying ? (
 				<QualifyingSection
 					detail={detail}
@@ -288,7 +294,7 @@ export function RoundDetailBody({
 					{remove.error}
 				</AppText>
 			) : null}
-			{settled ? (
+			{settled && !editing ? (
 				<GhostButton
 					label={t.rounds.delete}
 					onPress={() => void remove.deleteRound(round._id)}
@@ -310,6 +316,7 @@ const createStyles = (colors: Tokens) =>
 			gap: spacing.lg,
 		},
 		heading: { gap: spacing.xs },
+		editHint: { color: colors.accentInk, marginBottom: spacing.md },
 		error: { color: colors.danger },
 		// Rendered off-screen rather than hidden: view-shot needs it laid out.
 		offscreen: { position: "absolute", left: -10_000, top: 0 },
