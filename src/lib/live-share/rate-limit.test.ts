@@ -82,6 +82,16 @@ describe("liveShareLimit", () => {
 		).toBeNull();
 	});
 
+	it("prefers an explicit language choice on a busy board", async () => {
+		const response = await liveShareLimit(
+			load("/live/K7M4QP", undefined, {
+				headers: { Cookie: "lang=nl", "Accept-Language": "en" },
+			}),
+			{ LIVE_BOARD_IP_LIMITER: limiter(0) },
+		);
+		expect(await response?.text()).toContain("Te veel verzoeken");
+	});
+
 	it("counts board loads across codes per address, apart from rounds and scoring", async () => {
 		const env = {
 			LIVE_BOARD_IP_LIMITER: limiter(1),

@@ -4862,12 +4862,12 @@ describe("competitions (APP-1731)", () => {
 	});
 
 	it("refuses sign-up when closed, full or finished; scores when finished", async () => {
-		const { anon, alice, code, competitionId, flight } =
+		const { anon, alice, course, code, competitionId, flight } =
 			await withCompetition();
-		const register = () =>
+		const register = (target = code) =>
 			refusal(
 				anon.mutation(api.competitions.register, {
-					code,
+					code: target,
 					startHoleIndex: 0,
 					players: [{ name: "Iris", tee: 0 }],
 				}),
@@ -4886,6 +4886,11 @@ describe("competitions (APP-1731)", () => {
 			for (let i = 1; i < 36; i++) {
 				if (i % 12 === 0) {
 					expect(await register()).toBe("busy");
+					const other = await alice.mutation(
+						api.competitions.create,
+						competitionArgs(course, { name: "Other" }),
+					);
+					expect(await register(other.code)).toBe("ok");
 					expect(
 						(await anon.query(api.competitions.live, { code }))?.flights,
 					).toHaveLength(i);

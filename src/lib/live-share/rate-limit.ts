@@ -12,6 +12,8 @@
  * wrangler.jsonc). Without it (local dev, tests) nothing is limited.
  */
 
+import { requestLocale } from "../request-locale";
+
 /** A Workers Rate Limiting binding. */
 export interface RateLimiter {
 	limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -66,11 +68,9 @@ const TOO_MANY = {
 };
 
 function tooMany(request: Request): Response {
-	const nl = /^nl\b/i.test(
-		(request.headers.get("Accept-Language") ?? "").trim(),
-	);
-	const text = nl ? TOO_MANY.nl : TOO_MANY.en;
-	const html = `<!doctype html><html lang="${nl ? "nl" : "en"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${text.title} · Fairway</title><body style="font-family:system-ui,sans-serif;max-width:430px;margin:4rem auto;padding:0 1.25rem;text-align:center"><h1>${text.title}</h1><p>${text.body}</p></body></html>`;
+	const locale = requestLocale(request);
+	const text = TOO_MANY[locale];
+	const html = `<!doctype html><html lang="${locale}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${text.title} · Fairway</title><body style="font-family:system-ui,sans-serif;max-width:430px;margin:4rem auto;padding:0 1.25rem;text-align:center"><h1>${text.title}</h1><p>${text.body}</p></body></html>`;
 	return new Response(html, {
 		status: 429,
 		headers: {

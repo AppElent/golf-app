@@ -80,9 +80,11 @@ signing in with Clerk.
   purges the competitions and their flights; the export carries them without
   flight keys.
   Competition boards (APP-2140) have a separate Worker budget of 180 page
-  loads per minute per address (IPv6 /64), including typed codes. The larger
+  loads per minute per address (IPv6 /64) at each Cloudflare location,
+  including typed codes. The larger
   budget accommodates shared Wi-Fi. Scorer cards stay reachable. This
-  limits page loads only. Direct Convex reads and reactive updates do not
+  limits page loads only. A scorer returning to the board through client-side
+  navigation spends no page budget. Direct Convex reads and reactive updates do not
   pass through the Worker. A Convex query cannot write counters. Inside the
   registration mutation, 12 current flights created in the last ten seconds
   pause further registrations for that competition. Removing a flight frees
