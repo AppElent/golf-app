@@ -1053,7 +1053,10 @@ export const personalBestPage = query({
 			return { page: [], continueCursor: "", isDone: true };
 		const result = await ctx.db
 			.query("rounds")
-			.withIndex("by_user", (q) => q.eq("userId", round.userId))
+			.withIndex("by_user_started", (q) =>
+				q.eq("userId", round.userId).lte("startedAt", round.startedAt),
+			)
+			.order("desc")
 			.paginate({
 				...paginationOpts,
 				numItems: Math.min(50, paginationOpts.numItems),

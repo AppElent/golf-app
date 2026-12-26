@@ -172,6 +172,26 @@ describe("RoundCompleteScreen", () => {
 		expect(screen.queryByText(/Beste 9 holes ooit/)).toBeNull();
 	});
 
+	it("shows the handicap change before older personal-best pages arrive", async () => {
+		const page = mockPage();
+		mockPage.mockReturnValue({
+			...page,
+			status: "CanLoadMore",
+			loadMore: jest.fn(),
+			results: [
+				...page.results,
+				...Array.from({ length: 17 }, (_, i) => ({
+					...page.results[1],
+					_id: String(i + 5),
+					differential: null,
+				})),
+			],
+		});
+		await open({});
+		expect(screen.getByText("14,0 → 11,1")).toBeTruthy();
+		expect(screen.queryByText(/Beste 9 holes ooit/)).toBeNull();
+	});
+
 	it("recovers a failed offline note on detail after leaving", async () => {
 		const { showDetail } = await open({ notes: "A" });
 		await fireEvent.changeText(screen.getByLabelText("Notities"), "B");
@@ -192,9 +212,13 @@ describe("RoundCompleteScreen", () => {
 			await showDetail();
 			await act(async () => fail());
 			expect(screen.getByDisplayValue("A")).toBeTruthy();
+			mockSetEntered.mockRejectedValueOnce(new Error("still offline"));
 			await fireEvent.press(screen.getByText("Dit concept opslaan"));
+			expect(screen.getByText("Dit concept opslaan")).toBeEnabled();
+			await fireEvent.press(screen.getByText("Dit concept opslaan"));
+			expect(screen.queryByText("Dit concept opslaan")).toBeNull();
 			expect(screen.getByDisplayValue("B")).toBeTruthy();
-			expect(mockSetEntered).toHaveBeenCalledTimes(2);
+			expect(mockSetEntered).toHaveBeenCalledTimes(3);
 			expect(mockSetEntered).toHaveBeenLastCalledWith(
 				expect.objectContaining({ notes: "B" }),
 			);

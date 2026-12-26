@@ -155,11 +155,15 @@ export function RoundNotes({
 					<AppText selectable>{draft || t.rounds.clearedNote}</AppText>
 					<TextAction
 						label={t.rounds.retryNote}
-						disabled={notesToSave(text) !== saved}
+						disabled={
+							saved === undefined ||
+							(text !== draft && notesToSave(text) !== saved)
+						}
 						onPress={() => {
 							setText(draft);
-							void save(draft);
-							recovery?.update(roundId, undefined);
+							void save(draft).then((ok) => {
+								if (ok) recovery?.update(roundId, undefined);
+							});
 						}}
 					/>
 					<TextAction

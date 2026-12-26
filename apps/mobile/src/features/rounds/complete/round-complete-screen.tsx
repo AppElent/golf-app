@@ -1,4 +1,5 @@
 import { holeLabel } from "@fairway/core/format";
+import { WHS_WINDOW } from "@fairway/core/handicap";
 import { OWNER_INDEX } from "@fairway/core/round";
 import { indexChange, personalBests } from "@fairway/core/round-complete";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -81,13 +82,15 @@ function useRoundHistory(roundId: Id<"rounds">) {
 		if (status === "CanLoadMore") loadMore(50);
 	}, [status, loadMore]);
 	const current = results.find((r) => r._id === roundId);
-	if (status !== "Exhausted" || !current) return { bests: [], change: null };
-	const earlier = results
-		.filter((r) => r._id !== roundId)
-		.sort((a, b) => b.startedAt - a.startedAt);
+	if (!current) return { bests: [], change: null };
+	const earlier = results.filter((r) => r._id !== roundId);
+	const complete = status === "Exhausted";
 	return {
-		bests: personalBests(current, earlier),
-		change: indexChange([current, ...earlier], roundId),
+		bests: complete ? personalBests(current, earlier) : [],
+		change:
+			complete || earlier.length >= WHS_WINDOW
+				? indexChange([current, ...earlier.slice(0, WHS_WINDOW)], roundId)
+				: null,
 	};
 }
 

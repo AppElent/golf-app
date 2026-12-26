@@ -190,6 +190,7 @@ export default defineSchema({
 		),
 	})
 		.index("by_user", ["userId"])
+		.index("by_user_started", ["userId", "startedAt"])
 		.index("by_tee", ["teeId"]),
 
 	// One per round a connected app (MCP) logged: its idempotency key

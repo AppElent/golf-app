@@ -4589,6 +4589,7 @@ describe("round complete (APP-1250)", () => {
 					paginationOpts: { cursor, numItems: 50 },
 				});
 			expect(batch.page.length).toBeLessThanOrEqual(50);
+			if (i === 0) expect(batch.page[0]._id).toBe(roundId);
 			for (const entry of batch.page) {
 				if (entry._id === roundId) current = entry;
 				else earlier.push(entry);
@@ -4597,6 +4598,7 @@ describe("round complete (APP-1250)", () => {
 			cursor = batch.continueCursor;
 		}
 		expect(earlier).toHaveLength(201);
+		expect(earlier[0].holes[0].strokes).toBeGreaterThan(0);
 		if (!current) throw new Error("Missing target round");
 		expect(personalBests(current, earlier)[0]).toMatchObject({
 			kind: "bestEver",
