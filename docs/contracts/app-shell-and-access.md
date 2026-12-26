@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing sign-in, the web app shell, or who may read or write a user's data in Convex.
-version: 1.7.0
+version: 1.8.0
 status: current
 ---
 
@@ -57,9 +57,9 @@ signing in with Clerk.
   login.
 - **Public pages:** the paths in `PUBLIC_PATHS` (`src/components/public-paths.ts`),
   `/` ("Open the Fairway app"), and every page under `PUBLIC_SECTIONS`, `/live`
-  (live scoring, APP-1731), render without `AuthGate` and without the tab bar,
+  (live scoring, APP-1731) and `/r` (a round's live link, APP-1249), render without `AuthGate` and without the tab bar,
   so anyone can open them. `/` reads no user data; `/live` reads only the
-  competition shared below.
+  competition shared below, and `/r/<token>` only the round shared below.
 - **Shared competitions (APP-1731):** a competition belongs to its organiser
   (`competitions.ownerId`); its flights are its children
   (`competitionFlights`). Anyone with the 6-character code reads the
@@ -79,6 +79,28 @@ signing in with Clerk.
   opens the manage screen only for the organiser (APP-124). Account deletion
   purges the competitions and their flights; the export carries them without
   flight keys.
+- **A round's live link (APP-1249):** the round's owner starts, changes and
+  stops it in the app (`liveShares.start`, `setShowNames`, `stop`, through
+  `getUserId`, so connected apps cannot; `forRound` answers them `null`).
+  `roundShares` holds the token (128 random bits, 32 hex characters), the
+  round, the owner, `showNames` and `revokedAt`; one live row per round,
+  and sharing again after stopping makes a new token. Anyone with the token
+  reads the round, signed out, through `liveShares.view`: course, tee, holes,
+  initials (names when the owner turns them on), playing handicaps (only for
+  formats that score with them) and
+  strokes or pick-ups per hole; never the owner's id, a handicap index,
+  putts, fairways, greens, notes, shots or a location. A stopped link, a
+  deleted round, a practice round and a token that names nothing all answer
+  `null`, which the page shows as "this round is no longer shared". The token
+  sits in the path (`/r/<token>`), so the page sends no referrer and asks not
+  to be indexed. Page loads are rate-limited at the Worker edge, per visitor
+  address (30 a minute; an IPv6 address counts per /64), with a 429 page
+  (`src/lib/live-share/rate-limit.ts`, Workers Rate Limiting bindings in
+  `wrangler.jsonc`): a Convex query can neither see the address nor write a
+  counter, so the token's 128 bits are what keep a round private, and Convex
+  serves every viewer of one token from one cached result. Deleting the
+  round, or the account (purge and Clerk webhook), deletes its links; the
+  export says whether and how a round was shared, without the token.
 - **Privacy and support:** the shared policy and support page live on
   appelent.nl (APP-630). `/privacy` and `/support` answer a 301 there from the
   Worker (`src/server.ts`, `src/lib/legal-redirect.ts`), in the visitor's
@@ -133,8 +155,8 @@ signing in with Clerk.
 
 ## Out of scope
 
-- Shared or group data, except a competition's public half above: every row
-  belongs to one user.
+- Shared or group data, except a competition's public half and a round's
+  live link above: every row belongs to one user.
 
 ## Acceptance
 

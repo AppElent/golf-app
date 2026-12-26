@@ -479,14 +479,21 @@ export const activeSimulation = query({
 });
 
 export async function deleteRoundData(ctx: MutationCtx, roundId: Id<"rounds">) {
-	const [scores, shots] = await Promise.all([
+	const [scores, shots, shares] = await Promise.all([
 		roundScores(ctx, roundId),
 		ctx.db
 			.query("shots")
 			.withIndex("by_round", (q) => q.eq("roundId", roundId))
 			.collect(),
+		// Its live links (APP-1249): the page then answers "no longer shared".
+		ctx.db
+			.query("roundShares")
+			.withIndex("by_round", (q) => q.eq("roundId", roundId))
+			.collect(),
 	]);
-	await Promise.all([...scores, ...shots].map((d) => ctx.db.delete(d._id)));
+	await Promise.all(
+		[...scores, ...shots, ...shares].map((d) => ctx.db.delete(d._id)),
+	);
 	await ctx.db.delete(roundId);
 }
 

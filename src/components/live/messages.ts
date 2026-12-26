@@ -94,6 +94,41 @@ const en = {
 		`Hole ${n} was not saved. Your input is still here.`,
 	retry: "Try again",
 	leaveWarning: "Some holes have not been sent yet.",
+	round: {
+		title: "Live round",
+		stoppedTitle: "This round is no longer shared",
+		stoppedBody:
+			"The player stopped sharing it, or deleted the round. Ask them for a new link.",
+		unnamed: (n: number) => `Player ${n}`,
+		formats: {
+			stroke: "Strokeplay",
+			stableford: "Stableford",
+			match: "Match play",
+			skins: "Skins",
+			sixes: "Sixes",
+			scramble: "Scramble",
+		},
+		nowOn: "Now on",
+		hole: (n: string) => `Hole ${n}`,
+		par: (par: number) => `Par ${par}`,
+		si: (si: number) => `SI ${si}`,
+		standings: "Standings",
+		scorecard: "Scorecard",
+		total: "Total",
+		out: "Out",
+		in: "In",
+		picked: "Picked up",
+		noScoresYet: "No scores yet. They appear here as soon as they are saved.",
+		allSquare: "All square",
+		up: (leader: string, up: number) => `${leader} ${up} up`,
+		won: (winner: string, up: number, left: number) =>
+			`${winner} wins ${left > 0 ? `${up}&${left}` : `${up} up`}`,
+		halved: "Match halved",
+		toPlay: (n: number) => (n === 1 ? "1 to play" : `${n} to play`),
+		carried: (n: number) => (n === 1 ? "1 skin carried" : `${n} skins carried`),
+		skins: (n: number) => (n === 1 ? "1 skin" : `${n} skins`),
+		readOnly: "Read-only · updates live",
+	},
 	errors: {
 		notFound: "This competition does not exist.",
 		signupClosed: "Sign-up is closed.",
@@ -191,6 +226,43 @@ const nl: LiveText = {
 	saveFailed: (n) => `Hole ${n} is niet opgeslagen. Je invoer staat er nog.`,
 	retry: "Opnieuw proberen",
 	leaveWarning: "Er zijn nog holes niet verzonden.",
+	round: {
+		title: "Live ronde",
+		stoppedTitle: "Deze ronde wordt niet meer gedeeld",
+		stoppedBody:
+			"De speler is gestopt met delen of heeft de ronde verwijderd. Vraag om een nieuwe link.",
+		unnamed: (n: number) => `Speler ${n}`,
+		formats: {
+			stroke: "Strokeplay",
+			stableford: "Stableford",
+			match: "Matchplay",
+			skins: "Skins",
+			sixes: "Sixes",
+			scramble: "Scramble",
+		},
+		nowOn: "Nu op",
+		hole: (n: string) => `Hole ${n}`,
+		par: (par: number) => `Par ${par}`,
+		si: (si: number) => `SI ${si}`,
+		standings: "Stand",
+		scorecard: "Scorekaart",
+		total: "Totaal",
+		out: "Uit",
+		in: "In",
+		picked: "Opgeraapt",
+		noScoresYet:
+			"Nog geen scores. Ze verschijnen hier zodra ze zijn opgeslagen.",
+		allSquare: "All square",
+		up: (leader: string, up: number) => `${leader} ${up} up`,
+		won: (winner: string, up: number, left: number) =>
+			`${winner} wint ${left > 0 ? `${up}&${left}` : `${up} up`}`,
+		halved: "Match gelijk geëindigd",
+		toPlay: (n: number) => `nog ${n} te spelen`,
+		carried: (n: number) =>
+			n === 1 ? "1 skin doorgeschoven" : `${n} skins doorgeschoven`,
+		skins: (n: number) => (n === 1 ? "1 skin" : `${n} skins`),
+		readOnly: "Alleen lezen · live bijgewerkt",
+	},
 	errors: {
 		notFound: "Deze wedstrijd bestaat niet.",
 		signupClosed: "Aanmelden is gesloten.",
@@ -253,6 +325,15 @@ export function errorText(t: LiveText, error: unknown): string {
 export function formatIndex(value: number, locale: LiveLocale): string {
 	const text = value < 0 ? `+${Math.abs(value).toFixed(1)}` : value.toFixed(1);
 	return locale === "nl" ? text.replace(".", ",") : text;
+}
+
+/** "za 19 dec" / "Sat 19 Dec" from a moment, in the visitor's timezone. */
+export function formatMoment(ms: number, locale: LiveLocale): string {
+	return new Intl.DateTimeFormat(locale === "nl" ? "nl-NL" : "en-GB", {
+		weekday: "short",
+		day: "numeric",
+		month: "short",
+	}).format(new Date(ms));
 }
 
 /** "za 19 dec" / "Sat 19 Dec" from YYYY-MM-DD, without a timezone shift. */

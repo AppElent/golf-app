@@ -2740,6 +2740,7 @@ async function fillEveryTable(who: Who, course: Course, name: string) {
 		holeIndex: 0,
 		position: { lat: 51.6, lng: 4.87 },
 	});
+	await who.mutation(api.liveShares.start, { roundId });
 	const copyId = await who.mutation(api.courses.fork, {
 		courseId: catalogId,
 		name: `${name}'s copy`,
@@ -5464,5 +5465,278 @@ describe("writes replayed from the phone's outbox (APP-1244)", () => {
 				club: "7i",
 			}),
 		).resolves.toBeNull();
+	});
+});
+
+describe("live links (APP-1249)", () => {
+	async function shared(format: "stroke" | "stableford" = "stroke") {
+		const ctx = await setup();
+		const roundId = await ctx.alice.mutation(api.rounds.start, {
+			courseId: ctx.course.course._id,
+			teeId: ctx.course.tees[0]._id,
+			holeRefs: ctx.course.holes
+				.slice(0, 9)
+				.flatMap((h) => (h.ref ? [h.ref] : [])),
+			format,
+			players: [
+				{ name: "Alice Smit", handicapIndex: 18 },
+				{ name: "Bram de Vries", handicapIndex: 30 },
+			],
+		});
+		await saveScore(ctx.alice, {
+			roundId,
+			holeIndex: 0,
+			playerIndex: 0,
+			strokes: 5,
+			putts: 2,
+			fir: false,
+		});
+		const { token } = await ctx.alice.mutation(api.liveShares.start, {
+			roundId,
+		});
+		return { ...ctx, roundId, token };
+	}
+
+	it("makes a 128-bit token and keeps it until stopped", async () => {
+		const { alice, roundId, token } = await shared();
+		expect(token).toMatch(/^[0-9a-f]{32}$/);
+		expect(await alice.mutation(api.liveShares.start, { roundId })).toEqual({
+			token,
+			showNames: false,
+		});
+		expect(await alice.query(api.liveShares.forRound, { roundId })).toEqual({
+			token,
+			showNames: false,
+		});
+	});
+
+	it("shows a valid token's round signed out, with initials and no private data", async () => {
+		const { t, token } = await shared();
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round).not.toBeNull();
+		expect(round?.players.map((p) => p.label)).toEqual(["AS", "BV"]);
+		expect(round?.holes).toHaveLength(9);
+		expect(round?.scores).toEqual([
+			{ holeIndex: 0, playerIndex: 0, strokes: 5, nr: undefined },
+		]);
+		const text = JSON.stringify(round);
+		for (const secret of [
+			"user_alice",
+			"Alice",
+			"Bram",
+			"handicapIndex",
+			"putts",
+			"fir",
+			"lat",
+			"notes",
+			token,
+		]) {
+			expect(text, secret).not.toContain(secret);
+		}
+	});
+
+	it("shows playing handicaps only where the format scores with them", async () => {
+		const stroke = await shared();
+		const gross = await stroke.t.query(api.liveShares.view, {
+			token: stroke.token,
+		});
+		expect(gross?.players.map((p) => p.playingHandicap)).toEqual([0, 0]);
+		const stableford = await shared("stableford");
+		const points = await stableford.t.query(api.liveShares.view, {
+			token: stableford.token,
+		});
+		expect(points?.players.every((p) => (p.playingHandicap ?? 0) > 0)).toBe(
+			true,
+		);
+	});
+
+	it("updates the page with the next save", async () => {
+		const { t, alice, roundId, token } = await shared();
+		await saveScore(alice, {
+			roundId,
+			holeIndex: 0,
+			playerIndex: 1,
+			strokes: 7,
+		});
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.scores.map((s) => s.strokes).sort()).toEqual([5, 7]);
+	});
+
+	it("shows names only when the owner turns them on", async () => {
+		const { t, alice, roundId, token } = await shared();
+		await alice.mutation(api.liveShares.setShowNames, {
+			roundId,
+			token,
+			showNames: true,
+		});
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.players.map((p) => p.label)).toEqual([
+			"Alice Smit",
+			"Bram de Vries",
+		]);
+	});
+
+	it("answers null for a guessed or malformed token", async () => {
+		const { t } = await shared();
+		for (const token of [
+			"0".repeat(32),
+			"f".repeat(32),
+			"",
+			"x".repeat(5000),
+		]) {
+			expect(await t.query(api.liveShares.view, { token })).toBeNull();
+		}
+	});
+
+	it("answers null once stopped, and a new share makes a new token", async () => {
+		const { t, alice, roundId, token } = await shared();
+		await alice.mutation(api.liveShares.stop, { roundId, token });
+		expect(await t.query(api.liveShares.view, { token })).toBeNull();
+		expect(await alice.query(api.liveShares.forRound, { roundId })).toBeNull();
+		const again = await alice.mutation(api.liveShares.start, { roundId });
+		expect(again.token).not.toBe(token);
+		expect(await t.query(api.liveShares.view, { token })).toBeNull();
+		expect(
+			await t.query(api.liveShares.view, { token: again.token }),
+		).not.toBeNull();
+	});
+
+	it("lets a stale screen neither stop nor change a newer link", async () => {
+		const { t, alice, roundId, token: old } = await shared();
+		await alice.mutation(api.liveShares.stop, { roundId, token: old });
+		const { token } = await alice.mutation(api.liveShares.start, { roundId });
+		expect(
+			await alice.mutation(api.liveShares.stop, { roundId, token: old }),
+		).toEqual({ stopped: false });
+		await expect(
+			alice.mutation(api.liveShares.setShowNames, {
+				roundId,
+				token: old,
+				showNames: true,
+			}),
+		).rejects.toThrow("This link is no longer shared.");
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.players.map((p) => p.label)).toEqual(["AS", "BV"]);
+	});
+
+	it("infers the playing order of an older round without a start hole", async () => {
+		const { t, alice, roundId, token } = await shared();
+		await t.run(async (ctx) => {
+			await ctx.db.patch(roundId, { startHoleIndex: undefined });
+			for (const row of await ctx.db
+				.query("holeScores")
+				.filter((q) => q.eq(q.field("roundId"), roundId))
+				.collect()) {
+				await ctx.db.delete(row._id);
+			}
+		});
+		// A shotgun start on hole 5: 5 to 9, then round to 1.
+		for (const holeIndex of [4, 5, 6, 7, 8, 0]) {
+			await saveScore(alice, {
+				roundId,
+				holeIndex,
+				playerIndex: 0,
+				strokes: 4,
+			});
+		}
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.playingOrder).toEqual([4, 5, 6, 7, 8, 0, 1, 2, 3]);
+	});
+
+	it("never shows strokes kept under a pick-up", async () => {
+		const { t, roundId, token } = await shared();
+		await t.run(async (ctx) => {
+			const row = await ctx.db
+				.query("holeScores")
+				.filter((q) => q.eq(q.field("roundId"), roundId))
+				.first();
+			if (row) await ctx.db.patch(row._id, { strokes: 7, nr: true });
+		});
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.scores).toEqual([{ holeIndex: 0, playerIndex: 0, nr: true }]);
+	});
+
+	it("answers null for a deleted round, and deletes its links", async () => {
+		const { t, alice, roundId, token } = await shared();
+		await alice.mutation(api.rounds.abandon, { roundId });
+		expect(await t.query(api.liveShares.view, { token })).toBeNull();
+		const left = await t.run((ctx) => ctx.db.query("roundShares").collect());
+		expect(left).toEqual([]);
+	});
+
+	it("keeps showing a finished round", async () => {
+		const { t, alice, roundId, token } = await shared();
+		await alice.mutation(api.rounds.finish, { roundId });
+		const round = await t.query(api.liveShares.view, { token });
+		expect(round?.finished).toBe(true);
+	});
+
+	it("lets only the owner start, change or stop a link", async () => {
+		const { t, bob, roundId } = await shared();
+		await expect(
+			bob.mutation(api.liveShares.start, { roundId }),
+		).rejects.toThrow("Round not found.");
+		await expect(
+			bob.mutation(api.liveShares.setShowNames, {
+				roundId,
+				token: "0".repeat(32),
+				showNames: true,
+			}),
+		).rejects.toThrow("Round not found.");
+		await expect(
+			bob.mutation(api.liveShares.stop, { roundId, token: "0".repeat(32) }),
+		).rejects.toThrow("Round not found.");
+		await expect(t.mutation(api.liveShares.start, { roundId })).rejects.toThrow(
+			"Not signed in.",
+		);
+		expect(await bob.query(api.liveShares.forRound, { roundId })).toBeNull();
+		expect(await t.query(api.liveShares.forRound, { roundId })).toBeNull();
+	});
+
+	it("never gives a connected app the token or a write", async () => {
+		const { t, roundId } = await shared();
+		const app = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "openid fairway:read fairway:write",
+		});
+		expect(await app.query(api.liveShares.forRound, { roundId })).toBeNull();
+		await expect(
+			app.mutation(api.liveShares.start, { roundId }),
+		).rejects.toThrow(ConvexError);
+		await expect(
+			app.mutation(api.liveShares.stop, { roundId, token: "0".repeat(32) }),
+		).rejects.toThrow(ConvexError);
+	});
+
+	it("refuses to share a practice round", async () => {
+		const { alice, course } = await setup();
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId: course.course._id,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : [])),
+			format: "stroke",
+			players: [{ name: "Alice" }],
+			simulated: true,
+		});
+		await expect(
+			alice.mutation(api.liveShares.start, { roundId }),
+		).rejects.toThrow("A practice round cannot be shared.");
+	});
+
+	it("exports a link without its token, and purges it with the account", async () => {
+		const { t, alice, token } = await shared();
+		const data = await collectExport((step) =>
+			alice.query(api.account.exportPage, { step }),
+		);
+		expect(data.tables.roundShares).toHaveLength(1);
+		expect(JSON.stringify(data)).not.toContain(token);
+		await t.run(async (ctx) => {
+			while (!(await purgeUserData(ctx, ALICE.subject)).done) {}
+		});
+		expect(await t.query(api.liveShares.view, { token })).toBeNull();
+		expect(await t.run((ctx) => ctx.db.query("roundShares").collect())).toEqual(
+			[],
+		);
 	});
 });

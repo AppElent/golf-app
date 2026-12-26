@@ -27,3 +27,4 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Rounds | [Finish early, discard, open round](rounds/finish-early_final.md) | APP-2061 | Owner, 23 Dec 2026 | Local HTML: [`finish-early_final.html`](rounds/finish-early_final.html) |
 | Rounds | [Scorecard stat rows and landscape](rounds/scorecard-stats_final.md) | APP-1319 | Owner, 25 Dec 2026 | Local HTML: [`scorecard-stats_final.html`](rounds/scorecard-stats_final.html) |
 | Rounds | [Round complete and the qualifying card](rounds/round-complete_final.md) | APP-1250 | Owner, 23 Dec 2026 | Simulator screenshots on the PR |
+| Rounds | [A round's live link](live-share/live-link_final.md) | APP-1249 | Owner, 25 Dec 2026 | Screenshots in [`live-share/`](live-share/) |

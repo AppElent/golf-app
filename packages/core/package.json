@@ -16,6 +16,7 @@
 		"./data-export": "./src/data-export.ts",
 		"./features": "./src/features.ts",
 		"./leak": "./src/leak.ts",
+		"./live-share": "./src/live-share.ts",
 		"./legal": "./src/legal.ts",
 		"./format": "./src/format.ts",
 		"./geo": "./src/geo.ts",

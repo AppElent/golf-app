@@ -7,17 +7,33 @@
   "main": "src/server.ts",
   // Production only. Routes are inherited, so each env sets its own.
   "routes": [{ "pattern": "fairway.appelent.nl", "custom_domain": true }],
+  // A round's live link (APP-1249): loads of /r/<token> per visitor address
+  // (src/lib/live-share/rate-limit.ts). Bindings are not
+  // inherited, so each env repeats them with its own namespaces.
+  "ratelimits": [
+    { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124901", "simple": { "limit": 30, "period": 60 } }
+  ],
   "env": {
     // What a merge to main deploys first (.github/workflows/deploy.yml). A
     // custom domain, because production Clerk signs in only on *.appelent.nl.
     "staging": {
       "name": "golf-app-staging",
       "workers_dev": true,
-      "routes": [{ "pattern": "fairway-stg.appelent.nl", "custom_domain": true }]
+      "routes": [{ "pattern": "fairway-stg.appelent.nl", "custom_domain": true }],
+      "ratelimits": [
+        { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124911", "simple": { "limit": 30, "period": 60 } }
+      ]
     },
     // PR previews (.github/workflows/preview.yml) build with CLOUDFLARE_ENV=pr
     // and deploy under --name golf-app-pr-<N>. Without this env they inherit
     // the production route and take over fairway.appelent.nl.
-    "pr": { "name": "golf-app-pr", "workers_dev": true, "routes": [] }
+    "pr": {
+      "name": "golf-app-pr",
+      "workers_dev": true,
+      "routes": [],
+      "ratelimits": [
+        { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124921", "simple": { "limit": 30, "period": 60 } }
+      ]
+    }
   }
 }

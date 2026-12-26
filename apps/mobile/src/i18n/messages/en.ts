@@ -12,6 +12,7 @@ import { feedbackEn } from "./feedback";
 import { formatsEn } from "./formats";
 import { clubsEn, profileEn, roundsEn, statsEn } from "./history";
 import { leakEn } from "./leak";
+import { liveShareEn } from "./live-share";
 import { outboxEn } from "./outbox";
 import { playEn } from "./play";
 import { handicapTableEn, scorecardEn, scoreEn } from "./score";
@@ -55,6 +56,7 @@ export const en = {
 	feedback: feedbackEn,
 	whatsNew: whatsNewEn,
 	competitions: competitionsEn,
+	liveShare: liveShareEn,
 };
 
 export type Messages = typeof en;

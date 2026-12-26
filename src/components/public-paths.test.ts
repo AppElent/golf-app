@@ -16,6 +16,12 @@ describe("isPublicPath", () => {
 		expect(isPublicPath("/courses/live")).toBe(false);
 	});
 
+	it("opens a round's live link (APP-1249)", () => {
+		expect(isPublicPath(`/r/${"ab".repeat(16)}`)).toBe(true);
+		expect(isPublicPath("/rounds")).toBe(false);
+		expect(isPublicPath("/rx/abc")).toBe(false);
+	});
+
 	it("keeps every other page behind sign-in", () => {
 		expect(isPublicPath("/profile")).toBe(false);
 		expect(isPublicPath("/courses")).toBe(false);

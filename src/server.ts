@@ -8,6 +8,10 @@ import * as Sentry from "@sentry/cloudflare";
 import handler from "@tanstack/react-start/server-entry";
 import { isRetiredPath } from "./components/app-links";
 import { legalRedirect } from "./lib/legal-redirect";
+import {
+	type LiveShareLimits,
+	liveShareLimit,
+} from "./lib/live-share/rate-limit";
 import { mcpResponse } from "./lib/mcp/route";
 import {
 	isLocalReportingUrl,
@@ -22,6 +26,8 @@ type SentryEnv = {
 	/** Set per deployment, e.g. `--var environment_name:preview`. */
 	environment_name?: string;
 };
+
+type Env = SentryEnv & LiveShareLimits;
 
 const instrumentedHandler = Sentry.withSentry(
 	(env: SentryEnv) => {
@@ -55,7 +61,7 @@ const instrumentedHandler = Sentry.withSentry(
 );
 
 export default {
-	fetch(request: Request, env: SentryEnv, ctx: ExecutionContext) {
+	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		// Answered before Start and Sentry: cheap, uncached, never an error.
 		if (isVersionRequest(request)) {
 			return versionResponse(
@@ -73,6 +79,10 @@ export default {
 		if (isRetiredPath(url.pathname)) {
 			return Response.redirect(new URL("/", url).href, 301);
 		}
+		// A round's live link (APP-1249): page loads limited per address and
+		// per token, before anything renders.
+		const limited = await liveShareLimit(request, env);
+		if (limited) return limited;
 		if (isLocalReportingUrl(request.url)) {
 			return mcpResponse(request) ?? handler.fetch(request);
 		}

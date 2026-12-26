@@ -230,6 +230,22 @@ export default defineSchema({
 		.index("by_round", ["roundId"])
 		.index("by_round_hole_player", ["roundId", "holeIndex", "playerIndex"]),
 
+	// A round's live link (APP-1249): anyone with `token` (128 random bits,
+	// 32 hex characters) reads the round's display data through
+	// `liveShares.view`, never the owner's id. One live row per round at a
+	// time; stopping sets `revokedAt`, and sharing again makes a new token.
+	// Deleted with the round and the account; exported without the token.
+	roundShares: defineTable({
+		roundId: v.id("rounds"),
+		userId: v.string(),
+		token: v.string(),
+		// Players show as initials unless the owner turns names on.
+		showNames: v.boolean(),
+		revokedAt: v.optional(v.number()),
+	})
+		.index("by_token", ["token"])
+		.index("by_round", ["roundId"]),
+
 	// "This hole's par is wrong": a user's correction to a catalog course,
 	// reviewed by a maintainer and applied to convex/catalog by hand. A
 	// `new-course` suggestion offers a user's scorecard course (`courseId`)
