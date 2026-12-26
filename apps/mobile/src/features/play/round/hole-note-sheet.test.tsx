@@ -33,6 +33,7 @@ async function open(readOnly = false) {
 		</AppearanceProvider>
 	);
 	await render(sheet(true));
+	if (!readOnly) await press("Notitie wijzigen");
 	return { save, close, sheet };
 }
 const press = (name: string) =>

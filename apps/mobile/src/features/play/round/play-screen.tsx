@@ -49,6 +49,7 @@ import { HoleListSheet } from "../hole-list/hole-list-sheet";
 import { hudLayout, isLargeHudText, playLayout } from "../hud/hud-layout";
 import type { HoleNote } from "../offline/offline-round";
 import { HoleNoteSheet, type NoteDraft } from "./hole-note-sheet";
+import { HoleReminder, holeNoteAction } from "./hole-reminder";
 import { PlayBottomBar } from "./play-bottom-bar";
 import { PlayClubTray } from "./play-club-tray";
 import { PlayHoleView, PlayNoMap } from "./play-hole-view";
@@ -220,8 +221,7 @@ export function PlayHole({
 	const meta = holes[holeIndex];
 	const [draft, setDraft] = useState<NoteDraft | null>(null);
 	const noteNumber = detail?.holes.find((h) => h.ref === meta?.ref)?.number;
-	const note = notes?.find((n) => n.holeNumber === noteNumber);
-	const canEdit = !!saveNote && outbox?.connected !== false;
+	const canEdit = !!saveNote && !serverDown && outbox?.connected !== false;
 	const notedRefs = new Set(
 		detail?.holes
 			.filter((h) => notes?.some((n) => n.holeNumber === h.number))
@@ -351,8 +351,17 @@ export function PlayHole({
 	});
 
 	const { fontScale } = useWindowDimensions();
+	const noteAction = holeNoteAction(
+		noteNumber,
+		holeNumber,
+		notes,
+		canEdit,
+		setDraft,
+	);
 	const layout = playLayout(insets, {
 		largeText: isLargeHudText(fontScale),
+		// Keep the camera steady when notes load or connectivity changes.
+		reminder: !!noteNumber,
 		simulated,
 		greenView,
 	});
@@ -472,7 +481,10 @@ export function PlayHole({
 				/>
 			) : (
 				<PlayNoMap
-					top={layout.top + hudLayout.noMapTop}
+					top={Math.max(
+						layout.top + hudLayout.noMapTop,
+						layout.cover.top + hudLayout.gap,
+					)}
 					scorecard={detail ? isScorecardCourse(detail.course) : false}
 				/>
 			)}
@@ -484,21 +496,7 @@ export function PlayHole({
 				/>
 			) : null}
 			<PlayTopBar
-				note={
-					noteNumber && (note || canEdit)
-						? {
-								exists: !!note,
-								editable: canEdit,
-								open: () =>
-									setDraft({
-										holeNumber: noteNumber,
-										label: holeNumber,
-										text: note?.text ?? "",
-										readOnly: !canEdit,
-									}),
-							}
-						: undefined
-				}
+				note={noteAction}
 				top={layout.top}
 				holeNumber={holeNumber}
 				meta={meta}
@@ -569,6 +567,14 @@ export function PlayHole({
 					}}
 				/>
 			) : null}
+			{noteAction ? (
+				<HoleReminder
+					top={layout.reminderTop}
+					left={aim && !greenView ? layout.besideRail : hudLayout.gutter}
+					text={noteAction.text}
+					onPress={noteAction.open}
+				/>
+			) : null}
 			{aim && !greenView ? (
 				<PlayRail
 					{...layout.rail}
@@ -583,7 +589,7 @@ export function PlayHole({
 			) : null}
 			{aim ? (
 				<PlayMapAccess
-					top={layout.rail.top}
+					top={layout.cover.top + hudLayout.gap}
 					bottom={layout.rail.bottom}
 					left={layout.besideRail}
 					legs={aim.legs}

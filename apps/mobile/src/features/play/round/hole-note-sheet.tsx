@@ -41,6 +41,7 @@ export function HoleNoteSheet({
 	const colors = useTokens();
 	const insets = useSafeAreaInsets();
 	const reduce = useReduceMotion();
+	const [editing, setEditing] = useState(!draft.readOnly && !draft.text);
 	const [text, setText] = useState(draft.text);
 	const confirm = useConfirm();
 	const { pending, error, setError, run } = useSubmit();
@@ -114,7 +115,7 @@ export function HoleNoteSheet({
 					nativeSheet={Platform.OS === "ios"}
 					header={
 						<View style={styles.bar}>
-							{!draft.readOnly && (
+							{editing && (
 								<TextAction
 									label={pending ? t.play.close : t.common.cancel}
 									onPress={cancel}
@@ -139,12 +140,19 @@ export function HoleNoteSheet({
 						</View>
 					}
 				>
-					{draft.readOnly ? (
+					{!editing ? (
 						<>
 							<GroupedSurface>
 								<AppText selectable>{draft.text}</AppText>
 							</GroupedSurface>
-							<AppText variant="footnote">{copy.offline}</AppText>
+							{save && !draft.readOnly ? (
+								<TextAction
+									label={copy.startEdit}
+									onPress={() => setEditing(true)}
+								/>
+							) : (
+								<AppText variant="footnote">{copy.offline}</AppText>
+							)}
 						</>
 					) : (
 						<FormSection

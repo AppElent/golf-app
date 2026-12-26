@@ -53,6 +53,7 @@ export const playEn = {
 		label: "Hole note",
 		add: "Add hole note",
 		edit: "View or edit hole note",
+		startEdit: "Edit note",
 		view: "View hole note",
 		saving: "Saving…",
 		savingHint:
@@ -225,6 +226,7 @@ export const playNl: typeof playEn = {
 		label: "Holenotitie",
 		add: "Notitie toevoegen",
 		edit: "Notitie bekijken en wijzigen",
+		startEdit: "Notitie wijzigen",
 		view: "Notitie bekijken",
 		saving: "Opslaan…",
 		savingHint:

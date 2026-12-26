@@ -118,33 +118,47 @@ function coveredBy(hole: Hole, screen: Screen): string[] {
 	);
 }
 
-describe.each(screens)("the hole view on $name", (screen) => {
-	it("opens with the green, flag, ring and line uncovered", () => {
-		expect(holes).toHaveLength(216);
-		expect(holes.flatMap((hole) => coveredBy(hole, screen))).toEqual([]);
-	});
+const withReminders = screens.map((screen) => ({
+	...screen,
+	name: `${screen.name}, reminder`,
+	layout: playLayout(screen.phone, {
+		largeText: screen.largeText,
+		simulated: screen.simulated,
+		greenView: false,
+		reminder: true,
+	}),
+}));
 
-	it("keeps the ring's start in reach all along the hole", () => {
-		const area = aimArea(screen.phone, screen.layout.cover);
-		const out = holes.filter((hole) => {
-			const { project } = projectorOf(hole, screen);
-			const line = lineOfPlay(
-				hole.anchors.tee,
-				hole.anchors.green,
-				hole.geometry.holeLine,
-			);
-			return line.slice(1).some((to, i) =>
-				Array.from({ length: 10 }, (_, k) =>
-					project(hole.homeFrom(interpolate(line[i], to, k / 10))),
-				).some((ring) => {
-					const clamped = clampToArea(ring, area);
-					return Math.hypot(clamped.x - ring.x, clamped.y - ring.y) > 0.5;
-				}),
-			);
+describe.each([...screens, ...withReminders])(
+	"the hole view on $name",
+	(screen) => {
+		it("opens with the green, flag, ring and line uncovered", () => {
+			expect(holes).toHaveLength(216);
+			expect(holes.flatMap((hole) => coveredBy(hole, screen))).toEqual([]);
 		});
-		expect(out.map(({ name }) => name)).toEqual([]);
-	});
-});
+
+		it("keeps the ring's start in reach all along the hole", () => {
+			const area = aimArea(screen.phone, screen.layout.cover);
+			const out = holes.filter((hole) => {
+				const { project } = projectorOf(hole, screen);
+				const line = lineOfPlay(
+					hole.anchors.tee,
+					hole.anchors.green,
+					hole.geometry.holeLine,
+				);
+				return line.slice(1).some((to, i) =>
+					Array.from({ length: 10 }, (_, k) =>
+						project(hole.homeFrom(interpolate(line[i], to, k / 10))),
+					).some((ring) => {
+						const clamped = clampToArea(ring, area);
+						return Math.hypot(clamped.x - ring.x, clamped.y - ring.y) > 0.5;
+					}),
+				);
+			});
+			expect(out.map(({ name }) => name)).toEqual([]);
+		});
+	},
+);
 
 describe("the column", () => {
 	const count = ({ phone, layout }: Screen) => {
@@ -182,6 +196,20 @@ describe("playLayout", () => {
 			greenView: false,
 			...options,
 		});
+
+	it.each([false, true])(
+		"keeps the reminder clear of the map and preserves the distance column (green view %s)",
+		(greenView) => {
+			const layout = of({ greenView, reminder: true });
+			expect(layout.rail).toEqual(of({ greenView }).rail);
+			expect(layout.reminderTop).toBeGreaterThanOrEqual(
+				layout.top + hudLayout.titleWithNotice,
+			);
+			expect(layout.frame.top).toBeGreaterThan(
+				layout.reminderTop + hudLayout.reminderHeight,
+			);
+		},
+	);
 
 	it("frames the green view over the full width", () => {
 		const { frame, cover } = of({ greenView: true });
