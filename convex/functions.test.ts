@@ -4590,7 +4590,7 @@ describe("round complete (APP-1250)", () => {
 				});
 			expect(batch.page.length).toBeLessThanOrEqual(50);
 			for (const entry of batch.page) {
-				if (entry.current) current = entry;
+				if (entry._id === roundId) current = entry;
 				else earlier.push(entry);
 			}
 			if (batch.isDone) break;

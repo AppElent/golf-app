@@ -1027,7 +1027,9 @@ export const personalBestPage = query({
 	args: { roundId: v.id("rounds"), paginationOpts: paginationOptsValidator },
 	returns: paginationResultValidator(
 		v.object({
-			current: v.boolean(),
+			_id: v.id("rounds"),
+			startedAt: v.number(),
+			differential: v.union(v.number(), v.null()),
 			courseId: v.string(),
 			teeId: v.string(),
 			holes: v.array(
@@ -1069,7 +1071,9 @@ export const personalBestPage = query({
 			...result,
 			page: await Promise.all(
 				eligible.map(async (r) => ({
-					current: r._id === roundId,
+					_id: r._id,
+					startedAt: r.startedAt,
+					differential: r.scoreDifferential ?? null,
 					...(await asBest(r)),
 				})),
 			),

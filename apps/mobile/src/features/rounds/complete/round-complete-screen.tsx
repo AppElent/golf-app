@@ -1,5 +1,4 @@
 import { holeLabel } from "@fairway/core/format";
-import { WHS_WINDOW } from "@fairway/core/handicap";
 import { OWNER_INDEX } from "@fairway/core/round";
 import { indexChange, personalBests } from "@fairway/core/round-complete";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -72,7 +71,7 @@ export function RoundCompleteScreen() {
 	return <RoundComplete detail={detail} />;
 }
 
-function usePersonalBests(roundId: Id<"rounds">) {
+function useRoundHistory(roundId: Id<"rounds">) {
 	const { results, status, loadMore } = usePaginatedQuery(
 		api.rounds.personalBestPage,
 		{ roundId },
@@ -81,13 +80,15 @@ function usePersonalBests(roundId: Id<"rounds">) {
 	useEffect(() => {
 		if (status === "CanLoadMore") loadMore(50);
 	}, [status, loadMore]);
-	const current = results.find((r) => r.current);
-	return status === "Exhausted" && current
-		? personalBests(
-				current,
-				results.filter((r) => !r.current),
-			)
-		: [];
+	const current = results.find((r) => r._id === roundId);
+	if (status !== "Exhausted" || !current) return { bests: [], change: null };
+	const earlier = results
+		.filter((r) => r._id !== roundId)
+		.sort((a, b) => b.startedAt - a.startedAt);
+	return {
+		bests: personalBests(current, earlier),
+		change: indexChange([current, ...earlier], roundId),
+	};
 }
 
 function RoundComplete({ detail }: { detail: RoundDetail }) {
@@ -109,9 +110,7 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 		};
 	}, []);
 	const { round, course, tee, holes } = detail;
-	const bests = usePersonalBests(round._id);
-	// One more than the window, so the index before this round is known too.
-	const history = useQuery(api.rounds.history, { limit: WHS_WINDOW + 1 });
+	const { bests, change } = useRoundHistory(round._id);
 	const lines = bests.map((best) =>
 		personalBestLine(best, t.complete, tee.name),
 	);
@@ -119,7 +118,6 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 		highlight: lines[0]?.title ?? null,
 	});
 	const { recap, tiles, result, rows, net } = summary;
-	const change = history ? indexChange(history, round._id) : null;
 
 	const facts: { title: string; value: string; secondary?: string }[] = [];
 	if (tiles.points)
@@ -205,7 +203,9 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 			cancelLabel: t.complete.stay,
 		});
 		// A rejection while the dialog was open must keep the draft visible.
-		return leave && !failed;
+		if (!leave || failed || !mounted.current) return false;
+		notesRef.current?.recoverOnFailure(pending);
+		return true;
 	}
 	const closeRef = useRef(close);
 	closeRef.current = close;

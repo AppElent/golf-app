@@ -13,6 +13,8 @@ import {
 	writePreference,
 } from "../../../prefs/local-preference";
 import { AppearanceProvider } from "../../../theme";
+import { NoteRecoveryProvider } from "../history/note-recovery";
+import { RoundNotes } from "../history/round-notes";
 import { RoundCompleteScreen } from "./round-complete-screen";
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -42,6 +44,7 @@ jest.mock("../../../ui/confirm-dialog", () => ({
 const mockDismissTo = jest.fn();
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
+	usePreventRemove: jest.fn(),
 	useLocalSearchParams: () => ({ roundId: "round" }),
 	useRouter: () => ({ dismissTo: mockDismissTo, push: mockPush }),
 }));
@@ -101,12 +104,6 @@ async function open(round: object, queries: Record<string, unknown> = {}) {
 	};
 	const results: Record<string, unknown> = {
 		"rounds:detail": detail,
-		"rounds:history": [
-			{ _id: "round", differential: 12.1 },
-			{ _id: "a", differential: 16 },
-			{ _id: "b", differential: 18 },
-			{ _id: "c", differential: 20 },
-		],
 		...queries,
 	};
 	jest
@@ -115,15 +112,30 @@ async function open(round: object, queries: Record<string, unknown> = {}) {
 			(ref: unknown, ..._rest: unknown[]) =>
 				results[getFunctionName(ref as never)] as never,
 		);
+	let onDetail = false;
 	const tree = () => (
 		<AppearanceProvider>
 			<LocaleProvider>
-				<RoundCompleteScreen />
+				<NoteRecoveryProvider>
+					{onDetail ? (
+						<RoundNotes guardExit roundId={"round" as never} notes="A" />
+					) : (
+						<RoundCompleteScreen />
+					)}
+				</NoteRecoveryProvider>
 			</LocaleProvider>
 		</AppearanceProvider>
 	);
 	const view = await render(tree());
-	return { detail, results, refresh: () => view.rerender(tree()) };
+	return {
+		detail,
+		results,
+		showDetail: () => {
+			onDetail = true;
+			return view.rerender(tree());
+		},
+		refresh: () => view.rerender(tree()),
+	};
 }
 
 describe("RoundCompleteScreen", () => {
@@ -132,13 +144,15 @@ describe("RoundCompleteScreen", () => {
 		mockConfirm.mockReset();
 		mockPage.mockReturnValue({
 			status: "Exhausted",
-			results: [true, false].map((current) => ({
-				current,
+			results: [12.1, 16, 18, 20].map((differential, index) => ({
+				_id: index === 0 ? "round" : String(index),
+				startedAt: 10 - index,
+				differential,
 				courseId: "course",
 				teeId: "tee",
 				holes: holes.map((hole, i) => ({
 					...hole,
-					strokes: current && i < 2 ? 4 : 5,
+					strokes: index === 0 && i < 2 ? 4 : 5,
 				})),
 			})),
 		});
@@ -156,6 +170,37 @@ describe("RoundCompleteScreen", () => {
 		await open({});
 		expect(loadMore).toHaveBeenCalledWith(50);
 		expect(screen.queryByText(/Beste 9 holes ooit/)).toBeNull();
+	});
+
+	it("recovers a failed offline note on detail after leaving", async () => {
+		const { showDetail } = await open({ notes: "A" });
+		await fireEvent.changeText(screen.getByLabelText("Notities"), "B");
+		let fail!: () => void;
+		mockSetEntered.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				fail = () => reject(new Error("rejected"));
+			}),
+		);
+		mockConfirm.mockResolvedValueOnce(true);
+		jest.useFakeTimers();
+		try {
+			await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+			await act(async () => {
+				jest.advanceTimersByTime(4000);
+			});
+			expect(mockDismissTo).toHaveBeenCalledTimes(1);
+			await showDetail();
+			await act(async () => fail());
+			expect(screen.getByDisplayValue("A")).toBeTruthy();
+			await fireEvent.press(screen.getByText("Dit concept opslaan"));
+			expect(screen.getByDisplayValue("B")).toBeTruthy();
+			expect(mockSetEntered).toHaveBeenCalledTimes(2);
+			expect(mockSetEntered).toHaveBeenLastCalledWith(
+				expect.objectContaining({ notes: "B" }),
+			);
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	it("keeps the draft if a delayed write fails while choosing to leave", async () => {
@@ -328,15 +373,11 @@ describe("RoundCompleteScreen", () => {
 	});
 
 	it("says nothing about counting before there is an index", async () => {
-		await open(
-			{},
-			{
-				"rounds:history": [
-					{ _id: "round", differential: 12.1 },
-					{ _id: "a", differential: 16 },
-				],
-			},
-		);
+		mockPage.mockReturnValue({
+			...mockPage(),
+			results: mockPage().results.slice(0, 2),
+		});
+		await open({});
 		expect(screen.getByText("12,1")).toBeTruthy();
 		expect(screen.queryByText(/^Telt (niet )?mee/)).toBeNull();
 	});
