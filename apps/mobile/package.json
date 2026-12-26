@@ -6,7 +6,7 @@
     "@expo/metro-runtime": "~58.0.19",
     "@expo/ui": "~58.1.2",
     "@fairway/core": "workspace:*",
-    "@sentry/react-native": "~8.28.1",
+    "@sentry/react-native": "~8.36.0",
     "convex": "^1.51.2",
     "convex-helpers": "^0.1.140",
     "expo": "~58.1.3",
