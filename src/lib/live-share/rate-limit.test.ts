@@ -82,6 +82,43 @@ describe("liveShareLimit", () => {
 		).toBeNull();
 	});
 
+	it("prefers an explicit language choice on a busy board", async () => {
+		const response = await liveShareLimit(
+			load("/live/K7M4QP", undefined, {
+				headers: { Cookie: "lang=nl", "Accept-Language": "en" },
+			}),
+			{ LIVE_BOARD_IP_LIMITER: limiter(0) },
+		);
+		expect(await response?.text()).toContain("Te veel verzoeken");
+	});
+
+	it("counts board loads across codes per address, apart from rounds and scoring", async () => {
+		const env = {
+			LIVE_BOARD_IP_LIMITER: limiter(1),
+			LIVE_SHARE_IP_LIMITER: limiter(1),
+		};
+		expect(await liveShareLimit(load("/live/K7M4QP?open=web"), env)).toBeNull();
+		const busy = await liveShareLimit(
+			load("/LIVE/ABCD23/", undefined, { method: "HEAD" }),
+			env,
+		);
+		expect(busy?.status).toBe(429);
+		expect(busy?.headers.get("Retry-After")).toBe("60");
+		expect(
+			await liveShareLimit(load("/live/ABCD23", "198.51.100.1"), env),
+		).toBeNull();
+		for (const path of [
+			"/live",
+			"/live/",
+			"/live/K7M4QP/score",
+			`/r/${TOKEN}`,
+		]) {
+			expect(await liveShareLimit(load(path), env)).toBeNull();
+		}
+		expect(env.LIVE_BOARD_IP_LIMITER.keys).toHaveLength(3);
+		expect(env.LIVE_SHARE_IP_LIMITER.keys).toHaveLength(1);
+	});
+
 	it("counts one IPv6 /64 as one visitor", async () => {
 		const env: LiveShareLimits = { LIVE_SHARE_IP_LIMITER: limiter(1) };
 		await liveShareLimit(load(`/r/${TOKEN}`, "2001:db8:1:2::a"), env);

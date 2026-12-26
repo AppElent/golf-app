@@ -1,5 +1,4 @@
-import { normalizeCode } from "@fairway/core/competition";
-import { useNavigate } from "@tanstack/react-router";
+import { livePath, normalizeCode } from "@fairway/core/competition";
 import { useState } from "react";
 import type { LiveCompetition } from "../../../convex/competitions";
 import { CTA, FIELD } from "../classes";
@@ -76,7 +75,6 @@ export function CodeEntry() {
 
 function CodeForm({ initial = "" }: { initial?: string }) {
 	const { t } = useLiveText();
-	const navigate = useNavigate();
 	const [text, setText] = useState(initial);
 	const [error, setError] = useState(false);
 	return (
@@ -90,7 +88,8 @@ function CodeForm({ initial = "" }: { initial?: string }) {
 					setError(true);
 					return;
 				}
-				navigate({ to: "/live/$code", params: { code } });
+				// A typed code goes through the same Worker limit as a QR link.
+				window.location.assign(`${livePath(code)}?open=web`);
 			}}
 		>
 			<label className="sr-only" htmlFor="live-code">
