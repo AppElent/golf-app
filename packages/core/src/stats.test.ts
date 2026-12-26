@@ -255,6 +255,14 @@ describe("holeAverages", () => {
 		expect(of(result, "1")?.strokes).toBe(5);
 	});
 
+	it("ignores retained stats after strokes are cleared", () => {
+		const cleared = own(0, { putts: 2, fir: true, gir: false });
+		expect(holeAverages([{ holes: card(1, 9), scores: [cleared] }])).toEqual({
+			rounds: 0,
+			holes: [],
+		});
+	});
+
 	it("leaves a picked-up hole out of strokes and putts, not its fairway", () => {
 		const result = holeAverages([
 			{
