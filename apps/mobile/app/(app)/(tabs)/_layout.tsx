@@ -10,6 +10,7 @@
  * Each tab states its accessibility label: iOS keeps the first one it makes
  * from the title, so VoiceOver would stay in the old language after a change.
  */
+import { useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { Platform } from "react-native";
 import { useI18n } from "../../../src/i18n";
@@ -17,12 +18,17 @@ import { chrome, useTokens } from "../../../src/theme";
 
 export default function TabsLayout() {
 	const colors = useTokens();
+	const segments = useSegments();
+	// On round detail the minimized iOS tab floats over the back-nine names.
+	const onCard =
+		segments.at(-2) === "rounds" && segments.at(-1) === "[roundId]";
 	const tabColors = Platform.OS === "ios" ? chrome : colors;
 	const { t } = useI18n();
 
 	return (
 		<NativeTabs
 			backgroundColor={Platform.OS === "ios" ? undefined : colors.surface}
+			hidden={Platform.OS === "ios" && onCard}
 			minimizeBehavior="onScrollDown"
 			tintColor={tabColors.accentInk}
 			iconColor={{

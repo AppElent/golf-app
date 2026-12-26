@@ -420,12 +420,12 @@ describe("flightDetail", () => {
 	it("shows the strokes received, then net or points", () => {
 		expect(detail({ strokes: null })).toBe("+1 stroke");
 		expect(detail({ strokes: 5 })).toBe("+1 stroke · net 4");
-		expect(detail({ strokes: 5 }, 1, true)).toBe("+1 stroke · 2 pt");
+		expect(detail({ strokes: 5 }, 1, true)).toBe("+1 stroke · 2\u00a0pt");
 		expect(detail({ nr: true })).toBe("+1 stroke · Picked up");
 	});
 
 	it("leaves out net without strokes received", () => {
 		expect(detail({ strokes: 5 }, 0)).toBe("");
-		expect(detail({ strokes: 5 }, 0, true)).toBe("1 pt");
+		expect(detail({ strokes: 5 }, 0, true)).toBe("1\u00a0pt");
 	});
 });

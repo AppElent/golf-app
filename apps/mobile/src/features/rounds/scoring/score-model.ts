@@ -344,17 +344,17 @@ export function flightDetail({
 	const strokes = draft.nr ? null : draft.strokes;
 	const scored = draft.nr || strokes !== null;
 	let result: string | null = null;
+	// Keep the unit beside its number in the narrow flight column.
+	const pointsText = (n: number) =>
+		fmt(copy.points, { n }).replaceAll(" ", "\u00a0");
 	if (scored && stableford) {
-		result = fmt(copy.points, {
-			n: stablefordPoints({ par }, strokes, received),
-		});
+		result = pointsText(stablefordPoints({ par }, strokes, received));
 	} else if (draft.nr) {
 		result = copy.pickedUp;
 	} else if (strokes !== null && received !== 0) {
 		result = fmt(copy.net, { n: strokes - received });
 	}
-	const points =
-		gamePoints === null ? null : fmt(copy.points, { n: gamePoints });
+	const points = gamePoints === null ? null : pointsText(gamePoints);
 	return [received === 0 ? null : strokesLabel, result, points]
 		.filter(Boolean)
 		.join(" · ");
