@@ -44,7 +44,13 @@ import {
  */
 
 type Refused =
-	"notFound" | "signupClosed" | "full" | "finished" | "wrongKey" | "invalid";
+	| "notFound"
+	| "signupClosed"
+	| "busy"
+	| "full"
+	| "finished"
+	| "wrongKey"
+	| "invalid";
 
 function refuse(code: Refused, message?: string): never {
 	throw new ConvexError({ code, message: message ?? code });
@@ -239,6 +245,12 @@ export const register = mutation({
 		const players = checkPlayers(competition, args.players);
 		const flights = await flightsOf(ctx, competition._id);
 		if (flights.length >= MAX_FLIGHTS) refuse("full");
+		// The transaction already reads this competition's bounded flight list.
+		// A concurrent signup changes that read and Convex retries the count.
+		const since = Date.now() - 10_000;
+		if (flights.filter((f) => f._creationTime > since).length >= 12) {
+			refuse("busy");
+		}
 		const number = Math.max(0, ...flights.map((f) => f.number)) + 1;
 		const key = keyFromBytes(randomBytes(16));
 		await ctx.db.insert("competitionFlights", {

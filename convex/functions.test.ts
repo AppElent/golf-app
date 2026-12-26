@@ -4881,8 +4881,22 @@ describe("competitions (APP-1731)", () => {
 			competitionId,
 			open: true,
 		});
-		for (let i = 1; i < 36; i++) expect(await register()).toBe("ok");
-		expect(await register()).toBe("full");
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			for (let i = 1; i < 36; i++) {
+				if (i % 12 === 0) {
+					expect(await register()).toBe("busy");
+					expect(
+						(await anon.query(api.competitions.live, { code }))?.flights,
+					).toHaveLength(i);
+					vi.setSystemTime(Date.now() + 10_001);
+				}
+				expect(await register()).toBe("ok");
+			}
+			expect(await register()).toBe("full");
+		} finally {
+			vi.useRealTimers();
+		}
 
 		await alice.mutation(api.competitions.setFinished, {
 			competitionId,

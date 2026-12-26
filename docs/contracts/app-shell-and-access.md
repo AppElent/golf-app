@@ -79,6 +79,14 @@ signing in with Clerk.
   opens the manage screen only for the organiser (APP-124). Account deletion
   purges the competitions and their flights; the export carries them without
   flight keys.
+  Competition boards (APP-2140) have a separate Worker budget of 180 page
+  loads per minute per address (IPv6 /64), including typed codes. The larger
+  budget accommodates shared Wi-Fi. Scorer cards stay reachable. This
+  limits page loads only. Direct Convex reads and reactive updates do not
+  pass through the Worker. A Convex query cannot write counters. Inside the
+  registration mutation, 12 current flights created in the last ten seconds
+  pause further registrations for that competition. Removing a flight frees
+  its slot. Existing scores and corrections remain writable.
 - **A round's live link (APP-1249):** the round's owner starts, changes and
   stops it in the app (`liveShares.start`, `setShowNames`, `stop`, through
   `getUserId`, so connected apps cannot; `forRound` answers them `null`).

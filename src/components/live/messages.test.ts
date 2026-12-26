@@ -41,6 +41,12 @@ describe("errorText", () => {
 		expect(errorText(t, new Error("network"))).toBe(t.errors.unknown);
 	});
 
+	it("gives a registration retry time in either language", () => {
+		const busy = new ConvexError({ code: "busy" });
+		expect(errorText(liveText("nl"), busy)).toContain("10 seconden");
+		expect(errorText(liveText("en"), busy)).toContain("10 seconds");
+	});
+
 	it("has every English line in Dutch", () => {
 		expect(Object.keys(liveText("nl")).sort()).toEqual(
 			Object.keys(liveText("en")).sort(),

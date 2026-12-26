@@ -132,6 +132,7 @@ const en = {
 	errors: {
 		notFound: "This competition does not exist.",
 		signupClosed: "Sign-up is closed.",
+		busy: "Many flights are signing up. Try again in 10 seconds.",
 		full: "This competition is full.",
 		finished: "The organiser has finished the competition.",
 		wrongKey: "This card belongs to another device.",
@@ -266,6 +267,7 @@ const nl: LiveText = {
 	errors: {
 		notFound: "Deze wedstrijd bestaat niet.",
 		signupClosed: "Aanmelden is gesloten.",
+		busy: "Veel flights melden zich tegelijk aan. Probeer het over 10 seconden opnieuw.",
 		full: "Deze wedstrijd is vol.",
 		finished: "De organisator heeft de wedstrijd afgerond.",
 		wrongKey: "Deze kaart hoort bij een ander toestel.",

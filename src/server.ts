@@ -79,8 +79,7 @@ export default {
 		if (isRetiredPath(url.pathname)) {
 			return Response.redirect(new URL("/", url).href, 301);
 		}
-		// A round's live link (APP-1249): page loads limited per address and
-		// per token, before anything renders.
+		// Separate per-address budgets for shared rounds and competition boards.
 		const limited = await liveShareLimit(request, env);
 		if (limited) return limited;
 		if (isLocalReportingUrl(request.url)) {
