@@ -89,14 +89,15 @@ it.each([true, false])(
 		await fireEvent.press(
 			screen.getByRole("button", { name: /Holenotitie. Richt/ }),
 		);
-		if (editable)
-			expect(screen.getByDisplayValue(note).props.autoFocus).toBe(false);
-		else {
-			expect(
-				within(screen.getByTestId("hole-note-sheet")).getByText(note),
-			).toBeTruthy();
-			expect(screen.queryByDisplayValue(note)).toBeNull();
-		}
+		expect(
+			within(screen.getByTestId("hole-note-sheet")).getByText(note),
+		).toBeTruthy();
+		expect(screen.queryByDisplayValue(note)).toBeNull();
+		expect(screen.queryByText("Notitie verwijderen")).toBeNull();
+		if (editable) {
+			await fireEvent.press(screen.getByText("Notitie wijzigen"));
+			expect(screen.getByDisplayValue(note).props.autoFocus).toBe(true);
+		} else expect(screen.queryByText("Notitie wijzigen")).toBeNull();
 		expect(save).not.toHaveBeenCalled();
 	},
 );
@@ -114,5 +115,8 @@ it("marks a long preview as abbreviated and opens the complete tee instruction",
 	const button = screen.getByRole("button", { name: `Holenotitie. ${note}` });
 	expect(button).toHaveProp("accessibilityHint", "Notitie bekijken");
 	await fireEvent.press(button);
-	expect(screen.getByDisplayValue(note).props.autoFocus).toBe(false);
+	expect(
+		within(screen.getByTestId("hole-note-sheet")).getByText(note),
+	).toBeTruthy();
+	expect(screen.queryByDisplayValue(note)).toBeNull();
 });
