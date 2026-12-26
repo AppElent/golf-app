@@ -30,6 +30,16 @@ describe("RoundNotes", () => {
 		expect(mockAmend).not.toHaveBeenCalled();
 	});
 
+	it("defers an incoming edit until a clean focused field blurs", async () => {
+		const view = await render(tree("A"));
+		const field = screen.getByDisplayValue("A");
+		await fireEvent(field, "focus");
+		await view.rerender(tree("B"));
+		expect(screen.getByDisplayValue("A")).toBeTruthy();
+		await fireEvent(field, "blur");
+		expect(screen.getByDisplayValue("B")).toBeTruthy();
+		expect(mockAmend).not.toHaveBeenCalled();
+	});
 	it("keeps an edit in progress when notes change elsewhere", async () => {
 		const view = await render(tree("A"));
 		await fireEvent.changeText(screen.getByDisplayValue("A"), "Mijn tekst");

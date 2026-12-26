@@ -23,11 +23,23 @@ jest.mock("convex/react", () => ({ useMutation: () => mockAmend }));
 jest.mock("../../../ui/toast", () => ({
 	useToast: () => ({ error: jest.fn() }),
 }));
+const mockConfirm = jest.fn();
+jest.mock("../../../ui/confirm-dialog", () => ({
+	useConfirm: () => mockConfirm,
+}));
+const mockGuard = {
+	active: false,
+	leave: async (_event: { repeat: () => void }) => {},
+};
 const mockPush = jest.fn();
 jest.mock("../components/scorecard-rotation", () => ({
 	useScorecardRotation: jest.fn(),
 }));
 jest.mock("expo-router", () => ({
+	usePreventRemove: (active: boolean, leave: typeof mockGuard.leave) => {
+		mockGuard.active = active;
+		mockGuard.leave = leave;
+	},
 	useLocalSearchParams: () => ({ roundId: "round" }),
 	useRouter: () => ({ back: jest.fn(), push: mockPush }),
 }));
@@ -325,6 +337,31 @@ describe("RoundDetailScreen", () => {
 		expect(screen.queryByText(/^Gewijzigd op/)).toBeNull();
 	});
 
+	it("protects pending and failed edits until retry succeeds or leaving is confirmed", async () => {
+		let rejectSave = () => {};
+		mockAmend.mockImplementationOnce(
+			() =>
+				new Promise((_resolve, reject) => {
+					rejectSave = () => reject(new Error("offline"));
+				}),
+		);
+		await open({ notes: "A" }, played(holes.map(() => 5)));
+		const field = screen.getByDisplayValue("A");
+		expect(mockGuard.active).toBe(false);
+		await fireEvent.changeText(field, "B");
+		expect(mockGuard.active).toBe(true);
+		await fireEvent(field, "blur");
+		const repeat = jest.fn();
+		mockConfirm.mockResolvedValueOnce(false);
+		await mockGuard.leave({ repeat });
+		expect(repeat).not.toHaveBeenCalled();
+		await act(async () => rejectSave());
+		expect(mockGuard.active).toBe(true);
+		expect(screen.getByDisplayValue("B")).toBeTruthy();
+		mockConfirm.mockResolvedValueOnce(true);
+		await mockGuard.leave({ repeat });
+		expect(repeat).toHaveBeenCalledTimes(1);
+	});
 	it("shows the notes and saves a change on blur (APP-2061)", async () => {
 		await open({ notes: "wind 5 bft" }, played(holes.map(() => 5)));
 		const field = screen.getByDisplayValue("wind 5 bft");
