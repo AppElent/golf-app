@@ -153,7 +153,7 @@ export function HoleNoteSheet({
 							}
 						>
 							<FormTextField
-								autoFocus
+								autoFocus={!draft.text}
 								multiline
 								label={copy.label}
 								value={text}

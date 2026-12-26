@@ -9,6 +9,9 @@ export const hudLayout = {
 	gutter: 12,
 	/** Height of the top and bottom bars' main controls. */
 	barHeight: 48,
+	reminderHeight: 48,
+	/** Keep the moving aim ring in reach on short simulation screens. */
+	reminderCameraInset: 12,
 	/** The round buttons beside them. */
 	button: 44,
 	/** The hole title with a notice in it, at the default and at large text. */
@@ -66,7 +69,13 @@ export function playLayout(
 		largeText,
 		simulated,
 		greenView,
-	}: { largeText: boolean; simulated: boolean; greenView: boolean },
+		reminder = false,
+	}: {
+		largeText: boolean;
+		simulated: boolean;
+		greenView: boolean;
+		reminder?: boolean;
+	},
 ) {
 	const { gap } = hudLayout;
 	const top = hudTopEdge(safeArea);
@@ -78,30 +87,44 @@ export function playLayout(
 			: largeText
 				? hudLayout.titleWithNoticeLarge
 				: hudLayout.titleWithNotice);
+	// A reminder sits beside the distance column, never shortening it.
+	const reminderTop = titleBottom + gap;
+	const coverTop = reminder
+		? reminderTop + hudLayout.reminderHeight
+		: titleBottom;
 	const panel = simulated ? hudLayout.simulationPanel : 0;
 	const bottom = barBottom + panel + hudLayout.barHeight + gap;
 	const railWidth = largeText ? hudLayout.railWidthLarge : hudLayout.railWidth;
 	const railRight = hudLayout.railLeft + railWidth;
 	const frame: EdgeInsets = greenView
 		? {
-				top:
-					top +
-					(simulated ? hudLayout.greenViewBelowBanner : hudLayout.greenViewTop),
+				top: reminder
+					? coverTop + gap
+					: top +
+						(simulated
+							? hudLayout.greenViewBelowBanner
+							: hudLayout.greenViewTop),
 				bottom,
 				left: 0,
 				right: 0,
 			}
-		: { top: titleBottom + gap, bottom, left: railRight + gap, right: gap };
+		: {
+				top: coverTop + gap + (reminder ? hudLayout.reminderCameraInset : 0),
+				bottom,
+				left: railRight + gap,
+				right: gap,
+			};
 	return {
 		top,
 		barBottom,
+		reminderTop,
 		/** The column of targets, and VoiceOver's map beside it. */
 		rail: { top: titleBottom + gap, bottom, width: railWidth },
 		besideRail: railRight + gap,
 		/** The map is framed inside this. */
 		frame,
 		/** What lies over the map: the ring stays clear of it. */
-		cover: { top: titleBottom, bottom, left: greenView ? 0 : railRight },
+		cover: { top: coverTop, bottom, left: greenView ? 0 : railRight },
 		/** Clear of the hole, the reset button and the map's own legal link. */
 		creditBottom: Math.max(barBottom - hudLayout.credit, 0),
 		/** The lowest edge of the club tray and the next-tee offer. */
