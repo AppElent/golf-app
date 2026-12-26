@@ -157,6 +157,19 @@ describe("ownerRoundStats", () => {
 		});
 	});
 
+	it("ignores retained stats after strokes are cleared", () => {
+		const cleared = {
+			holeIndex: 0,
+			playerIndex: 0,
+			putts: 2,
+			fir: true,
+			gir: false,
+		};
+		expect(ownerRoundStats(holes, [cleared])).toEqual(
+			ownerRoundStats(holes, []),
+		);
+	});
+
 	it("leaves a picked-up hole's putts out, but keeps its fairway", () => {
 		const stats = ownerRoundStats(holes, [
 			{ holeIndex: 0, playerIndex: 0, strokes: 5, putts: 2 },

@@ -255,6 +255,7 @@ export function ownerRoundStats(
 	};
 	holes.forEach((hole, holeIndex) => {
 		const s = scoreAt(scores, holeIndex, OWNER_INDEX);
+		if (!hasResult(s)) return;
 		// A picked-up hole never holed out, so its putts are not a putting
 		// result. Its tee shot still is, so the fairway below still counts.
 		if (s?.putts !== undefined && !s.nr) {

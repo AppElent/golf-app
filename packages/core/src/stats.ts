@@ -3,6 +3,7 @@ import {
 	countedStrokes,
 	type HoleScore,
 	hasFairway,
+	hasResult,
 	OWNER_INDEX,
 	type OwnerRoundStats,
 	scoreAt,
@@ -169,6 +170,7 @@ export function holeAverages(rounds: ReadonlyArray<PlayedRound>): HoleAverages {
 		let recorded = false;
 		holes.forEach(({ ref, par }, holeIndex) => {
 			const s = scoreAt(scores, holeIndex, OWNER_INDEX);
+			if (!hasResult(s)) return;
 			const strokes = countedStrokes(s);
 			const putts = s?.nr ? undefined : s?.putts;
 			const fir = hasFairway(par) ? s?.fir : undefined;
