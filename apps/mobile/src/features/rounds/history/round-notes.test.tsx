@@ -58,6 +58,9 @@ describe("RoundNotes", () => {
 		await fireEvent(field, "blur");
 		expect(screen.getByDisplayValue("A")).toBeTruthy();
 		await act(async () => finish());
+		expect(screen.getByDisplayValue("A")).toBeTruthy();
+		await view.rerender(tree("D"));
+		expect(screen.getByDisplayValue("D")).toBeTruthy();
 		expect(mockAmend.mock.calls.map(([args]) => args.notes)).toEqual([
 			"B",
 			"A",

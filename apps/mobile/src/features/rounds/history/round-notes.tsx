@@ -1,7 +1,13 @@
 import { ROUND_NOTES_MAX } from "@fairway/core/round";
 import { useMutation } from "convex/react";
 import { usePreventRemove } from "expo-router";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import {
+	type Ref,
+	useImperativeHandle,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { StyleSheet, View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { convexErrorMessage } from "../../../convex/error-message";
@@ -67,6 +73,10 @@ export function RoundNotes({
 	// even a save resolved within one render batch refreshes the exit guard.
 	const [saved, setSaved] = useState<string | null | undefined>(acked.current);
 	const [seen, setSeen] = useState(notes);
+	const incoming = useRef(notes);
+	useLayoutEffect(() => {
+		incoming.current = notes;
+	}, [notes]);
 	// Defer incoming notes until the field is clean. A queued revert can
 	// match the old acknowledgement while another value is still saving.
 	if (
@@ -119,6 +129,8 @@ export function RoundNotes({
 					notes: next,
 				});
 				acked.current = next;
+				// The local commit supersedes any value rendered before its receipt.
+				setSeen(incoming.current);
 			}
 			return true;
 		} catch (e) {
