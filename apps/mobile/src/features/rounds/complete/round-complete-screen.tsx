@@ -1,7 +1,7 @@
 import { holeLabel } from "@fairway/core/format";
 import { WHS_WINDOW } from "@fairway/core/handicap";
 import { OWNER_INDEX } from "@fairway/core/round";
-import { indexChange } from "@fairway/core/round-complete";
+import { indexChange, personalBests } from "@fairway/core/round-complete";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
@@ -14,10 +14,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, type Id } from "../../../convex/api";
-import { useQuery } from "../../../convex/query-cache";
-import { fmt, plural, useI18n } from "../../../i18n";
+import { usePaginatedQuery, useQuery } from "../../../convex/query-cache";
+import { fmt, useI18n } from "../../../i18n";
 import { metrics, spacing, type Tokens, useThemedStyles } from "../../../theme";
 import { GhostButton, PrimaryButton } from "../../../ui/button";
+import { useConfirm } from "../../../ui/confirm-dialog";
 import { EmptyState } from "../../../ui/empty-state";
 import { InsetList, InsetRow } from "../../../ui/inset-list";
 import { SkeletonCard } from "../../../ui/skeleton";
@@ -71,8 +72,27 @@ export function RoundCompleteScreen() {
 	return <RoundComplete detail={detail} />;
 }
 
+function usePersonalBests(roundId: Id<"rounds">) {
+	const { results, status, loadMore } = usePaginatedQuery(
+		api.rounds.personalBestPage,
+		{ roundId },
+		{ initialNumItems: 50 },
+	);
+	useEffect(() => {
+		if (status === "CanLoadMore") loadMore(50);
+	}, [status, loadMore]);
+	const current = results.find((r) => r.current);
+	return status === "Exhausted" && current
+		? personalBests(
+				current,
+				results.filter((r) => !r.current),
+			)
+		: [];
+}
+
 function RoundComplete({ detail }: { detail: RoundDetail }) {
-	const { t, numbers, locale } = useI18n();
+	const { t, numbers } = useI18n();
+	const confirm = useConfirm();
 	const router = useRouter();
 	const styles = useThemedStyles(createStyles);
 	const insets = useSafeAreaInsets();
@@ -81,11 +101,18 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 	const [noting, setNoting] = useState(false);
 	const [closing, setClosing] = useState(false);
 	const closingRef = useRef(false);
+	const mounted = useRef(true);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
 	const { round, course, tee, holes } = detail;
-	const bests = useQuery(api.rounds.personalBests, { roundId: round._id });
+	const bests = usePersonalBests(round._id);
 	// One more than the window, so the index before this round is known too.
 	const history = useQuery(api.rounds.history, { limit: WHS_WINDOW + 1 });
-	const lines = (bests ?? []).map((best) =>
+	const lines = bests.map((best) =>
 		personalBestLine(best, t.complete, tee.name),
 	);
 	const summary = useRoundSummary(detail, {
@@ -105,7 +132,7 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 		});
 	if (round.scoreDifferential != null) {
 		facts.push({
-			title: t.complete.differential,
+			title: summary.differentialTitle,
 			value: numbers.decimal(round.scoreDifferential),
 			// Below three differentials there is no index to count towards.
 			secondary:
@@ -143,11 +170,42 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 		if (closingRef.current) return false;
 		closingRef.current = true;
 		setClosing(true);
-		const saved = (await notesRef.current?.flush()) ?? true;
+		const pending = notesRef.current?.flush();
+		const saved = pending ? await waitForNote(pending) : true;
+		if (!mounted.current) return false;
 		closingRef.current = false;
 		setClosing(false);
-		if (saved) router.back();
+		if (saved) {
+			router.dismissTo({
+				pathname: "/rounds/[roundId]",
+				params: { roundId: round._id },
+			});
+		}
 		return saved;
+	}
+	// Convex queues offline mutations. Only stop waiting for the receipt,
+	// never cancel the write or navigate a second time on reconnect.
+	async function waitForNote(pending: Promise<boolean>) {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timeout = new Promise<null>((resolve) => {
+			timer = setTimeout(() => resolve(null), 4000);
+		});
+		const saved = await Promise.race([pending, timeout]);
+		clearTimeout(timer);
+		if (!mounted.current) return false;
+		if (saved !== null) return saved;
+		let failed = false;
+		void pending.then((ok) => {
+			failed = !ok;
+		});
+		const leave = await confirm({
+			title: t.complete.savePending,
+			message: t.complete.savePendingBody,
+			confirmLabel: t.complete.leave,
+			cancelLabel: t.complete.stay,
+		});
+		// A rejection while the dialog was open must keep the draft visible.
+		return leave && !failed;
 	}
 	const closeRef = useRef(close);
 	closeRef.current = close;
@@ -180,24 +238,9 @@ function RoundComplete({ detail }: { detail: RoundDetail }) {
 					</AppText>
 				</View>
 				<Hero score={tiles.score.value} toPar={tiles.toPar.value} />
-				{summary.figures.partial ? (
-					// The hero sums only the holes with strokes: say so.
+				{summary.partialText ? (
 					<AppText variant="footnote" style={styles.partial}>
-						{[
-							fmt(t.rounds.partial, {
-								n: summary.figures.partial.scored,
-								m: summary.figures.partial.holes,
-							}),
-							summary.figures.partial.pickedUp > 0
-								? plural(
-										locale,
-										summary.figures.partial.pickedUp,
-										t.rounds.pickedUp,
-									)
-								: null,
-						]
-							.filter(Boolean)
-							.join(" · ")}
+						{summary.partialText}
 					</AppText>
 				) : null}
 				{summary.notCounting ? (

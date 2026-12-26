@@ -109,14 +109,9 @@ export function RoundNotes({
 	}
 
 	useImperativeHandle(ref, () => ({
-		flush: async () => {
-			const pending = saving.current;
-			if (pending) await pending;
-			return wanted.current === acked.current &&
-				notesToSave(text) === acked.current
-				? true
-				: save();
-		},
+		// Queue the current draft immediately. Waiting for an earlier save
+		// first could enqueue stale text after the golfer chose to stay.
+		flush: save,
 	}));
 
 	async function run(): Promise<boolean> {

@@ -22,29 +22,33 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("../../../ui/inset-list", () =>
 	jest.requireActual("../../../ui/inset-list.tsx"),
 );
-jest.mock("../../../convex/query-cache", () => ({ useQuery: jest.fn() }));
+const mockPage = jest.fn();
+jest.mock("../../../convex/query-cache", () => ({
+	useQuery: jest.fn(),
+	usePaginatedQuery: () => mockPage(),
+}));
 const mockSetEntered = Object.assign(jest.fn().mockResolvedValue(null), {
-	withOptimisticUpdate: () => mockSetEntered,
+	withOptimisticUpdate: jest.fn().mockImplementation(() => mockSetEntered),
 });
 jest.mock("convex/react", () => ({ useMutation: () => mockSetEntered }));
+const mockToastError = jest.fn();
 jest.mock("../../../ui/toast", () => ({
-	useToast: () => ({ error: jest.fn() }),
+	useToast: () => ({ error: mockToastError }),
 }));
-const mockBack = jest.fn();
+const mockConfirm = jest.fn();
+jest.mock("../../../ui/confirm-dialog", () => ({
+	useConfirm: () => mockConfirm,
+}));
+const mockDismissTo = jest.fn();
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
 	useLocalSearchParams: () => ({ roundId: "round" }),
-	useRouter: () => ({ back: mockBack, push: mockPush }),
+	useRouter: () => ({ dismissTo: mockDismissTo, push: mockPush }),
 }));
 const mockShare = jest.fn();
 jest.mock("../history/round-share", () => ({
 	shareRound: (...args: unknown[]) => mockShare(...args),
 }));
-jest.mock("../history/share-card", () => {
-	const { Text } =
-		jest.requireActual<typeof import("react-native")>("react-native");
-	return { ShareCard: () => <Text>share card</Text> };
-});
 const mockLeakOpened = jest.fn();
 jest.mock("../../stats/leak/round-leak-line", () => {
 	const { Pressable, Text } =
@@ -97,9 +101,6 @@ async function open(round: object, queries: Record<string, unknown> = {}) {
 	};
 	const results: Record<string, unknown> = {
 		"rounds:detail": detail,
-		"rounds:personalBests": [
-			{ kind: "bestEver", holeCount: 9, strokes: 43, previous: 45 },
-		],
 		"rounds:history": [
 			{ _id: "round", differential: 12.1 },
 			{ _id: "a", differential: 16 },
@@ -114,25 +115,83 @@ async function open(round: object, queries: Record<string, unknown> = {}) {
 			(ref: unknown, ..._rest: unknown[]) =>
 				results[getFunctionName(ref as never)] as never,
 		);
-	await render(
+	const tree = () => (
 		<AppearanceProvider>
 			<LocaleProvider>
 				<RoundCompleteScreen />
 			</LocaleProvider>
-		</AppearanceProvider>,
+		</AppearanceProvider>
 	);
+	const view = await render(tree());
+	return { detail, results, refresh: () => view.rerender(tree()) };
 }
 
 describe("RoundCompleteScreen", () => {
 	beforeEach(() => {
-		mockBack.mockClear();
+		mockDismissTo.mockClear();
+		mockConfirm.mockReset();
+		mockPage.mockReturnValue({
+			status: "Exhausted",
+			results: [true, false].map((current) => ({
+				current,
+				courseId: "course",
+				teeId: "tee",
+				holes: holes.map((hole, i) => ({
+					...hole,
+					strokes: current && i < 2 ? 4 : 5,
+				})),
+			})),
+		});
 		mockSetEntered.mockClear();
 		mockShare.mockClear();
+	});
+
+	it("waits for the entire history before claiming a lifetime record", async () => {
+		const loadMore = jest.fn();
+		mockPage.mockReturnValue({
+			...mockPage(),
+			status: "CanLoadMore",
+			loadMore,
+		});
+		await open({});
+		expect(loadMore).toHaveBeenCalledWith(50);
+		expect(screen.queryByText(/Beste 9 holes ooit/)).toBeNull();
+	});
+
+	it("keeps the draft if a delayed write fails while choosing to leave", async () => {
+		await open({ notes: "A" });
+		await fireEvent.changeText(screen.getByLabelText("Notities"), "B");
+		let fail!: () => void;
+		let leave!: () => void;
+		mockSetEntered.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				fail = () => reject(new Error("rejected"));
+			}),
+		);
+		mockConfirm.mockReturnValueOnce(
+			new Promise((resolve) => {
+				leave = () => resolve(true);
+			}),
+		);
+		jest.useFakeTimers();
+		try {
+			await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+			await act(async () => {
+				jest.advanceTimersByTime(4000);
+			});
+			await act(async () => fail());
+			await act(async () => leave());
+			expect(mockDismissTo).not.toHaveBeenCalled();
+			expect(screen.getByDisplayValue("B").props.editable).toBe(true);
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	it("leads with the score and shows what the round did", async () => {
 		await open({});
 		expect(screen.getByText("Ronde klaar")).toBeTruthy();
+		expect(screen.getByText("Geschatte differential")).toBeTruthy();
 		expect(screen.getByLabelText(/^38 slagen, /)).toBeTruthy();
 		expect(
 			screen.getByText("Telt mee voor je indicatieve handicap"),
@@ -151,8 +210,16 @@ describe("RoundCompleteScreen", () => {
 		await open({});
 		await fireEvent.press(screen.getByRole("button", { name: "Delen" }));
 		expect(mockShare.mock.calls[0][1]).toContain("🏆 Beste 9 holes ooit: 43");
+		const partial = "Over 8 van 9 holes · 1 opgeraapt";
+		expect(mockShare.mock.calls[0][1]).toContain(partial);
+		expect(
+			screen.getAllByText(partial, { includeHiddenElements: true }),
+		).toHaveLength(2);
 		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
-		expect(mockBack).toHaveBeenCalledTimes(1);
+		expect(mockDismissTo).toHaveBeenCalledWith({
+			pathname: "/rounds/[roundId]",
+			params: { roundId: "round" },
+		});
 	});
 
 	it("opens the notes field from Notitie toevoegen", async () => {
@@ -174,9 +241,9 @@ describe("RoundCompleteScreen", () => {
 		mockSetEntered.mockRejectedValueOnce(new Error("offline"));
 		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
 		await waitFor(() => expect(mockSetEntered).toHaveBeenCalledTimes(1));
-		expect(mockBack).not.toHaveBeenCalled();
+		expect(mockDismissTo).not.toHaveBeenCalled();
 		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
-		await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1));
 		expect(mockSetEntered).toHaveBeenLastCalledWith(
 			expect.objectContaining({ roundId: "round", notes: "Wind op de 7" }),
 		);
@@ -198,8 +265,50 @@ describe("RoundCompleteScreen", () => {
 		await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
 		expect(screen.getByLabelText("Notities").props.editable).toBe(false);
 		await act(async () => ack());
-		await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(mockDismissTo).toHaveBeenCalledTimes(1));
 	});
+
+	it.each([true, false])(
+		"lets a golfer leave (%s) or stay during a pending save without navigating on late acknowledgement",
+		async (leave) => {
+			await open({ notes: "A" });
+			await fireEvent.changeText(screen.getByLabelText("Notities"), "B");
+			let ack!: () => void;
+			mockSetEntered.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						ack = () => resolve(null);
+					}),
+			);
+			mockConfirm.mockResolvedValueOnce(leave);
+			jest.useFakeTimers();
+			try {
+				await fireEvent.press(screen.getByRole("button", { name: "Klaar" }));
+				await act(async () => {
+					jest.advanceTimersByTime(4000);
+				});
+				expect(mockConfirm).toHaveBeenCalledWith(
+					expect.objectContaining({
+						confirmLabel: "Ronde sluiten",
+						cancelLabel: "Hier blijven",
+					}),
+				);
+				expect(mockDismissTo).toHaveBeenCalledTimes(leave ? 1 : 0);
+				if (!leave) {
+					expect(screen.getByLabelText("Notities").props.editable).toBe(true);
+					await fireEvent.changeText(screen.getByLabelText("Notities"), "C");
+					await fireEvent(screen.getByLabelText("Notities"), "blur");
+				}
+				await act(async () => ack());
+				expect(mockDismissTo).toHaveBeenCalledTimes(leave ? 1 : 0);
+				expect(mockSetEntered.mock.calls.map(([args]) => args.notes)).toEqual(
+					leave ? ["B"] : ["B", "C"],
+				);
+			} finally {
+				jest.useRealTimers();
+			}
+		},
+	);
 
 	it("saves a typed note before the leak line opens its detail", async () => {
 		mockLeakOpened.mockClear();
@@ -212,10 +321,10 @@ describe("RoundCompleteScreen", () => {
 		await fireEvent.press(screen.getByRole("button", { name: "leak line" }));
 		await waitFor(() => expect(mockSetEntered).toHaveBeenCalledTimes(1));
 		expect(mockLeakOpened).not.toHaveBeenCalled();
-		expect(mockBack).not.toHaveBeenCalled();
+		expect(mockDismissTo).not.toHaveBeenCalled();
 		await fireEvent.press(screen.getByRole("button", { name: "leak line" }));
 		await waitFor(() => expect(mockLeakOpened).toHaveBeenCalledTimes(1));
-		expect(mockBack).toHaveBeenCalledTimes(1);
+		expect(mockDismissTo).toHaveBeenCalledTimes(1);
 	});
 
 	it("says nothing about counting before there is an index", async () => {
@@ -232,12 +341,76 @@ describe("RoundCompleteScreen", () => {
 		expect(screen.queryByText(/^Telt (niet )?mee/)).toBeNull();
 	});
 
+	it("shows the net score over just the seven holes both teams played", async () => {
+		const { detail, results, refresh } = await open({});
+		results["rounds:detail"] = {
+			...detail,
+			round: {
+				...detail.round,
+				scoreDifferential: undefined,
+				format: "scramble",
+				players: ["Eric", "Jan", "Jo", "Anne"].map((name, i) => ({
+					name,
+					playingHandicap: i < 2 ? 10 : 0,
+				})),
+				teams: [{ playerIndexes: [0, 1] }, { playerIndexes: [2, 3] }],
+			},
+			scores: holes
+				.slice(0, 7)
+				.flatMap((_, holeIndex) =>
+					[0, 1].map((playerIndex) => ({ holeIndex, playerIndex, strokes: 5 })),
+				),
+		};
+		await refresh();
+		expect(screen.getByText("Netto")).toBeTruthy();
+		expect(screen.getByText("30")).toBeTruthy();
+		await fireEvent.press(screen.getByRole("button", { name: "Delen" }));
+		expect(mockShare.mock.calls[0][1]).toContain("Team 1 30 · Team 2 35");
+		expect(mockShare.mock.calls[0][1]).toContain("Over 7 van 9 holes");
+	});
+
+	it("follows the optimistic qualifying entry and Convex rollback after rejection", async () => {
+		const { detail, results, refresh } = await open({
+			qualifying: { marker: "Jan" },
+		});
+		const toggle = () =>
+			screen.getByRole("switch", { name: "Ingevoerd in GOLF.NL" });
+		const optimistic =
+			mockSetEntered.withOptimisticUpdate.mock.calls.at(-1)?.[0];
+		let reject!: () => void;
+		mockSetEntered.mockImplementationOnce((args) => {
+			optimistic(
+				{
+					getQuery: () => detail,
+					setQuery: (_ref: unknown, _args: unknown, next: unknown) => {
+						results["rounds:detail"] = next;
+					},
+				},
+				args,
+			);
+			return new Promise((_, fail) => {
+				reject = () => fail(new Error("rejected"));
+			});
+		});
+		await fireEvent(toggle(), "valueChange", true);
+		await refresh();
+		expect(toggle()).toBeChecked();
+		// Convex removes the optimistic layer, revealing the unchanged server row.
+		results["rounds:detail"] = detail;
+		await act(async () => reject());
+		await refresh();
+		expect(toggle()).not.toBeChecked();
+		expect(mockToastError).toHaveBeenCalledWith(
+			"Opslaan lukte niet. Probeer het opnieuw.",
+		);
+	});
+
 	it("lists a qualifying round's strokes in card order and marks it entered", async () => {
 		await open({ qualifying: { marker: "Jan de Vries" } });
 		expect(screen.getByText("Qualifying kaart")).toBeTruthy();
 		expect(screen.getByText("Jan de Vries")).toBeTruthy();
 		expect(screen.getByLabelText("Hole 10: 3")).toBeTruthy();
-		expect(screen.getByLabelText("Hole 13: –")).toBeTruthy();
+		expect(screen.getByLabelText("Hole 13: Opgepakt")).toBeTruthy();
 		expect(screen.getByText(/is een hole die je hebt opgepakt/)).toBeTruthy();
 		expect(screen.queryByText(/Holes zonder score/)).toBeNull();
 		await fireEvent(

@@ -785,8 +785,12 @@ export function gameText(round: GameRound, { t, locale, vsPar }: GameCopy) {
 			}
 		}
 		const totalOf = (side: number) => {
-			const compared = comparedTotal(side);
-			return compared ? compared.total || "–" : (totalsText[side] ?? "–");
+			if (standing.kind === "scramble") {
+				const team = standing.teams[side];
+				if (!team.scored) return "–";
+				return net ? team.net : team.strokes;
+			}
+			return totalsText[side] ?? "–";
 		};
 		return {
 			title,

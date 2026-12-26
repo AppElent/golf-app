@@ -7,6 +7,7 @@ type ShareCardProps = {
 	course: string;
 	/** "Sunday 1 November · Yellow". */
 	detail: string;
+	partial?: string | null;
 	/** How the game ended, above the owner's own score. */
 	game: { title: string; sub: string } | null;
 	score: string;
@@ -64,6 +65,11 @@ export function ShareCard({ ref, ...props }: ShareCardProps) {
 					</AppText>
 				</View>
 			</View>
+			{props.partial ? (
+				<AppText variant="caption" style={styles.muted}>
+					{props.partial}
+				</AppText>
+			) : null}
 			{props.stats.length > 0 ? (
 				<View style={styles.stats}>
 					{props.stats.map((stat) => (

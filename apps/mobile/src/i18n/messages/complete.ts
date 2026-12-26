@@ -2,7 +2,11 @@
 export const completeEn = {
 	title: "Round complete",
 	heroSpoken: "{score} strokes, {toPar}",
-	differential: "Differential",
+	savePending: "Your note is still saving",
+	savePendingBody:
+		"Fairway will keep trying when you reconnect. Keep the app open until your note is saved.",
+	leave: "Close round",
+	stay: "Stay here",
 	counts: "Counts for your would-be handicap",
 	notCounts: "Doesn't count: your better rounds do",
 	wouldBe: "Would-be handicap",
@@ -30,6 +34,7 @@ export const completeEn = {
 		hole: "Hole {hole}",
 		holeAgain: "Hole {hole} · 2nd time",
 		pickedUp: "– is a hole you picked up.",
+		pickedUpSpoken: "Picked up",
 		unplayed: "Not played",
 		unplayedNote:
 			"Holes without a score count as not played; GOLF.NL may not accept the card.",
@@ -53,7 +58,11 @@ export const completeEn = {
 export const completeNl: typeof completeEn = {
 	title: "Ronde klaar",
 	heroSpoken: "{score} slagen, {toPar}",
-	differential: "Differential",
+	savePending: "Je notitie is nog niet opgeslagen",
+	savePendingBody:
+		"Fairway probeert het opnieuw zodra je verbinding hebt. Houd de app open tot je notitie is opgeslagen.",
+	leave: "Ronde sluiten",
+	stay: "Hier blijven",
 	counts: "Telt mee voor je indicatieve handicap",
 	notCounts: "Telt niet mee: je betere rondes tellen",
 	wouldBe: "Indicatieve handicap",
@@ -81,6 +90,7 @@ export const completeNl: typeof completeEn = {
 		hole: "Hole {hole}",
 		holeAgain: "Hole {hole} · 2e keer",
 		pickedUp: "– is een hole die je hebt opgepakt.",
+		pickedUpSpoken: "Opgepakt",
 		unplayed: "Niet gespeeld",
 		unplayedNote:
 			"Holes zonder score tellen als niet gespeeld; GOLF.NL accepteert de kaart dan mogelijk niet.",

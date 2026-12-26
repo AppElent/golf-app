@@ -11,10 +11,11 @@ import { collectExport, type DataExport } from "@fairway/core/data-export";
 import { roundDifferential, wouldBeFromHistory } from "@fairway/core/handicap";
 import { matchStanding } from "@fairway/core/match-play";
 import { playerStrokes } from "@fairway/core/round";
+import { type BestRound, personalBests } from "@fairway/core/round-complete";
 import { MAX_SCORECARD_COURSES } from "@fairway/core/scorecard";
 import { stablefordTotal } from "@fairway/core/scoring";
 import { aggregateStats } from "@fairway/core/stats";
-import type { FunctionArgs } from "convex/server";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { convexTest } from "convex-test";
 import { Webhook } from "svix";
@@ -4555,6 +4556,52 @@ describe("round complete (APP-1250)", () => {
 				entered: true,
 			}),
 		).rejects.toThrow("Round not found.");
+	});
+
+	it("compares more than 200 earlier rounds in bounded pages for the owner alone", async () => {
+		const { t, alice, bob, course } = await setup();
+		const first = await playNine(alice, course, 2);
+		await t.run(async (ctx) => {
+			const original = await ctx.db.get(first);
+			if (!original) throw new Error("Missing first round");
+			const { _id, _creationTime, ...row } = original;
+			for (let i = 0; i < 200; i++)
+				await ctx.db.insert("rounds", {
+					...row,
+					startedAt: row.startedAt - i - 1,
+				});
+		});
+		const roundId = await playNine(alice, course, 1);
+		await playNine(alice, course, 0);
+		const args = { roundId, paginationOpts: { cursor: null, numItems: 50 } };
+		for (const client of [t, bob]) {
+			expect(
+				(await client.query(api.rounds.personalBestPage, args)).page,
+			).toEqual([]);
+		}
+		const earlier: BestRound[] = [];
+		let current: BestRound | undefined;
+		let cursor: string | null = null;
+		for (let i = 0; i < 6; i++) {
+			const batch: FunctionReturnType<typeof api.rounds.personalBestPage> =
+				await alice.query(api.rounds.personalBestPage, {
+					roundId,
+					paginationOpts: { cursor, numItems: 50 },
+				});
+			expect(batch.page.length).toBeLessThanOrEqual(50);
+			for (const entry of batch.page) {
+				if (entry.current) current = entry;
+				else earlier.push(entry);
+			}
+			if (batch.isDone) break;
+			cursor = batch.continueCursor;
+		}
+		expect(earlier).toHaveLength(201);
+		if (!current) throw new Error("Missing target round");
+		expect(personalBests(current, earlier)[0]).toMatchObject({
+			kind: "bestEver",
+			holeCount: 9,
+		});
 	});
 
 	it("finds the personal bests a round set against earlier rounds only", async () => {

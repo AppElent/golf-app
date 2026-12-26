@@ -240,6 +240,33 @@ describe("scramble", () => {
 		teams: [{ playerIndexes: [0, 1] }, { playerIndexes: [2, 3] }],
 	};
 
+	it.each(["net", "gross"] as const)(
+		"shares %s scramble totals in the same units as the result",
+		(scoring) => {
+			const text = english(
+				round(
+					"scramble",
+					Array.from({ length: 9 }, (_, i) => [5, i === 0 ? 4 : 5]),
+					{
+						...teams,
+						players: teams.players.map((player, i) => ({
+							...player,
+							playingHandicap: i < 2 ? 10 : 0,
+						})),
+						formatOptions: { scoring },
+					},
+				),
+			);
+			const share = text.share(["45", "44"]);
+			expect(share?.title).toBe(
+				scoring === "net" ? "Team 1 wins" : "Team 2 wins",
+			);
+			expect(share?.sub).toContain(
+				scoring === "net" ? "Team 1 40 · Team 2 44" : "Team 1 45 · Team 2 44",
+			);
+		},
+	);
+
 	it("plays as teams, with the holes they won", () => {
 		const text = english(
 			round(

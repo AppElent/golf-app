@@ -29,6 +29,16 @@ const SHARE_CARD_STATS = 3;
 /** How many stats join the score and to-par on the share text's headline. */
 const SHARE_HEADLINE_STATS = 2;
 
+export function differentialLabel(
+	holeCount: number,
+	completedHoles: number,
+	copy: RoundsCopy,
+) {
+	return holeCount === 9 || completedHoles < holeCount
+		? copy.differentialNine
+		: copy.differential;
+}
+
 export function roundTiles({
 	owner,
 	recap,
@@ -87,10 +97,7 @@ export function roundTiles({
 			points,
 			differential != null
 				? {
-						label:
-							holeCount === 9 || completedHoles < holeCount
-								? copy.differentialNine
-								: copy.differential,
+						label: differentialLabel(holeCount, completedHoles, copy),
 						value: decimal(differential),
 					}
 				: null,
@@ -210,6 +217,7 @@ export function shareFileName(courseName: string, startedAt: Date): string {
 export function shareMessage({
 	courseName,
 	detail,
+	partial,
 	game,
 	tiles,
 	ninesText,
@@ -219,6 +227,7 @@ export function shareMessage({
 }: {
 	courseName: string;
 	detail: string;
+	partial?: string | null;
 	/** The game's outcome, when the round was one. */
 	game: GameBox | null;
 	tiles: RoundTiles;
@@ -242,6 +251,7 @@ export function shareMessage({
 					.join(" "),
 			)
 			.join(" · "),
+		partial ?? null,
 		ninesText,
 		markCounts(marks, copy.markShort)
 			.map(({ label, count }) => `${label} ${count}`)
