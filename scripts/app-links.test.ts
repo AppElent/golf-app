@@ -10,6 +10,7 @@ import {
 	livePath,
 	scoreLink,
 } from "@fairway/core/competition";
+import { liveShareUrl } from "@fairway/core/live-share";
 import { FAIRWAY_WEB_URL } from "@fairway/core/web-app";
 import { afterEach, describe, expect, it } from "vitest";
 import appConfig from "../apps/mobile/app.config";
@@ -45,10 +46,11 @@ function aasaMatches(pattern: string, path: string): boolean {
  * Whether iOS hands `url` (path and query) to the app: the first component
  * whose path and query keys match decides, and an `exclude` one says no.
  */
-function claimed(url: string): boolean {
+function claimed(url: string, variant = 0): boolean {
 	const [path, query = ""] = url.split("?");
 	const values = new URLSearchParams(query);
-	const [detail] = fairwayAasa().applinks.details;
+	const detail = fairwayAasa().applinks.details[variant];
+	if (!detail) throw new Error("Missing AASA variant");
 	for (const component of detail.components) {
 		const keys: Record<string, string> =
 			"?" in component ? (component["?"] as Record<string, string>) : {};
@@ -91,6 +93,17 @@ describe("claimed paths", () => {
 		expect(claimed(livePath(CODE))).toBe(true);
 		expect(claimed(livePath(CODE.toLowerCase()))).toBe(true);
 		expect(claimed(`${livePath(CODE)}?utm=qr`)).toBe(true);
+	});
+
+	it("keeps a shared round in the browser even with Fairway installed", () => {
+		const url = liveShareUrl("ab".repeat(16));
+		const { pathname } = new URL(url);
+		for (const index of APP_LINK_APP_IDS.keys()) {
+			expect(claimed(pathname, index)).toBe(false);
+		}
+		expect(appLinks.routeFromUrl(url)).toBeNull();
+		expect(appLinks.routeFromPathname(pathname)).toBeNull();
+		expect(appLinks.systemPath(url)).toBe("/");
 	});
 
 	it("leaves the board the app opens in Safari to Safari", () => {

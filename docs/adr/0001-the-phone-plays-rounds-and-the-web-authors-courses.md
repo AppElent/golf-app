@@ -78,9 +78,8 @@ through the same `deleteMyData` mutation, then the Clerk user.
 policy on appelent.nl, and the web's old `/privacy` and `/support` answer 301
 there. Support lives on appelent.nl too; the phone reports problems in-app through Sentry user feedback.
 
-**Share targets: live scoring.** Sharing a round sends an image and text from
-the phone, not a link. The first web page meant to be sent to someone is live
-scoring for competitions (APP-1731, amended 24 Dec 2026): the organiser runs
+**Share targets: live scoring.** For competitions (APP-1731, amended
+24 Dec 2026), the organiser runs
 the competition from the phone, and golfers and spectators without the app open
 `/live`, `/live/<code>` and `/live/<code>/score` from a code, a QR code or a
 link (`live-leaderboard`, `live-scoring`). Since APP-124 (24 Dec 2026) iOS
@@ -97,9 +96,14 @@ owner shares a round from the round menu on Play or from round detail
 `/r/<token>` on the web (`live-round`, `exclusive` to the web like
 `live-leaderboard`): the scorecard, the standings and the current hole,
 read-only, updated live, initials unless the owner turns names on, never a
-location. The phone keeps sharing a round's image and text as before. The
-link does not open the app: claiming `/r/*` with universal links waits for
-the APP-124 follow-up, and the page stays usable without the app.
+location. The phone can also share an image and text.
+
+Keep `/r/<token>` in the browser even with Fairway installed (APP-2209,
+26 Dec 2026). Anyone can follow the round there without signing in. The app
+has no viewer for this link, and the token alone does not identify the
+person who taps it as the owner. Opening the app just to send viewers back
+to the browser adds a step. Revisit this when the app can offer a native
+viewer or take a verified owner directly to their round.
 
 **One web client.** Expo web is not a deploy target. `apps/mobile` sets no
 `platforms`, so `expo config` still lists `web` by default. Removing it changes
