@@ -170,7 +170,8 @@ export function RoundNotes({
 function NoteExitGuard({ dirty }: { dirty: boolean }) {
 	const { t } = useI18n();
 	const confirm = useConfirm();
-	usePreventRemove(dirty, async ({ repeat }) => {
+	const [leaving, setLeaving] = useState(false);
+	usePreventRemove(dirty && !leaving, async ({ repeat }) => {
 		if (
 			await confirm({
 				title: t.rounds.leaveNotesTitle,
@@ -179,8 +180,10 @@ function NoteExitGuard({ dirty }: { dirty: boolean }) {
 				cancelLabel: t.common.cancel,
 				destructive: true,
 			})
-		)
+		) {
+			setLeaving(true);
 			repeat();
+		}
 	});
 	return null;
 }

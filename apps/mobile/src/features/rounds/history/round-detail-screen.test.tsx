@@ -359,7 +359,8 @@ describe("RoundDetailScreen", () => {
 		expect(mockGuard.active).toBe(true);
 		expect(screen.getByDisplayValue("B")).toBeTruthy();
 		mockConfirm.mockResolvedValueOnce(true);
-		await mockGuard.leave({ repeat });
+		await act(async () => mockGuard.leave({ repeat }));
+		expect(mockGuard.active).toBe(false);
 		expect(repeat).toHaveBeenCalledTimes(1);
 	});
 	it("shows the notes and saves a change on blur (APP-2061)", async () => {
