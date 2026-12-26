@@ -12,14 +12,22 @@ import { LiveShareScreen } from "./live-share-screen";
 const TOKEN = "0123456789abcdef0123456789abcdef";
 
 const mockState = {
+	locale: "en",
 	mutation: {} as Record<string, jest.Mock>,
 	confirm: jest.fn(),
 	share: jest.fn(),
+	copy: jest.fn(),
 	back: jest.fn(),
 	current: undefined as unknown,
 	connection: { hasEverConnected: true, isWebSocketConnected: true },
 	toast: { error: jest.fn(), success: jest.fn() },
 };
+jest.mock("expo-localization", () => ({
+	getLocales: () => [{ languageTag: mockState.locale }],
+}));
+jest.mock("expo-clipboard", () => ({
+	setStringAsync: (...args: unknown[]) => mockState.copy(...args),
+}));
 jest.mock("expo-router", () => ({
 	Stack: { Screen: () => null },
 	useRouter: () => ({ back: mockState.back }),
@@ -72,8 +80,10 @@ const open = () =>
 	);
 
 beforeEach(() => {
+	mockState.locale = "en";
 	mockState.mutation = {};
 	mockState.confirm.mockReset();
+	mockState.copy.mockReset().mockResolvedValue(true);
 	mockState.share.mockReset().mockResolvedValue(undefined);
 	mockState.current = undefined;
 	mockState.toast = { error: jest.fn(), success: jest.fn() };
@@ -83,7 +93,8 @@ beforeEach(() => {
 it("makes a link for a round that is not shared", async () => {
 	mockState.current = null;
 	await open();
-	fireEvent.press(screen.getByText("Make link"));
+	expect(screen.queryByText("Copy link")).toBeNull();
+	await fireEvent.press(screen.getByText("Make link"));
 	await waitFor(() =>
 		expect(mockState.mutation["liveShares:start"]).toHaveBeenCalledWith({
 			roundId: "round1",
@@ -99,16 +110,72 @@ it("shows and shares the link of a shared round", async () => {
 	expect(
 		screen.getByLabelText("QR code for the live page of this round"),
 	).toBeTruthy();
-	fireEvent.press(screen.getByText("Share link"));
+	await fireEvent.press(screen.getByText("Share link"));
 	expect(mockState.share).toHaveBeenCalledWith({
 		message: `Follow my round at Oude Maas live: ${link}`,
 	});
 });
 
+it("copies just the displayed URL without opening the share sheet", async () => {
+	mockState.current = { token: TOKEN, showNames: false };
+	await open();
+	await fireEvent.press(screen.getByRole("button", { name: "Copy link" }));
+	await waitFor(() =>
+		expect(mockState.toast.success).toHaveBeenCalledWith("Link copied."),
+	);
+	expect(mockState.copy).toHaveBeenCalledWith(
+		`https://fairway.appelent.nl/r/${TOKEN}`,
+		{
+			android: { isSensitive: true },
+		},
+	);
+	expect(mockState.share).not.toHaveBeenCalled();
+});
+
+it("waits for the clipboard before confirming in Dutch and enabling stop", async () => {
+	mockState.locale = "nl";
+	mockState.current = { token: TOKEN, showNames: false };
+	let finish!: (copied: boolean) => void;
+	mockState.copy.mockReturnValueOnce(
+		new Promise<boolean>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	await open();
+	await fireEvent.press(screen.getByText("Kopieer link"));
+	expect(screen.getByRole("button", { name: "Stop met delen" })).toBeDisabled();
+	expect(mockState.toast.success).not.toHaveBeenCalled();
+	finish(true);
+	await waitFor(() => {
+		expect(mockState.toast.success).toHaveBeenCalledWith("Link gekopieerd.");
+		expect(
+			screen.getByRole("button", { name: "Stop met delen" }),
+		).toBeEnabled();
+	});
+});
+
+it.each(["refused", "rejected"])(
+	"offers manual copy when clipboard access is %s",
+	async (failure) => {
+		mockState.current = { token: TOKEN, showNames: false };
+		if (failure === "refused") mockState.copy.mockResolvedValueOnce(false);
+		else mockState.copy.mockRejectedValueOnce(new Error("unavailable"));
+		await open();
+		await fireEvent.press(screen.getByText("Copy link"));
+		await waitFor(() =>
+			expect(mockState.toast.error).toHaveBeenCalledWith(
+				expect.stringContaining("Press and hold"),
+			),
+		);
+		expect(mockState.toast.success).not.toHaveBeenCalled();
+		expect(screen.getByText("Stop sharing")).toBeEnabled();
+	},
+);
+
 it("switches between initials and names", async () => {
 	mockState.current = { token: TOKEN, showNames: false };
 	await open();
-	fireEvent(screen.getByRole("switch"), "valueChange", true);
+	await fireEvent(screen.getByRole("switch"), "valueChange", true);
 	await waitFor(() =>
 		expect(mockState.mutation["liveShares:setShowNames"]).toHaveBeenCalledWith({
 			roundId: "round1",
@@ -122,11 +189,11 @@ it("stops sharing only after confirming", async () => {
 	mockState.current = { token: TOKEN, showNames: true };
 	await open();
 	mockState.confirm.mockResolvedValueOnce(false);
-	fireEvent.press(screen.getByText("Stop sharing"));
+	await fireEvent.press(screen.getByText("Stop sharing"));
 	await waitFor(() => expect(mockState.confirm).toHaveBeenCalledTimes(1));
 	expect(mockState.mutation["liveShares:stop"]).not.toHaveBeenCalled();
 	mockState.confirm.mockResolvedValueOnce(true);
-	fireEvent.press(screen.getByText("Stop sharing"));
+	await fireEvent.press(screen.getByText("Stop sharing"));
 	await waitFor(() =>
 		expect(mockState.mutation["liveShares:stop"]).toHaveBeenCalledWith({
 			roundId: "round1",
@@ -142,7 +209,7 @@ it("does not claim a stop when a newer link replaced the shown one", async () =>
 		.mockResolvedValue({ stopped: false });
 	await open();
 	mockState.confirm.mockResolvedValueOnce(true);
-	fireEvent.press(screen.getByText("Stop sharing"));
+	await fireEvent.press(screen.getByText("Stop sharing"));
 	await waitFor(() => expect(mockState.toast.error).toHaveBeenCalled());
 	expect(mockState.toast.success).not.toHaveBeenCalled();
 });
@@ -155,5 +222,6 @@ it("says it needs a connection when signal drops", async () => {
 	};
 	await open();
 	expect(screen.getByTestId("live-share-offline")).toBeTruthy();
+	expect(screen.queryByText("Copy link")).toBeNull();
 	expect(screen.queryByText("Stop sharing")).toBeNull();
 });

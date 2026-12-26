@@ -1,5 +1,6 @@
 import { liveShareUrl } from "@fairway/core/live-share";
 import { useConvexConnectionState, useMutation } from "convex/react";
+import { setStringAsync } from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -115,6 +116,13 @@ export function LiveShareScreen({
 	// reach a newer link made on another phone.
 	const token = current.token;
 	const link = liveShareUrl(token);
+	const onCopy = async () => {
+		const copied = await setStringAsync(link, {
+			android: { isSensitive: true },
+		}).catch(() => false);
+		if (copied) toast.success(l.copied);
+		else toast.error(l.copyError);
+	};
 	const onStop = async () => {
 		const ok = await confirm({
 			title: l.stopTitle,
@@ -148,6 +156,11 @@ export function LiveShareScreen({
 									message: fmt(l.shareMessage, { course, link }),
 								}).catch(() => {});
 							}}
+						/>
+						<GhostButton
+							label={l.copy}
+							disabled={busy}
+							onPress={() => void run(onCopy)}
 						/>
 						<GhostButton
 							label={l.open}
