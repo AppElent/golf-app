@@ -425,6 +425,7 @@ export const profileEn = {
 		"Keeps your position up to date during a round when the phone is locked. While you are on the hole, the Lock Screen and your Apple Watch show the hole and the distances to the green. Needs location access set to Always.",
 	locationLockedDenied:
 		"Allow location access 'Always' for Fairway in Settings to use this.",
+	about: "About Fairway",
 	privacy: "Privacy policy",
 	opensInBrowser: "Opens in the browser",
 	newCourse: "New course from a scorecard",
@@ -516,6 +517,7 @@ export const profileNl: typeof profileEn = {
 		"Houdt je positie bij tijdens een ronde als je telefoon vergrendeld is. Zolang je op de hole bent, tonen het toegangsscherm en je Apple Watch de hole en de afstanden tot de green. Vereist locatietoegang 'Altijd'.",
 	locationLockedDenied:
 		"Sta locatietoegang 'Altijd' toe voor Fairway in Instellingen om dit te gebruiken.",
+	about: "Over Fairway",
 	privacy: "Privacybeleid",
 	opensInBrowser: "Opent in de browser",
 	newCourse: "Nieuwe baan van scorekaart",

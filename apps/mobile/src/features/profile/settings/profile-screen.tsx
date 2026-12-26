@@ -4,10 +4,7 @@ import type { Units } from "@fairway/core/format";
 import { legalPageUrl } from "@fairway/core/legal";
 import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
 import { useConvex, useMutation } from "convex/react";
-import * as Application from "expo-application";
-import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import * as Updates from "expo-updates";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Switch } from "react-native";
 import { api } from "../../../convex/api";
@@ -15,9 +12,8 @@ import { convexErrorMessage } from "../../../convex/error-message";
 import { CONVEX_SITE_URL, useConvexToken } from "../../../convex/http-actions";
 import { clearLastKnown } from "../../../convex/last-known";
 import { useQuery } from "../../../convex/query-cache";
-import { fmt, type Locale, plural, useI18n } from "../../../i18n";
+import { type Locale, plural, useI18n } from "../../../i18n";
 import { showAlert } from "../../../monitoring/native-presentation";
-import { buildLabel, otaLabel } from "../../../monitoring/release";
 import { openProblemReport } from "../../../monitoring/report-problem";
 import {
 	type AppearancePreference,
@@ -39,6 +35,7 @@ import { displayName } from "../account/account-model";
 import { AccountPortalRow } from "../account/account-portal-row";
 import { openInBrowser } from "../open-in-browser";
 import { useUnits } from "../use-units";
+import { AboutSection } from "./about-section";
 import { shareDataExport } from "./data-export";
 
 /** Language names are written in their own language. */
@@ -215,25 +212,7 @@ export function ProfileScreen() {
 				/>
 			</InsetList>
 
-			<InsetList
-				header={t.profile.account}
-				footer={fmt(t.profile.version, {
-					v: buildLabel({
-						version: Constants.expoConfig?.version,
-						build: Application.nativeBuildVersion,
-						channel: Updates.channel,
-						updateId: Updates.updateId,
-						embedded: Updates.isEmbeddedLaunch,
-						noUpdate: t.profile.noUpdate,
-						label: otaLabel({
-							version: Constants.expoConfig?.version,
-							createdAt: Updates.createdAt,
-							commit: process.env.EXPO_PUBLIC_COMMIT_SHA,
-							embedded: Updates.isEmbeddedLaunch,
-						}),
-					}),
-				})}
-			>
+			<InsetList header={t.profile.account}>
 				<InsetRow
 					leading={{ symbol: "person.crop.circle" }}
 					title={t.account.name}
@@ -317,6 +296,7 @@ export function ProfileScreen() {
 					onPress={() => router.push("/profile/delete-account")}
 				/>
 			</InsetList>
+			<AboutSection />
 		</ScrollView>
 	);
 }
