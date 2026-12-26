@@ -104,3 +104,15 @@ it("offers no write without a course hole or a live connection", () => {
 	expect(holeNoteAction(undefined, 10, [], true, jest.fn())).toBeUndefined();
 	expect(holeNoteAction(10, 10, [], false, jest.fn())).toBeUndefined();
 });
+
+it("marks a long preview as abbreviated and opens the complete tee instruction", async () => {
+	const note =
+		"Richt op de linkerkant van de fairway. Vanaf de achterste tee moet je over de bunker aan de rechterkant.";
+	await open(true, note);
+	expect(screen.getByText(note)).toHaveProp("numberOfLines", 2);
+	expect(screen.getByText(note)).toHaveProp("ellipsizeMode", "tail");
+	const button = screen.getByRole("button", { name: `Holenotitie. ${note}` });
+	expect(button).toHaveProp("accessibilityHint", "Notitie bekijken");
+	await fireEvent.press(button);
+	expect(screen.getByDisplayValue(note).props.autoFocus).toBe(false);
+});

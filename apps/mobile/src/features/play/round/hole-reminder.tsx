@@ -6,7 +6,6 @@ import { AppText } from "../../../ui/text";
 import { HudGlass } from "../hud/hud-glass";
 import { hudLayout } from "../hud/hud-layout";
 import { hudStyles, hudTextCap } from "../hud/hud-styles";
-
 import type { HoleNote } from "../offline/offline-round";
 import type { NoteDraft } from "./hole-note-sheet";
 
@@ -47,6 +46,7 @@ export function HoleReminder({
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel={text ? `${copy.label}. ${text}` : copy.add}
+			accessibilityHint={text ? copy.view : undefined}
 			onPress={onPress}
 			style={({ pressed }) => [
 				styles.position,
@@ -68,9 +68,17 @@ export function HoleReminder({
 					style={[styles.text, hudStyles.onHud]}
 					maxFontSizeMultiplier={hudTextCap.chip}
 					numberOfLines={2}
+					ellipsizeMode="tail"
 				>
 					{text?.replace(/\s+/g, " ").trim() || copy.add}
 				</AppText>
+				{text ? (
+					<SymbolView
+						name={{ ios: "chevron.right", android: "chevron_right" }}
+						size={16}
+						tintColor={course.hudText}
+					/>
+				) : null}
 			</HudGlass>
 		</Pressable>
 	);
