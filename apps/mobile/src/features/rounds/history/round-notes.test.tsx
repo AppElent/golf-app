@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { Id } from "../../../convex/api";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
@@ -40,6 +40,45 @@ describe("RoundNotes", () => {
 		expect(screen.getByDisplayValue("B")).toBeTruthy();
 		expect(mockAmend).not.toHaveBeenCalled();
 	});
+	it("keeps a queued revert when another device edits during the first save", async () => {
+		let finish = () => {};
+		mockAmend.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		const view = await render(tree("A"));
+		const field = screen.getByDisplayValue("A");
+		await fireEvent.changeText(field, "B");
+		await fireEvent(field, "blur");
+		await fireEvent(field, "focus");
+		await fireEvent.changeText(field, "A");
+		await view.rerender(tree("C"));
+		await fireEvent(field, "blur");
+		expect(screen.getByDisplayValue("A")).toBeTruthy();
+		await act(async () => finish());
+		expect(mockAmend.mock.calls.map(([args]) => args.notes)).toEqual([
+			"B",
+			"A",
+		]);
+	});
+
+	it("applies a deferred update once a failed edit is reverted", async () => {
+		mockAmend.mockRejectedValueOnce(new Error("offline"));
+		const view = await render(tree("A"));
+		const field = screen.getByDisplayValue("A");
+		await fireEvent(field, "focus");
+		await fireEvent.changeText(field, "B");
+		await view.rerender(tree("C"));
+		await fireEvent(field, "blur");
+		expect(screen.getByDisplayValue("B")).toBeTruthy();
+		await fireEvent.changeText(field, "A");
+		await fireEvent(field, "blur");
+		expect(screen.getByDisplayValue("C")).toBeTruthy();
+		expect(mockAmend).toHaveBeenCalledTimes(1);
+	});
+
 	it("keeps an edit in progress when notes change elsewhere", async () => {
 		const view = await render(tree("A"));
 		await fireEvent.changeText(screen.getByDisplayValue("A"), "Mijn tekst");

@@ -337,7 +337,7 @@ describe("RoundDetailScreen", () => {
 		expect(screen.queryByText(/^Gewijzigd op/)).toBeNull();
 	});
 
-	it("protects pending and failed edits until retry succeeds or leaving is confirmed", async () => {
+	it("protects pending and failed edits until leaving is confirmed", async () => {
 		let rejectSave = () => {};
 		mockAmend.mockImplementationOnce(
 			() =>
@@ -367,6 +367,7 @@ describe("RoundDetailScreen", () => {
 		const field = screen.getByDisplayValue("wind 5 bft");
 		await fireEvent.changeText(field, "  wind 5 bft, nieuwe driver ");
 		await fireEvent(field, "blur");
+		expect(mockGuard.active).toBe(false);
 		expect(mockAmend).toHaveBeenCalledWith(
 			expect.objectContaining({
 				roundId: "round",

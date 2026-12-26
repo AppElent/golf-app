@@ -63,30 +63,36 @@ export function RoundNotes({
 	const wanted = useRef(acked.current);
 	const saving = useRef<Promise<boolean> | null>(null);
 	const [focused, setFocused] = useState(false);
-	const [pending, setPending] = useState(false);
+	// Undefined means saving. Keep the acknowledged value in state so
+	// even a save resolved within one render batch refreshes the exit guard.
+	const [saved, setSaved] = useState<string | null | undefined>(acked.current);
 	const [seen, setSeen] = useState(notes);
-	if (!focused && notes !== seen) {
+	// Defer incoming notes until the field is clean. A queued revert can
+	// match the old acknowledgement while another value is still saving.
+	if (
+		!focused &&
+		saved !== undefined &&
+		notes !== seen &&
+		notesToSave(text) === acked.current &&
+		wanted.current === acked.current
+	) {
 		setSeen(notes);
-		// Unedited here: take what was saved elsewhere.
-		if (
-			notesToSave(text) === acked.current &&
-			wanted.current === acked.current
-		) {
-			const next = notesToSave(notes ?? "");
-			acked.current = next;
-			wanted.current = next;
-			setText(notes ?? "");
-		}
+		const next = notesToSave(notes ?? "");
+		acked.current = next;
+		wanted.current = next;
+		setSaved(next);
+		setText(notes ?? "");
 	}
 
 	function save(): Promise<boolean> {
 		wanted.current = notesToSave(text);
 		// A save under way catches up to the latest text when it succeeds.
 		if (saving.current) return saving.current;
-		setPending(true);
+		if (wanted.current === acked.current) return Promise.resolve(true);
+		setSaved(undefined);
 		const run$ = run().finally(() => {
 			saving.current = null;
-			setPending(false);
+			setSaved(acked.current);
 		});
 		saving.current = run$;
 		return run$;
@@ -124,9 +130,7 @@ export function RoundNotes({
 
 	return (
 		<View style={styles.root}>
-			{guardExit ? (
-				<NoteExitGuard dirty={pending || notesToSave(text) !== acked.current} />
-			) : null}
+			{guardExit ? <NoteExitGuard dirty={notesToSave(text) !== saved} /> : null}
 			<FormTextField
 				label={t.rounds.notes}
 				value={text}
