@@ -112,7 +112,9 @@ export function QualifyingSection({
 							line.pass === 2
 								? fmt(copy.holeAgain, { hole: line.hole })
 								: fmt(copy.hole, { hole: line.hole });
-						const value = line.unplayed ? copy.unplayed : (line.strokes ?? "–");
+						const value = line.unplayed
+							? copy.unplayed
+							: (line.strokes ?? copy.pickedUpSpoken);
 						return (
 							<View
 								key={line.key}

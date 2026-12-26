@@ -26,7 +26,6 @@ import {
 	scoreAt,
 } from "@fairway/core/round";
 import {
-	type BestRound,
 	canQualify,
 	cleanMarker,
 	personalBests as findPersonalBests,
@@ -40,6 +39,10 @@ import {
 	validTeams,
 } from "@fairway/core/round-formats";
 import { type HoleAverages, holeAverages } from "@fairway/core/stats";
+import {
+	paginationOptsValidator,
+	paginationResultValidator,
+} from "convex/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -994,6 +997,93 @@ export const detail = query({
 	},
 });
 
+function bestRoundReader(ctx: QueryCtx) {
+	const holesOf = perCourse((courseId) => courseHoles(ctx, courseId));
+	return async (r: Doc<"rounds">) => {
+		const [holes, scores] = await Promise.all([
+			holesOf(r.courseId),
+			roundScores(ctx, r._id),
+		]);
+		return {
+			courseId: r.courseId,
+			teeId: r.teeId,
+			holes: holesOfRound(r, holes).map((hole, i) => {
+				const score = scoreAt(scores, i, OWNER_INDEX);
+				return {
+					ref: hole.ref,
+					par: hole.par,
+					strokes: countedStrokes(score),
+					putts: score?.putts,
+					played: hasResult(score),
+				};
+			}),
+		};
+	};
+}
+
+// New clients compare only after the last page. Keep personalBests below for
+// installed clients whose single query cannot safely read a lifetime of holes.
+export const personalBestPage = query({
+	args: { roundId: v.id("rounds"), paginationOpts: paginationOptsValidator },
+	returns: paginationResultValidator(
+		v.object({
+			_id: v.id("rounds"),
+			startedAt: v.number(),
+			differential: v.union(v.number(), v.null()),
+			courseId: v.string(),
+			teeId: v.string(),
+			holes: v.array(
+				v.object({
+					ref: v.string(),
+					par: v.number(),
+					strokes: v.union(v.number(), v.null()),
+					putts: v.optional(v.number()),
+					played: v.optional(v.boolean()),
+				}),
+			),
+		}),
+	),
+	handler: async (ctx, { roundId, paginationOpts }) => {
+		const round = await findOwnRound(ctx, roundId);
+		if (
+			round?.status !== "finished" ||
+			round.simulated ||
+			!countsForPlayer(round.format)
+		)
+			return { page: [], continueCursor: "", isDone: true };
+		const result = await ctx.db
+			.query("rounds")
+			.withIndex("by_user_started", (q) =>
+				q.eq("userId", round.userId).lte("startedAt", round.startedAt),
+			)
+			.order("desc")
+			.paginate({
+				...paginationOpts,
+				numItems: Math.min(50, paginationOpts.numItems),
+				maximumRowsRead: 50,
+			});
+		const asBest = bestRoundReader(ctx);
+		const eligible = result.page.filter(
+			(r) =>
+				r.status === "finished" &&
+				!r.simulated &&
+				countsForPlayer(r.format) &&
+				(r._id === roundId || r.startedAt < round.startedAt),
+		);
+		return {
+			...result,
+			page: await Promise.all(
+				eligible.map(async (r) => ({
+					_id: r._id,
+					startedAt: r.startedAt,
+					differential: r.scoreDifferential ?? null,
+					...(await asBest(r)),
+				})),
+			),
+		};
+	},
+});
+
 /** The most earlier rounds personal bests compare against, so a query stays
  *  well within its read limits. Past it no bests are claimed: a lifetime
  *  record against only the newest rounds could be false. */
@@ -1010,27 +1100,7 @@ export const personalBests = query({
 		const round = await findOwnRound(ctx, roundId);
 		if (round?.status !== "finished" || !countsForPlayer(round.format))
 			return [];
-		const holesOf = perCourse((courseId) => courseHoles(ctx, courseId));
-		const asBest = async (r: Doc<"rounds">): Promise<BestRound> => {
-			const [holes, scores] = await Promise.all([
-				holesOf(r.courseId),
-				roundScores(ctx, r._id),
-			]);
-			return {
-				courseId: r.courseId,
-				teeId: r.teeId,
-				holes: holesOfRound(r, holes).map((hole, i) => {
-					const score = scoreAt(scores, i, OWNER_INDEX);
-					return {
-						ref: hole.ref,
-						par: hole.par,
-						strokes: countedStrokes(score),
-						putts: score?.putts,
-						played: hasResult(score),
-					};
-				}),
-			};
-		};
+		const asBest = bestRoundReader(ctx);
 		const earlier = (
 			await finishedRounds(ctx, round.userId, { limit: Infinity })
 		).filter((r) => r._id !== roundId && r.startedAt < round.startedAt);

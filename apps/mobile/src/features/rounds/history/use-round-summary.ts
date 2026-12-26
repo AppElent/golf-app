@@ -14,10 +14,11 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import type { ComponentProps } from "react";
 import type { api } from "../../../convex/api";
-import { dateLocale, useI18n } from "../../../i18n";
+import { dateLocale, fmt, plural, useI18n } from "../../../i18n";
 import { cardRows } from "../components/scorecard-model";
 import { useGame } from "../formats/use-game";
 import {
+	differentialLabel,
 	markCounts,
 	roundTiles,
 	scoreFigures,
@@ -76,7 +77,7 @@ export function useRoundSummary(
 		noDifferentialReason(holes.length, complete) !== null;
 	const compared = text.comparedTotal(OWNER_INDEX);
 	// A scramble compares the holes both teams played: net over those too.
-	const net = recap.net !== null && compared ? compared : recap;
+	const net = compared && isNet(round.formatOptions) ? compared : recap;
 	const tiles = roundTiles({
 		owner: { ...owner, ...compared },
 		recap: net,
@@ -99,6 +100,17 @@ export function useRoundSummary(
 		copy: t.rounds,
 	});
 
+	const partial = figures.partial;
+	const partialText = partial
+		? [
+				fmt(t.rounds.partial, { n: partial.scored, m: partial.holes }),
+				partial.pickedUp > 0
+					? plural(locale, partial.pickedUp, t.rounds.pickedUp)
+					: null,
+			]
+				.filter(Boolean)
+				.join(" · ")
+		: null;
 	const dateText = new Date(round.startedAt).toLocaleDateString(
 		dateLocale(locale),
 		{ weekday: "long", day: "numeric", month: "long", year: "numeric" },
@@ -121,6 +133,7 @@ export function useRoundSummary(
 	const message = shareMessage({
 		courseName: course.name,
 		detail: shareDetail,
+		partial: partialText,
 		game: share,
 		tiles,
 		ninesText,
@@ -130,6 +143,7 @@ export function useRoundSummary(
 	});
 	const shareCard: Omit<ComponentProps<typeof ShareCard>, "ref"> = {
 		course: course.name,
+		partial: partialText,
 		detail: shareDetail,
 		game: share,
 		score: tiles.score.value,
@@ -149,6 +163,12 @@ export function useRoundSummary(
 		net: { net: net.net, netToPar: net.netToPar },
 		tiles,
 		figures,
+		partialText,
+		differentialTitle: differentialLabel(
+			round.holeRefs.length,
+			finished ? complete : round.holeRefs.length,
+			t.rounds,
+		),
 		result,
 		notCounting,
 		dateText,

@@ -26,7 +26,9 @@ So: no reminder to register afterwards (not allowed), no "Kopieer scores" (nothi
 
 `rounds.qualifying: v.optional(v.object({ marker: v.string(), enteredAt: v.optional(v.number()) }))`. `rounds.start` sets it when asked and refuses a round that cannot qualify or has no marker. `rounds.setQualifyingEntered` (owner only) sets or clears `enteredAt`. Existing rows stay without it; no backfill. The export carries whole round documents; account deletion already deletes rounds.
 
-Notes typed on Round complete are saved before Klaar closes it; a failed save keeps the screen open. Personal bests compare against at most 200 earlier rounds; past that none are claimed, since a lifetime record against part of the history could be false.
+APP-2114 adds a rounds index on existing fields `by_user_started` (`userId`, `startedAt`). The owner-only `personalBestPage` reads up to 50 rounds per page in descending start order through the target round's start time. Creation order alone would misplace imported rounds. The handicap comparison can appear after 20 earlier eligible rounds. Lifetime records wait for the last page. No row changes, backfill, or export and deletion changes are needed. Keep the index and query available when rolling back the mobile code. Older clients retain the capped `personalBests` query.
+
+After four seconds a pending note can continue saving while the golfer leaves. A late failure keeps the draft on round detail until a successful retry, a newer acknowledged edit, explicit dismissal, or the end of the signed-in app session. Only offer recovery against the saved note the draft was based on.
 
 Way back: keep `rounds.personalBests`, `rounds.setQualifyingEntered` and `start`'s optional `qualifying` argument while installed apps may still call them; revert the app and function changes but keep `qualifying` optional in the schema, because Convex refuses a schema that drops a field rows still hold. To drop it, first clear it from every round with a one-off patch.
 

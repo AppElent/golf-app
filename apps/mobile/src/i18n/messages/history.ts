@@ -34,6 +34,8 @@ export const roundsEn = {
 	leaveNotesTitle: "Leave before notes are saved?",
 	leaveNotesMessage: "If saving fails, your changes will be lost.",
 	leaveNotes: "Leave round",
+	retryNote: "Save this draft",
+	clearedNote: "Empty note",
 	notesError: "Notes not saved. Check your connection.",
 	/** Round detail, a finished round whose scores were fixed (APP-2065). */
 	amendedOn: "Changed on {date}",
@@ -113,6 +115,8 @@ export const roundsNl: typeof roundsEn = {
 	leaveNotesTitle: "Weggaan voordat je notities zijn opgeslagen?",
 	leaveNotesMessage: "Als het opslaan mislukt, gaan je wijzigingen verloren.",
 	leaveNotes: "Ronde verlaten",
+	retryNote: "Dit concept opslaan",
+	clearedNote: "Lege notitie",
 	notesError: "Notities niet opgeslagen. Controleer je verbinding.",
 	amendedOn: "Gewijzigd op {date}",
 	editScores: "Scores wijzigen",

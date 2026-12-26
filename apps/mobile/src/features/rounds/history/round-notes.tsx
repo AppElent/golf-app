@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import { usePreventRemove } from "expo-router";
 import {
 	type Ref,
+	useContext,
 	useImperativeHandle,
 	useLayoutEffect,
 	useRef,
@@ -14,9 +15,11 @@ import { convexErrorMessage } from "../../../convex/error-message";
 import { fmt, useI18n } from "../../../i18n";
 import { spacing } from "../../../theme";
 import { useConfirm } from "../../../ui/confirm-dialog";
-import { FormTextField } from "../../../ui/form";
+import { FormTextField, TextAction } from "../../../ui/form";
 import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
+
+import { NoteRecovery } from "./note-recovery";
 
 /** One receipt per save, so a retried request is stored once. */
 function operationId(roundId: string): string {
@@ -32,6 +35,7 @@ export function notesToSave(text: string): string | null {
 export type RoundNotesHandle = {
 	/** Saves what is typed; true once the server has it. */
 	flush: () => Promise<boolean>;
+	recoverOnFailure: (pending: Promise<boolean>) => void;
 };
 
 /**
@@ -60,12 +64,19 @@ export function RoundNotes({
 }) {
 	const { t } = useI18n();
 	const toast = useToast();
+	const recovery = useContext(NoteRecovery);
+	const candidate = guardExit ? recovery?.drafts[roundId] : undefined;
 	const amend = useMutation(api.rounds.amend);
 	const [text, setText] = useState(notes ?? "");
 	// What the server acknowledged, and what the golfer last left the field
 	// with. One save runs at a time and the loop catches up to the latest
 	// text, so a quick revert or a failed save never hides a later edit.
 	const acked = useRef(notesToSave(notes ?? ""));
+	const draft =
+		candidate?.base === acked.current &&
+		candidate.base === notesToSave(notes ?? "")
+			? candidate.text
+			: undefined;
 	const wanted = useRef(acked.current);
 	const saving = useRef<Promise<boolean> | null>(null);
 	const [focused, setFocused] = useState(false);
@@ -94,8 +105,8 @@ export function RoundNotes({
 		setText(notes ?? "");
 	}
 
-	function save(): Promise<boolean> {
-		wanted.current = notesToSave(text);
+	function save(value = text): Promise<boolean> {
+		wanted.current = notesToSave(value);
 		// A save under way catches up to the latest text when it succeeds.
 		if (saving.current) return saving.current;
 		if (wanted.current === acked.current) return Promise.resolve(true);
@@ -109,13 +120,13 @@ export function RoundNotes({
 	}
 
 	useImperativeHandle(ref, () => ({
-		flush: async () => {
-			const pending = saving.current;
-			if (pending) await pending;
-			return wanted.current === acked.current &&
-				notesToSave(text) === acked.current
-				? true
-				: save();
+		// Queue the current draft immediately. Waiting for an earlier save
+		// first could enqueue stale text after the golfer chose to stay.
+		flush: save,
+		recoverOnFailure(pending) {
+			void pending.then((ok) => {
+				if (!ok) recovery?.update(roundId, { text, base: acked.current });
+			});
 		},
 	}));
 
@@ -129,6 +140,7 @@ export function RoundNotes({
 					notes: next,
 				});
 				acked.current = next;
+				recovery?.update(roundId, undefined);
 				// The local commit supersedes any value rendered before its receipt.
 				setSeen(incoming.current);
 			}
@@ -143,6 +155,29 @@ export function RoundNotes({
 	return (
 		<View style={styles.root}>
 			{guardExit ? <NoteExitGuard dirty={notesToSave(text) !== saved} /> : null}
+			{draft !== undefined ? (
+				<View>
+					<AppText variant="footnote">{t.rounds.notesError}</AppText>
+					<AppText selectable>{draft || t.rounds.clearedNote}</AppText>
+					<TextAction
+						label={t.rounds.retryNote}
+						disabled={
+							saved === undefined ||
+							(text !== draft && notesToSave(text) !== saved)
+						}
+						onPress={() => {
+							setText(draft);
+							void save(draft).then((ok) => {
+								if (ok) recovery?.update(roundId, undefined);
+							});
+						}}
+					/>
+					<TextAction
+						label={t.common.cancel}
+						onPress={() => recovery?.update(roundId, undefined)}
+					/>
+				</View>
+			) : null}
 			<FormTextField
 				label={t.rounds.notes}
 				value={text}
