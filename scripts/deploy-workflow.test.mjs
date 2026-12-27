@@ -144,6 +144,16 @@ describe("deploy-web.yml stale re-run guard", () => {
 		expect(result.status, result.stdout + result.stderr).toBe(0);
 	});
 
+	it("blocks a retry when GitHub returns no push history", () => {
+		const result = guard({
+			runNumber: 278,
+			sha: runs.workflow_runs[0].head_sha,
+			listing: { total_count: 0, workflow_runs: [] },
+		});
+		expect(result.status).toBe(1);
+		expect(result.stdout).toContain("Cannot verify freshness");
+	});
+
 	it("fails closed when the runs cannot be listed or read", () => {
 		const denied = guard({ runNumber: 278, sha: runs.workflow_runs[0].head_sha, ghFails: true });
 		expect(denied.status).toBe(1);
