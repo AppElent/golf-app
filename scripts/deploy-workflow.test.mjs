@@ -187,9 +187,19 @@ describe("mobile-update.yml stale re-run guard", () => {
 		expect(mobile.indexOf("git push -f")).toBeGreaterThan(mobile.indexOf("\n  publish:\n"));
 	});
 
-	it("runs the same check as deploy-web.yml", () => {
+	it("matches the web guard except for its push history requirement", () => {
 		const logic = (text) => text.split("\n").filter((line) => !line.includes("::error::This run"));
-		expect(logic(script)).toEqual(logic(stepScript(deployWeb, "Guard stale re-run")));
+		// A manual Mobile Update has no push history. Only web retries require it.
+		const expected = logic(script);
+		const comparison = expected.findIndex((line) => line.startsWith("if ! newer="));
+		expect(comparison).toBeGreaterThan(0);
+		expected.splice(comparison, 0,
+			"if jq -e '.workflow_runs == []' <<< \"$runs\" > /dev/null; then",
+			"  echo \"::error::GitHub returned no push runs on main for $workflow. Cannot verify freshness. Run this workflow on main instead.\"",
+			"  exit 1",
+			"fi",
+		);
+		expect(logic(stepScript(deployWeb, "Guard stale re-run"))).toEqual(expected);
 	});
 
 	it("can list runs and still move the tag: publish reads runs, tag writes, the caller grants both", () => {
