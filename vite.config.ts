@@ -16,7 +16,10 @@ const appVersion: string = JSON.parse(
 	readFileSync(new URL("./apps/mobile/app.json", import.meta.url), "utf8"),
 ).expo.version;
 
+// GIT_COMMIT names the checked-out commit when it differs from the one that
+// triggered the run (worker-dev.yml publishes main's head).
 function gitCommit(): string | undefined {
+	if (process.env.GIT_COMMIT) return process.env.GIT_COMMIT;
 	if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA;
 	try {
 		return execFileSync("git", ["rev-parse", "HEAD"], {
@@ -49,7 +52,10 @@ const config = defineConfig({
 		"import.meta.env.VITE_SENTRY_RELEASE": JSON.stringify(release),
 		"import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
 		"import.meta.env.VITE_GIT_COMMIT": JSON.stringify(commit),
-		"import.meta.env.VITE_BUILT_AT": JSON.stringify(new Date().toISOString()),
+		// BUILT_AT lets a deploy smoke check tell this build from the last one.
+		"import.meta.env.VITE_BUILT_AT": JSON.stringify(
+			process.env.BUILT_AT || new Date().toISOString(),
+		),
 	},
 	// Hidden maps are uploaded, then scripts/remove-client-sourcemaps.mjs
 	// deletes the public client copies before deploy.
