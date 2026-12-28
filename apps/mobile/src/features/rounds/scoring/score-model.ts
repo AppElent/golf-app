@@ -3,6 +3,7 @@ import {
 	type GreenMiss,
 	type HoleScore,
 	hasResult,
+	hasTeeClub,
 	type MissSide,
 	OWNER_INDEX,
 	playingOrder,
@@ -28,6 +29,8 @@ export interface ScoreDraft {
 	penalties: number;
 	/** Picked up: no score on this hole (counts 0 Stableford points). */
 	nr: boolean;
+	/** The owner's club off the tee on a par 4 or 5; null: none. */
+	teeClub: string | null;
 }
 
 export type ScoreDraftPatch = Partial<ScoreDraft>;
@@ -38,9 +41,17 @@ export function initialDrafts(
 	playerCount: number,
 	/** The owner's score to start from; left out, they start empty too. */
 	par?: number,
+	/** The owner's starting tee club on a hole they have no result on yet. */
+	startingClub: string | null = null,
 ): ScoreDraft[] {
 	return Array.from({ length: playerCount }, (_, playerIndex) => {
 		const s = scoreAt(scores, holeIndex, playerIndex);
+		// A stored result opens as it was saved, without a club too.
+		const startsClub =
+			playerIndex === OWNER_INDEX &&
+			par !== undefined &&
+			hasTeeClub(par) &&
+			!hasResult(s);
 		return {
 			strokes:
 				s?.strokes ?? (playerIndex === OWNER_INDEX ? (par ?? null) : null),
@@ -51,8 +62,73 @@ export function initialDrafts(
 			bunker: s?.bunker ?? false,
 			penalties: s?.penalties ?? 0,
 			nr: s?.nr ?? false,
+			teeClub: s?.teeClub ?? (startsClub ? startingClub : null),
 		};
 	});
+}
+
+/**
+ * The club a new owner score starts on: the club of the first shot marked on
+ * the hole, else the one taken off the tee most, else Driver. A first mark
+ * without a club falls through; a later mark never stands in for it.
+ */
+export function startingTeeClub({
+	firstMark,
+	usual,
+}: {
+	/** The owner's first marked shot on this hole, if any. */
+	firstMark: { club?: string } | undefined;
+	usual: string | null;
+}): string {
+	return firstMark?.club?.trim() || usual || DRIVER;
+}
+
+const DRIVER = "Driver";
+
+/**
+ * The tee clubs the usual club counts: the finished rounds' (without this
+ * round, which a correction finds there too) and this round's other owner
+ * holes, each at when it was saved (a queued save at when it was queued).
+ */
+export function teeClubHistory(
+	finished: readonly { club: string; at: number; roundId: string }[],
+	scores: readonly {
+		holeIndex: number;
+		playerIndex: number;
+		teeClub?: string;
+		updatedAt?: number;
+		_creationTime?: number;
+	}[],
+	{ roundId, holeIndex }: { roundId: string; holeIndex: number },
+): { club: string; at: number }[] {
+	return [
+		...finished.filter((entry) => entry.roundId !== roundId),
+		...scores.flatMap((s) =>
+			s.playerIndex === OWNER_INDEX && s.holeIndex !== holeIndex && s.teeClub
+				? [
+						{
+							club: s.teeClub,
+							at: s.updatedAt ?? s._creationTime ?? 0,
+						},
+					]
+				: [],
+		),
+	];
+}
+
+/**
+ * The clubs the picker offers: the bag in its order, and a stored club that
+ * is no longer in it, so it stays checked.
+ */
+export function teeClubChoices(
+	bag: readonly { name: string }[],
+	current: string | null,
+): string[] {
+	const names = bag.map((club) => club.name);
+	const known = names.some(
+		(name) => name.toLowerCase() === current?.toLowerCase(),
+	);
+	return current && !known ? [current, ...names] : names;
 }
 
 /** One tap for the owner: birdie to triple (never below 1). */
@@ -217,6 +293,8 @@ export function sheetUpdates(
 				[OWNER_INDEX]: {
 					strokes: own.strokes,
 					nr: own.nr,
+					// The club shown is saved with it, untouched too (APP-1320).
+					...(own.teeClub === null ? {} : { teeClub: own.teeClub }),
 					...edits[OWNER_INDEX],
 				},
 			}
@@ -306,6 +384,16 @@ export function longestResult(context: ResultContext): string {
 			resultBadge({ ...context, draft: { strokes: n, nr: n === null } }),
 		)
 		.reduce((a, b) => (b.length > a.length ? b : a));
+}
+
+/** "5, Bogey": a quick score as VoiceOver reads it. */
+export function quickScoreLabel(
+	strokes: number,
+	par: number,
+	copy: ScoreCopy,
+): string {
+	const name = resultName(strokes - par, copy);
+	return name ? `${strokes}, ${name}` : String(strokes);
 }
 
 function resultName(toPar: number, copy: ScoreCopy): string | null {

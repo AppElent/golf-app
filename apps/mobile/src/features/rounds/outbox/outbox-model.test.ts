@@ -87,6 +87,42 @@ describe("withOutbox", () => {
 		expect(shown.scores[0]?.strokes).toBe(5);
 	});
 
+	it("dates a queued save by when it was queued, for the usual tee club (APP-1320)", () => {
+		const first = entry({
+			kind: "saveHole",
+			args: { holeIndex: 1, scores: [{ playerIndex: 0, strokes: 4 }] },
+		});
+		const second = entry({
+			kind: "saveHole",
+			args: { holeIndex: 2, scores: [{ playerIndex: 0, strokes: 5 }] },
+		});
+		const shown = withOutbox(active, [first, second]);
+		expect(shown.scores.map((s) => s.updatedAt).slice(-2)).toEqual([
+			first.at,
+			second.at,
+		]);
+	});
+
+	it("keeps a result without a club when a starting club arrives late (APP-1320)", () => {
+		const shown = withOutbox(active, [
+			entry({
+				kind: "saveHole",
+				args: {
+					holeIndex: 0,
+					scores: [
+						{
+							playerIndex: 0,
+							strokes: 4,
+							teeClub: "Driver",
+							startingPar: true,
+						},
+					],
+				},
+			}),
+		]);
+		expect(shown.scores[0]).not.toHaveProperty("teeClub");
+	});
+
 	it("clears a field the sheet cleared", () => {
 		const shown = withOutbox(active, [
 			entry({

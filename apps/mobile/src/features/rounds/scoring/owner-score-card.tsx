@@ -1,4 +1,4 @@
-import { derivedGir, hasFairway } from "@fairway/core/round";
+import { derivedGir, hasFairway, hasTeeClub } from "@fairway/core/round";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
@@ -23,6 +23,7 @@ import {
 	fewerPutts,
 	longestResult,
 	ownerQuickStrokes,
+	quickScoreLabel,
 	resultBadge,
 	type ScoreDraft,
 	type ScoreDraftPatch,
@@ -34,6 +35,7 @@ export function OwnerScoreCard({
 	name,
 	par,
 	draft,
+	bag,
 	received,
 	stableford,
 	stacked,
@@ -43,6 +45,8 @@ export function OwnerScoreCard({
 	name: string;
 	par: number;
 	draft: ScoreDraft;
+	/** The clubs the tee club menu offers. */
+	bag: readonly { name: string }[];
 	/** Handicap strokes on this hole. */
 	received: number;
 	stableford: boolean;
@@ -176,7 +180,7 @@ export function OwnerScoreCard({
 							key={n}
 							onPress={() => setStrokes(n)}
 							accessibilityRole="radio"
-							accessibilityLabel={String(n)}
+							accessibilityLabel={quickScoreLabel(n, par, t.score)}
 							accessibilityState={{ checked: selected }}
 							hitSlop={{ top: 2, bottom: 2 }}
 							style={({ pressed }) => [
@@ -198,7 +202,11 @@ export function OwnerScoreCard({
 			</View>
 
 			{hasFairway(par) ? (
-				<TeeShotBands draft={draft} onChange={onChange} />
+				<TeeShotBands
+					draft={draft}
+					bag={hasTeeClub(par) ? bag : null}
+					onChange={onChange}
+				/>
 			) : null}
 
 			<View style={styles.tiles}>

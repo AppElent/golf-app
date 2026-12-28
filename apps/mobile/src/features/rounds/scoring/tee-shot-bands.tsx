@@ -1,5 +1,5 @@
 import { SymbolView } from "expo-symbols";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { haptics } from "../../../feedback/haptics";
 import { useI18n } from "../../../i18n";
 import {
@@ -9,6 +9,7 @@ import {
 	useTokens,
 } from "../../../theme";
 import { AppText } from "../../../ui/text";
+import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { CIRCLE_FONT_SCALE } from "./round-button";
 import {
 	pickTeeShot,
@@ -17,18 +18,23 @@ import {
 	type TeeShot,
 	teeShotOf,
 } from "./score-model";
+import { TeeClubMenu } from "./tee-club-menu";
 
 /** The fairway from above: rough left, fairway, rough right. */
 export function TeeShotBands({
 	draft,
+	bag,
 	onChange,
 }: {
 	draft: ScoreDraft;
+	/** The clubs the tee club menu offers; null: no menu (par 6). */
+	bag: readonly { name: string }[] | null;
 	onChange: (patch: ScoreDraftPatch) => void;
 }) {
 	const { t } = useI18n();
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
+	const { fontScale } = useWindowDimensions();
 	const selected = teeShotOf(draft);
 	const band = (shot: TeeShot) => {
 		const on = selected === shot;
@@ -71,9 +77,24 @@ export function TeeShotBands({
 	};
 	return (
 		<View style={styles.section}>
-			<AppText variant="caption" style={styles.label}>
-				{t.score.teeShot.toUpperCase()}
-			</AppText>
+			<View
+				style={[
+					styles.header,
+					// Large text puts the club under the heading, as a row its value.
+					fontScale >= STACK_FONT_SCALE && styles.stacked,
+				]}
+			>
+				<AppText variant="caption" style={styles.label}>
+					{t.score.teeShot.toUpperCase()}
+				</AppText>
+				{bag ? (
+					<TeeClubMenu
+						club={draft.teeClub}
+						bag={bag}
+						onChange={(teeClub) => onChange({ teeClub })}
+					/>
+				) : null}
+			</View>
 			<View
 				style={styles.bands}
 				accessibilityRole="radiogroup"
@@ -96,6 +117,14 @@ const SYMBOLS = {
 const createStyles = (colors: Tokens) =>
 	StyleSheet.create({
 		section: { gap: 6 },
+		header: {
+			flexDirection: "row",
+			flexWrap: "wrap",
+			alignItems: "center",
+			justifyContent: "space-between",
+			gap: spacing.xs,
+		},
+		stacked: { flexDirection: "column", alignItems: "flex-start" },
 		label: { fontWeight: "700", letterSpacing: 0.2 },
 		bands: { flexDirection: "row", gap: spacing.xs, minHeight: 58 },
 		band: {

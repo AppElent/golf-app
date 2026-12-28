@@ -54,6 +54,7 @@ export const holeScoreFields = {
 	gir: v.optional(v.boolean()),
 	girMiss: v.optional(greenMiss),
 	bunker: v.optional(v.boolean()),
+	teeClub: v.optional(v.string()),
 };
 
 /** A write to one result: omitted fields keep their value, `null` clears. */
@@ -66,6 +67,7 @@ export const scoreUpdateFields = {
 	gir: v.optional(v.union(v.boolean(), v.null())),
 	girMiss: v.optional(v.union(greenMiss, v.null())),
 	bunker: v.optional(v.union(v.boolean(), v.null())),
+	teeClub: v.optional(v.union(v.string(), v.null())),
 };
 
 type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

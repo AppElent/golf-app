@@ -150,6 +150,10 @@ Designers and coding agents start from it; product decisions below still bind th
   under it (APP-1519).
 - **Copy:** every string is in `src/i18n/messages/*` in English and Dutch.
 - **The Score hole pill** uses `radius.pill`, like every other pill.
+- **Tee club** (APP-1320): on par 4 and 5 the owner card's tee-shot heading holds
+  a club menu pill (`surface2`, `accent` text), built like the Stats filters
+  (SwiftUI `Menu` on iOS, `MenuView` on Android). It lists the bag and "No club"
+  last; the shown club is saved with the score, so saving stays one tap.
 
 ### Web (`src/`)
 

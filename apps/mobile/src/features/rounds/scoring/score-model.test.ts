@@ -10,11 +10,15 @@ import {
 	ownerQuickStrokes,
 	pickStrokes,
 	pickTeeShot,
+	quickScoreLabel,
 	resultBadge,
 	type ScoreDraft,
 	sheetDrafts,
 	sheetUpdates,
+	startingTeeClub,
 	stepOther,
+	teeClubChoices,
+	teeClubHistory,
 	teeShotOf,
 } from "./score-model";
 
@@ -27,6 +31,7 @@ const draft = (over: Partial<ScoreDraft> = {}): ScoreDraft => ({
 	bunker: false,
 	penalties: 0,
 	nr: false,
+	teeClub: null,
 	...over,
 });
 
@@ -54,6 +59,7 @@ describe("initialDrafts", () => {
 			bunker: true,
 			penalties: 1,
 			nr: false,
+			teeClub: "3w",
 		};
 		expect(
 			initialDrafts([{ holeIndex: 2, playerIndex: 0, ...stored }], 2, 1, 4),
@@ -149,6 +155,7 @@ describe("draftUpdate", () => {
 			bunker: true,
 			penalties: 0,
 			nr: false,
+			teeClub: null,
 			gir: true,
 		});
 	});
@@ -427,5 +434,100 @@ describe("flightDetail", () => {
 	it("leaves out net without strokes received", () => {
 		expect(detail({ strokes: 5 }, 0)).toBe("");
 		expect(detail({ strokes: 5 }, 0, true)).toBe("1\u00a0pt");
+	});
+});
+
+describe("tee club (APP-1320)", () => {
+	it("starts on the first marked club, else the usual one, else Driver", () => {
+		expect(startingTeeClub({ firstMark: { club: "3w" }, usual: "5w" })).toBe(
+			"3w",
+		);
+		// A first mark without a club falls through; no later mark stands in.
+		expect(startingTeeClub({ firstMark: {}, usual: "5w" })).toBe("5w");
+		expect(startingTeeClub({ firstMark: undefined, usual: null })).toBe(
+			"Driver",
+		);
+	});
+
+	it("starts a new owner score on a par 4 or 5 with the starting club", () => {
+		const [own, guestDraft] = initialDrafts([], 0, 2, 4, "3w");
+		expect(own.teeClub).toBe("3w");
+		expect(guestDraft.teeClub).toBeNull();
+		expect(initialDrafts([], 0, 1, 3, "3w")[0].teeClub).toBeNull();
+		// Par 6 records the tee shot but no club.
+		expect(initialDrafts([], 0, 1, 6, "3w")[0].teeClub).toBeNull();
+	});
+
+	it("counts finished rounds without this one, and this round's other holes by save time", () => {
+		const finished = [
+			{ club: "3w", at: 10, roundId: "old" },
+			// A correction of this round finds it among the finished ones too.
+			{ club: "5w", at: 20, roundId: "r1" },
+		];
+		const scores = [
+			{ holeIndex: 0, playerIndex: 0, teeClub: "5w", updatedAt: 20 },
+			{ holeIndex: 1, playerIndex: 0, teeClub: "Driver", updatedAt: 30 },
+			{ holeIndex: 1, playerIndex: 1, teeClub: "7i", updatedAt: 40 },
+			// Queued: the outbox gives it the time it was queued.
+			{ holeIndex: 2, playerIndex: 0, teeClub: "3w", updatedAt: 50 },
+		];
+		expect(
+			teeClubHistory(finished, scores, { roundId: "r1", holeIndex: 1 }),
+		).toEqual([
+			{ club: "3w", at: 10, roundId: "old" },
+			{ club: "5w", at: 20 },
+			{ club: "3w", at: 50 },
+		]);
+	});
+
+	it("opens a stored result with its saved club, or without one", () => {
+		const stored = [{ holeIndex: 0, playerIndex: 0, strokes: 5 }];
+		expect(initialDrafts(stored, 0, 1, 4, "3w")[0].teeClub).toBeNull();
+		expect(
+			initialDrafts([{ ...stored[0], teeClub: "5w" }], 0, 1, 4, "3w")[0]
+				.teeClub,
+		).toBe("5w");
+	});
+
+	it("saves the club shown with the starting par, untouched too", () => {
+		const live = initialDrafts([], 0, 1, 4, "Driver");
+		expect(
+			sheetUpdates(live, {}, [], { holeIndex: 0, par: 4, teams: false }),
+		).toEqual([
+			{
+				playerIndex: 0,
+				startingPar: true,
+				strokes: 4,
+				nr: false,
+				teeClub: "Driver",
+			},
+		]);
+	});
+
+	it("clears a stored club with No club, and keeps it otherwise", () => {
+		const scores = [
+			{ holeIndex: 0, playerIndex: 0, strokes: 4, teeClub: "Driver" },
+		];
+		const live = initialDrafts(scores, 0, 1, 4, "3w");
+		const opts = { holeIndex: 0, par: 4, teams: false };
+		expect(sheetUpdates(live, { 0: { teeClub: null } }, scores, opts)).toEqual([
+			{ playerIndex: 0, teeClub: null },
+		]);
+		expect(sheetUpdates(live, { 0: { putts: 2 } }, scores, opts)).toEqual([
+			{ playerIndex: 0, putts: 2, gir: true },
+		]);
+	});
+
+	it("offers the bag, and a stored club no longer in it first", () => {
+		const bag = [{ name: "Driver" }, { name: "3w" }];
+		expect(teeClubChoices(bag, "driver")).toEqual(["Driver", "3w"]);
+		expect(teeClubChoices(bag, "Old 2i")).toEqual(["Old 2i", "Driver", "3w"]);
+		expect(teeClubChoices(bag, null)).toEqual(["Driver", "3w"]);
+	});
+
+	it("reads a quick score with its name", () => {
+		expect(quickScoreLabel(5, 4, scoreEn)).toBe("5, Bogey");
+		expect(quickScoreLabel(4, 4, scoreNl)).toBe("4, Par");
+		expect(quickScoreLabel(9, 4, scoreEn)).toBe("9");
 	});
 });
