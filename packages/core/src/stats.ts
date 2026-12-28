@@ -4,6 +4,7 @@ import {
 	type HoleScore,
 	hasFairway,
 	hasResult,
+	hasTeeClub,
 	OWNER_INDEX,
 	type OwnerRoundStats,
 	scoreAt,
@@ -287,4 +288,79 @@ export function recoveryStats(
 			right: ratio(counts.right, known),
 		},
 	};
+}
+
+/** Fairways hit off the tee with one club (APP-1320). */
+export interface TeeClubFairways {
+	club: string;
+	/** Par 4 and 5 holes with this club named off the tee. */
+	teeShots: number;
+	/** Of those, the ones with a recorded fairway result. */
+	known: number;
+	hit: number;
+	/** hit / known; null without a recorded result. */
+	share: number | null;
+}
+
+/**
+ * Fairways per tee club over the owner's par 4 and 5 holes, most used first.
+ * A tee shot without a recorded result counts as a tee shot only, never as a
+ * miss. Clubs are grouped by name, ignoring case and surrounding spaces.
+ */
+export function teeClubFairways(
+	holes: readonly ({ par: number } & Pick<HoleScore, "fir" | "teeClub">)[],
+): TeeClubFairways[] {
+	const byClub = new Map<string, TeeClubFairways>();
+	for (const h of holes) {
+		const name = h.teeClub?.trim();
+		if (!name || !hasTeeClub(h.par)) continue;
+		const key = name.toLowerCase();
+		const row = byClub.get(key) ?? {
+			club: name,
+			teeShots: 0,
+			known: 0,
+			hit: 0,
+			share: null,
+		};
+		row.teeShots++;
+		if (h.fir !== undefined) {
+			row.known++;
+			if (h.fir) row.hit++;
+		}
+		byClub.set(key, row);
+	}
+	return [...byClub.values()]
+		.map((row) => ({ ...row, share: ratio(row.hit, row.known) }))
+		.sort((a, b) => b.teeShots - a.teeShots || a.club.localeCompare(b.club));
+}
+
+/**
+ * The club the owner takes off the tee most, from their tee clubs with the
+ * time each was played; a tie goes to the one played last. null without any.
+ */
+export function usualTeeClub(
+	teeShots: readonly { club: string; at: number }[],
+): string | null {
+	const byClub = new Map<string, { club: string; count: number; at: number }>();
+	for (const { club, at } of teeShots) {
+		const name = club.trim();
+		if (!name) continue;
+		const key = name.toLowerCase();
+		const row = byClub.get(key);
+		if (!row) byClub.set(key, { club: name, count: 1, at });
+		else {
+			row.count++;
+			if (at > row.at) Object.assign(row, { club: name, at });
+		}
+	}
+	let best: { club: string; count: number; at: number } | null = null;
+	for (const row of byClub.values()) {
+		if (
+			!best ||
+			row.count > best.count ||
+			(row.count === best.count && row.at > best.at)
+		)
+			best = row;
+	}
+	return best?.club ?? null;
 }

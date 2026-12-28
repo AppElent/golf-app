@@ -46,7 +46,12 @@ export interface HoleScore {
 	penalties?: number;
 	/** Picked up: no score on this hole. */
 	nr?: boolean;
+	/** The owner's club off the tee on a par 4 or 5, as named then (APP-1320). */
+	teeClub?: string;
 }
+
+/** The most characters a stored tee club name keeps, as for a marked shot. */
+export const TEE_CLUB_MAX = 1000;
 
 /** A write to one result: omitted fields keep their value, `null` clears. */
 export interface ScoreUpdate {
@@ -59,6 +64,7 @@ export interface ScoreUpdate {
 	bunker?: boolean | null;
 	penalties?: number;
 	nr?: boolean;
+	teeClub?: string | null;
 }
 
 export function scoreAt<S extends Pick<HoleScore, "holeIndex" | "playerIndex">>(
@@ -211,6 +217,9 @@ export function playingOrder(
 
 /** Fairway hit only means something off a par-4 or par-5 tee. */
 export const hasFairway = (par: number): boolean => par > 3;
+
+/** Holes that record a tee club: par 4 and 5, not par 6 (APP-1320). */
+export const hasTeeClub = (par: number): boolean => par === 4 || par === 5;
 
 /**
  * Green in regulation from strokes and putts: on in par − 2 or fewer.

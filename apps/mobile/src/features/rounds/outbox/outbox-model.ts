@@ -156,7 +156,7 @@ function applyScore(
 		holeIndex,
 		par,
 	}: { roundId: string; holeIndex: number; par: number },
-	entryId: string,
+	{ id: entryId, at }: { id: string; at: number },
 ): Score {
 	const base =
 		row ??
@@ -171,7 +171,7 @@ function applyScore(
 		startingPar && (base.nr === true || base.strokes !== undefined)
 			? Object.fromEntries(
 					Object.entries(update).filter(
-						([key]) => !["strokes", "nr", "putts"].includes(key),
+						([key]) => !["strokes", "nr", "putts", "teeClub"].includes(key),
 					),
 				)
 			: update;
@@ -186,9 +186,11 @@ function applyScore(
 		else next.gir = gir;
 	}
 	// An applied write counts one on the server and leaves its operationId: a
-	// later correction of this row reads both (APP-1244, APP-2146).
+	// later correction of this row reads both (APP-1244, APP-2146). Its save
+	// time orders queued tee clubs (APP-1320).
 	return {
 		...next,
+		updatedAt: at,
 		revision: (base.revision ?? 0) + 1,
 		operationId: operationId({ id: entryId }),
 	};
@@ -267,7 +269,7 @@ export function withOutbox(
 					index === -1 ? undefined : scores[index],
 					update,
 					{ roundId: active.round._id, holeIndex, par },
-					entry.id,
+					entry,
 				);
 				scores =
 					index === -1

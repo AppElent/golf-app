@@ -1,0 +1,133 @@
+import { type MenuAction, MenuView } from "@expo/ui/community/menu";
+import { Host, RNHostView, Menu as SwiftMenu, Toggle } from "@expo/ui/swift-ui";
+import {
+	accessibilityLabel,
+	accessibilityValue,
+} from "@expo/ui/swift-ui/modifiers";
+import { useState } from "react";
+import { Platform, View } from "react-native";
+import { haptics } from "../../../feedback/haptics";
+import { useI18n } from "../../../i18n";
+import { metrics, radius, spacing, useTokens } from "../../../theme";
+import { AppText } from "../../../ui/text";
+import { CIRCLE_FONT_SCALE } from "./round-button";
+import { teeClubChoices } from "./score-model";
+
+const NONE = "none";
+const CLUB = "club:";
+
+/**
+ * The owner's club off the tee: a native menu of the bag and No club, the
+ * current one checked (APP-1320, `designs/rounds/tee-club_round1.md`). Picking
+ * changes the draft only; closing the menu keeps it.
+ */
+export function TeeClubMenu({
+	club,
+	bag,
+	onChange,
+}: {
+	club: string | null;
+	bag: readonly { name: string }[];
+	onChange: (club: string | null) => void;
+}) {
+	const { t } = useI18n();
+	const colors = useTokens();
+	const [expanded, setExpanded] = useState(false);
+	const ios = Platform.OS === "ios";
+	const value = club ?? t.score.noClub;
+	const actions: MenuAction[] = [
+		...teeClubChoices(bag, club).map((name) => ({
+			id: `${CLUB}${name}`,
+			title: name,
+			state: (name.toLowerCase() === club?.toLowerCase() ? "on" : "off") as
+				| "on"
+				| "off",
+		})),
+		{
+			id: NONE,
+			title: t.score.noClub,
+			state: club === null ? ("on" as const) : ("off" as const),
+		},
+	];
+	const choose = (id: string) => {
+		haptics.selectionChanged();
+		onChange(id.startsWith(CLUB) ? id.slice(CLUB.length) : null);
+	};
+	const pill = (
+		<View
+			// On iOS the SwiftUI menu is the button VoiceOver reads; this is only its look.
+			{...(ios
+				? {
+						accessibilityElementsHidden: true,
+						importantForAccessibility: "no-hide-descendants" as const,
+					}
+				: {
+						accessible: true,
+						accessibilityRole: "button" as const,
+						accessibilityState: { expanded },
+						accessibilityLabel: `${t.score.teeClub}: ${value}`,
+					})}
+			style={{
+				minHeight: metrics.hitTarget,
+				maxWidth: "100%",
+				borderRadius: radius.pill,
+				paddingHorizontal: spacing.sm,
+				flexDirection: "row",
+				alignItems: "center",
+				gap: spacing.xs,
+				backgroundColor: colors.surface2,
+			}}
+		>
+			<AppText
+				variant="label"
+				style={{ color: colors.accent, fontWeight: "600", flexShrink: 1 }}
+			>
+				{value}
+			</AppText>
+			<AppText
+				variant="label"
+				maxFontSizeMultiplier={CIRCLE_FONT_SCALE}
+				style={{ color: colors.accent }}
+			>
+				⌄
+			</AppText>
+		</View>
+	);
+	if (ios)
+		// As the Stats filters: `MenuView` leaves the SwiftUI button unnamed
+		// (APP-1788), so the menu takes the label and value itself.
+		return (
+			<Host ignoreSafeArea="all">
+				<SwiftMenu
+					label={
+						<RNHostView matchContents boundedByHost>
+							{pill}
+						</RNHostView>
+					}
+					modifiers={[
+						accessibilityLabel(t.score.teeClub),
+						accessibilityValue(value),
+					]}
+				>
+					{actions.map((action) => (
+						<Toggle
+							key={action.id}
+							label={action.title}
+							isOn={action.state === "on"}
+							onIsOnChange={() => choose(action.id ?? NONE)}
+						/>
+					))}
+				</SwiftMenu>
+			</Host>
+		);
+	return (
+		<MenuView
+			actions={actions}
+			onOpenMenu={() => setExpanded(true)}
+			onCloseMenu={() => setExpanded(false)}
+			onPressAction={({ nativeEvent }) => choose(nativeEvent.event)}
+		>
+			{pill}
+		</MenuView>
+	);
+}

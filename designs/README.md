@@ -29,3 +29,4 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Rounds | [Scorecard stat rows and landscape](rounds/scorecard-stats_final.md) | APP-1319 | Owner, 25 Dec 2026 | Local HTML: [`scorecard-stats_final.html`](rounds/scorecard-stats_final.html) |
 | Rounds | [Round complete and the qualifying card](rounds/round-complete_final.md) | APP-1250 | Owner, 23 Dec 2026 | Simulator screenshots on the PR |
 | Rounds | [A round's live link](live-share/live-link_final.md) | APP-1249 | Owner, 25 Dec 2026 | Screenshots in [`live-share/`](live-share/) |
+| Rounds | [Tee club on the score sheet](rounds/tee-club_round1.md) | APP-1320 | Owner, 28 Dec 2026 | Local HTML: [`tee-club_round1.html`](rounds/tee-club_round1.html) |

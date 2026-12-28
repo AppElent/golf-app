@@ -6044,3 +6044,127 @@ describe("live links (APP-1249)", () => {
 		);
 	});
 });
+
+describe("tee club (APP-1320)", () => {
+	it("stores the owner's tee club, trims it, clears it and keeps it for older apps", async () => {
+		const { alice, course } = await setup();
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId: course.course._id,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : [])),
+			format: "stroke",
+			players: [{ name: "Alice" }, { name: "Carol" }],
+		});
+		const own = async () =>
+			(await alice.query(api.rounds.active, {}))?.scores.find(
+				(s) => s.holeIndex === 0 && s.playerIndex === 0,
+			);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 4, teeClub: "  3w " }],
+		});
+		expect(await own()).toMatchObject({ teeClub: "3w" });
+		// An older app sends no club: the stored one stays.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 5, fir: true }],
+		});
+		expect(await own()).toMatchObject({ strokes: 5, teeClub: "3w" });
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: null }],
+		});
+		expect(await own()).not.toHaveProperty("teeClub");
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "   " }],
+		});
+		expect(await own()).not.toHaveProperty("teeClub");
+	});
+
+	it("refuses a tee club for another player", async () => {
+		const { alice, course } = await setup();
+		const roundId = await alice.mutation(api.rounds.start, {
+			courseId: course.course._id,
+			teeId: course.tees[0]._id,
+			holeRefs: course.holes.slice(0, 9).flatMap((h) => (h.ref ? [h.ref] : [])),
+			format: "stroke",
+			players: [{ name: "Alice" }, { name: "Carol" }],
+		});
+		await expect(
+			alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: 0,
+				scores: [{ playerIndex: 1, strokes: 4, teeClub: "Driver" }],
+			}),
+		).rejects.toThrow("Only the owner can record personal stats.");
+	});
+
+	it("keeps a club stored with a result when a starting par arrives late", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 6, teeClub: "3w" }],
+		});
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, startingPar: true, strokes: 4, teeClub: "Driver" },
+			],
+		});
+		const row = (await alice.query(api.rounds.active, {}))?.scores.find(
+			(s) => s.holeIndex === 0 && s.playerIndex === 0,
+		);
+		expect(row).toMatchObject({ strokes: 6, teeClub: "3w" });
+	});
+
+	it("keeps a result saved without a club when a starting club arrives late", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 6 }],
+		});
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, startingPar: true, strokes: 4, teeClub: "Driver" },
+			],
+		});
+		const row = (await alice.query(api.rounds.active, {}))?.scores.find(
+			(s) => s.holeIndex === 0 && s.playerIndex === 0,
+		);
+		expect(row).toMatchObject({ strokes: 6 });
+		expect(row).not.toHaveProperty("teeClub");
+	});
+
+	it("gives Stats and the starting club the owner's clubs only", async () => {
+		const { alice, bob, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 5, fir: false, teeClub: "Driver" }],
+		});
+		expect(await alice.query(api.rounds.teeClubs, {})).toEqual([]);
+		await alice.mutation(api.rounds.finish, { roundId });
+		const saved = (await alice.query(api.rounds.detail, { roundId }))
+			?.scores[0];
+		expect(await alice.query(api.rounds.teeClubs, {})).toEqual([
+			{ club: "Driver", at: saved?.updatedAt, roundId },
+		]);
+		expect(await bob.query(api.rounds.teeClubs, {})).toEqual([]);
+		expect(
+			await alice.query(api.rounds.statsBatch, { ids: [roundId] }),
+		).toMatchObject([{ results: [{ fir: false, teeClub: "Driver" }] }]);
+	});
+});

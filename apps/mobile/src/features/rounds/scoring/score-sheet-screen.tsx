@@ -56,6 +56,7 @@ import {
 } from "./score-model";
 import { HoleTitle, ScoreSheetHeader } from "./score-sheet-header";
 import { useFinishRound } from "./use-finish-round";
+import { useTeeClub } from "./use-tee-club";
 
 /** The sheet for a hole of the round being played, or, with `roundId`, of
  *  a finished round the owner corrects (APP-2065). */
@@ -151,11 +152,17 @@ function ScoreSheet({
 	const saved = game(round, holes, scores);
 	// A scramble is scored per team: no owner card, stats or starting par.
 	const teams = round.format === "scramble";
+	const teeClub = useTeeClub(active, holeIndex);
+	// A starting club follows late shots and history only until the golfer
+	// touches their card; from then on the one shown stays (APP-1320). It is
+	// still only a starting club: a result stored meanwhile keeps its own.
+	const [heldClub, setHeldClub] = useState<string>();
 	const live = initialDrafts(
 		scores,
 		holeIndex,
 		saved.sides.length,
 		teams ? undefined : hole.par,
+		heldClub ?? teeClub.startingClub,
 	);
 	const [edits, setEdits] = useState<SheetEdits>({});
 	// The flight rows with their ⋯ part open, kept here like the edits: a new
@@ -224,6 +231,9 @@ function ScoreSheet({
 				? all
 				: { ...all, [playerIndex]: readRow(rowAt(playerIndex)) },
 		);
+		if (playerIndex === OWNER_INDEX) {
+			setHeldClub((held) => held ?? teeClub.startingClub);
+		}
 		setEdits((all) => ({
 			...all,
 			[playerIndex]: { ...all[playerIndex], ...patch },
@@ -383,6 +393,7 @@ function ScoreSheet({
 					name={round.players[OWNER_INDEX].name}
 					par={hole.par}
 					draft={drafts[OWNER_INDEX]}
+					bag={teeClub.bag}
 					received={received[OWNER_INDEX]}
 					stableford={stableford}
 					stacked={accessibilityText}

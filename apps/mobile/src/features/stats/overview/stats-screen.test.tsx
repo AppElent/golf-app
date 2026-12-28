@@ -41,7 +41,12 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 const mockPush = jest.fn();
 
 let mockHistory: HistoryRow[] = [];
-let mockResults: { par: number; strokes: number | null }[] = [];
+let mockResults: {
+	par: number;
+	strokes: number | null;
+	fir?: boolean;
+	teeClub?: string;
+}[] = [];
 let mockLeak: { rounds: LeakRound[]; round: null } = {
 	rounds: [],
 	round: null,
@@ -241,6 +246,30 @@ describe("StatsScreen on sparse data", () => {
 			screen.getByText("2 more rounds to your would-be handicap"),
 		).toBeTruthy();
 		expect(screen.getByLabelText("1 of 3 rounds")).toBeTruthy();
+	});
+
+	it("shows fairways per tee club, without a share for unknown results (APP-1320)", async () => {
+		mockHistory = [nine];
+		mockResults = [
+			{ par: 4, strokes: 5, fir: true, teeClub: "Driver" },
+			{ par: 5, strokes: 5, fir: false, teeClub: "Driver" },
+			{ par: 4, strokes: 5, teeClub: "Driver" },
+			{ par: 4, strokes: 5, teeClub: "5i" },
+			{ par: 3, strokes: 3, teeClub: "7i" },
+		];
+		await stats();
+		expect(screen.getByText("FAIRWAYS PER TEE CLUB")).toBeTruthy();
+		expect(screen.getByText("3 tee shots · 1 of 2 hit")).toBeTruthy();
+		expect(screen.getByText("1 tee shot · No result recorded")).toBeTruthy();
+		expect(screen.getByText("—")).toBeTruthy();
+		expect(screen.queryByText("7i")).toBeNull();
+	});
+
+	it("hides fairways per tee club without a club", async () => {
+		mockHistory = [nine];
+		mockResults = [{ par: 4, strokes: 5, fir: true }];
+		await stats();
+		expect(screen.queryByText("FAIRWAYS PER TEE CLUB")).toBeNull();
 	});
 
 	it("separates 9 and 18-hole rounds and buckets an albatross", async () => {
