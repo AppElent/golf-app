@@ -13,9 +13,9 @@ import { getOptionalUserId, getUserId, rejectConnectedApps } from "./lib";
 import {
 	type CatalogIds,
 	childTables,
+	EXPORT_TABLES,
+	exportSource,
 	loose,
-	OWNED_TABLES,
-	type Owned,
 	purgeUserData,
 	type Treatment,
 	USER_DATA,
@@ -141,11 +141,11 @@ export async function exportStep(
 	userId: string,
 	step: ExportStep | undefined,
 ): Promise<ExportPage> {
-	const table = step?.table ?? OWNED_TABLES[0];
-	const at = OWNED_TABLES.indexOf(table as TableNames);
+	const table = step?.table ?? EXPORT_TABLES[0];
+	const at = EXPORT_TABLES.indexOf(table as TableNames);
 	if (at === -1) throw new ConvexError({ code: "unknownExportTable" });
-	const owned = USER_DATA[OWNED_TABLES[at]] as Owned<TableNames>;
-	const page = await loose(ctx, OWNED_TABLES[at])
+	const owned = exportSource(EXPORT_TABLES[at]);
+	const page = await loose(ctx, EXPORT_TABLES[at])
 		.withIndex(owned.index, (q) => q.eq(owned.field, userId))
 		.paginate({ cursor: step?.cursor ?? null, numItems: owned.pageSize });
 
@@ -154,7 +154,7 @@ export async function exportStep(
 			owned.exportRow ? owned.exportRow(doc) : omit(doc, owned.field),
 		),
 	};
-	for (const child of childTables(OWNED_TABLES[at])) {
+	for (const child of childTables(EXPORT_TABLES[at])) {
 		const treatment = USER_DATA[child] as Treatment<TableNames>;
 		if (treatment.kind !== "child") continue;
 		const exportRow = treatment.exportRow as
@@ -174,8 +174,8 @@ export async function exportStep(
 
 	const refs = page.page.map((doc) => owned.references?.(doc) ?? {});
 	const next = page.isDone
-		? OWNED_TABLES[at + 1]
-			? { table: OWNED_TABLES[at + 1], cursor: null }
+		? EXPORT_TABLES[at + 1]
+			? { table: EXPORT_TABLES[at + 1], cursor: null }
 			: null
 		: { table, cursor: page.continueCursor };
 	return { tables, catalog: await catalogRows(ctx, refs), next };

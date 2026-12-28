@@ -227,6 +227,29 @@ export const OWNED_TABLES = (Object.keys(USER_DATA) as TableNames[]).filter(
 	(table) => USER_DATA[table].kind === "owned",
 );
 
+// A seat has two views. The starter gets the redacted child row above.
+// A participant gets their own submitted details, never the parent round.
+const participantSeats: Owned<"roundSeats"> = {
+	kind: "owned",
+	index: "by_user",
+	field: "userId",
+	pageSize: 100,
+	exportRow: ({ _id, _creationTime, roundId, playerIndex, name, pending }) => ({
+		_id,
+		_creationTime,
+		roundId,
+		playerIndex,
+		name,
+		pending,
+	}),
+};
+export const EXPORT_TABLES: TableNames[] = [...OWNED_TABLES, "roundSeats"];
+export function exportSource(table: TableNames) {
+	return (
+		table === "roundSeats" ? participantSeats : USER_DATA[table]
+	) as Owned<TableNames>;
+}
+
 /** Receipt tables: purged after the owned tables, never exported. */
 export const RECEIPT_TABLES = (Object.keys(USER_DATA) as TableNames[]).filter(
 	(table) => USER_DATA[table].kind === "receipt",

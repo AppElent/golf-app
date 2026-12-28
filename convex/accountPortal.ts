@@ -4,13 +4,7 @@ import type { TableNames } from "./_generated/dataModel";
 import { mutation, type QueryCtx, query } from "./_generated/server";
 import { exportStep } from "./account";
 import { getOptionalUserId, getUserId, rejectConnectedApps } from "./lib";
-import {
-	loose,
-	OWNED_TABLES,
-	type Owned,
-	purgeUserData,
-	USER_DATA,
-} from "./userData";
+import { EXPORT_TABLES, exportSource, loose, purgeUserData } from "./userData";
 
 /**
  * The AppElent account portal contract (developer-home
@@ -61,8 +55,8 @@ export interface PortalSummary {
 
 /**
  * The caller's rows per kind, or null when Fairway holds nothing for them.
- * Child rows (scores, holes) hang under owned rows, so all-zero owned counts
- * mean no data at all. Reads at most 1,001 small rows per owned table.
+ * Rounds include those the caller started and those they joined or requested.
+ * Reads at most 1,001 small rows per count.
  */
 export const summary = query({
 	args: {},
@@ -85,11 +79,17 @@ export const summary = query({
 });
 
 async function countOwned(ctx: QueryCtx, table: TableNames, userId: string) {
-	const owned = USER_DATA[table] as Owned<TableNames>;
+	const owned = exportSource(table);
 	const rows = await loose(ctx, table)
 		.withIndex(owned.index, (q) => q.eq(owned.field, userId))
 		.take(COUNT_CAP + 1);
-	return rows.length;
+	if (table !== "rounds" || rows.length > COUNT_CAP) return rows.length;
+	// A starter cannot join their own round. Each participant has at most one seat.
+	const seats = await ctx.db
+		.query("roundSeats")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.take(COUNT_CAP + 1 - rows.length);
+	return rows.length + seats.length;
 }
 
 /**
@@ -129,7 +129,7 @@ export const exportPage = query({
 			ctx,
 			userId,
 			cursor === null
-				? { table: OWNED_TABLES[0], cursor: null }
+				? { table: EXPORT_TABLES[0], cursor: null }
 				: decodeCursor(cursor),
 		);
 		if (!step) return { contract: CONTRACT, app: APP, tables: {}, next: null };
@@ -161,10 +161,10 @@ async function skipEmptyTables(
 	step: ExportStep,
 ): Promise<ExportStep | null> {
 	if (step.cursor !== null) return step;
-	for (let at = OWNED_TABLES.indexOf(step.table as TableNames); ; at++) {
-		const table = OWNED_TABLES[at];
+	for (let at = EXPORT_TABLES.indexOf(step.table as TableNames); ; at++) {
+		const table = EXPORT_TABLES[at];
 		if (!table) return null;
-		const owned = USER_DATA[table] as Owned<TableNames>;
+		const owned = exportSource(table);
 		const [row] = await loose(ctx, table)
 			.withIndex(owned.index, (q) => q.eq(owned.field, userId))
 			.take(1);
@@ -186,7 +186,7 @@ function decodeCursor(cursor: string): ExportStep {
 		"table" in parsed &&
 		"cursor" in parsed &&
 		typeof parsed.table === "string" &&
-		(OWNED_TABLES as readonly string[]).includes(parsed.table) &&
+		(EXPORT_TABLES as readonly string[]).includes(parsed.table) &&
 		(parsed.cursor === null || typeof parsed.cursor === "string")
 	) {
 		return { table: parsed.table, cursor: parsed.cursor };
