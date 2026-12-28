@@ -9,6 +9,8 @@ export const scoreEn = {
 	no: "No",
 	teeShot: "Tee shot",
 	teeShots: { left: "Left", fairway: "Fairway", right: "Right" },
+	teeClub: "Tee club",
+	noClub: "No club",
 	flight: "Flight",
 	results: {
 		albatross: "Albatross",
@@ -144,6 +146,8 @@ export const scoreNl: typeof scoreEn = {
 	no: "Nee",
 	teeShot: "Afslag",
 	teeShots: { left: "Links", fairway: "Fairway", right: "Rechts" },
+	teeClub: "Club bij afslag",
+	noClub: "Geen club",
 	flight: "Flight",
 	results: {
 		albatross: "Albatros",

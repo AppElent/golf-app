@@ -27,7 +27,10 @@ jest.mock("react-native-safe-area-context", () => ({
 	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock("../use-active-round", () => ({ useActiveRound: jest.fn() }));
-jest.mock("../../../convex/query-cache", () => ({ useLiveQuery: jest.fn() }));
+jest.mock("../../../convex/query-cache", () => ({
+	useLiveQuery: jest.fn(),
+	useQuery: () => undefined,
+}));
 jest.mock("../../profile/use-units", () => ({ useUnits: () => "meters" }));
 jest.mock("./use-finish-round", () => ({
 	useFinishRound: () => ({ pending: false, error: null }),
@@ -134,7 +137,7 @@ describe("another device scoring the owner while the sheet is open (APP-916)", (
 
 	it("saves a card changed here", async () => {
 		await openWhile({ strokes: 4 }, { strokes: 6 });
-		await fireEvent.press(screen.getByRole("radio", { name: "5" }));
+		await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
 		expect(await savedScores()).toMatchObject({
 			scores: [{ playerIndex: 0, strokes: 5 }],
 		});
@@ -153,7 +156,7 @@ describe("another device changing another field of a card touched here (APP-924)
 
 	it("keeps the putts stored there when the strokes change here", async () => {
 		await openWhile({ strokes: 4 }, { strokes: 4, putts: 3 });
-		await fireEvent.press(screen.getByRole("radio", { name: "5" }));
+		await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
 		const { scores } = await savedScores();
 		// GIR follows the stored putts: 5 strokes, 3 putts on a par 4.
 		expect(scores).toEqual([
@@ -182,7 +185,7 @@ it("saves a draft with the revision its row had when the edit began (APP-1244)",
 	);
 	stored({ strokes: 4, revision: 1 });
 	const { rerender } = await render(withOutbox());
-	await fireEvent.press(screen.getByRole("radio", { name: "5" }));
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
 	// Another device stores a newer score while the edit is open.
 	stored({ strokes: 6, revision: 2 });
 	await rerender(withOutbox());
@@ -210,16 +213,25 @@ it("saves the starting par over a row without a result", async () => {
 	// The putts stored there stay: only the starting par is written.
 	const { scores } = await savedScores();
 	expect(scores).toEqual([
-		{ playerIndex: 0, startingPar: true, strokes: 4, nr: false, gir: true },
+		{
+			playerIndex: 0,
+			startingPar: true,
+			strokes: 4,
+			nr: false,
+			teeClub: "Driver",
+			gir: true,
+		},
 	]);
 });
 
 it("saves a par tapped here as entered, not as the starting par (APP-925)", async () => {
 	await openWhile(undefined);
-	await fireEvent.press(screen.getByRole("radio", { name: "5" }));
-	await fireEvent.press(screen.getByRole("radio", { name: "4" }));
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
+	await fireEvent.press(screen.getByRole("radio", { name: "4, Par" }));
 	const { scores } = await savedScores();
-	expect(scores).toEqual([{ playerIndex: 0, strokes: 4, nr: false }]);
+	expect(scores).toEqual([
+		{ playerIndex: 0, strokes: 4, nr: false, teeClub: "Driver" },
+	]);
 });
 
 describe("a round started on hole 10 (APP-914)", () => {
@@ -359,7 +371,9 @@ describe("the owner card at large text (APP-1490)", () => {
 		it("keeps unsaved scores, putts and an open player row", async () => {
 			match();
 			const { rerender } = await render(sheet());
-			await fireEvent.press(screen.getByRole("radio", { name: "6" }));
+			await fireEvent.press(
+				screen.getByRole("radio", { name: "6, Double bogey" }),
+			);
 			await fireEvent.press(
 				screen.getByRole("button", { name: "Increase Putts" }),
 			);
@@ -412,7 +426,9 @@ describe("the owner card at large text (APP-1490)", () => {
 				.map((text) => text.props.children);
 
 		it("takes a line of its own instead of cutting the name", async () => {
-			await fireEvent.press(screen.getByRole("radio", { name: "6" }));
+			await fireEvent.press(
+				screen.getByRole("radio", { name: "6, Double bogey" }),
+			);
 			const name = screen.getByText("Alexander");
 			const result = screen.getByText("Double bogey");
 			expect(name.props.numberOfLines).toBeUndefined();
@@ -424,7 +440,12 @@ describe("the owner card at large text (APP-1490)", () => {
 
 		it("keeps the room of the longest result for every score", async () => {
 			expect(room()).toEqual(["Double bogey", "Par"]);
-			for (const n of ["3", "5", "6", "7"]) {
+			for (const n of [
+				"3, Birdie",
+				"5, Bogey",
+				"6, Double bogey",
+				"7, Triple bogey",
+			]) {
 				await fireEvent.press(screen.getByRole("radio", { name: n }));
 				expect(room()[0]).toBe("Double bogey");
 			}
@@ -489,7 +510,7 @@ it("hides the direction on a hit or without putts", async () => {
 	expect(
 		screen.queryByRole("radio", { name: "Green missed, Short" }),
 	).toBeNull();
-	await fireEvent.press(screen.getByRole("radio", { name: "5" }));
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
 	expect(
 		screen.getByRole("radio", { name: "Green missed, Short" }),
 	).toBeTruthy();

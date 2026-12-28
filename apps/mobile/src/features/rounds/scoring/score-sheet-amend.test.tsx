@@ -10,7 +10,10 @@ const mockRouter = { back: jest.fn(), replace: jest.fn() };
 let mockHole = "0";
 
 jest.mock("convex/react", () => ({ useMutation: () => mockMutation }));
-jest.mock("../../../convex/query-cache", () => ({ useLiveQuery: jest.fn() }));
+jest.mock("../../../convex/query-cache", () => ({
+	useLiveQuery: jest.fn(),
+	useQuery: () => undefined,
+}));
 jest.mock("react-native-safe-area-context", () => ({
 	useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));

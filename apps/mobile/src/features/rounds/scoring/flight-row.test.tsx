@@ -17,6 +17,7 @@ const empty: ScoreDraft = {
 	girMiss: null,
 	bunker: false,
 	penalties: 0,
+	teeClub: null,
 	nr: false,
 };
 

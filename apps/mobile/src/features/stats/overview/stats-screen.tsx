@@ -6,6 +6,7 @@ import {
 	recoveryStats,
 	type Sample,
 	statSamples,
+	teeClubFairways,
 } from "@fairway/core/stats";
 import { useRouter } from "expo-router";
 import {
@@ -90,6 +91,7 @@ export function StatsScreen() {
 		fmt(plural(locale, rounds, t.stats.sample), { holes });
 	const shares = distributionShares(scoringDistribution(results));
 	const distribution = shares.some((b) => b.count > 0) ? shares : null;
+	const teeClubs = teeClubFairways(results);
 	const ids = new Set(history.map((r) => r._id));
 	const bag =
 		clubs && shots
@@ -236,6 +238,27 @@ export function StatsScreen() {
 						/>
 					</InsetList>
 					<GreenMisses stats={recovery} stacked={stacked} />
+
+					{teeClubs.length > 0 ? (
+						<InsetList header={t.stats.teeClubs} footer={t.stats.teeClubFooter}>
+							{teeClubs.map((row) => (
+								<InsetRow
+									key={row.club}
+									title={row.club}
+									secondary={[
+										plural(locale, row.teeShots, t.stats.teeClubShots),
+										row.known > 0
+											? fmt(t.stats.teeClubHit, {
+													hit: row.hit,
+													known: row.known,
+												})
+											: t.stats.teeClubNoResult,
+									].join(" · ")}
+									value={row.share === null ? "—" : pct(row.share)}
+								/>
+							))}
+						</InsetList>
+					) : null}
 
 					<ParStrip types={parTypeAverages(results)} />
 

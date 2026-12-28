@@ -17,13 +17,17 @@ import {
 	type TeeShot,
 	teeShotOf,
 } from "./score-model";
+import { TeeClubMenu } from "./tee-club-menu";
 
 /** The fairway from above: rough left, fairway, rough right. */
 export function TeeShotBands({
 	draft,
+	bag,
 	onChange,
 }: {
 	draft: ScoreDraft;
+	/** The clubs the tee club menu offers. */
+	bag: readonly { name: string }[];
 	onChange: (patch: ScoreDraftPatch) => void;
 }) {
 	const { t } = useI18n();
@@ -71,9 +75,16 @@ export function TeeShotBands({
 	};
 	return (
 		<View style={styles.section}>
-			<AppText variant="caption" style={styles.label}>
-				{t.score.teeShot.toUpperCase()}
-			</AppText>
+			<View style={styles.header}>
+				<AppText variant="caption" style={styles.label}>
+					{t.score.teeShot.toUpperCase()}
+				</AppText>
+				<TeeClubMenu
+					club={draft.teeClub}
+					bag={bag}
+					onChange={(teeClub) => onChange({ teeClub })}
+				/>
+			</View>
 			<View
 				style={styles.bands}
 				accessibilityRole="radiogroup"
@@ -96,6 +107,13 @@ const SYMBOLS = {
 const createStyles = (colors: Tokens) =>
 	StyleSheet.create({
 		section: { gap: 6 },
+		header: {
+			flexDirection: "row",
+			flexWrap: "wrap",
+			alignItems: "center",
+			justifyContent: "space-between",
+			gap: spacing.xs,
+		},
 		label: { fontWeight: "700", letterSpacing: 0.2 },
 		bands: { flexDirection: "row", gap: spacing.xs, minHeight: 58 },
 		band: {

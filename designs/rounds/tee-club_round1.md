@@ -1,6 +1,8 @@
 # Tee club on the score sheet · APP-1320
 
-[Study](tee-club_round1.html) · [Rendered states](tee-club_round1/overview.png) · Proposal for iOS and Android
+[Study](tee-club_round1.html) · [Rendered states](tee-club_round1/overview.png) · Approved for iOS and Android
+
+**Decided 28 Dec 2026:** Eric chose the recommended option, save the shown club (Helm).
 
 ## Decision before recording history
 

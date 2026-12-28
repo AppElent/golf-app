@@ -24,6 +24,7 @@ import {
 	type RoundTeam,
 	type ScoreUpdate,
 	scoreAt,
+	TEE_CLUB_MAX,
 } from "@fairway/core/round";
 import {
 	canQualify,
@@ -470,6 +471,30 @@ export const active = query({
 	},
 });
 
+/**
+ * The owner's tee clubs over their last finished rounds, with when each round
+ * started, for the score sheet's starting club (APP-1320). Bounded by the
+ * handicap window, so a long history never slows the sheet.
+ */
+export const teeClubs = query({
+	args: {},
+	handler: async (ctx) => {
+		const userId = await getOptionalUserId(ctx);
+		if (!userId) return [];
+		const rounds = await finishedRounds(ctx, userId);
+		const perRound = await Promise.all(
+			rounds.map(async (round) =>
+				(await roundScores(ctx, round._id)).flatMap((s) =>
+					s.playerIndex === OWNER_INDEX && s.teeClub
+						? [{ club: s.teeClub, at: round.startedAt }]
+						: [],
+				),
+			),
+		);
+		return perRound.flat();
+	},
+});
+
 /** The user's simulated round, assembled like `active`. */
 export const activeSimulation = query({
 	args: {},
@@ -530,9 +555,16 @@ async function writeScore(
 	}
 	if (
 		(playerIndex !== OWNER_INDEX || !countsForPlayer(round.format)) &&
-		(fields.girMiss !== undefined || fields.bunker !== undefined)
+		(fields.girMiss !== undefined ||
+			fields.bunker !== undefined ||
+			fields.teeClub !== undefined)
 	) {
 		throw new Error("Only the owner can record personal stats.");
+	}
+	if (typeof fields.teeClub === "string") {
+		// A club name is a snapshot; a blank one clears it (APP-1320).
+		const name = fields.teeClub.trim().slice(0, TEE_CLUB_MAX);
+		fields = { ...fields, teeClub: name || null };
 	}
 	// Values to store; a null clears the field (patch() drops undefined).
 	const set = Object.fromEntries(
@@ -575,6 +607,12 @@ async function writeScore(
 		for (const key of kept) {
 			delete set[key];
 			delete cleared[key];
+		}
+		// The sheet's starting club goes with its starting par: a club stored
+		// with that result stays (APP-1320).
+		if (existing?.teeClub !== undefined) {
+			delete set.teeClub;
+			delete cleared.teeClub;
 		}
 	}
 	// The sheet derives GIR from its own copy of the strokes and putts, and
@@ -1011,6 +1049,8 @@ export const statsBatch = query({
 								gir: s.gir,
 								girMiss: s.girMiss,
 								bunker: s.bunker,
+								fir: s.fir,
+								teeClub: s.teeClub,
 							},
 						]
 					: [];

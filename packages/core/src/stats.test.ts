@@ -7,6 +7,8 @@ import {
 	type RoundStatInput,
 	recoveryStats,
 	statSamples,
+	teeClubFairways,
+	usualTeeClub,
 } from "./stats";
 
 const round = ({
@@ -359,4 +361,48 @@ it("filters by course before the window, using local calendar dates across leap 
 		boundary,
 	]);
 	expect(filterRounds(rows, "all", null, today)).toHaveLength(24);
+});
+
+describe("teeClubFairways (APP-1320)", () => {
+	it("counts par 4 and 5 tee shots per club, most used first", () => {
+		expect(
+			teeClubFairways([
+				{ par: 4, teeClub: "Driver", fir: true },
+				{ par: 5, teeClub: "driver ", fir: false },
+				{ par: 4, teeClub: "Driver" },
+				{ par: 4, teeClub: "3w", fir: true },
+				{ par: 3, teeClub: "7i", fir: true },
+				{ par: 4, fir: true },
+			]),
+		).toEqual([
+			{ club: "Driver", teeShots: 3, known: 2, hit: 1, share: 0.5 },
+			{ club: "3w", teeShots: 1, known: 1, hit: 1, share: 1 },
+		]);
+	});
+
+	it("shows no share without a recorded result, and nothing without clubs", () => {
+		expect(teeClubFairways([{ par: 4, teeClub: "5i" }])).toEqual([
+			{ club: "5i", teeShots: 1, known: 0, hit: 0, share: null },
+		]);
+		expect(teeClubFairways([{ par: 4, fir: true }])).toEqual([]);
+	});
+});
+
+describe("usualTeeClub (APP-1320)", () => {
+	it("picks the club used most, a tie going to the one used last", () => {
+		expect(
+			usualTeeClub([
+				{ club: "Driver", at: 1 },
+				{ club: "3w", at: 2 },
+				{ club: "Driver", at: 3 },
+			]),
+		).toBe("Driver");
+		expect(
+			usualTeeClub([
+				{ club: "Driver", at: 1 },
+				{ club: "3w", at: 2 },
+			]),
+		).toBe("3w");
+		expect(usualTeeClub([])).toBeNull();
+	});
 });
