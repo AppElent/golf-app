@@ -13,11 +13,16 @@ import { derivedGir } from "@fairway/core/round";
 import type { Doc, Id } from "../../../convex/api";
 import type { ActiveRound } from "../use-active-round";
 
-/** One score in a queued hole save: the sheet's update and the revision it read. */
+/**
+ * One score in a queued hole save: the sheet's update and the row as it read
+ * it: its revision and the `operationId` that made that revision, when one
+ * did (APP-2146: the server then also checks that write is the row's last).
+ */
 export type QueuedScore = ScoreUpdate & {
 	playerIndex: number;
 	startingPar?: true;
 	revision?: number;
+	readOperationId?: string;
 };
 
 export type SaveHoleArgs = {
@@ -139,7 +144,13 @@ function applyFields(row: Score, update: ScoreUpdate): Score {
  */
 function applyScore(
 	row: Score | undefined,
-	{ playerIndex, startingPar, revision: _read, ...update }: QueuedScore,
+	{
+		playerIndex,
+		startingPar,
+		revision: _read,
+		readOperationId: _readOp,
+		...update
+	}: QueuedScore,
 	{
 		roundId,
 		holeIndex,
@@ -174,9 +185,55 @@ function applyScore(
 		if (gir === null) delete (next as { gir?: boolean }).gir;
 		else next.gir = gir;
 	}
-	// An applied write counts one on the server: a later queued correction of
-	// this row then reads the revision this one makes (APP-1244).
-	return { ...next, revision: (base.revision ?? 0) + 1 };
+	// An applied write counts one on the server and leaves its operationId: a
+	// later correction of this row reads both (APP-1244, APP-2146).
+	return {
+		...next,
+		revision: (base.revision ?? 0) + 1,
+		operationId: operationId({ id: entryId }),
+	};
+}
+
+/** A Watch write's outbox id: `watch-` and the Watch's own id. */
+export const WATCH_ID_PREFIX = "watch-";
+
+const rowKey = (holeIndex: number, playerIndex: number) =>
+	`${holeIndex}:${playerIndex}`;
+
+/**
+ * The queued entries the server already holds (their answer lost), not to be
+ * laid over its answer again (APP-2146). A score row names the save that
+ * last wrote it. The phone's outbox sends in order, so a stored phone save
+ * proves every entry before it stored too, scores and hole moves alike: the
+ * result is the positions up to it. A Watch save keeps its own id and may be
+ * resent after newer phone writes, so it proves only itself.
+ */
+function storedAlready(
+	scores: ActiveRound["scores"],
+	mine: readonly OutboxEntry[],
+): (position: number) => boolean {
+	const last = new Map<string, string>();
+	for (const row of scores) {
+		if (row.operationId !== undefined) {
+			last.set(rowKey(row.holeIndex, row.playerIndex), row.operationId);
+		}
+	}
+	let through = -1;
+	const alone = new Set<number>();
+	if (last.size > 0) {
+		mine.forEach((entry, position) => {
+			if (entry.kind !== "saveHole") return;
+			const id = operationId(entry);
+			const { holeIndex, scores: updates } = entry.args;
+			const named = updates.some(
+				(u) => last.get(rowKey(holeIndex, u.playerIndex)) === id,
+			);
+			if (!named) return;
+			if (entry.id.startsWith(WATCH_ID_PREFIX)) alone.add(position);
+			else through = position;
+		});
+	}
+	return (position) => position <= through || alone.has(position);
 }
 
 /**
@@ -193,7 +250,9 @@ export function withOutbox(
 	let scores = active.scores;
 	let currentHoleIndex = active.round.currentHoleIndex;
 	let finishWaiting = false;
-	for (const entry of mine) {
+	const stored = storedAlready(scores, mine);
+	for (const [position, entry] of mine.entries()) {
+		if (stored(position)) continue;
 		if (entry.kind === "saveHole") {
 			const { holeIndex, scores: updates, advanceTo } = entry.args;
 			const par = active.holes[holeIndex]?.par;
@@ -321,3 +380,18 @@ export function afterConflict(
 /** The revision a new queued save of this row reads (see `withOutbox`). */
 export const readRevision = (row: Pick<Score, "revision"> | undefined) =>
 	row?.revision ?? 0;
+
+/**
+ * The row as a new save reads it: its revision and, when a write from the
+ * outbox made it (a queued save laid over it, or one stored), that write's
+ * `operationId`. The server then stores the save only over that very write:
+ * a queued save that lost to another device's, with the same revision by
+ * chance, makes the new one a conflict too (APP-2146).
+ */
+export function readRow(
+	row: Pick<Score, "revision" | "operationId"> | undefined,
+): { revision: number; readOperationId?: string } {
+	return row?.operationId === undefined
+		? { revision: readRevision(row) }
+		: { revision: readRevision(row), readOperationId: row.operationId };
+}

@@ -4,9 +4,11 @@ import type { ConvexReactClient } from "convex/react";
 import {
 	ATTEMPT_MS,
 	CONNECTED_WAIT_MAX_MS,
+	FOREGROUND_GRACE_MS,
 	RETRY_MS,
 	ReauthOnReconnect,
 	useAuthWithReauth,
+	WakeOnForeground,
 	waitingGetToken,
 	watchConvexSocket,
 } from "./reauth";
@@ -17,22 +19,37 @@ jest.mock("convex/react", () => ({
 	useConvexAuth: () => mockConvex,
 	useConvexConnectionState: () => mockConnection,
 }));
+const mockClerkToken = jest.fn();
+let mockSession = { isSignedIn: true, userId: "u1", sessionId: "sess_1" };
 jest.mock("@clerk/expo", () => ({
-	useAuth: () => ({
-		isSignedIn: true,
-		userId: "u1",
-		sessionId: "sess_1",
-		getToken: jest.fn(),
-	}),
+	useAuth: () => ({ ...mockSession, getToken: mockClerkToken }),
+}));
+let mockAppState: ((state: string) => void) | null = null;
+jest.mock("react-native", () => ({
+	AppState: {
+		currentState: "active",
+		addEventListener: (_: string, listener: (state: string) => void) => {
+			mockAppState = listener;
+			return { remove: () => {} };
+		},
+	},
 }));
 
+// The client's own socket state; null reads the same as the hook.
+let mockClientSocket: boolean | null = null;
 watchConvexSocket({
-	connectionState: () => mockConnection,
+	connectionState: () => ({
+		isWebSocketConnected:
+			mockClientSocket ?? mockConnection.isWebSocketConnected,
+	}),
 } as unknown as ConvexReactClient);
 
 beforeEach(() => {
 	mockConvex = { isAuthenticated: true, isLoading: false };
 	mockConnection = { isWebSocketConnected: true };
+	mockClientSocket = null;
+	mockSession = { isSignedIn: true, userId: "u1", sessionId: "sess_1" };
+	mockClerkToken.mockReset();
 	jest.useRealTimers();
 });
 
@@ -220,5 +237,242 @@ describe("the backstop", () => {
 			await jest.advanceTimersByTimeAsync(RETRY_MS);
 		});
 		expect(result.current.sessionId).not.toBe(before);
+	});
+});
+
+describe("the foreground wake (APP-2146)", () => {
+	/** Background, then foreground again. */
+	const foreground = async () => {
+		await act(async () => {
+			mockAppState?.("background");
+			mockAppState?.("active");
+		});
+	};
+
+	it("sets auth again, first token empty, for a socket still down while Clerk answers", async () => {
+		jest.useFakeTimers();
+		mockClerkToken.mockResolvedValue("jwt");
+		mockConnection = { isWebSocketConnected: false };
+		const auth = await renderHook(() => useAuthWithReauth());
+		await render(<WakeOnForeground />);
+		await foreground();
+		const before = auth.result.current.sessionId;
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).not.toBe(before);
+		// Convex's cached request answers empty, so it fetches a fresh token,
+		// the way that restarts a stopped socket.
+		await expect(
+			auth.result.current.getToken({ template: "convex" }),
+		).resolves.toBeNull();
+		await expect(
+			auth.result.current.getToken({ template: "convex", skipCache: true }),
+		).resolves.toBe("jwt");
+		// Only once.
+		await expect(
+			auth.result.current.getToken({ template: "convex" }),
+		).resolves.toBe("jwt");
+	});
+
+	it("leaves a socket that came up on its own", async () => {
+		jest.useFakeTimers();
+		mockClerkToken.mockResolvedValue("jwt");
+		mockConnection = { isWebSocketConnected: false };
+		const auth = await renderHook(() => useAuthWithReauth());
+		await render(<WakeOnForeground />);
+		await foreground();
+		const before = auth.result.current.sessionId;
+		mockConnection = { isWebSocketConnected: true };
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS + RETRY_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).toBe(before);
+	});
+
+	it("waits without signal, and wakes once Clerk answers", async () => {
+		jest.useFakeTimers();
+		mockClerkToken.mockRejectedValue(new TypeError("Network request failed"));
+		mockConnection = { isWebSocketConnected: false };
+		const auth = await renderHook(() => useAuthWithReauth());
+		await render(<WakeOnForeground />);
+		await foreground();
+		const before = auth.result.current.sessionId;
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).toBe(before);
+		mockClerkToken.mockResolvedValue("jwt");
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(RETRY_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).not.toBe(before);
+		await auth.result.current.getToken({ template: "convex" });
+	});
+
+	it("probes Clerk past its cache", async () => {
+		jest.useFakeTimers();
+		mockClerkToken.mockResolvedValue("jwt");
+		mockConnection = { isWebSocketConnected: false };
+		const auth = await renderHook(() => useAuthWithReauth());
+		await render(<WakeOnForeground />);
+		await foreground();
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS);
+		});
+		expect(mockClerkToken).toHaveBeenCalledWith({ skipCache: true });
+		await auth.rerender({});
+		await auth.result.current.getToken({ template: "convex" });
+	});
+
+	it("never wakes while Convex's own token request is out, however long it takes", async () => {
+		jest.useFakeTimers();
+		mockConnection = { isWebSocketConnected: false };
+		let answer: (token: string) => void = () => {};
+		mockClerkToken.mockImplementation((options?: { template?: string }) =>
+			options?.template === "convex"
+				? new Promise<string>((resolve) => {
+						answer = resolve;
+					})
+				: Promise.resolve("jwt"),
+		);
+		const auth = await renderHook(() => useAuthWithReauth());
+		await render(<WakeOnForeground />);
+		// Convex fetches a fresh token: slow, past several checks.
+		const pending = auth.result.current.getToken({
+			template: "convex",
+			skipCache: true,
+		});
+		await foreground();
+		const before = auth.result.current.sessionId;
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS + 3 * RETRY_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).toBe(before);
+		// It ends, and the socket is still down: now the wake.
+		await act(async () => {
+			answer("jwt");
+			await pending;
+		});
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(RETRY_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).not.toBe(before);
+		await auth.result.current.getToken({ template: "convex" });
+	});
+
+	it("watches again when the socket drops later in front", async () => {
+		jest.useFakeTimers();
+		mockClerkToken.mockResolvedValue("jwt");
+		mockConnection = { isWebSocketConnected: true };
+		const auth = await renderHook(() => useAuthWithReauth());
+		await render(<WakeOnForeground />);
+		await foreground();
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS + RETRY_MS);
+		});
+		const before = auth.result.current.sessionId;
+		// Up at the checks; then a rejected token leaves it stopped.
+		mockConnection = { isWebSocketConnected: false };
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(RETRY_MS + FOREGROUND_GRACE_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).not.toBe(before);
+		await auth.result.current.getToken({ template: "convex" });
+	});
+
+	it("gives a socket newly seen down its grace before a probe", async () => {
+		jest.useFakeTimers();
+		mockClerkToken.mockResolvedValue("jwt");
+		await render(<WakeOnForeground />);
+		await foreground();
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS);
+		});
+		mockConnection = { isWebSocketConnected: false };
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(RETRY_MS);
+		});
+		expect(mockClerkToken).not.toHaveBeenCalled();
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS);
+		});
+		expect(mockClerkToken).toHaveBeenCalledWith({ skipCache: true });
+	});
+
+	it("wakes a socket Convex stopped while the hook still says up (APP-2181)", async () => {
+		jest.useFakeTimers();
+		mockClerkToken.mockResolvedValue("jwt");
+		// The hook never hears of the stop: it keeps saying connected.
+		mockConnection = { isWebSocketConnected: true };
+		const auth = await renderHook(() => useAuthWithReauth());
+		const wake = await render(<WakeOnForeground />);
+		await foreground();
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS);
+		});
+		const before = auth.result.current.sessionId;
+		mockClientSocket = false;
+		await wake.rerender(<WakeOnForeground />);
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(RETRY_MS + FOREGROUND_GRACE_MS);
+		});
+		await auth.rerender({});
+		const woken = auth.result.current.sessionId;
+		expect(woken).not.toBe(before);
+		// The fresh token restarts the socket, and the outbox can drain: one
+		// wake, no more probes while it stays up.
+		await expect(
+			auth.result.current.getToken({ template: "convex" }),
+		).resolves.toBeNull();
+		mockClientSocket = true;
+		mockClerkToken.mockClear();
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(3 * RETRY_MS);
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).toBe(woken);
+		expect(mockClerkToken).not.toHaveBeenCalledWith({ skipCache: true });
+	});
+
+	it("leaves another session alone when the probe answers after a switch", async () => {
+		jest.useFakeTimers();
+		mockConnection = { isWebSocketConnected: false };
+		let answer: (token: string) => void = () => {};
+		mockClerkToken.mockImplementation(
+			(options?: { skipCache?: boolean; template?: string }) =>
+				options?.skipCache && !options.template
+					? new Promise<string>((resolve) => {
+							answer = resolve;
+						})
+					: Promise.resolve("jwt-2"),
+		);
+		const auth = await renderHook(() => useAuthWithReauth());
+		const gate = await render(<WakeOnForeground />);
+		await foreground();
+		await act(async () => {
+			await jest.advanceTimersByTimeAsync(FOREGROUND_GRACE_MS);
+		});
+		// Another account signs in while the probe is out.
+		mockSession = { isSignedIn: true, userId: "u2", sessionId: "sess_2" };
+		await auth.rerender({});
+		await gate.rerender(<WakeOnForeground />);
+		const before = auth.result.current.sessionId;
+		await act(async () => {
+			answer("jwt");
+		});
+		await auth.rerender({});
+		expect(auth.result.current.sessionId).toBe(before);
+		// The new account's first token is its own, never answered empty.
+		await expect(
+			auth.result.current.getToken({ template: "convex" }),
+		).resolves.toBe("jwt-2");
 	});
 });

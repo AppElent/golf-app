@@ -100,6 +100,8 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		parent: "rounds",
 		index: "by_round",
 		field: "roundId",
+		// The outbox's last write on the row is bookkeeping (APP-2146).
+		exportRow: ({ operationId: _op, ...rest }) => rest,
 	},
 	// A round's live links (APP-1249). The token is a credential: the export
 	// says whether and how a round was shared, never the link itself.

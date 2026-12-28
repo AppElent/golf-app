@@ -1,3 +1,5 @@
+import { useAuth } from "@clerk/expo";
+import { useConvexAuth } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect } from "react";
 import { api } from "../../convex/api";
@@ -19,24 +21,57 @@ type RoundQuery = typeof useLiveQuery;
  *  The real round carries the writes still in the outbox (APP-1244); a round
  *  whose finish is queued is no longer in progress. */
 export function useActiveRound() {
-	return useActiveRoundWith(useLiveQuery);
+	return useActiveRoundWith(useLiveQuery, true);
 }
 
 /** The same, for the play screen's display: the real round may come from the
  *  last-known copy until the live answer arrives (APP-146). */
 export function useDisplayedActiveRound() {
-	return useActiveRoundWith(useQuery as RoundQuery);
+	return useActiveRoundWith(useQuery as RoundQuery, false);
+}
+
+// The last live answers given while Convex was signed in, per Clerk session
+// and query (a display copy from disk never enters, nor outlasts a sign-out):
+// in memory, so they outlast the session gate unmounting the screens through
+// a lapse (they mount again on the next disconnect), not a restart.
+const lastSignedIn = new Map<string, unknown>();
+
+/**
+ * `value` as last answered while Convex was signed in. With its auth lapsed
+ * and the socket up, Convex answers as no one: `null`, not "no round". The
+ * screens stay on the round meanwhile (APP-2146); a finish queued here still
+ * ends it, as the outbox is laid over what is held.
+ */
+function useHeldThroughLapse<T>(
+	query: string,
+	value: T | undefined,
+	live: boolean,
+): T | undefined {
+	const { isAuthenticated } = useConvexAuth();
+	const { sessionId } = useAuth();
+	const key = sessionId ? `${sessionId}:${query}` : null;
+	if (live && key && isAuthenticated && value !== undefined) {
+		lastSignedIn.set(key, value);
+	}
+	if (isAuthenticated || !key || !lastSignedIn.has(key)) return value;
+	return lastSignedIn.get(key) as T;
 }
 
 function useActiveRoundWith(
 	useRoundQuery: RoundQuery,
+	live: boolean,
 ): ActiveRound | null | undefined {
 	const { simulating, setSimulating } = useSimulationMode();
 	const outbox = useOptionalOutbox();
-	const real = useRoundQuery(api.rounds.active, simulating ? "skip" : {});
-	const simulated = useLiveQuery(
-		api.rounds.activeSimulation,
-		simulating ? {} : "skip",
+	const real = useHeldThroughLapse(
+		"active",
+		useRoundQuery(api.rounds.active, simulating ? "skip" : {}),
+		live,
+	);
+	const simulated = useHeldThroughLapse(
+		"simulation",
+		useLiveQuery(api.rounds.activeSimulation, simulating ? {} : "skip"),
+		true,
 	);
 	// Finished elsewhere, or its course is gone: back to the real round.
 	const gone = simulating && simulated === null;

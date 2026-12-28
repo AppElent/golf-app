@@ -23,6 +23,23 @@
  * auth once more, retried on a timer: at once when Convex had this account
  * signed in during this run, else after `RETRY_MS` of the lapse, so a plain
  * sign-in still gets its own first try.
+ *
+ * The wake (APP-2146): Convex (1.51.2 and 1.52.0, `AuthenticationManager`)
+ * stops its socket while it fetches a token after the server rejected one.
+ * If auth is set again meanwhile (the backstop above, a session change), the
+ * fetch it began is dropped as outdated before it restarts the socket, and
+ * setting auth again only resumes a paused socket, never a stopped one: the
+ * socket stays stopped, with no network listener, and the outbox never
+ * drains. Back in the foreground, once the socket has had
+ * `FOREGROUND_GRACE_MS` to come up on its own, a socket still down while
+ * Clerk answers is woken: auth is set again with the first, cached token
+ * request answered empty, so Convex fetches a fresh one the way that
+ * restarts a stopped socket (and only resumes one that is not). It probes
+ * Clerk past its cache, never while Convex has a token request out (setting
+ * auth then would drop that one too), and only for the session it probed
+ * for. While the app stays in front it reads the socket from the client
+ * every `RETRY_MS`, as Convex stops it without telling the connection hook
+ * (APP-2181); a socket newly seen down gets the same grace before a probe.
  */
 import { useAuth } from "@clerk/expo";
 import {
@@ -37,6 +54,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { AppState } from "react-native";
 
 /** Between two backstop attempts: a token Convex rejects must not loop. */
 export const RETRY_MS = 30_000;
@@ -48,6 +66,8 @@ export const ATTEMPT_MS = 60_000;
 export const CONNECTED_WAIT_MAX_MS = 2 * 60_000;
 /** How often a wait checks whether Clerk signed out. */
 const SLICE_MS = 1000;
+/** Back in the foreground, the socket's own reconnect gets this long. */
+export const FOREGROUND_GRACE_MS = 10_000;
 
 let epoch = 0;
 const listeners = new Set<() => void>();
@@ -62,6 +82,19 @@ function subscribe(listener: () => void) {
 function bump() {
 	epoch += 1;
 	for (const listener of listeners) listener();
+}
+
+// The Clerk session whose next cached token request answers empty: see the
+// wake above. Another session's request never consumes it.
+let skipCachedFor: string | null = null;
+// Token requests Convex has out: a wake waits for them, since setting auth
+// during one drops it before it restarts the socket.
+let inFlight = 0;
+
+/** Sets auth again so that Convex restarts a stopped socket. */
+function wake(sessionId: string) {
+	skipCachedFor = sessionId;
+	bump();
 }
 
 /** Clerk refused the request itself (a 4xx other than rate limiting). */
@@ -163,15 +196,21 @@ export function useAuthWithReauth(): Auth {
 	const auth = useAuth();
 	const latest = useRef(auth);
 	latest.current = auth;
-	const getToken = useCallback<Auth["getToken"]>(
-		(options) =>
-			waitingGetToken(() => ({
-				getToken: latest.current.getToken,
-				isSignedIn: latest.current.isSignedIn,
-				connected: socketUp(),
-			}))(options),
-		[],
-	);
+	const getToken = useCallback<Auth["getToken"]>((options) => {
+		if (skipCachedFor !== null) {
+			const mine = skipCachedFor === latest.current.sessionId;
+			if (!mine || !options?.skipCache) skipCachedFor = null;
+			if (mine && !options?.skipCache) return Promise.resolve(null);
+		}
+		inFlight += 1;
+		return waitingGetToken(() => ({
+			getToken: latest.current.getToken,
+			isSignedIn: latest.current.isSignedIn,
+			connected: socketUp(),
+		}))(options).finally(() => {
+			inFlight -= 1;
+		});
+	}, []);
 	const current = useSyncExternalStore(subscribe, () => epoch);
 	const sessionId =
 		current === 0 || !auth.sessionId
@@ -217,5 +256,70 @@ export function ReauthOnReconnect() {
 		const timer = setTimeout(() => setTick((n) => n + 1), RETRY_MS);
 		return () => clearTimeout(timer);
 	}, [lapsed, lapsedAt, tick]);
+	return null;
+}
+
+/** Mount once inside the Convex provider: the wake described above. */
+export function WakeOnForeground() {
+	const auth = useAuth();
+	const latest = useRef(auth);
+	latest.current = auth;
+	// When the app last came to the foreground, or mounted there; 0 while it
+	// has not been in front.
+	const [armedAt, setArmedAt] = useState(() =>
+		AppState.currentState === "active" ? Date.now() : 0,
+	);
+	const [active, setActive] = useState(AppState.currentState === "active");
+	useEffect(() => {
+		const listener = AppState.addEventListener("change", (state) => {
+			setActive(state === "active");
+			if (state === "active") setArmedAt(Date.now());
+		});
+		return () => listener.remove();
+	}, []);
+	// Read the socket from the client, never the connection hook: Convex
+	// stops its socket without telling the hook's subscribers, so the hook
+	// can say up while the socket is stopped (APP-2181).
+	useEffect(() => {
+		if (!active || armedAt === 0) return;
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		// Since when the socket is seen down; the foreground counts as down,
+		// so the socket gets its grace to come up on its own.
+		let downSince: number | null = armedAt;
+		const check = async () => {
+			if (socketUp()) {
+				downSince = null;
+				timer = setTimeout(check, RETRY_MS);
+				return;
+			}
+			if (downSince === null) {
+				// Down since the last check: the same grace, then probe.
+				downSince = Date.now();
+				timer = setTimeout(check, FOREGROUND_GRACE_MS);
+				return;
+			}
+			const sessionId = latest.current.sessionId;
+			if (latest.current.isSignedIn && sessionId && inFlight === 0) {
+				// Clerk answers from the network: so the socket should be up.
+				const tried = await attempt(latest.current.getToken, {
+					skipCache: true,
+				});
+				if (stopped) return;
+				// Still the session it probed for, and Convex not fetching.
+				const same =
+					latest.current.isSignedIn && latest.current.sessionId === sessionId;
+				if ("token" in tried && same && !socketUp() && inFlight === 0) {
+					wake(sessionId);
+				}
+			}
+			if (!stopped) timer = setTimeout(check, RETRY_MS);
+		};
+		timer = setTimeout(check, FOREGROUND_GRACE_MS);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
+	}, [active, armedAt]);
 	return null;
 }
