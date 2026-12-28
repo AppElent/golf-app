@@ -32,6 +32,3 @@ overrides:
   # same in 11.
   "uuid@<11.1.1": "^11.1.1"
   "semver@>=7 <7.8.6": "^7.8.6"
-  # plist GHSA-rwwr-mcmf-whxp (< 5.0.1); simple-plist < xcode in the Expo config
-  # plugins. simple-plist calls only parse and build, as in games (APP-2033).
-  "plist@<5.0.1": "^5.0.1"
