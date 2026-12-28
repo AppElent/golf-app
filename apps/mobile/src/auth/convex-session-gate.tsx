@@ -91,9 +91,10 @@ const ResumePlayContext = createContext<{
 
 export function ConvexSessionGate({ children }: { children: ReactNode }) {
 	const { isAuthenticated } = useConvexAuth();
-	const { userId } = useAuth();
+	const { userId, sessionId } = useAuth();
+	const session = userId && sessionId ? `${sessionId}:${userId}` : null;
 	const { isWebSocketConnected } = useConvexConnectionState();
-	// The account Convex confirmed in this run. Signal back with auth not
+	// The Clerk session Convex confirmed. Signal back with auth not
 	// yet restored, the screens give way to the offline fallback (held below,
 	// as the dead zone lasted past its grace) until Convex signs in again.
 	const [confirmed, setConfirmed] = useState<string | null>(null);
@@ -123,11 +124,12 @@ export function ConvexSessionGate({ children }: { children: ReactNode }) {
 	// A resume is for the account it was held for.
 	if (resume && resume.account !== userId) setResume(null);
 
-	if (isAuthenticated && userId && confirmed !== userId) setConfirmed(userId);
+	if (isAuthenticated && session && confirmed !== session)
+		setConfirmed(session);
 	const keep =
 		!isAuthenticated &&
-		!!userId &&
-		confirmed === userId &&
+		!!session &&
+		confirmed === session &&
 		!isWebSocketConnected;
 
 	// The writes made on the kept screens since the copy was held: what the

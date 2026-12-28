@@ -57,6 +57,18 @@ function useHeldThroughLapse<T>(
 	return lastSignedIn.get(key) as T;
 }
 
+/** Play needs the course as well as the round after subscriptions expire.
+ * Only keep a live answer for this session and course. A disk copy can
+ * still draw Play while signed in, but never populates the held answer. */
+export function usePlayCourse(active: ActiveRound | null | undefined) {
+	const courseId = active?.round.courseId;
+	const args = courseId ? { courseId } : "skip";
+	const live = useLiveQuery(api.courses.get, args);
+	const displayed = useQuery(api.courses.get, args);
+	const held = useHeldThroughLapse(`course:${courseId}`, live, !!courseId);
+	return held === undefined ? displayed : held;
+}
+
 function useActiveRoundWith(
 	useRoundQuery: RoundQuery,
 	live: boolean,

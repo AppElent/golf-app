@@ -14,7 +14,10 @@ import {
 	OutboxContext,
 } from "../../features/rounds/outbox/outbox-context";
 import type { OutboxEntry } from "../../features/rounds/outbox/outbox-model";
-import { useActiveRound } from "../../features/rounds/use-active-round";
+import {
+	useActiveRound,
+	usePlayCourse,
+} from "../../features/rounds/use-active-round";
 import { SimulationModeProvider } from "../../features/simulation/mode/simulation-mode-provider";
 import { useSimulationMode } from "../../features/simulation/mode/use-simulation-mode";
 import { AppearanceProvider } from "../../theme/appearance";
@@ -61,9 +64,11 @@ jest.mock("convex-helpers/react/cache", () => ({
 		if (args === "skip") return undefined;
 		if (!mockAuthenticated) return null;
 		const { getFunctionName } = jest.requireActual("convex/server");
+		if (getFunctionName(query) === "courses:get")
+			return { course: { name: "Dunes" } };
 		return getFunctionName(query) === "rounds:activeSimulation"
 			? { round: { _id: "s1" }, holes: [], scores: [] }
-			: { round: { _id: "r1" }, holes: [], scores: [] };
+			: { round: { _id: "r1", courseId: "c1" }, holes: [], scores: [] };
 	},
 }));
 jest.mock("../../convex/last-known", () => ({
@@ -114,6 +119,7 @@ jest.mock("../../features/rounds/reminder/round-reminder", () => ({
 
 function Screens() {
 	const round = useActiveRound();
+	const course = usePlayCourse(round);
 	const { simulating, setSimulating } = useSimulationMode();
 	return (
 		<>
@@ -122,6 +128,7 @@ function Screens() {
 					? `${simulating ? "simulating" : "round"} ${round.round._id}`
 					: "no round"}
 			</Text>
+			<Text>{course?.course.name}</Text>
 			<Pressable onPress={() => setSimulating(true)}>
 				<Text>simulate</Text>
 			</Pressable>
@@ -193,6 +200,7 @@ it("keeps the round through a second disconnect before auth came back", async ()
 	await set(view, offline);
 	expect(screen.queryByText("blank")).toBeNull();
 	expect(screen.getByText("round r1")).toBeTruthy();
+	expect(screen.getByText("Dunes")).toBeTruthy();
 	// Signed in again, the viewer's answer still on its way: the provider
 	// draws its fallback, and Play waits for the screens.
 	mockViewerAnswered = false;
@@ -267,6 +275,7 @@ it("keeps nothing for a new Clerk session of the same account", async () => {
 	// Signed out and in again: the provider was never ready in this session.
 	mockSession += 1;
 	await set(view, offline);
-	expect(screen.getByText("blank")).toBeTruthy();
+	expect(screen.getByText("offline play")).toBeTruthy();
+	expect(screen.queryByText("blank")).toBeNull();
 	expect(screen.queryByText("round r1")).toBeNull();
 });
