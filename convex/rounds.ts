@@ -512,10 +512,17 @@ async function writeScore(
 	/** Store `gir` as sent (connected apps), not derived as the sheet's is. */
 	explicitGir = false,
 	/**
-	 * A write replayed from the phone's outbox: the row's revision it read.
-	 * Another write since then wins, and this one is skipped (APP-1244).
+	 * A write from the phone's outbox (APP-1244): the row as it read it, its
+	 * `revision` and, when it read one, the `operationId` that made that
+	 * revision (`readOperationId`). Another write since then wins, and this
+	 * one is skipped. `operationId` is this write's own, kept on the row
+	 * (APP-2146).
 	 */
-	expectedRevision?: number,
+	replay: {
+		revision?: number;
+		readOperationId?: string;
+		operationId?: string;
+	} = {},
 ): Promise<boolean> {
 	assertHoleOfRound(round, holeIndex);
 	if (playerIndex < 0 || playerIndex >= sideCount(round)) {
@@ -546,7 +553,15 @@ async function writeScore(
 		)
 		.first();
 	const revision = existing?.revision ?? 0;
-	if (expectedRevision !== undefined && expectedRevision !== revision) {
+	// A revision the phone predicted over a save still queued there names
+	// that save too: if another write took its place, the revision can match
+	// by chance, the operation never does (APP-2146).
+	if (
+		replay.revision !== undefined &&
+		(replay.revision !== revision ||
+			(replay.readOperationId !== undefined &&
+				replay.readOperationId !== existing?.operationId))
+	) {
 		return false;
 	}
 	// Another device can store the first result after this phone sent its
@@ -628,6 +643,7 @@ async function writeScore(
 			...cleared,
 			updatedAt,
 			revision: revision + 1,
+			operationId: replay.operationId,
 		});
 	} else {
 		await ctx.db.insert("holeScores", {
@@ -637,6 +653,9 @@ async function writeScore(
 			...set,
 			updatedAt,
 			revision: 1,
+			...(replay.operationId === undefined
+				? {}
+				: { operationId: replay.operationId }),
 		});
 	}
 	return true;
@@ -691,18 +710,33 @@ async function writeHole(
 			playerIndex: number;
 			startingPar?: boolean;
 			revision?: number;
+			readOperationId?: string;
 		}
 	>,
 	advanceTo: number | undefined,
+	/** The save's own, from the phone's outbox: kept on each row it writes. */
+	operationId?: string,
 ): Promise<ScoreConflict[]> {
 	const seen = new Set<number>();
-	for (const { playerIndex } of scores) {
+	for (const { playerIndex, readOperationId } of scores) {
 		if (seen.has(playerIndex)) throw new Error("Duplicate playerIndex.");
 		seen.add(playerIndex);
+		if (readOperationId !== undefined && readOperationId.length > 200) {
+			throw new ConvexError({
+				code: "invalid",
+				message: "readOperationId must be at most 200 characters.",
+			});
+		}
 	}
 	if (advanceTo !== undefined) assertHoleOfRound(round, advanceTo);
 	const conflicts: ScoreConflict[] = [];
-	for (const { playerIndex, startingPar, revision, ...fields } of scores) {
+	for (const {
+		playerIndex,
+		startingPar,
+		revision,
+		readOperationId,
+		...fields
+	} of scores) {
 		const stored = await writeScore(
 			ctx,
 			round,
@@ -711,7 +745,7 @@ async function writeHole(
 			fields,
 			startingPar,
 			false,
-			revision,
+			{ revision, readOperationId, operationId },
 		);
 		if (!stored) conflicts.push({ holeIndex, playerIndex });
 	}
@@ -728,8 +762,9 @@ async function writeHole(
  * clears what can be unknown.
  *
  * From the phone's outbox (APP-1244) a save carries an `operationId`, and
- * each score the `revision` it read: a result stored since wins, and comes
- * back in `conflicts`. Without a `revision` the last write wins.
+ * each score the `revision` it read (and the `readOperationId` that made
+ * it): a result stored since wins, and comes back in `conflicts`. Without a
+ * `revision` the last write wins. Each row keeps the save's `operationId`.
  */
 export const saveHole = mutation({
 	args: {
@@ -741,6 +776,8 @@ export const saveHole = mutation({
 				// The strokes are the sheet's untouched starting par.
 				startingPar: v.optional(v.boolean()),
 				revision: v.optional(v.number()),
+				// The `operationId` that made the revision read (APP-2146).
+				readOperationId: v.optional(v.string()),
 				...scoreUpdateFields,
 			}),
 		),
@@ -762,7 +799,8 @@ export const saveHole = mutation({
 			roundId,
 			operationId,
 			{ kind: "saveHole", roundId, holeIndex, scores, advanceTo },
-			(round) => writeHole(ctx, round, holeIndex, scores, advanceTo),
+			(round) =>
+				writeHole(ctx, round, holeIndex, scores, advanceTo, operationId),
 		);
 		return { conflicts: value ?? [], ...(refused ? { refused } : {}) };
 	},

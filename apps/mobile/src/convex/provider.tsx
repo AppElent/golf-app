@@ -17,6 +17,7 @@ import { reportConvexCallFailure } from "../monitoring/report";
 import {
 	ReauthOnReconnect,
 	useAuthWithReauth,
+	WakeOnForeground,
 	watchConvexSocket,
 } from "./reauth";
 
@@ -45,10 +46,12 @@ export function AppConvexProvider({ children }: { children: ReactNode }) {
 	// `useAuth` here comes from `@clerk/expo` while the web passes
 	// `@clerk/react`'s. Convex only ever calls the hook and reads a token off
 	// it, so this is the entire seam between the two Clerk SDKs. Wrapped so
-	// Convex signs in again after an offline token refresh (APP-1244).
+	// Convex signs in again after an offline token refresh (APP-1244), and
+	// a socket Convex left stopped is woken in the foreground (APP-2146).
 	return (
 		<ConvexProviderWithClerk client={convex} useAuth={useAuthWithReauth}>
 			<ReauthOnReconnect />
+			<WakeOnForeground />
 			{children}
 		</ConvexProviderWithClerk>
 	);

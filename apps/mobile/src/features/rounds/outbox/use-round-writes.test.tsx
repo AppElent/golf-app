@@ -48,6 +48,7 @@ function setup(queueing: boolean) {
 		release: jest.fn(),
 		pickClub: jest.fn((): "pending" | string | null => "pending"),
 		settle: jest.fn(() => true),
+		tellConflicts: jest.fn(),
 	} satisfies OutboxApi;
 	const wrapper = ({ children }: { children: ReactNode }) => (
 		<OutboxContext.Provider value={outbox}>{children}</OutboxContext.Provider>
@@ -228,4 +229,27 @@ it("writes plainly live when the disk refuses a live write's hold", async () => 
 		queued: false,
 	});
 	expect(mockFinish).toHaveBeenCalledWith({ roundId: "r1" });
+});
+
+it("keeps a hole save's read revision when the disk refuses its hold, and tells a conflict (APP-2146)", async () => {
+	const { outbox, wrapper } = setup(false);
+	outbox.admit.mockReturnValueOnce({ live: true, id: null });
+	mockSaveHole.mockResolvedValueOnce({
+		conflicts: [{ holeIndex: 0, playerIndex: 0 }],
+	});
+	const read = {
+		holeIndex: 0,
+		scores: [
+			{ playerIndex: 0, strokes: 5, revision: 2, readOperationId: "phone:q1" },
+		],
+	};
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	await expect(result.current.saveHole(round, read)).resolves.toEqual({
+		queued: false,
+	});
+	// Still only over what the sheet read: a stale draft never overwrites.
+	expect(mockSaveHole).toHaveBeenCalledWith({ roundId: "r1", ...read });
+	expect(outbox.tellConflicts).toHaveBeenCalledWith("r1", [
+		{ holeIndex: 0, playerIndex: 0 },
+	]);
 });

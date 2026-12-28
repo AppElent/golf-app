@@ -2,6 +2,8 @@
 import type { ActiveRound } from "../use-active-round";
 import {
 	type OutboxEntry,
+	operationId,
+	readRow,
 	waitingHoles,
 	withOutbox,
 	withQueuedShots,
@@ -102,6 +104,123 @@ describe("withOutbox", () => {
 		]);
 		expect(shown.round.currentHoleIndex).toBe(2);
 		expect(shown.finishWaiting).toBe(true);
+	});
+});
+
+describe("a save the server stored, its answer lost (APP-2146)", () => {
+	const save = (strokes: number, revision?: number) =>
+		entry({
+			kind: "saveHole",
+			args: {
+				holeIndex: 0,
+				scores: [
+					{
+						playerIndex: 0,
+						strokes,
+						...(revision === undefined ? {} : { revision }),
+					},
+				],
+			},
+		});
+	const stored = (by: OutboxEntry, strokes: number, revision: number) =>
+		({
+			...active,
+			scores: [
+				{
+					...active.scores[0],
+					strokes,
+					revision,
+					operationId: operationId(by),
+				},
+			],
+		}) as ActiveRound;
+
+	it("is not counted again once the round shows it", () => {
+		const first = save(4, 2);
+		const shown = withOutbox(stored(first, 4, 3), [first]);
+		expect(shown.scores[0]).toMatchObject({ strokes: 4, revision: 3 });
+		// An edit now reads the server's own revision: no false conflict.
+		expect(readRow(shown.scores[0])).toEqual({
+			revision: 3,
+			readOperationId: operationId(first),
+		});
+	});
+
+	it("still lays the saves after it over the row", () => {
+		const first = save(4, 2);
+		const second = save(3, 3);
+		const shown = withOutbox(stored(first, 4, 3), [first, second]);
+		expect(shown.scores[0]).toMatchObject({
+			strokes: 3,
+			revision: 4,
+			operationId: operationId(second),
+		});
+	});
+
+	it("skips the earlier saves of the row too, when a later one is stored", () => {
+		const first = save(4, 2);
+		const second = save(3, 3);
+		const shown = withOutbox(stored(second, 3, 4), [first, second]);
+		expect(shown.scores[0]).toMatchObject({ strokes: 3, revision: 4 });
+	});
+
+	it("skips a resent Watch save alone, never the phone's newer saves before it", () => {
+		// The Watch's save stored, its answer lost; the phone then queued a
+		// newer score offline, and the Watch resent its save after it.
+		const phone = entry({
+			kind: "saveHole",
+			args: { holeIndex: 1, scores: [{ playerIndex: 0, strokes: 2 }] },
+		});
+		const watch = { ...save(4, 2), id: "watch-w1" } as OutboxEntry;
+		const shown = withOutbox(stored(watch, 4, 3), [phone, watch]);
+		expect(shown.scores.find((r) => r.holeIndex === 0)).toMatchObject({
+			strokes: 4,
+			revision: 3,
+		});
+		expect(shown.scores.find((r) => r.holeIndex === 1)).toMatchObject({
+			strokes: 2,
+			revision: 1,
+		});
+	});
+
+	it("does not move Play back to its hole, but keeps the moves after it", () => {
+		const first = {
+			...save(4, 2),
+			args: { ...save(4, 2).args, advanceTo: 1 },
+		} as OutboxEntry;
+		// Another device moved the round on since.
+		const moved = (round: ActiveRound) =>
+			({
+				...round,
+				round: { ...round.round, currentHoleIndex: 5 },
+			}) as ActiveRound;
+		expect(
+			withOutbox(moved(stored(first, 4, 3)), [first]).round.currentHoleIndex,
+		).toBe(5);
+		const next = entry({ kind: "setCurrentHole", args: { holeIndex: 6 } });
+		expect(
+			withOutbox(moved(stored(first, 4, 3)), [first, next]).round
+				.currentHoleIndex,
+		).toBe(6);
+	});
+});
+
+describe("readRow", () => {
+	it("names the queued save a row was read over", () => {
+		const queued = entry({
+			kind: "saveHole",
+			args: { holeIndex: 0, scores: [{ playerIndex: 0, strokes: 4 }] },
+		});
+		const shown = withOutbox(active, [queued]);
+		expect(readRow(shown.scores[0])).toEqual({
+			revision: 3,
+			readOperationId: operationId(queued),
+		});
+	});
+
+	it("reads only the revision of a row no outbox write made", () => {
+		expect(readRow(active.scores[0])).toEqual({ revision: 2 });
+		expect(readRow(undefined)).toEqual({ revision: 0 });
 	});
 });
 

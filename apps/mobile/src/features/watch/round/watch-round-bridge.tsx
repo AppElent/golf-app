@@ -18,7 +18,7 @@ import { reportWatchEntryRejected } from "../../../monitoring/report";
 import { useUnits } from "../../profile/use-units";
 import { useGame } from "../../rounds/formats/use-game";
 import { useOptionalOutbox } from "../../rounds/outbox/outbox-context";
-import { finishWaits } from "../../rounds/outbox/outbox-model";
+import { finishWaits, WATCH_ID_PREFIX } from "../../rounds/outbox/outbox-model";
 import { useRoundWrites } from "../../rounds/outbox/use-round-writes";
 import {
 	type ActiveRound,
@@ -125,7 +125,7 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 						simulated: latest.current.simulating,
 					},
 					args,
-					{ id: id && `watch-${id}` },
+					{ id: id && `${WATCH_ID_PREFIX}${id}` },
 				),
 			setCurrentHole: ({ roundId, holeIndex }, id) =>
 				writesRef.current.setCurrentHole(
@@ -134,7 +134,7 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 						simulated: latest.current.simulating,
 					},
 					holeIndex,
-					{ id: id && `watch-${id}` },
+					{ id: id && `${WATCH_ID_PREFIX}${id}` },
 				),
 			reportRejected: reportWatchEntryRejected,
 			rev: nextWatchRev,
