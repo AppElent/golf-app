@@ -65,9 +65,17 @@ describe("watchRound", () => {
 			holeIndex: 1,
 			unit: "m",
 			holes: [
-				{ label: "1", par: 4, si: 3, received: 0, strokes: 5, putts: 2 },
-				{ label: "2", par: 3, si: 1, received: 1, pickedUp: true },
-				{ label: "3", par: 5, si: 2, received: 1 },
+				{
+					label: "1",
+					par: 4,
+					si: 3,
+					received: 0,
+					strokes: 5,
+					putts: 2,
+					revision: 0,
+				},
+				{ label: "2", par: 3, si: 1, received: 1, pickedUp: true, revision: 0 },
+				{ label: "3", par: 5, si: 2, received: 1, revision: 0 },
 			],
 		});
 		expect(JSON.stringify(round)).not.toContain("null");
@@ -94,8 +102,10 @@ describe("watchRound", () => {
 		expect(round.holes[0]).toMatchObject({ revision: 3, op: "phone:p1" });
 		expect(round.holes[1]).toMatchObject({ revision: 1 });
 		expect(round.holes[1]).not.toHaveProperty("op");
-		// Another player's row is not the owner's.
-		expect(round.holes[2]).not.toHaveProperty("revision");
+		// Another player's row is not the owner's: no row is revision 0,
+		// sent so the watch tells it from an older phone's context.
+		expect(round.holes[2]).toMatchObject({ revision: 0 });
+		expect(round.holes[2]).not.toHaveProperty("op");
 	});
 
 	it("rounds distances in the phone's unit, only for the hole being played", () => {

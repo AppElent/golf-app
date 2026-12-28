@@ -180,6 +180,43 @@ describe("createWatchEntryRunner", () => {
 	});
 });
 
+describe("one entry per slot (APP-2160)", () => {
+	it("runs a hole's next entry only once the one running for it settled", async () => {
+		const settle: Array<() => void> = [];
+		const { saveHole, handle } = setup(
+			() => new Promise<void>((resolve) => settle.push(resolve)),
+		);
+		const first = handle(score);
+		expect(await handle({ ...score, id: "e2", strokes: 6 })).toBe("retry");
+		// Another hole is not held up.
+		const other = handle({ ...score, id: "e3", holeIndex: 1 });
+		expect(saveHole).toHaveBeenCalledTimes(2);
+		for (const resolve of settle) resolve();
+		expect(await first).toBe("saved");
+		expect(await other).toBe("saved");
+		saveHole.mockImplementation(async () => undefined);
+		expect(await handle({ ...score, id: "e2", strokes: 6 })).toBe("saved");
+		expect(saveHole).toHaveBeenCalledTimes(3);
+	});
+
+	it("answers a score the server holds already without saving it again", async () => {
+		const { state, saveHole, handle } = setup(async () => null);
+		state.active = {
+			...active,
+			scores: [
+				{
+					holeIndex: 0,
+					playerIndex: 0,
+					revision: 4,
+					operationId: "phone:watch-e1",
+				},
+			],
+		} as typeof active;
+		expect(await handle({ ...score, baseRevision: 2 })).toBe("saved");
+		expect(saveHole).not.toHaveBeenCalled();
+	});
+});
+
 describe("beforeFinish (APP-2160)", () => {
 	it("queues an entry answered retry while the round loaded", async () => {
 		const { state, saveHole, handle, answer } = setup(async () => null);
@@ -235,6 +272,29 @@ describe("beforeFinish (APP-2160)", () => {
 		expect(saveHole).toHaveBeenLastCalledWith(expect.anything(), "e1", {
 			queue: true,
 		});
+	});
+
+	it("never queues an entry the watch replaced since (review: Finish restoring a replaced score)", async () => {
+		const { state, saveHole, handle, answer } = setup(async () => null);
+		state.active = undefined as never;
+		expect(await handle(score)).toBe("retry");
+		state.active = active;
+		expect(await handle({ ...score, id: "e2", strokes: 6 })).toBe("saved");
+		saveHole.mockClear();
+		await answer.beforeFinish("r1");
+		expect(saveHole).not.toHaveBeenCalled();
+	});
+
+	it("fails when an entry still cannot be queued, so the Finish waits", async () => {
+		const { state, handle, answer } = setup(async () => {
+			throw new TypeError("Storage full");
+		});
+		state.active = undefined as never;
+		expect(await handle(score)).toBe("retry");
+		state.active = active;
+		await expect(answer.beforeFinish("r1")).rejects.toThrow(
+			"A Watch entry could not be queued.",
+		);
 	});
 
 	it("leaves rejected entries and other rounds alone", async () => {

@@ -166,6 +166,38 @@ it("still sends a later Watch save of that row: it read no revision", async () =
 	expect(sent.map((e) => e.id)).toEqual(["a", "watch-1"]);
 });
 
+it("drops only the saves that read the refused write, and saves that read those (APP-2160)", async () => {
+	const based = (
+		id: string,
+		readOperationId: string,
+		strokes: number,
+	): OutboxEntry => ({
+		...save(id),
+		args: {
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes, revision: 3, readOperationId }],
+		},
+	});
+	// "b" read the refused Watch save, "c" read "b"; "d" read the stored row
+	// while the Watch save was still on its way: the server checks it.
+	const entries = [
+		save("watch-1"),
+		based("b", "phone:watch-1", 5),
+		based("c", "phone:b", 6),
+		based("d", "phone:p9", 7),
+	];
+	const sent: OutboxEntry[] = [];
+	const { deps, left } = setup(entries, async (entry) => {
+		sent.push(entry);
+		return entry.id === "watch-1"
+			? { conflicts: [{ holeIndex: 0, playerIndex: 0 }] }
+			: {};
+	});
+	expect(await replayOutbox(deps)).toBe("drained");
+	expect(left()).toEqual([]);
+	expect(sent.map((e) => e.id)).toEqual(["watch-1", "d"]);
+});
+
 it("keeps only the hole move of a correction left with no score", async () => {
 	const correction: OutboxEntry = {
 		...save("b"),

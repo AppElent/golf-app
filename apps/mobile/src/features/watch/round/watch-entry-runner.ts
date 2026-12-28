@@ -17,8 +17,13 @@
  * watch sent before it, still running or answered "retry" (the round still
  * loading, a live save that failed), takes its place in the outbox ahead of
  * the Finish, so the Finish never closes the round on it. Its next resend is
- * answered "saved". An entry the phone never received (the watch out of
- * reach) cannot be ordered: it is refused once the round is finished.
+ * answered "saved". When one cannot be queued the Finish fails, retryable.
+ * An entry the phone never received (the watch out of reach) cannot be
+ * ordered: it is refused once the round is finished.
+ *
+ * The watch keeps one entry per slot (a hole's score, the current hole) and
+ * replaces it when the golfer enters again: an entry for a slot supersedes
+ * the ones before it, and runs only once the one running for it settled.
  */
 import { errorClass } from "@fairway/core/convex-failures";
 import type { WatchReply } from "../../../../modules/watch-connectivity";
@@ -115,10 +120,10 @@ export type WatchEntryHandler = {
 export function createWatchEntryRunner(
 	deps: WatchEntryRunnerDeps,
 ): WatchEntryHandler {
-	/** The entries running, by id, with the round they write. */
+	/** The entries running, by id, with the round and slot they write. */
 	const running = new Map<
 		string,
-		{ roundId: string; done: Promise<unknown> }
+		{ roundId: string; slot: string; done: Promise<unknown> }
 	>();
 	const settled = new Map<string, WatchAnswer>();
 	/** Server errors in a row, per entry id. */
@@ -136,6 +141,8 @@ export function createWatchEntryRunner(
 				return { result: "retry" };
 			case "reject":
 				return { result: "rejected" };
+			case "stored":
+				return saved();
 			case "saveHole":
 				await deps.saveHole(plan.args, id, options);
 				return saved();
@@ -167,8 +174,20 @@ export function createWatchEntryRunner(
 			if (running.has(id)) return { result: "retry" };
 		}
 		const entry = readWatchEntry(message);
+		if (id && entry) {
+			supersede(id, entry);
+			// One write per slot at a time: this one reads what that one stores.
+			if ([...running.values()].some((other) => other.slot === slotOf(entry))) {
+				note(id, message, "retry");
+				return { result: "retry" };
+			}
+		}
 		const plan = planWatchEntry(entry, deps.active(), deps.simulating());
-		if (plan.action === "retry" || plan.action === "reject") {
+		if (
+			plan.action === "retry" ||
+			plan.action === "reject" ||
+			plan.action === "stored"
+		) {
 			if (id && entry) note(id, message, plan.action);
 			return run(plan);
 		}
@@ -178,7 +197,13 @@ export function createWatchEntryRunner(
 				result: afterFailure(id, entry, plan, error),
 			}),
 		);
-		if (id) running.set(id, { roundId: plan.args.roundId, done: attempt });
+		if (id && entry) {
+			running.set(id, {
+				roundId: plan.args.roundId,
+				slot: slotOf(entry),
+				done: attempt,
+			});
+		}
 		try {
 			answer = await attempt;
 		} finally {
@@ -205,6 +230,16 @@ export function createWatchEntryRunner(
 		}
 	}
 
+	/** Drops the entries answered "retry" that `entry` replaced. */
+	function supersede(id: string, entry: WatchEntry) {
+		const slot = slotOf(entry);
+		for (const [other, message] of [...retried]) {
+			if (other === id) continue;
+			const earlier = readWatchEntry(message);
+			if (earlier && slotOf(earlier) === slot) retried.delete(other);
+		}
+	}
+
 	async function beforeFinish(roundId: string): Promise<void> {
 		// A live save running now holds its place already; one that fails
 		// lands in `retried`, so it is waited for first.
@@ -214,8 +249,14 @@ export function createWatchEntryRunner(
 				.map((run) => run.done),
 		);
 		for (const [id, message] of [...retried]) {
-			if (message.roundId !== roundId || running.has(id)) continue;
-			await handle(message, { queue: true });
+			if (message.roundId !== roundId) continue;
+			// Resent by the watch meanwhile: its own run settles it.
+			await running.get(id)?.done;
+			if (!retried.has(id)) continue;
+			const answer = await handle(message, { queue: true });
+			if (answer.result === "retry") {
+				throw new Error("A Watch entry could not be queued.");
+			}
 		}
 	}
 
@@ -260,4 +301,11 @@ export function createWatchEntryRunner(
 			if (oldest !== undefined) settled.delete(oldest);
 		}
 	}
+}
+
+/** What an entry writes: the watch keeps one entry per slot. */
+function slotOf(entry: WatchEntry): string {
+	return entry.kind === "score"
+		? `${entry.roundId}:score:${entry.holeIndex}`
+		: `${entry.roundId}:hole`;
 }

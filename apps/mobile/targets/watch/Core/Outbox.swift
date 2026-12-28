@@ -25,6 +25,7 @@ public actor Outbox {
         if let base = score.baseRevision {
           message["baseRevision"] = base
           if let op = score.baseOp { message["baseOp"] = op }
+          if let replaces = score.replaces, !replaces.isEmpty { message["replaces"] = replaces }
         }
         if score.pickedUp {
           message["pickedUp"] = true
@@ -85,7 +86,9 @@ public actor Outbox {
   }
 
   /// Queues a score. A score still waiting for the same hole is replaced:
-  /// only the last one entered matters.
+  /// only the last one entered matters. It may be on its way to the phone
+  /// or stored already, so the new one names it (`ScoreEntry.replaces`).
+  /// Entered over it as the watch showed it, the new one takes its base.
   @discardableResult
   public func enqueueScore(roundId: String, holeIndex: Int, score: ScoreEntry) throws -> Entry {
     try enqueue(kind: .score, roundId: roundId, holeIndex: holeIndex, score: score)
@@ -98,16 +101,31 @@ public actor Outbox {
   }
 
   private func enqueue(kind: Entry.Kind, roundId: String, holeIndex: Int, score: ScoreEntry?) throws -> Entry {
+    let replaced = entries.filter {
+      $0.kind == kind && $0.roundId == roundId && (kind == .hole || $0.holeIndex == holeIndex)
+    }
+    var score = score
+    if var next = score, let earlier = replaced.last, let prior = earlier.score {
+      if next.baseRevision != nil, next.baseOp == RoundOverlay.op(earlier.id) {
+        next.baseRevision = prior.baseRevision
+        next.baseOp = prior.baseOp
+      }
+      if next.baseRevision != nil {
+        next.replaces = Array(((prior.replaces ?? []) + [earlier.id]).suffix(Self.replacesKept))
+      }
+      score = next
+    }
     let entry = Entry(
       id: UUID().uuidString, kind: kind, roundId: roundId, holeIndex: holeIndex, score: score,
       enteredAt: now())
-    entries.removeAll {
-      $0.kind == kind && $0.roundId == roundId && (kind == .hole || $0.holeIndex == holeIndex)
-    }
+    entries.removeAll { candidate in replaced.contains { $0.id == candidate.id } }
     entries.append(entry)
     try save()
     return entry
   }
+
+  /// The most replaced entries one names: the phone reads 20.
+  static let replacesKept = 10
 
   public var pending: [Entry] { entries }
   public var count: Int { entries.count }

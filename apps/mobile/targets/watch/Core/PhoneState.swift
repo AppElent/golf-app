@@ -13,8 +13,8 @@ public struct WatchHole: Equatable, Codable, Sendable {
   public var pickedUp: Bool
   /// The owner's row on the phone: its revision and the write that made it
   /// (APP-2160). A score entered over it sends them back, so a value stored
-  /// since on another device is never overwritten. Nil without a row, or
-  /// from an older phone build.
+  /// since on another device is never overwritten. The revision is 0
+  /// without a row; both are nil from an older phone build.
   public var revision: Int?
   public var op: String?
 

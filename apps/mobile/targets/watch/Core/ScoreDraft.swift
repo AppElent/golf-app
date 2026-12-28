@@ -17,16 +17,17 @@ public struct ScoreDraft: Equatable, Sendable {
   public var puttsTouched: Bool
 
   private let par: Int
-  /// The row the score is entered over, as the phone last sent it.
-  private let baseRevision: Int
+  /// The row the score is entered over, as the watch shows it (the phone's
+  /// context with the watch's own entries on top). Nil in a context from an
+  /// older phone: the score then goes without a base, last write wins.
+  private let baseRevision: Int?
   private let baseOp: String?
 
   /// Strokes start at par when the hole has no score; putts start empty.
   public init(hole: WatchHole) {
     par = hole.par
-    // No row yet is revision 0 on the phone.
-    baseRevision = hole.revision ?? 0
-    baseOp = hole.op
+    baseRevision = hole.revision
+    baseOp = hole.revision == nil ? nil : hole.op
     strokes = hole.strokes ?? hole.par
     putts = hole.pickedUp ? nil : hole.putts
     pickedUp = hole.pickedUp
@@ -89,14 +90,20 @@ public struct ScoreEntry: Equatable, Codable, Sendable {
   /// saves it as before, last write wins.
   public var baseRevision: Int?
   public var baseOp: String?
+  /// The watch's own earlier entries for the hole this one replaced in the
+  /// outbox, newest last (`Outbox.enqueueScore`): any may have been stored
+  /// meanwhile, and the phone lets this one go over it.
+  public var replaces: [String]?
 
   public init(
-    strokes: Int?, putts: Int?, pickedUp: Bool, baseRevision: Int? = nil, baseOp: String? = nil
+    strokes: Int?, putts: Int?, pickedUp: Bool, baseRevision: Int? = nil, baseOp: String? = nil,
+    replaces: [String]? = nil
   ) {
     self.strokes = strokes
     self.putts = putts
     self.pickedUp = pickedUp
     self.baseRevision = baseRevision
     self.baseOp = baseOp
+    self.replaces = replaces
   }
 }

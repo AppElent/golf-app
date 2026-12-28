@@ -13,7 +13,7 @@ const gates = new Set<Gate>();
 /**
  * The longest a finish waits for the gates: a live write hands over to the
  * outbox within `HANDOFF_MS`, so this is only a guard against one that
- * never settles.
+ * never settles. Past it the finish fails and the golfer taps it again.
  */
 export const BEFORE_FINISH_MS = 6000;
 
@@ -26,8 +26,10 @@ export function addBeforeFinish(gate: Gate): () => void {
 }
 
 /**
- * Runs every gate for `roundId`; a gate that fails or hangs never stops the
- * finish. Undefined with no gate: the finish then goes on in the same tick.
+ * Runs every gate for `roundId`. A gate that fails or hangs fails the
+ * finish, retryable: closing the round then could leave out a write the
+ * gate holds. Undefined with no gate: the finish then goes on in the same
+ * tick.
  */
 export function beforeFinish(roundId: string): Promise<void> | undefined {
 	if (gates.size === 0) return undefined;
@@ -36,11 +38,12 @@ export function beforeFinish(roundId: string): Promise<void> | undefined {
 
 async function runGates(roundId: string): Promise<void> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<void>((resolve) => {
-		timer = setTimeout(resolve, BEFORE_FINISH_MS);
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() => reject(new Error("A write before the finish is still pending.")),
+			BEFORE_FINISH_MS,
+		);
 	});
-	const all = Promise.all(
-		[...gates].map((gate) => gate(roundId).catch(() => undefined)),
-	);
+	const all = Promise.all([...gates].map((gate) => gate(roundId)));
 	await Promise.race([all, timeout]).finally(() => clearTimeout(timer));
 }

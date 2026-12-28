@@ -28,7 +28,8 @@ export type WatchHole = {
 	/**
 	 * The owner's row: its revision and the write that made it (APP-2160).
 	 * A score entered on the watch sends them back, so a value stored since
-	 * on another device is never overwritten. Absent without a row.
+	 * on another device is never overwritten. The revision is 0 without a
+	 * row; both are absent in a context from an older phone.
 	 */
 	revision?: number;
 	op?: string;
@@ -164,7 +165,9 @@ export function watchRound(
 								: {}),
 							...(score?.putts !== undefined ? { putts: score.putts } : {}),
 						}),
-				...(score?.revision !== undefined ? { revision: score.revision } : {}),
+				// Always sent, 0 for no row as on the server: a watch reads an
+				// absent one as a context from an older phone (no base).
+				revision: score?.revision ?? 0,
 				...(score?.operationId !== undefined ? { op: score.operationId } : {}),
 			};
 		}),

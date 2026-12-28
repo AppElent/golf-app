@@ -77,6 +77,63 @@ final class OutboxTests: XCTestCase {
     XCTAssertEqual(pending.last?.holeIndex, 3)
   }
 
+  /// APP-2160: a score entered over a waiting one (shown with that one's
+  /// own base) takes its base and names it: it may be stored by now.
+  func testAScoreEnteredOverAWaitingOneTakesItsBaseAndNamesIt() async throws {
+    let outbox = Outbox(file: file)
+    let first = try await outbox.enqueueScore(
+      roundId: "r1", holeIndex: 6,
+      score: ScoreEntry(strokes: 5, putts: nil, pickedUp: false, baseRevision: 2, baseOp: "phone:x"))
+    let round = WatchRound(
+      id: "r1", course: "", holeIndex: 6, distances: nil,
+      holes: Array(
+        repeating: WatchHole(label: "1", par: 4, si: 1, strokes: 4, revision: 2, op: "phone:x"),
+        count: 9))
+    let shown = round.applying(await outbox.pending).holes[6]
+    XCTAssertEqual(shown.revision, 3)
+    XCTAssertEqual(shown.op, "phone:watch-\(first.id)")
+    var draft = ScoreDraft(hole: shown)
+    draft.step(1)
+    let second = try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: draft.entry)
+    XCTAssertEqual(second.score?.baseRevision, 2)
+    XCTAssertEqual(second.score?.baseOp, "phone:x")
+    XCTAssertEqual(second.score?.replaces, [first.id])
+    XCTAssertEqual(second.message["replaces"] as? [String], [first.id])
+    // A third keeps the chain.
+    let third = try await outbox.enqueueScore(
+      roundId: "r1", holeIndex: 6,
+      score: ScoreEntry(
+        strokes: 7, putts: nil, pickedUp: false, baseRevision: 3,
+        baseOp: RoundOverlay.op(second.id)))
+    XCTAssertEqual(third.score?.baseRevision, 2)
+    XCTAssertEqual(third.score?.replaces, [first.id, second.id])
+    let pending = await outbox.pending
+    XCTAssertEqual(pending.map(\.id), [third.id])
+  }
+
+  /// A score shown from a saved entry not yet back from the phone carries
+  /// that entry's write; one shown from an entry with no base carries none.
+  func testAShownScoreCarriesItsOwnEntrysWrite() {
+    let round = WatchRound(
+      id: "r1", course: "", holeIndex: 0, distances: nil,
+      holes: [
+        WatchHole(label: "1", par: 4, si: 1, strokes: 7, revision: 5, op: "phone:y"),
+        WatchHole(label: "2", par: 4, si: 2, strokes: 7, revision: 5, op: "phone:y"),
+      ])
+    let shown = round.applying([
+      Outbox.Entry(
+        id: "c", kind: .score, roundId: "r1", holeIndex: 0,
+        score: ScoreEntry(strokes: 5, putts: nil, pickedUp: false, baseRevision: 1, baseOp: "phone:z"),
+        enteredAt: Date()),
+      Outbox.Entry(id: "d", kind: .score, roundId: "r1", holeIndex: 1, score: five, enteredAt: Date()),
+    ])
+    XCTAssertEqual(shown.holes[0].strokes, 5)
+    XCTAssertEqual(shown.holes[0].revision, 2)
+    XCTAssertEqual(shown.holes[0].op, "phone:watch-c")
+    XCTAssertNil(shown.holes[1].revision)
+    XCTAssertNil(ScoreDraft(hole: shown.holes[1]).entry.baseRevision)
+  }
+
   func testMessageAsThePhoneReadsIt() throws {
     let entry = Outbox.Entry(
       id: "e1", kind: .score, roundId: "r1", holeIndex: 6, score: five,

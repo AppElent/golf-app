@@ -5,7 +5,7 @@
  * - stored: the entry goes;
  * - a conflict (a result stored elsewhere since): the entry goes and the
  *   user hears which hole kept the server's value; later queued saves of
- *   those rows go too (`afterConflict`), as they read this write's revision;
+ *   those rows that read this write go too (`afterConflict`);
  * - refused (its round deleted or finished since): the entry goes and the
  *   user hears it, except a finish of a round that is finished already;
  * - an error the server gives every time: the entry goes and is reported,

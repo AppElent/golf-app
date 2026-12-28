@@ -20,22 +20,26 @@ describe("beforeFinish (APP-2160)", () => {
 		expect(beforeFinish("r1")).toBeUndefined();
 	});
 
-	it("never lets a failing or hanging gate stop the finish", async () => {
-		jest.useFakeTimers();
-		const removeFailing = addBeforeFinish(async () => {
+	it("fails the finish when a gate fails", async () => {
+		const remove = addBeforeFinish(async () => {
 			throw new Error("boom");
 		});
-		const removeHanging = addBeforeFinish(() => new Promise(() => {}));
-		let done = false;
-		const run = beforeFinish("r1")?.then(() => {
-			done = true;
+		await expect(beforeFinish("r1")).rejects.toThrow("boom");
+		remove();
+	});
+
+	it("fails the finish when a gate hangs past the limit", async () => {
+		jest.useFakeTimers();
+		const remove = addBeforeFinish(() => new Promise(() => {}));
+		let failed = false;
+		const run = beforeFinish("r1")?.catch(() => {
+			failed = true;
 		});
 		await jest.advanceTimersByTimeAsync(BEFORE_FINISH_MS - 1);
-		expect(done).toBe(false);
+		expect(failed).toBe(false);
 		await jest.advanceTimersByTimeAsync(1);
 		await run;
-		expect(done).toBe(true);
-		removeFailing();
-		removeHanging();
+		expect(failed).toBe(true);
+		remove();
 	});
 });

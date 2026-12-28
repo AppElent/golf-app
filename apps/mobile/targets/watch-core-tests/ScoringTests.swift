@@ -9,12 +9,12 @@ final class ScoringTests: XCTestCase {
     let draft = ScoreDraft(hole: par4)
     XCTAssertEqual(draft.strokes, 4)
     XCTAssertNil(draft.putts)
-    XCTAssertEqual(draft.entry, ScoreEntry(strokes: 4, putts: nil, pickedUp: false, baseRevision: 0))
+    XCTAssertEqual(draft.entry, ScoreEntry(strokes: 4, putts: nil, pickedUp: false))
   }
 
   func testAnExistingScoreIsEdited() {
     let draft = ScoreDraft(hole: WatchHole(label: "7", par: 4, si: 3, strokes: 6, putts: 3))
-    XCTAssertEqual(draft.entry, ScoreEntry(strokes: 6, putts: 3, pickedUp: false, baseRevision: 0))
+    XCTAssertEqual(draft.entry, ScoreEntry(strokes: 6, putts: 3, pickedUp: false))
   }
 
   /// APP-2160: the phone checks the score is entered over the stored row.
@@ -30,6 +30,16 @@ final class ScoringTests: XCTestCase {
     XCTAssertEqual(
       draft.entry,
       ScoreEntry(strokes: nil, putts: nil, pickedUp: true, baseRevision: 4, baseOp: "phone:abc"))
+  }
+
+  /// APP-2160: no row is revision 0 from the phone; a context from an older
+  /// phone has none, and the score then goes without a base.
+  func testNoRowIsRevisionZeroAndAnOlderPhoneGivesNoBase() {
+    let fresh = ScoreDraft(hole: WatchHole(label: "7", par: 4, si: 3, revision: 0))
+    XCTAssertEqual(fresh.entry, ScoreEntry(strokes: 4, putts: nil, pickedUp: false, baseRevision: 0))
+    let older = ScoreDraft(hole: WatchHole(label: "7", par: 4, si: 3, strokes: 5))
+    XCTAssertNil(older.entry.baseRevision)
+    XCTAssertNil(older.entry.baseOp)
   }
 
   func testFirstPuttChangeGivesTwoAndNeverMoreThanStrokes() {
@@ -53,7 +63,7 @@ final class ScoringTests: XCTestCase {
   func testPickedUpAndBack() {
     var draft = ScoreDraft(hole: WatchHole(label: "7", par: 4, si: 3, strokes: 7, putts: 2))
     draft.pickUp()
-    XCTAssertEqual(draft.entry, ScoreEntry(strokes: nil, putts: nil, pickedUp: true, baseRevision: 0))
+    XCTAssertEqual(draft.entry, ScoreEntry(strokes: nil, putts: nil, pickedUp: true))
     draft.step(-1)
     XCTAssertTrue(draft.pickedUp)
     draft.step(1)

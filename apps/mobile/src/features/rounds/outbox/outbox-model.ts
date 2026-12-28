@@ -328,11 +328,13 @@ export function withQueuedShots(
 }
 
 /**
- * After a conflict, the later queued saves of the same rows: each read the
- * revision the refused write would have made, so it would now apply over
- * the other device's value. Their scores for those rows go too (the server's
- * value wins, as for the first); a save left with nothing to store keeps
- * only its hole move. Returns the entries to change, by id.
+ * After a conflict, the later queued saves of the same rows that read the
+ * refused write (or a save that read it, and so on): each would now apply
+ * over the other device's value. Their scores for those rows go too (the
+ * server's value wins, as for the first); a save left with nothing to store
+ * keeps only its hole move. A save that read another write, such as the
+ * stored row while a Watch save was still on its way (APP-2160), goes on to
+ * the server's own check. Returns the entries to change, by id.
  */
 export function afterConflict(
 	entries: readonly OutboxEntry[],
@@ -344,6 +346,20 @@ export function afterConflict(
 		conflicts.some(
 			(c) => c.holeIndex === holeIndex && c.playerIndex === playerIndex,
 		);
+	/** The refused writes so far, by row: the first, then each dropped. */
+	const refusedOps = new Set(
+		conflicts.map(
+			(c) => `${rowKey(c.holeIndex, c.playerIndex)}:${operationId(refused)}`,
+		),
+	);
+	const readRefused = (holeIndex: number, s: QueuedScore) =>
+		lost(holeIndex, s.playerIndex) &&
+		s.revision !== undefined &&
+		// Queued before saves named what they read: read the refused one.
+		(s.readOperationId === undefined ||
+			refusedOps.has(
+				`${rowKey(holeIndex, s.playerIndex)}:${s.readOperationId}`,
+			));
 	for (const entry of entries) {
 		if (
 			entry.id === refused.id ||
@@ -356,10 +372,15 @@ export function afterConflict(
 		// Only saves that read a revision read the lost one: a save from an
 		// older Watch build carries none and was told "saved"; it still goes,
 		// last write wins.
-		const kept = scores.filter(
-			(s) => s.revision === undefined || !lost(holeIndex, s.playerIndex),
-		);
+		const kept = scores.filter((s) => !readRefused(holeIndex, s));
 		if (kept.length === scores.length) continue;
+		for (const s of scores) {
+			if (!kept.includes(s)) {
+				refusedOps.add(
+					`${rowKey(holeIndex, s.playerIndex)}:${operationId(entry)}`,
+				);
+			}
+		}
 		if (kept.length > 0) {
 			changes.set(entry.id, {
 				...entry,

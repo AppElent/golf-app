@@ -410,7 +410,7 @@ describe("WatchRoundBridge", () => {
 			await act(async () => {
 				await mockListeners[0]?.({
 					id: "m1",
-					message: { ...score, baseRevision: 2 },
+					message: { ...score, baseRevision: 2, replaces: ["e0"] },
 				});
 			});
 			expect(sent(admit)).toMatchObject({

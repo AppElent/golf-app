@@ -186,6 +186,23 @@ it("admits a finish only after the Watch's waiting entries (APP-2160)", async ()
 	}
 });
 
+it("admits no finish when a Watch entry could not go ahead of it (APP-2160)", async () => {
+	const { outbox, wrapper } = setup(true);
+	const remove = addBeforeFinish(async () => {
+		throw new Error("Watch entry not queued.");
+	});
+	try {
+		const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+		await expect(result.current.finish(round)).rejects.toThrow(
+			"Watch entry not queued.",
+		);
+		expect(outbox.admit).not.toHaveBeenCalled();
+		expect(mockFinish).not.toHaveBeenCalled();
+	} finally {
+		remove();
+	}
+});
+
 it("refuses to answer for a write the outbox did not keep", async () => {
 	const { outbox, wrapper } = setup(true);
 	outbox.admit.mockReturnValueOnce({ live: false, id: null });
