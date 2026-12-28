@@ -28,6 +28,10 @@ overrides:
   "ajv@>=8 <8.18.0": "^8.18.0"
   # eas-cli pins diff 7.0.0 and calls only diffLines, the same in 8.
   "diff@>=6 <8.0.3": "^8.0.3"
-  # uuid < 11.1.1; callers use only v1() and v4(), the same in 11.
+  # uuid < 11.1.1; callers use only v1(), v4(), validate() and version(), the
+  # same in 11.
   "uuid@<11.1.1": "^11.1.1"
   "semver@>=7 <7.8.6": "^7.8.6"
+  # plist GHSA-rwwr-mcmf-whxp (< 5.0.1); simple-plist < xcode in the Expo config
+  # plugins. simple-plist calls only parse and build, as in games (APP-2033).
+  "plist@<5.0.1": "^5.0.1"
