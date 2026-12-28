@@ -77,17 +77,22 @@ public actor Outbox {
   private let now: @Sendable () -> Date
   private var entries: [Entry]
   private var flushing = false
+  /// Entries that may have reached the phone: sent here, or kept from before
+  /// the app started. Only these can be stored with their answer lost.
+  private var maybeSent: Set<String>
 
   public init(file: URL, now: @escaping @Sendable () -> Date = { Date() }) {
     self.file = file
     self.now = now
     // An unreadable file is a lost outbox, not a broken app.
     entries = LocalFile.read(file).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+    maybeSent = Set(entries.map(\.id))
   }
 
   /// Queues a score. A score still waiting for the same hole is replaced:
   /// only the last one entered matters. It may be on its way to the phone
-  /// or stored already, so the new one names it (`ScoreEntry.replaces`).
+  /// or stored already, so the new one names it when it was ever sent
+  /// (`ScoreEntry.replaces`).
   /// Entered over it as the watch showed it, the new one takes its base.
   @discardableResult
   public func enqueueScore(roundId: String, holeIndex: Int, score: ScoreEntry) throws -> Entry {
@@ -111,7 +116,8 @@ public actor Outbox {
         next.baseOp = prior.baseOp
       }
       if next.baseRevision != nil {
-        next.replaces = Array(((prior.replaces ?? []) + [earlier.id]).suffix(Self.replacesKept))
+        let chain = (prior.replaces ?? []) + (maybeSent.contains(earlier.id) ? [earlier.id] : [])
+        next.replaces = chain.isEmpty ? nil : Array(chain.suffix(Self.replacesKept))
       }
       score = next
     }
@@ -124,8 +130,9 @@ public actor Outbox {
     return entry
   }
 
-  /// The most replaced entries one names: the phone reads 20.
-  static let replacesKept = 10
+  /// The most replaced entries one names, as many as the phone reads. Each
+  /// one was sent: the phone out of reach adds none.
+  static let replacesKept = 20
 
   public var pending: [Entry] { entries }
   public var count: Int { entries.count }
@@ -149,6 +156,7 @@ public actor Outbox {
     while let entry = entries.first(where: { !sent.contains($0.id) }) {
       guard await ready() else { break }
       sent.insert(entry.id)
+      maybeSent.insert(entry.id)
       let answer: Answer
       do {
         answer = try await send(entry)
@@ -158,6 +166,7 @@ public actor Outbox {
       if answer.reply == .retry { break }
       // Replaced or removed while it was out: only this one goes.
       entries.removeAll { $0.id == entry.id }
+      maybeSent.remove(entry.id)
       try? save()
       if answer.reply == .saved {
         outcome.saved.append(entry)

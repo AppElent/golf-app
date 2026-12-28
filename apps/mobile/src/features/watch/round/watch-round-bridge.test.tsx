@@ -19,7 +19,7 @@ import {
 	OutboxContext,
 } from "../../rounds/outbox/outbox-context";
 import { useActiveRound } from "../../rounds/use-active-round";
-import { WatchRoundBridge } from "./watch-round-bridge";
+import { resetWatchRunnerState, WatchRoundBridge } from "./watch-round-bridge";
 import { WATCH_CONTEXT_VERSION } from "./watch-round-context";
 import { noteRoundFinished } from "./watch-round-store";
 
@@ -106,6 +106,7 @@ beforeEach(() => {
 	mockConvexAuth = { isAuthenticated: true, isLoading: false };
 	Platform.OS = "ios";
 	jest.clearAllMocks();
+	resetWatchRunnerState();
 });
 
 afterAll(() => {
@@ -472,6 +473,31 @@ describe("WatchRoundBridge", () => {
 				expect.any(Number),
 			);
 			expect(admit).toHaveBeenCalledTimes(1);
+		});
+
+		it("still queues it ahead of a Finish after the bridge remounted (sign-in round trip)", async () => {
+			const { admit, outbox } = queuedOutbox();
+			const tree = () => (
+				<OutboxContext.Provider value={outbox}>
+					<WatchRoundBridge />
+				</OutboxContext.Provider>
+			);
+			jest.mocked(useActiveRound).mockReturnValue(undefined);
+			const first = await render(tree());
+			await act(async () => {
+				await mockListeners.at(-1)?.({ id: "m1", message: score });
+			});
+			expect(mockReply).toHaveBeenLastCalledWith("m1", "retry", undefined);
+			await first.unmount();
+			jest.mocked(useActiveRound).mockReturnValue(round);
+			await render(tree());
+			await act(async () => {
+				await beforeFinish("r1");
+			});
+			expect(admit).toHaveBeenCalledWith(
+				expect.objectContaining({ id: "watch-e1", kind: "saveHole" }),
+				{ queue: true },
+			);
 		});
 
 		it("leaves another round's waiting entries alone at a Finish", async () => {

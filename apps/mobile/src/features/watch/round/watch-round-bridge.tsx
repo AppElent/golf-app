@@ -27,7 +27,10 @@ import {
 } from "../../rounds/use-active-round";
 import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
 import { nextWatchRev } from "./watch-context-rev";
-import { createWatchEntryRunner } from "./watch-entry-runner";
+import {
+	createWatchEntryRunner,
+	createWatchRunnerState,
+} from "./watch-entry-runner";
 import {
 	contextFor,
 	type WatchRoundRead,
@@ -35,6 +38,18 @@ import {
 } from "./watch-round-context";
 import { createWatchContextSender } from "./watch-round-sender";
 import { useWatchRoundStore } from "./watch-round-store";
+
+/**
+ * The runner's memory of the entries it answered, kept across mounts: the
+ * bridge remounts when Convex signs in again, and an entry it answered
+ * "retry" before must still go ahead of a Finish (APP-2160).
+ */
+let runnerState = createWatchRunnerState();
+
+/** Tests: a fresh runner memory. */
+export function resetWatchRunnerState() {
+	runnerState = createWatchRunnerState();
+}
 
 export function WatchRoundBridge() {
 	if (Platform.OS !== "ios" || !watchSupported()) return null;
@@ -114,32 +129,35 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 	latest.current = { active: known, simulating };
 
 	useEffect(() => {
-		const handle = createWatchEntryRunner({
-			active: () => latest.current.active,
-			simulating: () => latest.current.simulating,
-			// The Watch's entry id names the write, so a resend after the phone
-			// restarted (its answer lost) stores once.
-			saveHole: ({ roundId, ...args }, id, options) =>
-				writesRef.current.saveHole(
-					{
-						_id: roundId as Id<"rounds">,
-						simulated: latest.current.simulating,
-					},
-					args,
-					{ id: id && `${WATCH_ID_PREFIX}${id}`, ...options },
-				),
-			setCurrentHole: ({ roundId, holeIndex }, id, options) =>
-				writesRef.current.setCurrentHole(
-					{
-						_id: roundId as Id<"rounds">,
-						simulated: latest.current.simulating,
-					},
-					holeIndex,
-					{ id: id && `${WATCH_ID_PREFIX}${id}`, ...options },
-				),
-			reportRejected: reportWatchEntryRejected,
-			rev: nextWatchRev,
-		});
+		const handle = createWatchEntryRunner(
+			{
+				active: () => latest.current.active,
+				simulating: () => latest.current.simulating,
+				// The Watch's entry id names the write, so a resend after the phone
+				// restarted (its answer lost) stores once.
+				saveHole: ({ roundId, ...args }, id, options) =>
+					writesRef.current.saveHole(
+						{
+							_id: roundId as Id<"rounds">,
+							simulated: latest.current.simulating,
+						},
+						args,
+						{ id: id && `${WATCH_ID_PREFIX}${id}`, ...options },
+					),
+				setCurrentHole: ({ roundId, holeIndex }, id, options) =>
+					writesRef.current.setCurrentHole(
+						{
+							_id: roundId as Id<"rounds">,
+							simulated: latest.current.simulating,
+						},
+						holeIndex,
+						{ id: id && `${WATCH_ID_PREFIX}${id}`, ...options },
+					),
+				reportRejected: reportWatchEntryRejected,
+				rev: nextWatchRev,
+			},
+			runnerState,
+		);
 		const subscription = addWatchMessageListener(async ({ id, message }) => {
 			const { result, rev } = await handle(message);
 			replyToWatch(id, result, rev);

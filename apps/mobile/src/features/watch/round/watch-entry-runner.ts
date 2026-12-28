@@ -117,19 +117,38 @@ export type WatchEntryHandler = {
 	beforeFinish: (roundId: string) => Promise<void>;
 };
 
-export function createWatchEntryRunner(
-	deps: WatchEntryRunnerDeps,
-): WatchEntryHandler {
+/**
+ * What a runner knows of the entries it answered. Kept by the caller across
+ * runners (the bridge remounts on a sign-in round trip): an entry answered
+ * "retry" is still queued ahead of a Finish by the next one.
+ */
+export type WatchRunnerState = {
 	/** The entries running, by id, with the round and slot they write. */
-	const running = new Map<
+	running: Map<
 		string,
 		{ roundId: string; slot: string; done: Promise<unknown> }
-	>();
-	const settled = new Map<string, WatchAnswer>();
+	>;
+	settled: Map<string, WatchAnswer>;
 	/** Server errors in a row, per entry id. */
-	const failures = new Map<string, number>();
+	failures: Map<string, number>;
 	/** Entries answered "retry", by id: what `beforeFinish` queues. */
-	const retried = new Map<string, Record<string, unknown>>();
+	retried: Map<string, Record<string, unknown>>;
+};
+
+export function createWatchRunnerState(): WatchRunnerState {
+	return {
+		running: new Map(),
+		settled: new Map(),
+		failures: new Map(),
+		retried: new Map(),
+	};
+}
+
+export function createWatchEntryRunner(
+	deps: WatchEntryRunnerDeps,
+	state: WatchRunnerState = createWatchRunnerState(),
+): WatchEntryHandler {
+	const { running, settled, failures, retried } = state;
 
 	async function run(
 		plan: WatchEntryPlan,
@@ -193,9 +212,12 @@ export function createWatchEntryRunner(
 		}
 		let answer: WatchAnswer;
 		const attempt = run(plan, id ?? undefined, options).catch(
-			(error: unknown): WatchAnswer => ({
-				result: afterFailure(id, entry, plan, error),
-			}),
+			(error: unknown): WatchAnswer =>
+				// The server ran this entry's write once already, with the row
+				// read then (its answer lost): it is saved.
+				id && receiptTaken(error)
+					? saved()
+					: { result: afterFailure(id, entry, plan, error) },
 		);
 		if (id && entry) {
 			running.set(id, {
@@ -301,6 +323,16 @@ export function createWatchEntryRunner(
 			if (oldest !== undefined) settled.delete(oldest);
 		}
 	}
+}
+
+/** The server's answer to a write id used before with other arguments. */
+function receiptTaken(error: unknown): boolean {
+	return (
+		typeof error === "object" &&
+		error !== null &&
+		(error as { name?: unknown }).name === "ConvexError" &&
+		(error as { data?: { code?: unknown } }).data?.code === "operationConflict"
+	);
 }
 
 /** What an entry writes: the watch keeps one entry per slot. */

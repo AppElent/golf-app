@@ -217,6 +217,20 @@ describe("one entry per slot (APP-2160)", () => {
 	});
 });
 
+describe("a write the server ran once already (APP-2160)", () => {
+	it("answers saved when the server holds the write under another reading", async () => {
+		const { saveHole, reportRejected, handle } = setup(async () => {
+			throw Object.assign(new Error("used"), {
+				name: "ConvexError",
+				data: { code: "operationConflict" },
+			});
+		});
+		expect(await handle(score)).toBe("saved");
+		expect(saveHole).toHaveBeenCalledTimes(1);
+		expect(reportRejected).not.toHaveBeenCalled();
+	});
+});
+
 describe("beforeFinish (APP-2160)", () => {
 	it("queues an entry answered retry while the round loaded", async () => {
 		const { state, saveHole, handle, answer } = setup(async () => null);

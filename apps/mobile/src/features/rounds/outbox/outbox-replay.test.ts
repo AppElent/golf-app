@@ -123,7 +123,12 @@ it("drops a later queued correction of a row that kept the server's value", asyn
 		args: {
 			holeIndex: 0,
 			scores: [
-				{ playerIndex: 0, strokes: 3, revision: 3 },
+				{
+					playerIndex: 0,
+					strokes: 3,
+					revision: 3,
+					readOperationId: "phone:a",
+				},
 				{ playerIndex: 1, strokes: 5, revision: 1 },
 			],
 			advanceTo: 1,
@@ -133,7 +138,9 @@ it("drops a later queued correction of a row that kept the server's value", asyn
 		...save("c"),
 		args: {
 			holeIndex: 0,
-			scores: [{ playerIndex: 0, strokes: 2, revision: 4 }],
+			scores: [
+				{ playerIndex: 0, strokes: 2, revision: 4, readOperationId: "phone:b" },
+			],
 		},
 	};
 	const sent: OutboxEntry[] = [];
@@ -179,12 +186,20 @@ it("drops only the saves that read the refused write, and saves that read those 
 		},
 	});
 	// "b" read the refused Watch save, "c" read "b"; "d" read the stored row
-	// while the Watch save was still on its way: the server checks it.
+	// while the Watch save was still on its way, "e" a stored row with no
+	// write id: the server checks those.
 	const entries = [
 		save("watch-1"),
 		based("b", "phone:watch-1", 5),
 		based("c", "phone:b", 6),
 		based("d", "phone:p9", 7),
+		{
+			...save("e"),
+			args: {
+				holeIndex: 0,
+				scores: [{ playerIndex: 0, strokes: 8, revision: 3 }],
+			},
+		},
 	];
 	const sent: OutboxEntry[] = [];
 	const { deps, left } = setup(entries, async (entry) => {
@@ -195,7 +210,7 @@ it("drops only the saves that read the refused write, and saves that read those 
 	});
 	expect(await replayOutbox(deps)).toBe("drained");
 	expect(left()).toEqual([]);
-	expect(sent.map((e) => e.id)).toEqual(["watch-1", "d"]);
+	expect(sent.map((e) => e.id)).toEqual(["watch-1", "d", "e"]);
 });
 
 it("keeps only the hole move of a correction left with no score", async () => {
@@ -203,7 +218,9 @@ it("keeps only the hole move of a correction left with no score", async () => {
 		...save("b"),
 		args: {
 			holeIndex: 0,
-			scores: [{ playerIndex: 0, strokes: 3, revision: 3 }],
+			scores: [
+				{ playerIndex: 0, strokes: 3, revision: 3, readOperationId: "phone:a" },
+			],
 			advanceTo: 1,
 		},
 	};

@@ -352,14 +352,12 @@ export function afterConflict(
 			(c) => `${rowKey(c.holeIndex, c.playerIndex)}:${operationId(refused)}`,
 		),
 	);
+	// A save that read a queued write names it (`readRow`): one naming none
+	// read a stored row with no write id, and the server checks it.
 	const readRefused = (holeIndex: number, s: QueuedScore) =>
 		lost(holeIndex, s.playerIndex) &&
-		s.revision !== undefined &&
-		// Queued before saves named what they read: read the refused one.
-		(s.readOperationId === undefined ||
-			refusedOps.has(
-				`${rowKey(holeIndex, s.playerIndex)}:${s.readOperationId}`,
-			));
+		s.readOperationId !== undefined &&
+		refusedOps.has(`${rowKey(holeIndex, s.playerIndex)}:${s.readOperationId}`);
 	for (const entry of entries) {
 		if (
 			entry.id === refused.id ||

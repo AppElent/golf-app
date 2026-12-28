@@ -78,7 +78,8 @@ final class OutboxTests: XCTestCase {
   }
 
   /// APP-2160: a score entered over a waiting one (shown with that one's
-  /// own base) takes its base and names it: it may be stored by now.
+  /// own base) takes its base and names it once it was sent: it may be
+  /// stored by now, its answer lost.
   func testAScoreEnteredOverAWaitingOneTakesItsBaseAndNamesIt() async throws {
     let outbox = Outbox(file: file)
     let first = try await outbox.enqueueScore(
@@ -89,6 +90,8 @@ final class OutboxTests: XCTestCase {
       holes: Array(
         repeating: WatchHole(label: "1", par: 4, si: 1, strokes: 4, revision: 2, op: "phone:x"),
         count: 9))
+    // Sent, its answer lost.
+    _ = await outbox.flush { _ in throw URLError(.timedOut) }
     let shown = round.applying(await outbox.pending).holes[6]
     XCTAssertEqual(shown.revision, 3)
     XCTAssertEqual(shown.op, "phone:watch-\(first.id)")
@@ -99,16 +102,21 @@ final class OutboxTests: XCTestCase {
     XCTAssertEqual(second.score?.baseOp, "phone:x")
     XCTAssertEqual(second.score?.replaces, [first.id])
     XCTAssertEqual(second.message["replaces"] as? [String], [first.id])
-    // A third keeps the chain.
-    let third = try await outbox.enqueueScore(
-      roundId: "r1", holeIndex: 6,
-      score: ScoreEntry(
-        strokes: 7, putts: nil, pickedUp: false, baseRevision: 3,
-        baseOp: RoundOverlay.op(second.id)))
-    XCTAssertEqual(third.score?.baseRevision, 2)
-    XCTAssertEqual(third.score?.replaces, [first.id, second.id])
+    // Out of reach: replacements never sent are never named, so many keep
+    // the first in the chain.
+    var last = second
+    for strokes in 1...15 {
+      last = try await outbox.enqueueScore(
+        roundId: "r1", holeIndex: 6,
+        score: ScoreEntry(
+          strokes: strokes, putts: nil, pickedUp: false, baseRevision: 3,
+          baseOp: RoundOverlay.op(last.id)))
+    }
+    XCTAssertEqual(last.score?.baseRevision, 2)
+    XCTAssertEqual(last.score?.baseOp, "phone:x")
+    XCTAssertEqual(last.score?.replaces, [first.id])
     let pending = await outbox.pending
-    XCTAssertEqual(pending.map(\.id), [third.id])
+    XCTAssertEqual(pending.map(\.id), [last.id])
   }
 
   /// A score shown from a saved entry not yet back from the phone carries
