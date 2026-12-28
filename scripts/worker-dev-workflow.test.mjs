@@ -84,7 +84,14 @@ describe("Worker dev workflow", () => {
 
 	it("publishes main's head, whichever run starts, so no run rolls dev back", () => {
 		expect(step("actions/checkout")).toMatch(/\n {8}with: \{ ref: main \}/);
-		expect(step("Pick commit")).toMatch(/COMMIT=\$commit" >> "\$GITHUB_ENV"/);
+		// The build names the commit it checked out, which the smoke check expects.
+		expect(step("Pick commit")).toMatch(
+			/\{ echo "COMMIT=\$commit"; echo "GIT_COMMIT=\$commit"; \} >> "\$GITHUB_ENV"/,
+		);
+		const vite = read("vite.config.ts");
+		expect(vite.indexOf("process.env.GIT_COMMIT")).toBeGreaterThan(-1);
+		const sha = vite.indexOf("process.env.GITHUB_SHA");
+		if (sha > -1) expect(vite.indexOf("process.env.GIT_COMMIT")).toBeLessThan(sha);
 	});
 
 	it("guards ref, services and Worker name before it deploys, then smoke checks", () => {

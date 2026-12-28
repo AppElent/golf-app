@@ -16,7 +16,10 @@ const appVersion: string = JSON.parse(
 	readFileSync(new URL("./apps/mobile/app.json", import.meta.url), "utf8"),
 ).expo.version;
 
+// GIT_COMMIT names the checked-out commit when it differs from the one that
+// triggered the run (worker-dev.yml publishes main's head).
 function gitCommit(): string | undefined {
+	if (process.env.GIT_COMMIT) return process.env.GIT_COMMIT;
 	if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA;
 	try {
 		return execFileSync("git", ["rev-parse", "HEAD"], {
