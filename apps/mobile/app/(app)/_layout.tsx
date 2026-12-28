@@ -90,6 +90,14 @@ export default function AppLayout() {
 												screenOptions={screenOptions}
 											>
 												<Stack.Screen
+													name="join/[token]"
+													options={{ presentation: "card" }}
+												/>
+												<Stack.Screen
+													name="round-invite"
+													options={{ presentation: "modal" }}
+												/>
+												<Stack.Screen
 													name="(tabs)"
 													options={{ headerShown: false }}
 												/>

@@ -27,7 +27,11 @@ import type { Messages } from "../../../i18n/messages/en";
 import { playerInitial } from "../setup/round-setup-model";
 
 export interface GameRound extends ScoredFormatRound {
-	players: ReadonlyArray<{ name: string; playingHandicap?: number }>;
+	players: ReadonlyArray<{
+		name: string;
+		playingHandicap?: number;
+		beforeJoin?: readonly number[];
+	}>;
 	holes: ReadonlyArray<{ ref: string; par: number; strokeIndex: number }>;
 }
 
@@ -320,6 +324,7 @@ export function gameText(round: GameRound, { t, locale, vsPar }: GameCopy) {
 			received,
 			carriesOver(round.formatOptions),
 			order,
+			round.players,
 		);
 
 	/** Below the entry, once every side has a score on the hole. */

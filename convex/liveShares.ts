@@ -163,6 +163,9 @@ export async function publicRound(
 		}),
 		players: round.players.map((p, i) => ({
 			label: labels[i],
+			...(round.format === "skins" && p.beforeJoin
+				? { beforeJoin: p.beforeJoin }
+				: {}),
 			playingHandicap: usesHandicaps ? p.playingHandicap : 0,
 		})),
 		scores: scores.map((s) => ({

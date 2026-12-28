@@ -103,11 +103,13 @@ export function holeNets(
 	scores: ReadonlyArray<HoleScore>,
 	holeIndex: number,
 	received: ReadonlyArray<ReadonlyArray<number>>,
+	players: readonly { beforeJoin?: readonly number[] }[] = [],
 ): (number | null)[] | null {
 	const nets: (number | null)[] = [];
 	for (const [side, strokes] of received.entries()) {
 		const score = scoreAt(scores, holeIndex, side);
-		if (score?.nr) nets.push(null);
+		if (score?.nr || players[side]?.beforeJoin?.includes(holeIndex))
+			nets.push(null);
 		else if (score?.strokes !== undefined) {
 			nets.push(score.strokes - (strokes[holeIndex] ?? 0));
 		} else return null;

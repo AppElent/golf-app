@@ -1,5 +1,6 @@
 import { FAIRWAY_WEB_URL } from "@fairway/core/web-app";
 import { useMutation } from "convex/react";
+import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { api, type Id } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
@@ -17,6 +18,7 @@ import { useInviteAction } from "./use-invite-action";
 export function InviteScreen({ roundId }: { roundId: Id<"rounds"> }) {
 	const { t } = useI18n();
 	const l = t.invite;
+	const router = useRouter();
 	const confirm = useConfirm();
 	const { busy, offline, run } = useInviteAction();
 	const data = useLiveQuery(api.roundInvites.manage, { roundId });
@@ -39,7 +41,10 @@ export function InviteScreen({ roundId }: { roundId: Id<"rounds"> }) {
 	}
 	return (
 		<>
-			<NavHeader title={l.title} />
+			<NavHeader
+				title={l.title}
+				right={{ label: t.common.done, onPress: () => router.back() }}
+			/>
 			<FormScreen avoidKeyboard={false}>
 				{offline ? (
 					<AppText>{t.liveShare.offline}</AppText>
