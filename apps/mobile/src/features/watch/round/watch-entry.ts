@@ -4,7 +4,23 @@
  * putts and picked up (design decision 4); the phone saves them through the
  * same mutations as its own screens, so nothing new reaches Convex.
  */
-import { derivedGir, OWNER_INDEX, type ScoreUpdate } from "@fairway/core/round";
+import {
+	derivedGir,
+	OWNER_INDEX,
+	type ScoreUpdate,
+	scoreAt,
+} from "@fairway/core/round";
+import {
+	type QueuedScore,
+	readRow,
+	WATCH_ID_PREFIX,
+} from "../../rounds/outbox/outbox-model";
+
+/**
+ * The owner's row as the watch showed it when the score was entered
+ * (APP-2160): its revision and the write that made it, from the context.
+ */
+export type WatchBase = { revision: number; operationId?: string };
 
 export type WatchEntry =
 	| {
@@ -15,14 +31,40 @@ export type WatchEntry =
 			strokes?: number;
 			putts?: number;
 			pickedUp: boolean;
+			/** Absent from older watch builds: last write wins. */
+			base?: WatchBase;
 	  }
 	| { kind: "hole"; roundId: string; holeIndex: number };
 
 /** The most strokes the watch's Crown reaches on one hole. */
 export const MAX_STROKES = 20;
 
+/** The longest `baseOp` read: the server caps `readOperationId` at 200. */
+const MAX_OPERATION_ID = 200;
+
 const isIndex = (value: unknown): value is number =>
 	typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/**
+ * The row the score was entered over, when the watch sent one. A malformed
+ * base is dropped, not the score: the entry then saves as an older watch's.
+ */
+function readBase(message: Record<string, unknown>): { base?: WatchBase } {
+	const { baseRevision, baseOp } = message;
+	if (!isIndex(baseRevision)) return {};
+	const operationId =
+		typeof baseOp === "string" &&
+		baseOp.length > 0 &&
+		baseOp.length <= MAX_OPERATION_ID
+			? baseOp
+			: undefined;
+	return {
+		base:
+			operationId === undefined
+				? { revision: baseRevision }
+				: { revision: baseRevision, operationId },
+	};
+}
 
 /** Null for anything the watch app never sends. */
 export function readWatchEntry(
@@ -35,7 +77,7 @@ export function readWatchEntry(
 	if (kind === "hole") return { kind, roundId, holeIndex };
 	if (kind !== "score") return null;
 	if (message.pickedUp === true) {
-		return { kind, roundId, holeIndex, pickedUp: true };
+		return { kind, roundId, holeIndex, pickedUp: true, ...readBase(message) };
 	}
 	const { strokes, putts } = message;
 	if (!isIndex(strokes) || strokes < 1 || strokes > MAX_STROKES) return null;
@@ -47,6 +89,7 @@ export function readWatchEntry(
 		strokes,
 		...(putts === undefined ? {} : { putts }),
 		pickedUp: false,
+		...readBase(message),
 	};
 }
 
@@ -60,17 +103,28 @@ export type WatchEntryPlan =
 			args: {
 				roundId: string;
 				holeIndex: number;
-				scores: Array<{ playerIndex: number } & ScoreUpdate>;
+				scores: QueuedScore[];
 			};
 	  }
 	| { action: "setCurrentHole"; args: { roundId: string; holeIndex: number } };
 
+/** The fields of a score row the revision check reads. */
+type WatchRow = {
+	holeIndex: number;
+	playerIndex: number;
+	revision?: number;
+	operationId?: string;
+};
+
 /**
  * `active` is the live active round: `undefined` while loading, `null` with
  * no round in progress. A score for any other round is rejected: the round on
- * the phone was finished or deleted since (the watch's error state). Two
- * edits of the same hole, one on the phone and one on the watch while it was
- * out of reach, end as the last one to reach the phone (open question 2).
+ * the phone was finished or deleted since (the watch's error state).
+ *
+ * A score the watch entered over a row it showed carries that row's revision
+ * (APP-2160), checked like a replayed phone save: a value another device
+ * stored since wins, and the phone shows the conflict notice. An older watch
+ * sends none: the last one to reach the phone wins (open question 2).
  */
 export function planWatchEntry(
 	entry: WatchEntry | null,
@@ -78,6 +132,7 @@ export function planWatchEntry(
 		| {
 				round: { _id: string; holeRefs: readonly string[] };
 				holes: ReadonlyArray<{ par: number }>;
+				scores?: ReadonlyArray<WatchRow>;
 		  }
 		| null
 		| undefined,
@@ -107,10 +162,33 @@ export function planWatchEntry(
 				{
 					playerIndex: OWNER_INDEX,
 					...ownerUpdate(entry, hole.par),
+					...readFor(entry.base, active.scores, holeIndex),
 				},
 			],
 		},
 	};
+}
+
+/**
+ * The row this save is checked against: the one the watch showed. When the
+ * watch itself wrote the row last (its save stored, or queued here), the
+ * watch showed that value, or replaced it in its own outbox before it came
+ * back: the save reads the row as the phone has it, so the watch never
+ * conflicts with itself. Only this watch writes the owner's row from there.
+ */
+function readFor(
+	base: WatchBase | undefined,
+	scores: ReadonlyArray<WatchRow> | undefined,
+	holeIndex: number,
+): Pick<QueuedScore, "revision" | "readOperationId"> {
+	if (!base) return {};
+	const row = scoreAt(scores ?? [], holeIndex, OWNER_INDEX);
+	if (row?.operationId?.startsWith(`phone:${WATCH_ID_PREFIX}`)) {
+		return readRow(row);
+	}
+	return base.operationId === undefined
+		? { revision: base.revision }
+		: { revision: base.revision, readOperationId: base.operationId };
 }
 
 /**

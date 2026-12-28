@@ -220,6 +220,18 @@ it("sends live with signal and Convex signed in", async () => {
 	expect(admitted).toMatchObject({ live: true });
 });
 
+it("queues a write asked to queue, though it could go live (APP-2160)", async () => {
+	// Connected as the client reads it now; no replay runs from the render.
+	mockSocketNow = { isWebSocketConnected: true };
+	const outbox = await render();
+	let admitted: unknown;
+	await act(async () => {
+		admitted = outbox().admit(mark, { queue: true });
+	});
+	expect(admitted).toMatchObject({ live: false, id: "m1" });
+	expect(readOutbox("u1")[0]).not.toHaveProperty("held");
+});
+
 it("queues while Convex is signed out, though the socket is up", async () => {
 	mockSocket = { isWebSocketConnected: true };
 	mockAuth = { isAuthenticated: false, isLoading: false };

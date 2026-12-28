@@ -15,7 +15,10 @@ final class PhoneStateTests: XCTestCase {
     "standing": ["title": "Eric 1 UP"],
     "distances": ["front": 140, "center": 155, "back": 170, "at": 1_733_300_000_000.0],
     "holes": [
-      ["label": "1", "par": 4, "si": 3, "received": 0, "strokes": 5, "putts": 2],
+      [
+        "label": "1", "par": 4, "si": 3, "received": 0, "strokes": 5, "putts": 2, "revision": 3,
+        "op": "phone:abc",
+      ],
       ["label": "2", "par": 3, "si": 1, "received": 1, "pickedUp": true],
       ["label": "3", "par": 5, "si": 2, "received": 1],
     ],
@@ -32,9 +35,14 @@ final class PhoneStateTests: XCTestCase {
     XCTAssertEqual(r.distances?.center, 155)
     XCTAssertNil(r.distances?.playsLike)
     XCTAssertEqual(r.distances?.at, Date(timeIntervalSince1970: 1_733_300_000))
-    XCTAssertEqual(r.holes[0], WatchHole(label: "1", par: 4, si: 3, strokes: 5, putts: 2))
+    XCTAssertEqual(
+      r.holes[0],
+      WatchHole(label: "1", par: 4, si: 3, strokes: 5, putts: 2, revision: 3, op: "phone:abc"))
     XCTAssertTrue(r.holes[1].pickedUp)
     XCTAssertNil(r.holes[2].strokes)
+    // No row on the phone, or an older phone build: no base.
+    XCTAssertNil(r.holes[2].revision)
+    XCTAssertNil(r.holes[2].op)
   }
 
   func testPlaysLikeReachesTheComplicationInThePhoneUnit() throws {

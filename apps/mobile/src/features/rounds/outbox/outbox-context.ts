@@ -32,11 +32,15 @@ export type OutboxApi = {
 	/**
 	 * Takes a new write in. `live` when the socket is up and nothing waits
 	 * (read at this moment): the entry is held at the head while the caller
-	 * sends it live. Otherwise it queues behind the rest. `id` null when it
+	 * sends it live. Otherwise, or with `queue` (APP-2160: a Watch entry
+	 * ahead of a finish), it queues behind the rest. `id` null when it
 	 * was not kept (the outbox is full, or the disk refused it); a queued
 	 * write's loss is told to the user.
 	 */
-	admit: (entry: NewEntry) => { live: boolean; id: string | null };
+	admit: (
+		entry: NewEntry,
+		options?: { queue?: true },
+	) => { live: boolean; id: string | null };
 	/** Hands a live request that is taking long to the replay. */
 	release: (id: string) => void;
 	/**

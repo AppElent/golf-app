@@ -317,10 +317,11 @@ export function OutboxProvider({
 			sending: sending && entries.length > 0,
 			synced: synced && entries.length === 0,
 			justSettled,
-			admit: (entry) => {
+			admit: (entry, options) => {
 				// Read now, not from the last render: a write admitted after a
 				// suspended confirm must not overtake one queued meanwhile.
 				const live =
+					!options?.queue &&
 					authenticated.current &&
 					convex.connectionState().isWebSocketConnected &&
 					readOutbox(account).length === 0;

@@ -22,6 +22,10 @@ public actor Outbox {
         "enteredAt": enteredAt.timeIntervalSince1970 * 1000,
       ]
       if let score {
+        if let base = score.baseRevision {
+          message["baseRevision"] = base
+          if let op = score.baseOp { message["baseOp"] = op }
+        }
         if score.pickedUp {
           message["pickedUp"] = true
         } else {

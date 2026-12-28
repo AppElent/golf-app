@@ -73,6 +73,31 @@ describe("watchRound", () => {
 		expect(JSON.stringify(round)).not.toContain("null");
 	});
 
+	it("sends the owner's row revision and the write that made it (APP-2160)", () => {
+		const round = watchRound(
+			{
+				...source(),
+				scores: [
+					{
+						holeIndex: 0,
+						playerIndex: 0,
+						strokes: 5,
+						revision: 3,
+						operationId: "phone:p1",
+					},
+					{ holeIndex: 1, playerIndex: 0, strokes: 3, revision: 1 },
+					{ holeIndex: 2, playerIndex: 1, strokes: 4, revision: 7 },
+				],
+			},
+			{ units: "m", standing: null, distances: null },
+		);
+		expect(round.holes[0]).toMatchObject({ revision: 3, op: "phone:p1" });
+		expect(round.holes[1]).toMatchObject({ revision: 1 });
+		expect(round.holes[1]).not.toHaveProperty("op");
+		// Another player's row is not the owner's.
+		expect(round.holes[2]).not.toHaveProperty("revision");
+	});
+
 	it("rounds distances in the phone's unit, only for the hole being played", () => {
 		const opts = { units: "yd" as const, standing: null };
 		const here = watchRound(source(), { ...opts, distances: distances() });

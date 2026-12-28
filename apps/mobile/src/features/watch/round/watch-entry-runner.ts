@@ -12,6 +12,13 @@
  * A "saved" answer carries the phone's context revision once the save
  * resolved (`watch-context-rev.ts`): the watch keeps the entry on top of any
  * context up to that revision, which may have been read before the save.
+ *
+ * A Finish on the phone first runs `beforeFinish` (APP-2160): an entry the
+ * watch sent before it, still running or answered "retry" (the round still
+ * loading, a live save that failed), takes its place in the outbox ahead of
+ * the Finish, so the Finish never closes the round on it. Its next resend is
+ * answered "saved". An entry the phone never received (the watch out of
+ * reach) cannot be ordered: it is refused once the round is finished.
  */
 import { errorClass } from "@fairway/core/convex-failures";
 import type { WatchReply } from "../../../../modules/watch-connectivity";
@@ -32,9 +39,20 @@ export type WatchEntryRunnerDeps = {
 	active: () => Active;
 	/** In simulation mode a real round's entries wait, never dropped. */
 	simulating: () => boolean;
-	/** `id`: the Watch's entry id, the same on every resend. */
-	saveHole: (args: Save, id: string | undefined) => Promise<unknown>;
-	setCurrentHole: (args: Move, id: string | undefined) => Promise<unknown>;
+	/**
+	 * `id`: the Watch's entry id, the same on every resend. `queue`: before a
+	 * Finish, the write takes its place in the outbox, never sent live.
+	 */
+	saveHole: (
+		args: Save,
+		id: string | undefined,
+		options?: { queue?: true },
+	) => Promise<unknown>;
+	setCurrentHole: (
+		args: Move,
+		id: string | undefined,
+		options?: { queue?: true },
+	) => Promise<unknown>;
 	/** Sentry: an entry rejected because saving it can never succeed. */
 	reportRejected: (rejection: WatchEntryRejection) => void;
 	/** The context revision clock (`watch-context-rev.ts`). */
@@ -85,23 +103,44 @@ export function classifyFailure(error: unknown): Failure {
 	return { kind: "other" };
 }
 
-export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
-	const running = new Set<string>();
+export type WatchEntryHandler = {
+	(message: Record<string, unknown>): Promise<WatchAnswer>;
+	/**
+	 * Before `roundId`'s Finish is queued: waits for the entries for it still
+	 * running, then queues the ones answered "retry" (see the top).
+	 */
+	beforeFinish: (roundId: string) => Promise<void>;
+};
+
+export function createWatchEntryRunner(
+	deps: WatchEntryRunnerDeps,
+): WatchEntryHandler {
+	/** The entries running, by id, with the round they write. */
+	const running = new Map<
+		string,
+		{ roundId: string; done: Promise<unknown> }
+	>();
 	const settled = new Map<string, WatchAnswer>();
 	/** Server errors in a row, per entry id. */
 	const failures = new Map<string, number>();
+	/** Entries answered "retry", by id: what `beforeFinish` queues. */
+	const retried = new Map<string, Record<string, unknown>>();
 
-	async function run(plan: WatchEntryPlan, id?: string): Promise<WatchAnswer> {
+	async function run(
+		plan: WatchEntryPlan,
+		id?: string,
+		options?: { queue?: true },
+	): Promise<WatchAnswer> {
 		switch (plan.action) {
 			case "retry":
 				return { result: "retry" };
 			case "reject":
 				return { result: "rejected" };
 			case "saveHole":
-				await deps.saveHole(plan.args, id);
+				await deps.saveHole(plan.args, id, options);
 				return saved();
 			case "setCurrentHole":
-				await deps.setCurrentHole(plan.args, id);
+				await deps.setCurrentHole(plan.args, id, options);
 				return saved();
 		}
 	}
@@ -115,8 +154,9 @@ export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
 		return { result: "saved", rev: deps.rev() };
 	}
 
-	return async function handle(
+	async function handle(
 		message: Record<string, unknown>,
+		options?: { queue?: true },
 	): Promise<WatchAnswer> {
 		const id = typeof message.id === "string" ? message.id : null;
 		if (id) {
@@ -129,24 +169,59 @@ export function createWatchEntryRunner(deps: WatchEntryRunnerDeps) {
 		const entry = readWatchEntry(message);
 		const plan = planWatchEntry(entry, deps.active(), deps.simulating());
 		if (plan.action === "retry" || plan.action === "reject") {
+			if (id && entry) note(id, message, plan.action);
 			return run(plan);
 		}
-		if (id) running.add(id);
 		let answer: WatchAnswer;
+		const attempt = run(plan, id ?? undefined, options).catch(
+			(error: unknown): WatchAnswer => ({
+				result: afterFailure(id, entry, plan, error),
+			}),
+		);
+		if (id) running.set(id, { roundId: plan.args.roundId, done: attempt });
 		try {
-			answer = await run(plan, id ?? undefined);
-		} catch (error) {
-			answer = { result: afterFailure(id, entry, plan, error) };
+			answer = await attempt;
+		} finally {
+			if (id) running.delete(id);
 		}
 		if (id) {
-			running.delete(id);
+			note(id, message, answer.result);
 			if (answer.result !== "retry") failures.delete(id);
 			// This reply may come after the watch stopped waiting for it: the
 			// entry's next resend is answered with it.
 			if (answer.result !== "retry") remember(id, answer);
 		}
 		return answer;
-	};
+	}
+
+	/** Keeps an entry answered "retry" for `beforeFinish`; drops it otherwise. */
+	function note(id: string, message: Record<string, unknown>, result: string) {
+		retried.delete(id);
+		if (result !== "retry") return;
+		retried.set(id, message);
+		if (retried.size > SETTLED_KEPT) {
+			const oldest = retried.keys().next().value;
+			if (oldest !== undefined) retried.delete(oldest);
+		}
+	}
+
+	async function beforeFinish(roundId: string): Promise<void> {
+		// A live save running now holds its place already; one that fails
+		// lands in `retried`, so it is waited for first.
+		await Promise.all(
+			[...running.values()]
+				.filter((run) => run.roundId === roundId)
+				.map((run) => run.done),
+		);
+		for (const [id, message] of [...retried]) {
+			if (message.roundId !== roundId || running.has(id)) continue;
+			await handle(message, { queue: true });
+		}
+	}
+
+	return Object.assign((message: Record<string, unknown>) => handle(message), {
+		beforeFinish,
+	});
 
 	function afterFailure(
 		id: string | null,

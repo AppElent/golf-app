@@ -180,6 +180,75 @@ describe("createWatchEntryRunner", () => {
 	});
 });
 
+describe("beforeFinish (APP-2160)", () => {
+	it("queues an entry answered retry while the round loaded", async () => {
+		const { state, saveHole, handle, answer } = setup(async () => null);
+		state.active = undefined as never;
+		expect(await handle(score)).toBe("retry");
+		state.active = active;
+		await answer.beforeFinish("r1");
+		expect(saveHole).toHaveBeenCalledTimes(1);
+		expect(saveHole).toHaveBeenCalledWith(expect.anything(), "e1", {
+			queue: true,
+		});
+		// Its resend is answered from that save, never saved twice.
+		expect(await handle(score)).toBe("saved");
+		expect(saveHole).toHaveBeenCalledTimes(1);
+	});
+
+	it("queues an entry whose live save failed, not one already saved", async () => {
+		let fail = true;
+		const { saveHole, handle, answer } = setup(async () => {
+			if (fail) throw new TypeError("Network request failed");
+			return null;
+		});
+		expect(await handle(score)).toBe("retry");
+		expect(await handle({ ...score, id: "e2", holeIndex: 1 })).toBe("retry");
+		fail = false;
+		expect(await handle({ ...score, id: "e2", holeIndex: 1 })).toBe("saved");
+		saveHole.mockClear();
+		await answer.beforeFinish("r1");
+		expect(saveHole).toHaveBeenCalledTimes(1);
+		expect(saveHole).toHaveBeenCalledWith(
+			expect.objectContaining({ holeIndex: 0 }),
+			"e1",
+			{ queue: true },
+		);
+	});
+
+	it("waits for an entry still running, then queues it if it failed", async () => {
+		let fail: (error: Error) => void = () => {};
+		const { saveHole, handle, answer } = setup(
+			() => new Promise((_, reject) => (fail = reject)),
+		);
+		const first = handle(score);
+		let done = false;
+		const gate = answer.beforeFinish("r1").then(() => {
+			done = true;
+		});
+		await Promise.resolve();
+		expect(done).toBe(false);
+		saveHole.mockImplementation(async () => null);
+		fail(new TypeError("Network request failed"));
+		expect(await first).toBe("retry");
+		await gate;
+		expect(saveHole).toHaveBeenLastCalledWith(expect.anything(), "e1", {
+			queue: true,
+		});
+	});
+
+	it("leaves rejected entries and other rounds alone", async () => {
+		const { state, saveHole, handle, answer } = setup(async () => null);
+		state.active = undefined as never;
+		expect(await handle({ ...score, roundId: "r2" })).toBe("retry");
+		state.active = null;
+		expect(await handle({ ...score, id: "e3" })).toBe("rejected");
+		state.active = active;
+		await answer.beforeFinish("r1");
+		expect(saveHole).not.toHaveBeenCalled();
+	});
+});
+
 describe("classifyFailure", () => {
 	it("tells refusals, server errors and the rest apart", () => {
 		expect(

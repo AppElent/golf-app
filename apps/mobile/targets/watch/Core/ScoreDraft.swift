@@ -17,10 +17,16 @@ public struct ScoreDraft: Equatable, Sendable {
   public var puttsTouched: Bool
 
   private let par: Int
+  /// The row the score is entered over, as the phone last sent it.
+  private let baseRevision: Int
+  private let baseOp: String?
 
   /// Strokes start at par when the hole has no score; putts start empty.
   public init(hole: WatchHole) {
     par = hole.par
+    // No row yet is revision 0 on the phone.
+    baseRevision = hole.revision ?? 0
+    baseOp = hole.op
     strokes = hole.strokes ?? hole.par
     putts = hole.pickedUp ? nil : hole.putts
     pickedUp = hole.pickedUp
@@ -66,8 +72,11 @@ public struct ScoreDraft: Equatable, Sendable {
   /// What the outbox sends.
   public var entry: ScoreEntry {
     pickedUp
-      ? ScoreEntry(strokes: nil, putts: nil, pickedUp: true)
-      : ScoreEntry(strokes: strokes, putts: puttsTouched ? putts : nil, pickedUp: false)
+      ? ScoreEntry(
+        strokes: nil, putts: nil, pickedUp: true, baseRevision: baseRevision, baseOp: baseOp)
+      : ScoreEntry(
+        strokes: strokes, putts: puttsTouched ? putts : nil, pickedUp: false,
+        baseRevision: baseRevision, baseOp: baseOp)
   }
 }
 
@@ -75,10 +84,19 @@ public struct ScoreEntry: Equatable, Codable, Sendable {
   public var strokes: Int?
   public var putts: Int?
   public var pickedUp: Bool
+  /// The row it was entered over (APP-2160): the phone checks it is still
+  /// the stored one. Nil in an entry kept from an older build: the phone then
+  /// saves it as before, last write wins.
+  public var baseRevision: Int?
+  public var baseOp: String?
 
-  public init(strokes: Int?, putts: Int?, pickedUp: Bool) {
+  public init(
+    strokes: Int?, putts: Int?, pickedUp: Bool, baseRevision: Int? = nil, baseOp: String? = nil
+  ) {
     self.strokes = strokes
     self.putts = putts
     self.pickedUp = pickedUp
+    self.baseRevision = baseRevision
+    self.baseOp = baseOp
   }
 }

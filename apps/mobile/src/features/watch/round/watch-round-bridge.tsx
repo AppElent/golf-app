@@ -17,6 +17,7 @@ import type { Id } from "../../../convex/api";
 import { reportWatchEntryRejected } from "../../../monitoring/report";
 import { useUnits } from "../../profile/use-units";
 import { useGame } from "../../rounds/formats/use-game";
+import { addBeforeFinish } from "../../rounds/outbox/before-finish";
 import { useOptionalOutbox } from "../../rounds/outbox/outbox-context";
 import { finishWaits, WATCH_ID_PREFIX } from "../../rounds/outbox/outbox-model";
 import { useRoundWrites } from "../../rounds/outbox/use-round-writes";
@@ -118,23 +119,23 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 			simulating: () => latest.current.simulating,
 			// The Watch's entry id names the write, so a resend after the phone
 			// restarted (its answer lost) stores once.
-			saveHole: ({ roundId, ...args }, id) =>
+			saveHole: ({ roundId, ...args }, id, options) =>
 				writesRef.current.saveHole(
 					{
 						_id: roundId as Id<"rounds">,
 						simulated: latest.current.simulating,
 					},
 					args,
-					{ id: id && `${WATCH_ID_PREFIX}${id}` },
+					{ id: id && `${WATCH_ID_PREFIX}${id}`, ...options },
 				),
-			setCurrentHole: ({ roundId, holeIndex }, id) =>
+			setCurrentHole: ({ roundId, holeIndex }, id, options) =>
 				writesRef.current.setCurrentHole(
 					{
 						_id: roundId as Id<"rounds">,
 						simulated: latest.current.simulating,
 					},
 					holeIndex,
-					{ id: id && `${WATCH_ID_PREFIX}${id}` },
+					{ id: id && `${WATCH_ID_PREFIX}${id}`, ...options },
 				),
 			reportRejected: reportWatchEntryRejected,
 			rev: nextWatchRev,
@@ -143,6 +144,11 @@ function useWatchEntries(active: ActiveRound | null | undefined) {
 			const { result, rev } = await handle(message);
 			replyToWatch(id, result, rev);
 		});
-		return () => subscription?.remove();
+		// A phone Finish queues the watch's entries it answered "retry" first.
+		const removeGate = addBeforeFinish(handle.beforeFinish);
+		return () => {
+			subscription?.remove();
+			removeGate();
+		};
 	}, []);
 }

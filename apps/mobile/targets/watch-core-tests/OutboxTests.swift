@@ -93,6 +93,36 @@ final class OutboxTests: XCTestCase {
       score: ScoreEntry(strokes: nil, putts: nil, pickedUp: true), enteredAt: Date())
     XCTAssertEqual(picked.message["pickedUp"] as? Bool, true)
     XCTAssertNil(picked.message["strokes"])
+    // An entry kept from an older build has no base: the phone saves it as before.
+    XCTAssertNil(message["baseRevision"])
+    XCTAssertNil(message["baseOp"])
+  }
+
+  /// APP-2160: the row the score was entered over goes with it.
+  func testMessageCarriesTheBaseRow() {
+    let based = Outbox.Entry(
+      id: "e3", kind: .score, roundId: "r1", holeIndex: 2,
+      score: ScoreEntry(strokes: 4, putts: nil, pickedUp: false, baseRevision: 2, baseOp: "phone:x"),
+      enteredAt: Date())
+    XCTAssertEqual(based.message["baseRevision"] as? Int, 2)
+    XCTAssertEqual(based.message["baseOp"] as? String, "phone:x")
+    let fresh = Outbox.Entry(
+      id: "e4", kind: .score, roundId: "r1", holeIndex: 3,
+      score: ScoreEntry(strokes: 4, putts: nil, pickedUp: false, baseRevision: 0), enteredAt: Date())
+    XCTAssertEqual(fresh.message["baseRevision"] as? Int, 0)
+    XCTAssertNil(fresh.message["baseOp"])
+  }
+
+  /// An outbox written by an older build, without a base, still loads.
+  func testOlderOutboxFileStillLoads() async throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let old = """
+      [{"id":"e1","kind":"score","roundId":"r1","holeIndex":0,\
+      "score":{"strokes":5,"putts":2,"pickedUp":false},"enteredAt":0}]
+      """
+    try Data(old.utf8).write(to: file)
+    let pending = await Outbox(file: file).pending
+    XCTAssertEqual(pending.first?.score, ScoreEntry(strokes: 5, putts: 2, pickedUp: false))
   }
 
   func testWaitingScoresShowOnTheRound() {

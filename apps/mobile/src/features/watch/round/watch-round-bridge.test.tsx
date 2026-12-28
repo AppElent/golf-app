@@ -6,10 +6,14 @@
  *   native module gave up on the answer first (APP-1201);
  * - without signal, a watch entry goes into the phone's outbox and is
  *   answered "saved" (APP-1244), also while Convex is signed out by a token
- *   it could not refresh.
+ *   it could not refresh;
+ * - a watch score carries the row it was entered over, so a replay over a
+ *   newer value is a conflict, and a phone Finish queues the watch's entries
+ *   it answered "retry" first (APP-2160).
  */
 import { act, render } from "@testing-library/react-native";
 import { Platform } from "react-native";
+import { beforeFinish } from "../../rounds/outbox/before-finish";
 import {
 	type OutboxApi,
 	OutboxContext,
@@ -328,5 +332,169 @@ describe("WatchRoundBridge", () => {
 		});
 		expect(admit).not.toHaveBeenCalled();
 		expect(mockReply).toHaveBeenCalledWith("m1", "rejected", undefined);
+	});
+
+	describe("ordering against other devices and a Finish (APP-2160)", () => {
+		const queuedOutbox = () => {
+			const admit = jest.fn((_entry: unknown, _options?: { queue?: true }) => ({
+				live: false,
+				id: "q1",
+			}));
+			const outbox = {
+				account: "u1",
+				entries: [],
+				connected: false,
+				queueing: true,
+				sending: false,
+				synced: false,
+				justSettled: null,
+				admit,
+				release: jest.fn(),
+				pickClub: jest.fn((): "pending" | string | null => "pending"),
+				tellConflicts: jest.fn(),
+				settle: jest.fn(() => true),
+			} satisfies OutboxApi;
+			return { admit, outbox };
+		};
+		const withRow = (row: Record<string, unknown>) =>
+			({
+				...round,
+				scores: [{ holeIndex: 0, playerIndex: 0, strokes: 4, ...row }],
+			}) as unknown as ReturnType<typeof useActiveRound>;
+		const sent = (admit: jest.Mock) => {
+			const [entry] = admit.mock.calls[0] ?? [];
+			return (entry as { args: { scores: unknown[] } } | undefined)?.args
+				.scores[0];
+		};
+
+		it("sends a replayed watch score with the row it was entered over, so a newer value wins", async () => {
+			const { admit, outbox } = queuedOutbox();
+			// The phone stored 4 since: revision 3, by another write.
+			jest
+				.mocked(useActiveRound)
+				.mockReturnValue(withRow({ revision: 3, operationId: "phone:p9" }));
+			await render(
+				<OutboxContext.Provider value={outbox}>
+					<WatchRoundBridge />
+				</OutboxContext.Provider>,
+			);
+			await act(async () => {
+				await mockListeners[0]?.({
+					id: "m1",
+					message: { ...score, baseRevision: 2, baseOp: "phone:p1" },
+				});
+			});
+			// The revision the watch showed: the server finds 3 and keeps it,
+			// and the outbox tells the conflict.
+			expect(sent(admit)).toMatchObject({
+				playerIndex: 0,
+				strokes: 5,
+				revision: 2,
+				readOperationId: "phone:p1",
+			});
+			expect(mockReply).toHaveBeenCalledWith("m1", "saved", expect.any(Number));
+		});
+
+		it("never makes the watch conflict with its own earlier save", async () => {
+			const { admit, outbox } = queuedOutbox();
+			jest
+				.mocked(useActiveRound)
+				.mockReturnValue(
+					withRow({ revision: 3, operationId: "phone:watch-e0" }),
+				);
+			await render(
+				<OutboxContext.Provider value={outbox}>
+					<WatchRoundBridge />
+				</OutboxContext.Provider>,
+			);
+			await act(async () => {
+				await mockListeners[0]?.({
+					id: "m1",
+					message: { ...score, baseRevision: 2 },
+				});
+			});
+			expect(sent(admit)).toMatchObject({
+				revision: 3,
+				readOperationId: "phone:watch-e0",
+			});
+		});
+
+		it("saves a score from an older watch build as before, last write wins", async () => {
+			const { admit, outbox } = queuedOutbox();
+			jest
+				.mocked(useActiveRound)
+				.mockReturnValue(withRow({ revision: 3, operationId: "phone:p9" }));
+			await render(
+				<OutboxContext.Provider value={outbox}>
+					<WatchRoundBridge />
+				</OutboxContext.Provider>,
+			);
+			await act(async () => {
+				await mockListeners[0]?.({ id: "m1", message: score });
+			});
+			expect(sent(admit)).not.toHaveProperty("revision");
+			expect(sent(admit)).not.toHaveProperty("readOperationId");
+		});
+
+		it("queues a watch score it answered retry ahead of a phone Finish", async () => {
+			const { admit, outbox } = queuedOutbox();
+			const tree = () => (
+				<OutboxContext.Provider value={outbox}>
+					<WatchRoundBridge />
+				</OutboxContext.Provider>
+			);
+			// The round is still loading when the watch's score arrives.
+			jest.mocked(useActiveRound).mockReturnValue(undefined);
+			const view = await render(tree());
+			await act(async () => {
+				await mockListeners[0]?.({ id: "m1", message: score });
+			});
+			expect(mockReply).toHaveBeenLastCalledWith("m1", "retry", undefined);
+			expect(admit).not.toHaveBeenCalled();
+			// Loaded; the golfer taps Finish before the watch resends.
+			jest.mocked(useActiveRound).mockReturnValue(round);
+			await view.rerender(tree());
+			await act(async () => {
+				await beforeFinish("r1");
+			});
+			// In the outbox ahead of the Finish, never sent live.
+			expect(admit).toHaveBeenCalledWith(
+				expect.objectContaining({ id: "watch-e1", kind: "saveHole" }),
+				{ queue: true },
+			);
+			// The watch's resend learns it is saved, and it is stored once.
+			await act(async () => {
+				await mockListeners[0]?.({ id: "m2", message: score });
+			});
+			expect(mockReply).toHaveBeenLastCalledWith(
+				"m2",
+				"saved",
+				expect.any(Number),
+			);
+			expect(admit).toHaveBeenCalledTimes(1);
+		});
+
+		it("leaves another round's waiting entries alone at a Finish", async () => {
+			const { admit, outbox } = queuedOutbox();
+			jest.mocked(useActiveRound).mockReturnValue(undefined);
+			const view = await render(
+				<OutboxContext.Provider value={outbox}>
+					<WatchRoundBridge />
+				</OutboxContext.Provider>,
+			);
+			await act(async () => {
+				await mockListeners[0]?.({ id: "m1", message: score });
+			});
+			jest.mocked(useActiveRound).mockReturnValue(round);
+			await view.rerender(
+				<OutboxContext.Provider value={outbox}>
+					<WatchRoundBridge />
+				</OutboxContext.Provider>,
+			);
+			await act(async () => {
+				await beforeFinish("r2");
+			});
+			expect(admit).not.toHaveBeenCalled();
+		});
 	});
 });
