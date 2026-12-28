@@ -5992,6 +5992,28 @@ describe("tee club (APP-1320)", () => {
 		expect(row).toMatchObject({ strokes: 6, teeClub: "3w" });
 	});
 
+	it("keeps a result saved without a club when a starting club arrives late", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 6 }],
+		});
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, startingPar: true, strokes: 4, teeClub: "Driver" },
+			],
+		});
+		const row = (await alice.query(api.rounds.active, {}))?.scores.find(
+			(s) => s.holeIndex === 0 && s.playerIndex === 0,
+		);
+		expect(row).toMatchObject({ strokes: 6 });
+		expect(row).not.toHaveProperty("teeClub");
+	});
+
 	it("gives Stats and the starting club the owner's clubs only", async () => {
 		const { alice, bob, course } = await setup();
 		const roundId = await startRound(alice, course);
@@ -6002,9 +6024,10 @@ describe("tee club (APP-1320)", () => {
 		});
 		expect(await alice.query(api.rounds.teeClubs, {})).toEqual([]);
 		await alice.mutation(api.rounds.finish, { roundId });
-		const round = await alice.query(api.rounds.detail, { roundId });
+		const saved = (await alice.query(api.rounds.detail, { roundId }))
+			?.scores[0];
 		expect(await alice.query(api.rounds.teeClubs, {})).toEqual([
-			{ club: "Driver", at: round?.round.startedAt },
+			{ club: "Driver", at: saved?.updatedAt, roundId },
 		]);
 		expect(await bob.query(api.rounds.teeClubs, {})).toEqual([]);
 		expect(

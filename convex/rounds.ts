@@ -472,8 +472,8 @@ export const active = query({
 });
 
 /**
- * The owner's tee clubs over their last finished rounds, with when each round
- * started, for the score sheet's starting club (APP-1320). Bounded by the
+ * The owner's tee clubs over their last finished rounds, with when each hole
+ * was last saved, for the score sheet's starting club (APP-1320). Bounded by the
  * handicap window, so a long history never slows the sheet.
  */
 export const teeClubs = query({
@@ -486,7 +486,13 @@ export const teeClubs = query({
 			rounds.map(async (round) =>
 				(await roundScores(ctx, round._id)).flatMap((s) =>
 					s.playerIndex === OWNER_INDEX && s.teeClub
-						? [{ club: s.teeClub, at: round.startedAt }]
+						? [
+								{
+									club: s.teeClub,
+									at: s.updatedAt ?? s._creationTime,
+									roundId: round._id,
+								},
+							]
 						: [],
 				),
 			),
@@ -608,12 +614,10 @@ async function writeScore(
 			delete set[key];
 			delete cleared[key];
 		}
-		// The sheet's starting club goes with its starting par: a club stored
-		// with that result stays (APP-1320).
-		if (existing?.teeClub !== undefined) {
-			delete set.teeClub;
-			delete cleared.teeClub;
-		}
+		// The sheet's starting club goes with its starting par: the club, or
+		// no club, stored with that result stays (APP-1320).
+		delete set.teeClub;
+		delete cleared.teeClub;
 	}
 	// The sheet derives GIR from its own copy of the strokes and putts, and
 	// sends only the ones changed here. Another device can store the other one

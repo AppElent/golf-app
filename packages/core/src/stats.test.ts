@@ -372,6 +372,7 @@ describe("teeClubFairways (APP-1320)", () => {
 				{ par: 4, teeClub: "Driver" },
 				{ par: 4, teeClub: "3w", fir: true },
 				{ par: 3, teeClub: "7i", fir: true },
+				{ par: 6, teeClub: "3w", fir: false },
 				{ par: 4, fir: true },
 			]),
 		).toEqual([

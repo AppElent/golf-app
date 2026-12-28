@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Platform, View } from "react-native";
 import { haptics } from "../../../feedback/haptics";
 import { useI18n } from "../../../i18n";
-import { radius, spacing, useTokens } from "../../../theme";
+import { metrics, radius, spacing, useTokens } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { CIRCLE_FONT_SCALE } from "./round-button";
 import { teeClubChoices } from "./score-model";
@@ -68,7 +68,7 @@ export function TeeClubMenu({
 						accessibilityLabel: `${t.score.teeClub}: ${value}`,
 					})}
 			style={{
-				minHeight: 32,
+				minHeight: metrics.hitTarget,
 				maxWidth: "100%",
 				borderRadius: radius.pill,
 				paddingHorizontal: spacing.sm,
@@ -80,7 +80,6 @@ export function TeeClubMenu({
 		>
 			<AppText
 				variant="label"
-				maxFontSizeMultiplier={CIRCLE_FONT_SCALE}
 				style={{ color: colors.accent, fontWeight: "600", flexShrink: 1 }}
 			>
 				{value}

@@ -211,6 +211,9 @@ export function playingOrder(
 /** Fairway hit only means something off a par-4 or par-5 tee. */
 export const hasFairway = (par: number): boolean => par > 3;
 
+/** Holes that record a tee club: par 4 and 5, not par 6 (APP-1320). */
+export const hasTeeClub = (par: number): boolean => par === 4 || par === 5;
+
 /**
  * Green in regulation from strokes and putts: on in par − 2 or fewer.
  * Unknown (null) for a picked-up hole, without putts, and when there is no

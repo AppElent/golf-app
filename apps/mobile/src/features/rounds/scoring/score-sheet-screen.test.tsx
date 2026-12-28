@@ -32,6 +32,10 @@ jest.mock("../../../convex/query-cache", () => ({
 	useQuery: () => undefined,
 }));
 jest.mock("../../profile/use-units", () => ({ useUnits: () => "meters" }));
+let mockStartingClub = "Driver";
+jest.mock("./use-tee-club", () => ({
+	useTeeClub: () => ({ startingClub: mockStartingClub, bag: [] }),
+}));
 jest.mock("./use-finish-round", () => ({
 	useFinishRound: () => ({ pending: false, error: null }),
 }));
@@ -118,6 +122,7 @@ beforeEach(() => {
 	mockRouter.replace.mockClear();
 	mockHole = "0";
 	mockWindow.fontScale = 1;
+	mockStartingClub = "Driver";
 });
 
 describe("another device scoring the owner while the sheet is open (APP-916)", () => {
@@ -232,6 +237,29 @@ it("saves a par tapped here as entered, not as the starting par (APP-925)", asyn
 	expect(scores).toEqual([
 		{ playerIndex: 0, strokes: 4, nr: false, teeClub: "Driver" },
 	]);
+});
+
+it("keeps the club shown when the golfer touched their card before history arrived (APP-1320)", async () => {
+	stored(undefined);
+	const { rerender } = await render(sheet());
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
+	// The tee club history lands after the first tap.
+	mockStartingClub = "3 wood";
+	await rerender(sheet());
+	const { scores } = await savedScores();
+	expect(scores).toEqual([
+		{ playerIndex: 0, strokes: 5, nr: false, teeClub: "Driver" },
+	]);
+});
+
+it("follows a late starting club until the card is touched (APP-1320)", async () => {
+	stored(undefined);
+	const { rerender } = await render(sheet());
+	mockStartingClub = "3 wood";
+	await rerender(sheet());
+	expect(await savedScores()).toMatchObject({
+		scores: [{ playerIndex: 0, startingPar: true, teeClub: "3 wood" }],
+	});
 });
 
 describe("a round started on hole 10 (APP-914)", () => {
@@ -537,7 +565,7 @@ it("saves a draft begun over a queued save naming that save, so its conflict win
 	// The row as the outbox draws it: a queued save of 4 over revision 0.
 	stored({ strokes: 4, revision: 1, operationId: "phone:q1" });
 	const { rerender } = await render(withOutbox());
-	await fireEvent.press(screen.getByRole("radio", { name: "5" }));
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
 	// The queued save lost to another device's 6, also revision 1.
 	stored({ strokes: 6, revision: 1 });
 	await rerender(withOutbox());

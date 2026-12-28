@@ -18,6 +18,7 @@ import {
 	startingTeeClub,
 	stepOther,
 	teeClubChoices,
+	teeClubHistory,
 	teeShotOf,
 } from "./score-model";
 
@@ -453,6 +454,30 @@ describe("tee club (APP-1320)", () => {
 		expect(own.teeClub).toBe("3w");
 		expect(guestDraft.teeClub).toBeNull();
 		expect(initialDrafts([], 0, 1, 3, "3w")[0].teeClub).toBeNull();
+		// Par 6 records the tee shot but no club.
+		expect(initialDrafts([], 0, 1, 6, "3w")[0].teeClub).toBeNull();
+	});
+
+	it("counts finished rounds without this one, and this round's other holes by save time", () => {
+		const finished = [
+			{ club: "3w", at: 10, roundId: "old" },
+			// A correction of this round finds it among the finished ones too.
+			{ club: "5w", at: 20, roundId: "r1" },
+		];
+		const scores = [
+			{ holeIndex: 0, playerIndex: 0, teeClub: "5w", updatedAt: 20 },
+			{ holeIndex: 1, playerIndex: 0, teeClub: "Driver", updatedAt: 30 },
+			{ holeIndex: 1, playerIndex: 1, teeClub: "7i", updatedAt: 40 },
+			// Queued, not saved yet: the latest.
+			{ holeIndex: 2, playerIndex: 0, teeClub: "3w", _creationTime: 0 },
+		];
+		expect(
+			teeClubHistory(finished, scores, { roundId: "r1", holeIndex: 1 }),
+		).toEqual([
+			{ club: "3w", at: 10, roundId: "old" },
+			{ club: "5w", at: 20 },
+			{ club: "3w", at: Number.MAX_SAFE_INTEGER },
+		]);
 	});
 
 	it("opens a stored result with its saved club, or without one", () => {

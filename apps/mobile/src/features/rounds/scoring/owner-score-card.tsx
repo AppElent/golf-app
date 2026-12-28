@@ -1,4 +1,4 @@
-import { derivedGir, hasFairway } from "@fairway/core/round";
+import { derivedGir, hasFairway, hasTeeClub } from "@fairway/core/round";
 import { SymbolView } from "expo-symbols";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
@@ -202,7 +202,11 @@ export function OwnerScoreCard({
 			</View>
 
 			{hasFairway(par) ? (
-				<TeeShotBands draft={draft} bag={bag} onChange={onChange} />
+				<TeeShotBands
+					draft={draft}
+					bag={hasTeeClub(par) ? bag : null}
+					onChange={onChange}
+				/>
 			) : null}
 
 			<View style={styles.tiles}>

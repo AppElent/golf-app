@@ -23,6 +23,10 @@ jest.mock("../use-active-round", () => ({
 	},
 }));
 jest.mock("../../profile/use-units", () => ({ useUnits: () => "meters" }));
+const mockStartingClub = "Driver";
+jest.mock("./use-tee-club", () => ({
+	useTeeClub: () => ({ startingClub: mockStartingClub, bag: [] }),
+}));
 jest.mock("./use-finish-round", () => ({
 	useFinishRound: () => ({ pending: false, error: null }),
 }));

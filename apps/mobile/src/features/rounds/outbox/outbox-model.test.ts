@@ -87,6 +87,26 @@ describe("withOutbox", () => {
 		expect(shown.scores[0]?.strokes).toBe(5);
 	});
 
+	it("keeps a result without a club when a starting club arrives late (APP-1320)", () => {
+		const shown = withOutbox(active, [
+			entry({
+				kind: "saveHole",
+				args: {
+					holeIndex: 0,
+					scores: [
+						{
+							playerIndex: 0,
+							strokes: 4,
+							teeClub: "Driver",
+							startingPar: true,
+						},
+					],
+				},
+			}),
+		]);
+		expect(shown.scores[0]).not.toHaveProperty("teeClub");
+	});
+
 	it("clears a field the sheet cleared", () => {
 		const shown = withOutbox(active, [
 			entry({

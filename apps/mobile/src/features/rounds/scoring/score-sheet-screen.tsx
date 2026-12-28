@@ -227,9 +227,22 @@ function ScoreSheet({
 				? all
 				: { ...all, [playerIndex]: readRow(rowAt(playerIndex)) },
 		);
+		// A starting club follows late shots and history only until the golfer
+		// touches their card: from then on the club shown stays (APP-1320).
+		const shown = hasResult(rowAt(OWNER_INDEX))
+			? null
+			: (live[OWNER_INDEX]?.teeClub ?? null);
 		setEdits((all) => ({
 			...all,
-			[playerIndex]: { ...all[playerIndex], ...patch },
+			[playerIndex]: {
+				...(playerIndex === OWNER_INDEX &&
+				all[OWNER_INDEX] === undefined &&
+				shown !== null
+					? { teeClub: shown }
+					: {}),
+				...all[playerIndex],
+				...patch,
+			},
 		}));
 	};
 

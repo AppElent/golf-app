@@ -4,6 +4,7 @@ import {
 	type HoleScore,
 	hasFairway,
 	hasResult,
+	hasTeeClub,
 	OWNER_INDEX,
 	type OwnerRoundStats,
 	scoreAt,
@@ -312,7 +313,7 @@ export function teeClubFairways(
 	const byClub = new Map<string, TeeClubFairways>();
 	for (const h of holes) {
 		const name = h.teeClub?.trim();
-		if (!name || h.par < 4) continue;
+		if (!name || !hasTeeClub(h.par)) continue;
 		const key = name.toLowerCase();
 		const row = byClub.get(key) ?? {
 			club: name,

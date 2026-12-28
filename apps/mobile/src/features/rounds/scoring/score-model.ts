@@ -2,8 +2,8 @@ import {
 	derivedGir,
 	type GreenMiss,
 	type HoleScore,
-	hasFairway,
 	hasResult,
+	hasTeeClub,
 	type MissSide,
 	OWNER_INDEX,
 	playingOrder,
@@ -50,7 +50,7 @@ export function initialDrafts(
 		const startsClub =
 			playerIndex === OWNER_INDEX &&
 			par !== undefined &&
-			hasFairway(par) &&
+			hasTeeClub(par) &&
 			!hasResult(s);
 		return {
 			strokes:
@@ -84,6 +84,37 @@ export function startingTeeClub({
 }
 
 const DRIVER = "Driver";
+
+/**
+ * The tee clubs the usual club counts: the finished rounds' (without this
+ * round, which a correction finds there too) and this round's other owner
+ * holes, each at when it was saved. A save still queued counts as the latest.
+ */
+export function teeClubHistory(
+	finished: readonly { club: string; at: number; roundId: string }[],
+	scores: readonly {
+		holeIndex: number;
+		playerIndex: number;
+		teeClub?: string;
+		updatedAt?: number;
+		_creationTime?: number;
+	}[],
+	{ roundId, holeIndex }: { roundId: string; holeIndex: number },
+): { club: string; at: number }[] {
+	return [
+		...finished.filter((entry) => entry.roundId !== roundId),
+		...scores.flatMap((s) =>
+			s.playerIndex === OWNER_INDEX && s.holeIndex !== holeIndex && s.teeClub
+				? [
+						{
+							club: s.teeClub,
+							at: s.updatedAt || s._creationTime || Number.MAX_SAFE_INTEGER,
+						},
+					]
+				: [],
+		),
+	];
+}
 
 /**
  * The clubs the picker offers: the bag in its order, and a stored club that
