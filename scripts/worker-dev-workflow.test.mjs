@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,12 +82,17 @@ describe("Worker dev workflow", () => {
 		);
 	});
 
+	it("publishes main's head, whichever run starts, so no run rolls dev back", () => {
+		expect(step("actions/checkout")).toMatch(/\n {8}with: \{ ref: main \}/);
+		expect(step("Pick commit")).toMatch(/COMMIT=\$commit" >> "\$GITHUB_ENV"/);
+	});
+
 	it("guards ref, services and Worker name before it deploys, then smoke checks", () => {
 		const order = [
 			"Guard ref",
 			"Check dev services",
 			"actions/checkout",
-			"Guard stale re-run",
+			"Pick commit",
 			"./.github/actions/setup",
 			"Stamp build",
 			"Build",
@@ -122,12 +133,12 @@ describe("Worker dev workflow", () => {
 	});
 
 	it("refuses a build for any other Worker", () => {
-		const built = (name) => {
+		const built = (name, extra = { workers_dev: true, routes: [] }) => {
 			const dir = mkdtempSync(join(tmpdir(), "worker-dev-"));
 			mkdirSync(join(dir, "dist/server"), { recursive: true });
 			writeFileSync(
 				join(dir, "dist/server/wrangler.json"),
-				JSON.stringify({ name }),
+				JSON.stringify({ name, ...extra }),
 			);
 			return run(
 				"Guard Worker name",
@@ -143,5 +154,76 @@ describe("Worker dev workflow", () => {
 				new RegExp(`::error::Built Worker is ${other},`),
 			);
 		}
+	});
+	it("refuses a dev Worker that would take a route", () => {
+		const built = (config) => {
+			const dir = mkdtempSync(join(tmpdir(), "worker-dev-"));
+			mkdirSync(join(dir, "dist/server"), { recursive: true });
+			writeFileSync(
+				join(dir, "dist/server/wrangler.json"),
+				JSON.stringify({ name: `${worker}-dev`, ...config }),
+			);
+			return run(
+				"Guard Worker name",
+				{ EXPECTED_WORKER: `${worker}-dev` },
+				dir,
+			);
+		};
+		for (const config of [
+			{
+				workers_dev: true,
+				routes: [{ pattern: "example.appelent.nl", custom_domain: true }],
+			},
+			{ workers_dev: true, routes: [], route: "example.appelent.nl/*" },
+			{ workers_dev: false, routes: [] },
+			{ workers_dev: true },
+		]) {
+			const result = built(config);
+			expect(result.status).toBe(1);
+			expect(result.stdout).toMatch(/::error::.*workers\.dev only/);
+		}
+	});
+
+	it("smoke check passes only on this build of main's head on dev", () => {
+		const COMMIT = "a".repeat(40);
+		const BUILT_AT = "2026-12-28T10:00:00.000Z";
+		const smoke = (version, home = "200") => {
+			const dir = mkdtempSync(join(tmpdir(), "worker-dev-smoke-"));
+			mkdirSync(join(dir, "bin"));
+			const curl = join(dir, "bin/curl");
+			writeFileSync(
+				curl,
+				`#!/bin/bash\ncase "$*" in\n  *"/version"*) printf '%s' '${JSON.stringify(version)}' ;;\n  *) printf '${home}' ;;\nesac\n`,
+			);
+			chmodSync(curl, 0o755);
+			writeFileSync(join(dir, "bin/sleep"), "#!/bin/bash\n");
+			chmodSync(join(dir, "bin/sleep"), 0o755);
+			return run("Smoke check", {
+				PATH: `${join(dir, "bin")}:${process.env.PATH}`,
+				COMMIT,
+				BUILT_AT,
+				DEV_DEPLOYMENT: devDeployment,
+				ORIGIN: "https://dev.example",
+				GITHUB_STEP_SUMMARY: join(dir, "summary.md"),
+			});
+		};
+		const good = {
+			commit: COMMIT,
+			deployedAt: BUILT_AT,
+			convex: devDeployment,
+		};
+		expect(smoke(good).status).toBe(0);
+		for (const stale of [
+			{ ...good, commit: "b".repeat(40) },
+			{ ...good, deployedAt: "2026-12-27T10:00:00.000Z" },
+			{ ...good, convex: prodDeployment },
+		]) {
+			const result = smoke(stale);
+			expect(result.status).toBe(1);
+			expect(result.stdout).toMatch(/::error::.*\/version reports/);
+		}
+		const missing = smoke(good, "404");
+		expect(missing.status).toBe(1);
+		expect(missing.stdout).toMatch(/::error::.*answered 404/);
 	});
 });

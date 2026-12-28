@@ -49,7 +49,10 @@ const config = defineConfig({
 		"import.meta.env.VITE_SENTRY_RELEASE": JSON.stringify(release),
 		"import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
 		"import.meta.env.VITE_GIT_COMMIT": JSON.stringify(commit),
-		"import.meta.env.VITE_BUILT_AT": JSON.stringify(new Date().toISOString()),
+		// BUILT_AT lets a deploy smoke check tell this build from the last one.
+		"import.meta.env.VITE_BUILT_AT": JSON.stringify(
+			process.env.BUILT_AT || new Date().toISOString(),
+		),
 	},
 	// Hidden maps are uploaded, then scripts/remove-client-sourcemaps.mjs
 	// deletes the public client copies before deploy.

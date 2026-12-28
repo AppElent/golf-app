@@ -1,5 +1,6 @@
 ---
 type: runbook
+version: 1.0.0
 description: Read before changing how the web app and Convex reach staging or production, or when a release is stuck.
 ---
 
@@ -126,12 +127,14 @@ every shipping push to `main` (the paths Deploy ignores are skipped) and by
   `VITE_CONVEX_URL` is `amiable-cuttlefish-923`; `Guard Worker name` fails any
   build that is not `golf-app-dev`, so it can never replace `golf-app-staging` or
   `golf-app`. Only `Deploy Worker` gets the Cloudflare token.
-- The smoke check needs `/version` to report the commit and `/` to answer 200.
+- The smoke check needs `/version` to report the commit, this build's `deployedAt`
+  (`BUILT_AT`) and `amiable-cuttlefish-923`, and `/` to answer 200.
 - Runs queue in their own group `deploy-dev-worker`, apart from Deploy and Convex
   dev, so the dev Worker can run a few minutes ahead of dev Convex.
 
-When it fails, start a new run on `main`; "Re-run jobs" on an older run fails at
-its stale re-run guard.
+Every run publishes `main`'s head when it starts, so a re-run of an older run,
+or one that replaced a newer run in the queue, still ends on the latest `main`.
+When it fails, start a new run on `main`.
 
 ## Auth
 

@@ -26,9 +26,11 @@ on:
   workflow_dispatch:
 
 # One publish at a time; a newer merge or manual rerun queues behind the running
-# one and replaces any older run still waiting (shown as cancelled), so the dev
-# Worker ends on the latest main. A manual run from another ref gets its own
-# group and fails at Guard ref, never displacing main's.
+# one and replaces any older run still waiting (shown as cancelled). Every run
+# publishes main's head at the time it starts, not its own commit, so whichever
+# run replaces another, even a re-run of an old one, the dev Worker ends on the
+# latest main. A manual run from another ref gets its own group and fails at
+# Guard ref, never displacing main's.
 concurrency:
   group: ${{ github.ref == 'refs/heads/main' && 'deploy-dev-worker' || format('dev-worker-refused-{0}', github.run_id) }}
   cancel-in-progress: false
@@ -54,6 +56,7 @@ jobs:
       # `wrangler deploy` follows dist/server/wrangler.json; --env is ignored.
       CLOUDFLARE_ENV: dev
       EXPECTED_WORKER: golf-app-dev
+      DEV_DEPLOYMENT: amiable-cuttlefish-923
       ORIGIN: https://golf-app-dev.appelent.workers.dev
     steps:
       - name: Guard ref
@@ -76,34 +79,39 @@ jobs:
             *) echo "::error::VITE_CONVEX_URL in the dev Environment is '${VITE_CONVEX_URL:-missing}', not the amiable-cuttlefish-923 dev deployment."; exit 1 ;;
           esac
 
+      # main's head when the job starts, not the commit that queued the run:
+      # a re-run or a run that replaced a newer one still publishes the latest
+      # main, so no run can roll the dev Worker back.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main }
 
-      # "Re-run jobs" on an older run keeps its older commit, which would roll
-      # the dev Worker back. Start a new run on main instead.
-      - name: Guard stale re-run
-        if: github.run_attempt != '1'
+      - name: Pick commit
         run: |
-          git fetch -q origin main
-          head=$(git rev-parse FETCH_HEAD)
-          if [ "$head" != "$GITHUB_SHA" ]; then
-            echo "::error::This run publishes $GITHUB_SHA but main is at $head. Re-running it would roll the dev Worker back; run Worker dev on main instead."
-            exit 1
-          fi
+          commit=$(git rev-parse HEAD)
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          [ "$commit" = "$GITHUB_SHA" ] || echo "::notice::Publishing main's head $commit instead of $GITHUB_SHA, which main has moved past."
 
       - uses: ./.github/actions/setup
 
+      # BUILT_AT tells this build from an earlier one of the same commit.
       - name: Stamp build
         run: echo "BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$GITHUB_ENV"
 
       - name: Build
         run: pnpm build
 
-      # A build for another env would replace the staging or production Worker.
+      # A build for another env would replace the staging or production Worker,
+      # and a route would take over another Worker's domain.
       - name: Guard Worker name
         run: |
-          built=$(jq -r .name dist/server/wrangler.json)
+          config=dist/server/wrangler.json
+          built=$(jq -r .name "$config")
           if [ "$built" != "$EXPECTED_WORKER" ]; then
             echo "::error::Built Worker is $built, expected $EXPECTED_WORKER. Check CLOUDFLARE_ENV and env.dev in wrangler.jsonc."
+            exit 1
+          fi
+          if ! jq -e '.workers_dev == true and .routes == [] and (has("route") | not)' "$config" > /dev/null; then
+            echo "::error::$EXPECTED_WORKER must serve workers.dev only: set \"workers_dev\": true and \"routes\": [] in env.dev, without \"route\"."
             exit 1
           fi
 
@@ -112,19 +120,21 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: pnpm exec wrangler deploy
 
-      # /version must report this commit within about a minute, then the home
-      # page must answer 200 (redirects pass), so a Worker 404 fails the run.
+      # /version must report this build (commit, build stamp and the dev
+      # deployment) within about a minute, then the home page must answer 200
+      # (redirects pass), so a Worker 404 fails the run.
       - name: Smoke check
         run: |
+          want="$COMMIT $BUILT_AT $DEV_DEPLOYMENT"
           seen=
           for _ in $(seq 1 12); do
             body=$(curl -fsS --max-time 10 "$ORIGIN/version" || true)
-            seen=$(printf '%s' "$body" | jq -r .commit 2>/dev/null || true)
-            [ "$seen" = "$GITHUB_SHA" ] && break
+            seen=$(printf '%s' "$body" | jq -r '"\(.commit) \(.deployedAt) \(.convex)"' 2>/dev/null || true)
+            [ "$seen" = "$want" ] && break
             sleep 5
           done
-          if [ "$seen" != "$GITHUB_SHA" ]; then
-            echo "::error::$ORIGIN/version reports '${seen:-nothing}', expected $GITHUB_SHA."
+          if [ "$seen" != "$want" ]; then
+            echo "::error::$ORIGIN/version reports '${seen:-nothing}', expected '$want'."
             exit 1
           fi
           status=
