@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@clerk/react": "^6.22.2",
-    "@cloudflare/vite-plugin": "^1.72.2",
+    "@cloudflare/vite-plugin": "^1.72.3",
     "@fairway/core": "workspace:*",
     "@modelcontextprotocol/server": "2.5.0",
     "@sentry/cloudflare": "11.27.0",
@@ -71,7 +71,7 @@
     "typescript": "~6.0.3",
     "vite": "^8.4.4",
     "vitest": "^4.1.12",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.176.1"
   },
   "packageManager": "pnpm@11.8.0",
   "engines": {
