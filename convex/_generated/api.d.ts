@@ -21,6 +21,7 @@ import type * as jobFailures from "../jobFailures.js";
 import type * as lib from "../lib.js";
 import type * as liveShares from "../liveShares.js";
 import type * as receipts from "../receipts.js";
+import type * as roundInvites from "../roundInvites.js";
 import type * as rounds from "../rounds.js";
 import type * as seed from "../seed.js";
 import type * as seedPreview from "../seedPreview.js";
@@ -50,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   lib: typeof lib;
   liveShares: typeof liveShares;
   receipts: typeof receipts;
+  roundInvites: typeof roundInvites;
   rounds: typeof rounds;
   seed: typeof seed;
   seedPreview: typeof seedPreview;

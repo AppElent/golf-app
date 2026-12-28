@@ -21,7 +21,7 @@ export function redirectSystemPath({
 }) {
 	const route = appLinks.systemPath(path);
 	if (route !== path || appLinks.routeFromUrl(path) !== null) {
-		rememberPendingLink(null);
+		rememberPendingLink(route.startsWith("/join/") ? route : null);
 	}
 	return route;
 }

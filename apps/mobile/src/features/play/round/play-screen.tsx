@@ -207,6 +207,10 @@ export function PlayHole({
 
 	const { round, holes } = active;
 	const simulated = round.simulated === true;
+	const invitations = useLiveQuery(
+		api.roundInvites.manage,
+		offline || simulated || serverDown ? "skip" : { roundId: round._id },
+	);
 	const onPlayClosed = useRoundReminderOnPlay(active, !offline);
 	const watched = useWatchPosition(!simulated);
 	const [{ useHole, useMarking }] = useState(() => (offline ? OFFLINE : LIVE));
@@ -369,22 +373,28 @@ export function PlayHole({
 	const standing = game(round, holes, active.scores).capsule(holeIndex);
 	// Also while a status hides it.
 	useAnnounceChange(standing ?? "");
-	const notice = playNotice(
-		{
-			status: playStatus({
-				preview,
-				hasAnchors: !!anchors,
-				located: fix !== null,
-				hasFix: !!gps.position,
-				accuracyMeters: gps.accuracyMeters,
-				offline,
-			}),
-			standing,
-			simulated,
-			sync: outbox ? syncNotice(outbox, t.outbox, locale) : null,
-		},
-		t.play,
-	);
+	const notice = invitations?.requests?.length
+		? {
+				kind: "game" as const,
+				text: t.invite.requestNotice,
+				spoken: t.invite.requestNotice,
+			}
+		: playNotice(
+				{
+					status: playStatus({
+						preview,
+						hasAnchors: !!anchors,
+						located: fix !== null,
+						hasFix: !!gps.position,
+						accuracyMeters: gps.accuracyMeters,
+						offline,
+					}),
+					standing,
+					simulated,
+					sync: outbox ? syncNotice(outbox, t.outbox, locale) : null,
+				},
+				t.play,
+			);
 
 	/** Simulation mode: stand somewhere else and aim from there. */
 	function standAt(position: LatLng | null) {
@@ -545,6 +555,15 @@ export function PlayHole({
 				notice={notice}
 				offline={offline}
 				onClosed={onPlayClosed}
+				onInvite={
+					simulated || serverDown
+						? undefined
+						: () =>
+								router.push({
+									pathname: "/round-invite",
+									params: { roundId: active.round._id },
+								})
+				}
 				onShareLive={
 					simulated || serverDown
 						? undefined

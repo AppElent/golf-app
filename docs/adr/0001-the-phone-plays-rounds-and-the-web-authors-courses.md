@@ -128,3 +128,10 @@ native build.
   They became `exclusive` when APP-235 removed them.
 - Declaring `course-authoring` responsive: its role is large-screen editing,
   and the declaration makes the missing large-screen layout visible.
+
+## Player invitations (APP-2037)
+
+The phone owns invitations and membership. The Worker serves a small handoff
+page at /join/<token> before instrumentation. iOS claims the path directly.
+Android and browsers can open the installed app through the Fairway scheme.
+Sign-in holds the route in memory. The spectator URL remains read-only.

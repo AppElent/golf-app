@@ -1,6 +1,6 @@
 # Joining an active round · APP-2037
 
-Proposal pending the [claim decision](join_round1.html). [Flow](flows.html) · [phone states and Dutch copy](join_final.html). The QR is an inert example. Use the existing live-share sheet for QR and native sharing, the round setup inset rows for player choices and Fairway's mobile theme tokens. Keep “Deel live” separate.
+Eric selected starter confirmation on 28 December 2026 in [Helm](https://helm.appelent.nl/i/js75pkzz1vz8m74trpzffc7phd8mt8g7). [Alternatives](join_round1.html). [Flow](flows.html) · [phone states and Dutch copy](join_final.html). The QR is an inert example. Use the existing live-share sheet for QR and native sharing, the round setup inset rows for player choices and Fairway's mobile theme tokens. Keep “Deel live” separate.
 
 ## Who gets earlier scores?
 

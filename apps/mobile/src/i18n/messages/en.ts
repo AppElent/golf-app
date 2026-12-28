@@ -11,6 +11,7 @@ import { completeEn } from "./complete";
 import { feedbackEn } from "./feedback";
 import { formatsEn } from "./formats";
 import { clubsEn, profileEn, roundsEn, statsEn } from "./history";
+import { inviteEn } from "./invite";
 import { leakEn } from "./leak";
 import { liveShareEn } from "./live-share";
 import { outboxEn } from "./outbox";
@@ -56,6 +57,7 @@ export const en = {
 	feedback: feedbackEn,
 	whatsNew: whatsNewEn,
 	competitions: competitionsEn,
+	invite: inviteEn,
 	liveShare: liveShareEn,
 };
 

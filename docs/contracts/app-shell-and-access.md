@@ -175,3 +175,18 @@ signing in with Clerk.
 - The [2 Dec 2026 standards check](../records/2026-12-11-standards-2-dec-sync.md)
   records the evidence for the recent sign-in check before account deletion and
   the Clerk free-plan sign-in rules.
+
+## Joining a round (APP-2037)
+
+The starter opens Spelers uitnodigen during a real active round. A separate
+128-bit invitation admits a signed-in Fairway session to the course name,
+roster and availability. Connected apps and spectator tokens cannot use it.
+A new player joins immediately up to four and within format limits. Fixed
+teams keep their roster. The starter must approve an existing guest's
+five-minute reservation. Confirm the player in person because the name is
+self-reported. A claim never changes the player's index or prior scores.
+
+Members follow the live display projection with names. Only the starter can
+write scores. Stopping cancels requests and prevents new joins. Accepted
+players can reopen the link until the round ends. Removing an account
+releases its seats. Round deletion removes the invitations and seats.

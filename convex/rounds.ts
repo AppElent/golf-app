@@ -482,7 +482,15 @@ export const activeSimulation = query({
 });
 
 export async function deleteRoundData(ctx: MutationCtx, roundId: Id<"rounds">) {
-	const [scores, shots, shares] = await Promise.all([
+	const [invites, seats, scores, shots, shares] = await Promise.all([
+		ctx.db
+			.query("roundInvites")
+			.withIndex("by_round", (q) => q.eq("roundId", roundId))
+			.collect(),
+		ctx.db
+			.query("roundSeats")
+			.withIndex("by_round", (q) => q.eq("roundId", roundId))
+			.collect(),
 		roundScores(ctx, roundId),
 		ctx.db
 			.query("shots")
@@ -495,7 +503,9 @@ export async function deleteRoundData(ctx: MutationCtx, roundId: Id<"rounds">) {
 			.collect(),
 	]);
 	await Promise.all(
-		[...scores, ...shots, ...shares].map((d) => ctx.db.delete(d._id)),
+		[...invites, ...seats, ...scores, ...shots, ...shares].map((d) =>
+			ctx.db.delete(d._id),
+		),
 	);
 	await ctx.db.delete(roundId);
 }

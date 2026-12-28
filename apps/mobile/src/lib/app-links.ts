@@ -247,6 +247,12 @@ export const APP_LINKS: readonly AppLink[] = [
 		route: (code: string) => `/live/${code.toUpperCase()}`,
 		comment: "Competitions: the live leaderboard of a competition code",
 	},
+	{
+		path: "/join/*",
+		param: /^[a-f0-9]{32}$/,
+		route: (token: string) => `/join/${token}`,
+		comment: "Fairway: join an active round",
+	},
 ];
 
 /**
@@ -257,6 +263,7 @@ export const APP_LINKS: readonly AppLink[] = [
  * APP-1731). Six `?` claim exactly a code's length.
  */
 export const AASA_PATHS: Readonly<Record<string, string>> = {
+	"/join/*": `/join/${"?".repeat(32)}`,
 	"/live/*": `/live/${"?".repeat(6)}`,
 };
 

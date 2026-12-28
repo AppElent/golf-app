@@ -4,6 +4,7 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 
 | Area | Study | Issue | Approved | Canvas |
 | --- | --- | --- | --- | --- |
+| Play | [Round invitations](round-invites/join_final.md) | APP-2037 | 28 Dec 2026 | [Study](round-invites/join_final.html) |
 | Stats | [Strokes gained](stats/strokes-gained_final.md) (superseded by APP-1331) | APP-236 | 17 Nov 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj) |
 | Stats | [Biggest leak](stats/biggest-leak_final.md) | APP-1288 | 8 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-lk) |
 | Stats | [Handicap trend and per-par strip](stats/trend_final.md) | APP-1287 | 10 Dec 2026 | [Fairway — Rounds & stats](https://claude.ai/artifact/Jgn4oew8xuPNXr9Sg869aj#page-tr) |

@@ -7,6 +7,7 @@
 import * as Sentry from "@sentry/cloudflare";
 import handler from "@tanstack/react-start/server-entry";
 import { isRetiredPath } from "./components/app-links";
+import { inviteLanding } from "./lib/invite-landing";
 import { legalRedirect } from "./lib/legal-redirect";
 import {
 	type LiveShareLimits,
@@ -63,6 +64,8 @@ const instrumentedHandler = Sentry.withSentry(
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		// Answered before Start and Sentry: cheap, uncached, never an error.
+		const invite = inviteLanding(request);
+		if (invite) return invite;
 		if (isVersionRequest(request)) {
 			return versionResponse(
 				sentryEnvironment(

@@ -138,6 +138,22 @@ export default defineSchema({
 		sortOrder: v.number(),
 	}).index("by_user", ["userId"]),
 
+	roundInvites: defineTable({
+		roundId: v.id("rounds"),
+		token: v.string(),
+		stopped: v.boolean(),
+	})
+		.index("by_round", ["roundId", "stopped"])
+		.index("by_token", ["token"]),
+	roundSeats: defineTable({
+		roundId: v.id("rounds"),
+		userId: v.string(),
+		playerIndex: v.number(),
+		name: v.string(),
+		pending: v.boolean(),
+	})
+		.index("by_round", ["roundId"])
+		.index("by_user", ["userId"]),
 	rounds: defineTable({
 		userId: v.string(),
 		courseId: v.id("courses"),

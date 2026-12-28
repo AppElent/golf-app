@@ -395,6 +395,14 @@ export const FEATURES = defineFeatures([
 		routes: { web: ["r.$token"] },
 	},
 	{
+		id: "round-invites",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason: `Only signed-in phone users can join an active round. The web hands the link to the app (${ADR}).`,
+		routes: { mobile: ["(app)/round-invite", "(app)/join/[token]"] },
+	},
+	{
 		id: "live-round-share",
 		kind: "product",
 		status: "exclusive",

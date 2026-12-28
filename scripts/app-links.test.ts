@@ -247,3 +247,12 @@ describe("app config", () => {
 		},
 	);
 });
+
+it("claims invitation links separately from spectators and keeps them through sign-in",()=>{
+ const path="/join/"+"a".repeat(32);
+ expect(claimed(path)).toBe(true);
+ expect(appLinks.systemPath("https://"+HOST+path)).toBe(path);
+ expect(appLinks.systemPath("fairway:/"+path)).toBe(path);
+ expect(appLinks.routeFromPathname(path)).toBe(path);
+ expect(appLinks.systemPath("https://"+HOST+path+"0")).toBe("/");
+});

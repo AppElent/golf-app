@@ -95,6 +95,25 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		pageSize: 200,
 		references: (note) => ({ courses: [note.courseId] }),
 	},
+	roundInvites: {
+		kind: "child",
+		parent: "rounds",
+		index: "by_round",
+		field: "roundId",
+		exportRow: ({ _id, roundId, stopped }) => ({ _id, roundId, stopped }),
+	},
+	roundSeats: {
+		kind: "child",
+		parent: "rounds",
+		index: "by_round",
+		field: "roundId",
+		exportRow: ({ _id, roundId, playerIndex, pending }) => ({
+			_id,
+			roundId,
+			playerIndex,
+			pending,
+		}),
+	},
 	holeScores: {
 		kind: "child",
 		parent: "rounds",
@@ -262,7 +281,14 @@ export async function purgeUserData(
 	budget = PURGE_BATCH,
 	legacyHistoryScheduled = false,
 ): Promise<{ done: boolean }> {
-	let left = budget;
+	// Removing a participant account releases its seats without deleting the starter's scores.
+	const seats = await ctx.db
+		.query("roundSeats")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.take(budget);
+	for (const seat of seats) await ctx.db.delete(seat._id);
+	if (seats.length === budget) return { done: false };
+	let left = budget - seats.length;
 	for (const table of [...OWNED_TABLES, ...RECEIPT_TABLES]) {
 		if (legacyHistoryScheduled && table === "clubDistanceChanges") continue;
 		const owned = USER_DATA[table] as Owned<TableNames> | Receipt<TableNames>;

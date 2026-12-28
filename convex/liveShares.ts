@@ -108,7 +108,7 @@ export const stop = mutation({
 });
 
 /** The round as the live page shows it. */
-async function publicRound(
+export async function publicRound(
 	ctx: QueryCtx,
 	round: Doc<"rounds">,
 	showNames: boolean,
