@@ -88,7 +88,7 @@ const DRIVER = "Driver";
 /**
  * The tee clubs the usual club counts: the finished rounds' (without this
  * round, which a correction finds there too) and this round's other owner
- * holes, each at when it was saved. A save still queued counts as the latest.
+ * holes, each at when it was saved (a queued save at when it was queued).
  */
 export function teeClubHistory(
 	finished: readonly { club: string; at: number; roundId: string }[],
@@ -108,7 +108,7 @@ export function teeClubHistory(
 				? [
 						{
 							club: s.teeClub,
-							at: s.updatedAt || s._creationTime || Number.MAX_SAFE_INTEGER,
+							at: s.updatedAt ?? s._creationTime ?? 0,
 						},
 					]
 				: [],

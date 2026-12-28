@@ -22,12 +22,19 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 		: stored;
 	const history = useLiveQuery(api.rounds.teeClubs, {});
 	const clubs = useLiveQuery(api.clubs.list, { exact: true });
-	// Queued marks have no user yet: only the owner marks on this phone.
-	const firstMark = (shots ?? []).find(
-		(shot) =>
-			shot.holeIndex === holeIndex &&
-			(shot.userId === round.userId || shot.userId === ""),
-	);
+	// The owner's earliest mark on this hole, stored or queued: queued marks
+	// have no user yet, and only the owner marks on this phone.
+	const firstMark = (shots ?? [])
+		.filter(
+			(shot) =>
+				shot.holeIndex === holeIndex &&
+				(shot.userId === round.userId || shot.userId === ""),
+		)
+		.reduce<(typeof shots & object)[number] | undefined>(
+			(first, shot) =>
+				!first || shot.markedAt < first.markedAt ? shot : first,
+			undefined,
+		);
 	return {
 		startingClub: startingTeeClub({
 			firstMark,

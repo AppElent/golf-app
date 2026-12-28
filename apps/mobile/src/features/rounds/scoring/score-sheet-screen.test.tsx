@@ -78,6 +78,7 @@ type Stored = {
 	putts?: number;
 	penalties?: number;
 	nr?: boolean;
+	teeClub?: string;
 };
 
 /** The round as Convex has it now, with the owner's score on hole 1. */
@@ -250,6 +251,17 @@ it("keeps the club shown when the golfer touched their card before history arriv
 	expect(scores).toEqual([
 		{ playerIndex: 0, strokes: 5, nr: false, teeClub: "Driver" },
 	]);
+});
+
+it("never sends a held starting club over a result stored after the first touch (APP-1320)", async () => {
+	stored(undefined);
+	const { rerender } = await render(sheet());
+	await fireEvent.press(screen.getByRole("button", { name: "Increase Putts" }));
+	// Another device saves the hole with its own club.
+	stored({ strokes: 5, teeClub: "3w", revision: 1 });
+	await rerender(sheet());
+	const { scores } = await savedScores();
+	for (const score of scores) expect(score).not.toHaveProperty("teeClub");
 });
 
 it("follows a late starting club until the card is touched (APP-1320)", async () => {

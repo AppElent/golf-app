@@ -153,12 +153,16 @@ function ScoreSheet({
 	// A scramble is scored per team: no owner card, stats or starting par.
 	const teams = round.format === "scramble";
 	const teeClub = useTeeClub(active, holeIndex);
+	// A starting club follows late shots and history only until the golfer
+	// touches their card; from then on the one shown stays (APP-1320). It is
+	// still only a starting club: a result stored meanwhile keeps its own.
+	const [heldClub, setHeldClub] = useState<string>();
 	const live = initialDrafts(
 		scores,
 		holeIndex,
 		saved.sides.length,
 		teams ? undefined : hole.par,
-		teeClub.startingClub,
+		heldClub ?? teeClub.startingClub,
 	);
 	const [edits, setEdits] = useState<SheetEdits>({});
 	// The flight rows with their ⋯ part open, kept here like the edits: a new
@@ -227,22 +231,12 @@ function ScoreSheet({
 				? all
 				: { ...all, [playerIndex]: readRow(rowAt(playerIndex)) },
 		);
-		// A starting club follows late shots and history only until the golfer
-		// touches their card: from then on the club shown stays (APP-1320).
-		const shown = hasResult(rowAt(OWNER_INDEX))
-			? null
-			: (live[OWNER_INDEX]?.teeClub ?? null);
+		if (playerIndex === OWNER_INDEX) {
+			setHeldClub((held) => held ?? teeClub.startingClub);
+		}
 		setEdits((all) => ({
 			...all,
-			[playerIndex]: {
-				...(playerIndex === OWNER_INDEX &&
-				all[OWNER_INDEX] === undefined &&
-				shown !== null
-					? { teeClub: shown }
-					: {}),
-				...all[playerIndex],
-				...patch,
-			},
+			[playerIndex]: { ...all[playerIndex], ...patch },
 		}));
 	};
 

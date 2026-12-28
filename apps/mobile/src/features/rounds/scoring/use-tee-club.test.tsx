@@ -54,6 +54,24 @@ it("starts on the club of a mark still queued on this phone (APP-1320)", async (
 	expect(result.current.startingClub).toBe("5w");
 });
 
+it("starts on the earliest mark, stored or queued", async () => {
+	mockShots = [
+		{ _id: "s1", userId: "u1", holeIndex: 0, club: "7i", markedAt: 25 },
+	];
+	const mark = {
+		id: "q1",
+		at: 10,
+		roundId,
+		kind: "mark",
+		args: { holeIndex: 0, position: { lat: 52, lng: 5 }, markedAt: 10 },
+		club: "Driver",
+	} as unknown as OutboxEntry;
+	const { result } = await renderHook(() => useTeeClub(active, 0), {
+		wrapper: withEntries([mark]),
+	});
+	expect(result.current.startingClub).toBe("Driver");
+});
+
 it("skips another player's stored mark and falls back to the usual club", async () => {
 	mockShots = [{ _id: "s1", userId: "u2", holeIndex: 0, club: "7i" }];
 	const { result } = await renderHook(() => useTeeClub(active, 0), {

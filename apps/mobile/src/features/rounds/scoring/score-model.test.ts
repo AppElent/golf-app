@@ -468,15 +468,15 @@ describe("tee club (APP-1320)", () => {
 			{ holeIndex: 0, playerIndex: 0, teeClub: "5w", updatedAt: 20 },
 			{ holeIndex: 1, playerIndex: 0, teeClub: "Driver", updatedAt: 30 },
 			{ holeIndex: 1, playerIndex: 1, teeClub: "7i", updatedAt: 40 },
-			// Queued, not saved yet: the latest.
-			{ holeIndex: 2, playerIndex: 0, teeClub: "3w", _creationTime: 0 },
+			// Queued: the outbox gives it the time it was queued.
+			{ holeIndex: 2, playerIndex: 0, teeClub: "3w", updatedAt: 50 },
 		];
 		expect(
 			teeClubHistory(finished, scores, { roundId: "r1", holeIndex: 1 }),
 		).toEqual([
 			{ club: "3w", at: 10, roundId: "old" },
 			{ club: "5w", at: 20 },
-			{ club: "3w", at: Number.MAX_SAFE_INTEGER },
+			{ club: "3w", at: 50 },
 		]);
 	});
 
