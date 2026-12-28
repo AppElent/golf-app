@@ -261,7 +261,8 @@ it("never sends a held starting club over a result stored after the first touch 
 	stored({ strokes: 5, teeClub: "3w", revision: 1 });
 	await rerender(sheet());
 	const { scores } = await savedScores();
-	for (const score of scores) expect(score).not.toHaveProperty("teeClub");
+	// Only the putts touched here, never the held club.
+	expect(scores).toEqual([{ playerIndex: 0, putts: 2, gir: false }]);
 });
 
 it("follows a late starting club until the card is touched (APP-1320)", async () => {
