@@ -172,6 +172,8 @@ export default defineSchema({
 				name: v.string(),
 				handicapIndex: v.optional(v.number()),
 				playingHandicap: v.optional(v.number()),
+				// Earlier holes do not require a score from a late entrant.
+				beforeJoin: v.optional(v.array(v.number())),
 			}),
 		),
 		currentHoleIndex: v.optional(v.number()),

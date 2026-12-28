@@ -5788,7 +5788,13 @@ describe("live links (APP-1249)", () => {
 		expect((await t.run((ctx) => ctx.db.get(roundId)))?.players).toHaveLength(
 			4,
 		);
+		expect(
+			(await t.run((ctx) => ctx.db.get(roundId)))?.players[2].beforeJoin,
+		).toEqual([0]);
 		await t.run((ctx) => purgeUserData(ctx, BOB.subject));
+		expect((await t.run((ctx) => ctx.db.get(roundId)))?.players[2].name).toBe(
+			"—",
+		);
 		expect(await bob.query(a.view, { token })).toMatchObject({
 			state: "choose",
 			canAdd: false,

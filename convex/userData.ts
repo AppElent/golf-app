@@ -286,7 +286,19 @@ export async function purgeUserData(
 		.query("roundSeats")
 		.withIndex("by_user", (q) => q.eq("userId", userId))
 		.take(budget);
-	for (const seat of seats) await ctx.db.delete(seat._id);
+	for (const seat of seats) {
+		if (!seat.pending) {
+			const round = await ctx.db.get(seat.roundId);
+			const player = round?.players[seat.playerIndex];
+			// A starter-entered guest name belongs to the starter's original card.
+			if (round && player?.beforeJoin && player.name === seat.name) {
+				const players = [...round.players];
+				players[seat.playerIndex] = { ...player, name: "—" };
+				await ctx.db.patch(round._id, { players });
+			}
+		}
+		await ctx.db.delete(seat._id);
+	}
 	if (seats.length === budget) return { done: false };
 	let left = budget - seats.length;
 	for (const table of [...OWNED_TABLES, ...RECEIPT_TABLES]) {

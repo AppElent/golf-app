@@ -1,4 +1,5 @@
 import { isShareToken, shareTokenFromBytes } from "@fairway/core/live-share";
+import { playedHoles } from "@fairway/core/round";
 import { formatFits } from "@fairway/core/round-formats";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -138,8 +139,16 @@ export const join = mutation({
 		// Convex retries competing writes against the same roster read. Never reorder hole scores.
 		if (index === undefined) {
 			if (!canAdd(round)) return false;
+			const scores = await ctx.db
+				.query("holeScores")
+				.withIndex("by_round", (q) => q.eq("roundId", round._id))
+				.collect();
+			const beforeJoin = playedHoles(round.holeRefs.length, scores);
 			await ctx.db.patch(round._id, {
-				players: [...round.players, { name: label, playingHandicap: 0 }],
+				players: [
+					...round.players,
+					{ name: label, playingHandicap: 0, beforeJoin },
+				],
 			});
 		} else if (
 			!Number.isInteger(index) ||

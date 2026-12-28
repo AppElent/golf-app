@@ -66,6 +66,7 @@ export function useRoundSummary(
 		holes.length,
 		scores,
 		sideCount(round),
+		round.players,
 	).length;
 	const finished = round.status === "finished";
 	// Finished with fewer than 9 holes: saved, but not for the handicap.

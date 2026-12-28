@@ -877,7 +877,12 @@ async function ownerDifferential(ctx: QueryCtx, round: Doc<"rounds">) {
 				handicapIndex: owner.handicapIndex,
 				tee,
 				// A round finished early counts its complete holes (APP-2061).
-				played: completedHoles(holes.length, scores, sideCount(round)),
+				played: completedHoles(
+					holes.length,
+					scores,
+					sideCount(round),
+					round.players,
+				),
 			});
 }
 

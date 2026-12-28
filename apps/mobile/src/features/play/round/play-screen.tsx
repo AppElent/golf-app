@@ -373,28 +373,24 @@ export function PlayHole({
 	const standing = game(round, holes, active.scores).capsule(holeIndex);
 	// Also while a status hides it.
 	useAnnounceChange(standing ?? "");
-	const notice = invitations?.requests?.length
-		? {
-				kind: "game" as const,
-				text: t.invite.requestNotice,
-				spoken: t.invite.requestNotice,
-			}
-		: playNotice(
-				{
-					status: playStatus({
-						preview,
-						hasAnchors: !!anchors,
-						located: fix !== null,
-						hasFix: !!gps.position,
-						accuracyMeters: gps.accuracyMeters,
-						offline,
-					}),
-					standing,
-					simulated,
-					sync: outbox ? syncNotice(outbox, t.outbox, locale) : null,
-				},
-				t.play,
-			);
+	const notice = playNotice(
+		{
+			status: playStatus({
+				preview,
+				hasAnchors: !!anchors,
+				located: fix !== null,
+				hasFix: !!gps.position,
+				accuracyMeters: gps.accuracyMeters,
+				offline,
+			}),
+			standing: invitations?.requests?.length
+				? t.invite.requestNotice
+				: standing,
+			simulated,
+			sync: outbox ? syncNotice(outbox, t.outbox, locale) : null,
+		},
+		t.play,
+	);
 
 	/** Simulation mode: stand somewhere else and aim from there. */
 	function standAt(position: LatLng | null) {
