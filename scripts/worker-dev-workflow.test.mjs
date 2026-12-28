@@ -1,0 +1,147 @@
+// @vitest-environment node
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// Guards .github/workflows/worker-dev.yml (APP-1966, deployments 4.4.0): main's
+// web app reaches the golf-app-dev Worker on dev services only, never another
+// Worker, without touching the staging or production deploy.
+const root = fileURLToPath(new URL("..", import.meta.url));
+const read = (path) => readFileSync(join(root, path), "utf8");
+const workflow = read(".github/workflows/worker-dev.yml");
+const wrangler = read("wrangler.jsonc");
+// wrangler.jsonc without its whole-line comments.
+const config = JSON.parse(wrangler.replace(/^\s*\/\/.*$/gm, ""));
+const worker = config.name;
+const manifest = read("env.manifest.ts");
+const deployment = (name) =>
+	manifest.match(
+		new RegExp(`deployments: \\{[^}]*\\b${name}: "([\\w-]+)"`),
+	)?.[1];
+const devDeployment = deployment("dev");
+const prodDeployment = deployment("production");
+
+const steps = workflow
+	.split("\n    steps:\n")[1]
+	.split(/(?<!^ {6}#.*)\n(?=(?: {6}#.*\n)* {6}- )/m)
+	.map((block) => ({
+		name: block
+			.match(/^ {6}- (?:name: (.+)|uses: ([^@\s]+))/m)
+			?.slice(1)
+			.find(Boolean),
+		block,
+	}));
+const step = (name) => steps.find((s) => s.name === name)?.block ?? "";
+const names = steps.map((s) => s.name);
+const script = (name) =>
+	step(name)
+		.split("run: |\n")[1]
+		.split("\n")
+		.map((line) => line.slice(10))
+		.join("\n");
+const run = (name, env, cwd = root) =>
+	spawnSync("bash", ["-e", "-c", script(name)], {
+		cwd,
+		env: { PATH: process.env.PATH, ...env },
+		encoding: "utf8",
+	});
+
+describe("Worker dev workflow", () => {
+	it("runs on shipping main pushes and by hand, in its own group", () => {
+		expect(workflow).toMatch(/\n {2}push:\n {4}branches: \[main\]\n/);
+		expect(workflow).toMatch(/\n {2}workflow_dispatch:\n/);
+		expect(workflow).toMatch(/cancel-in-progress: false/);
+		expect(workflow).toMatch(/'deploy-dev-worker'/);
+		expect(workflow).not.toMatch(/group: deploy\n/);
+		expect(workflow).not.toMatch(/\n {4}needs:/);
+		expect(workflow).toMatch(/\n {4}environment:\n {6}name: dev\n/);
+	});
+
+	it("builds and publishes only the dev Worker", () => {
+		expect(worker).toBe("golf-app");
+		expect(config.env.dev).toMatchObject({
+			name: `${worker}-dev`,
+			workers_dev: true,
+			routes: [],
+		});
+		expect(workflow).toMatch(/\n {6}CLOUDFLARE_ENV: dev\n/);
+		expect(workflow).toMatch(
+			new RegExp(`\\n {6}EXPECTED_WORKER: ${worker}-dev\\n`),
+		);
+		expect(step("Deploy Worker")).toMatch(
+			/\n {8}run: pnpm exec wrangler deploy\s*$/,
+		);
+	});
+
+	it("guards ref, services and Worker name before it deploys, then smoke checks", () => {
+		const order = [
+			"Guard ref",
+			"Check dev services",
+			"actions/checkout",
+			"Guard stale re-run",
+			"./.github/actions/setup",
+			"Stamp build",
+			"Build",
+			"Guard Worker name",
+			"Deploy Worker",
+			"Smoke check",
+		];
+		expect(names).toEqual(order);
+	});
+
+	it("gives the Cloudflare token to the deploy step alone", () => {
+		const users = steps.filter((s) => s.block.includes("secrets."));
+		expect(users.map((s) => s.name)).toEqual(["Deploy Worker"]);
+		expect(workflow.split("\n    steps:\n")[0]).not.toMatch(/secrets\./);
+	});
+
+	it("refuses production or foreign service values", () => {
+		const dev = {
+			VITE_CLERK_PUBLISHABLE_KEY: "pk_test_abc",
+			VITE_CONVEX_URL: `https://${devDeployment}.eu-west-1.convex.cloud`,
+		};
+		expect(run("Check dev services", dev).status).toBe(0);
+		const live = run("Check dev services", {
+			...dev,
+			VITE_CLERK_PUBLISHABLE_KEY: "pk_live_abc",
+		});
+		expect(live.status).toBe(1);
+		expect(live.stdout).toMatch(/::error::.*pk_test_/);
+		const prod = run("Check dev services", {
+			...dev,
+			VITE_CONVEX_URL: `https://${prodDeployment}.eu-west-1.convex.cloud`,
+		});
+		expect(prod.status).toBe(1);
+		expect(prod.stdout).toMatch(new RegExp(`::error::.*${prodDeployment}`));
+		expect(
+			run("Check dev services", { ...dev, VITE_CONVEX_URL: "" }).status,
+		).toBe(1);
+	});
+
+	it("refuses a build for any other Worker", () => {
+		const built = (name) => {
+			const dir = mkdtempSync(join(tmpdir(), "worker-dev-"));
+			mkdirSync(join(dir, "dist/server"), { recursive: true });
+			writeFileSync(
+				join(dir, "dist/server/wrangler.json"),
+				JSON.stringify({ name }),
+			);
+			return run(
+				"Guard Worker name",
+				{ EXPECTED_WORKER: `${worker}-dev` },
+				dir,
+			);
+		};
+		expect(built(`${worker}-dev`).status).toBe(0);
+		for (const other of [worker, `${worker}-staging`, `${worker}-pr`]) {
+			const result = built(other);
+			expect(result.status).toBe(1);
+			expect(result.stdout).toMatch(
+				new RegExp(`::error::Built Worker is ${other},`),
+			);
+		}
+	});
+});

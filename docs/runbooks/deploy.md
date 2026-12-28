@@ -111,6 +111,28 @@ redeploy that run's older commit over a newer `main`). The manual push in
 [development](development.md#shared-dev-deployment) is the fallback. It pushes
 functions only; it does not sync the course catalog.
 
+## Dev Worker
+
+**Worker dev** (`.github/workflows/worker-dev.yml`) keeps the `golf-app-dev`
+Worker (https://golf-app-dev.appelent.workers.dev) on `main`'s web app, so agents
+can check a merged change on a deployed URL without a local server. It runs on
+every shipping push to `main` (the paths Deploy ignores are skipped) and by
+**Run workflow** on `main`.
+
+- It builds with `CLOUDFLARE_ENV=dev` (`wrangler.jsonc` `env.dev`, its own rate
+  limiter namespaces) against the `dev` GitHub Environment: the Clerk development
+  instance and `amiable-cuttlefish-923`, written by `pnpm env:apply dev --only github`.
+- `Check dev services` fails the run unless the Clerk key is `pk_test_` and
+  `VITE_CONVEX_URL` is `amiable-cuttlefish-923`; `Guard Worker name` fails any
+  build that is not `golf-app-dev`, so it can never replace `golf-app-staging` or
+  `golf-app`. Only `Deploy Worker` gets the Cloudflare token.
+- The smoke check needs `/version` to report the commit and `/` to answer 200.
+- Runs queue in their own group `deploy-dev-worker`, apart from Deploy and Convex
+  dev, so the dev Worker can run a few minutes ahead of dev Convex.
+
+When it fails, start a new run on `main`; "Re-run jobs" on an older run fails at
+its stale re-run guard.
+
 ## Auth
 
 Auth follows the Infisical tier ([environments](../standards/environments.md)).
