@@ -17,7 +17,9 @@ jest.mock("convex/react", () => ({
 	useConvexConnectionState: () => ({ isWebSocketConnected: mockConnected }),
 }));
 let mockUserId: string | null = "u1";
-jest.mock("@clerk/expo", () => ({ useAuth: () => ({ userId: mockUserId }) }));
+jest.mock("@clerk/expo", () => ({
+	useAuth: () => ({ userId: mockUserId, sessionId: "sess" }),
+}));
 let mockPathname = "/";
 jest.mock("expo-router", () => ({
 	usePathname: () => mockPathname,

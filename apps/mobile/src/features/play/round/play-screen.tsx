@@ -41,6 +41,7 @@ import {
 	type ActiveRound,
 	useActiveRound,
 	useDisplayedActiveRound,
+	usePlayCourse,
 } from "../../rounds/use-active-round";
 import { useEndSimulation } from "../../simulation/mode/use-end-simulation";
 import { useWatchDistances } from "../../watch/round/use-watch-distances";
@@ -100,10 +101,7 @@ export function PlayScreen() {
 	const displayed = useDisplayedActiveRound();
 	const fromCopy = live === undefined && !!displayed;
 	const active = live !== undefined ? live : displayed;
-	const detail = useQuery(
-		api.courses.get,
-		active ? { courseId: active.round.courseId } : "skip",
-	);
+	const detail = usePlayCourse(active);
 	const noteArgs = active ? { courseId: active.round.courseId } : "skip";
 	const notes = useQuery(api.courses.holeNotes, noteArgs);
 	const liveNotes = useLiveQuery(api.courses.holeNotes, noteArgs);
