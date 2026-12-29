@@ -36,11 +36,12 @@ on:
 
 # One publish at a time, never cancelled. A manual run from another ref gets a
 # group of its own, so it never replaces a waiting publish for main and then
-# fails at the ref guard (deploy-chained.yml's group, APP-2324). The
-# comparison ignores case, so a branch named `Main` still queues here; the
-# ref guard then refuses it.
+# fails at the ref guard (deploy-chained.yml's group, APP-2324). Expressions
+# compare strings ignoring case, so `github.ref_protected` keeps a branch named
+# `Main` out of the main queue: the `main` ruleset protects only the default
+# branch. Without that ruleset, main runs would stop queueing behind each other.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'mobile-update' || format('mobile-update-refused-{0}', github.run_id) }}
+  group: ${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update' || format('mobile-update-refused-{0}', github.run_id) }}
   cancel-in-progress: false
 
 # Three jobs, so EXPO_TOKEN never shares a runner with code from the

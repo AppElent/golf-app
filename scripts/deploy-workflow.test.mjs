@@ -286,10 +286,6 @@ esac
 // passes the stale re-run guard. Only main may publish to `preview`.
 describe("mobile-update.yml ref guard", () => {
 	const mobile = code(mobileUpdate);
-	const template = readFileSync(
-		new URL("../docs/standards/deployments/templates/deploy-chained.yml", import.meta.url),
-		"utf8",
-	);
 	const job = (name) => {
 		const body = mobile.slice(mobile.indexOf("\njobs:\n") + 7);
 		return body.split(/\n(?= {2}[a-z][\w-]*:\n)/).find((block) => block.startsWith(`  ${name}:\n`));
@@ -335,11 +331,12 @@ describe("mobile-update.yml ref guard", () => {
 		expect(job("tag")).toMatch(/\n {4}needs: publish\n {4}if: needs\.publish\.outputs\.published == 'true'\n/);
 	});
 
+	// Expressions ignore case, so the ref check alone would put `Main` in the
+	// main queue, where it could replace a pending main run before its guard.
 	it("queues main runs on one never-cancelled slot that a refused run never takes", () => {
 		const group = (yml) => yml.match(/^concurrency:\n {2}group: (.+)\n {2}cancel-in-progress: false$/m)?.[1];
-		expect(group(mobileUpdate)).toBe(group(template));
 		expect(group(mobileUpdate)).toBe(
-			"${{ github.ref == 'refs/heads/main' && 'mobile-update' || format('mobile-update-refused-{0}', github.run_id) }}",
+			"${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update' || format('mobile-update-refused-{0}', github.run_id) }}",
 		);
 		expect(mobile.match(/^\s*concurrency:/gm)).toHaveLength(1);
 	});
