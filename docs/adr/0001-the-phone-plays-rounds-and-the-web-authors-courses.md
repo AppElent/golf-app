@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before deciding which platform a feature ships on, adding or moving a web or phone route, or adding a shareable link.
-version: 1.2.0
+version: 1.3.0
 status: accepted
 date: 2026-11-14
 ---
@@ -35,6 +35,17 @@ mistake on the course.
 needs a large screen and a keyboard. Its routes leave the 430px web shell and
 use the window's width; at phone width they show a "best on a larger screen"
 notice (`src/components/large-screen.tsx`, APP-117).
+
+**A scorecard course is typed in on either platform** (APP-1832, amended
+29 Dec 2026). A golfer at a club that isn't listed types its card into a private
+course on the phone and plays it straight away, without a computer. A scorecard
+course has no map or geometry: its details, tees and holes fit a phone screen
+one hole at a time (`designs/courses/phone-scorecard_final.md`). Both clients
+call the same Convex functions (`courses.create`, `courses.saveScorecard`) and
+check the card with `@fairway/core/scorecard`. Copies of catalog courses and
+anything drawn on a map stay in `course-authoring` on the web. The build adds a
+`course-scorecard` feature, `parity` on both platforms, to `features.ts` when
+the phone screens ship; until then the phone links to the web form.
 
 **The web's round screens are retired** (Eric, 17 Nov 2026, APP-123; removed
 in APP-235). `/`, `/play`, `/card`, `/rounds/new`, `/progress` and the golfer
@@ -126,5 +137,8 @@ native build.
 - Declaring the web round screens `exclusive` to the phone while they still
   shipped (14 Nov 2026): the manifest records what ships, not what is planned.
   They became `exclusive` when APP-235 removed them.
+- Keeping scorecard entry web-only (APP-1832): a golfer standing at an unlisted
+  club would need a computer, or 100 numbers typed into a web form that asks
+  for a larger screen, before the first tee.
 - Declaring `course-authoring` responsive: its role is large-screen editing,
   and the declaration makes the missing large-screen layout visible.
