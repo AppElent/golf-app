@@ -84,7 +84,7 @@ const details=({club='Vlietlanden',name='',city='',err=false,suggest=true,busy=f
 ${err?'<div class="fe">Vul de plaats in.</div>':''}
 <div class="hdr">Holes</div><div class="seg"><span>9</span><span class="on">18</span></div><div class="ft">Dit kun je later niet meer wijzigen.</div>
 <div class="g" style="margin-top:14px"><div class="fr"><label>Ook doorgeven aan Fairway</label><span class="sw" ${suggest?'':'style="background:var(--l)"'}></span></div></div>
-<div class="ft">Dan kan het Fairway-team deze baan bekijken en voor iedereen toevoegen, met kaart. Je kunt dit later terugdraaien.</div>${fail?'<div class="err">⚠︎ <span>Niet aangemaakt. Controleer je verbinding en probeer opnieuw.</span></div>':''}`
+<div class="ft">Dan kan het Fairway-team deze baan bekijken en voor iedereen toevoegen, met kaart. Je kunt dit later terugdraaien.</div>${fail?'<div class="err">⚠︎ <span>Geen antwoord. Misschien is de baan al gemaakt; we kijken het na als je het opnieuw probeert.</span></div>':''}`
 
 // b · editor overview
 const holes=[[1,4,7,'345','301'],[2,3,17,'152','128'],[3,5,3,'468','421'],[4,4,11,'331','290'],[5,4,1,'389','344'],[6,3,15,'171','140'],[7,4,'','362',''],[8,'','','',''],[9,'',9,'','']]
@@ -131,7 +131,7 @@ const discard=editor()+`<div class="alert"><div><b>Wijzigingen niet bewaard</b><
 
 const S=[
 ['entry','Ingang · de kiezer','De rij “Nieuwe baan van scorekaart” opent nu een scherm in de app in plaats van Safari (pijl › in plaats van ↗). De zoekterm wordt de clubnaam, net als bij “Club doorgeven”. Profiel → Golf krijgt dezelfde rij, en “Vandaag al spelen?” na een doorgave ook.',
- [['a1','Geen resultaten: de rij opent de app',ph(picker)],['a2','Nieuwe baan: gegevens, club uit de zoekterm',ph(details({name:'Vlietlanden 18 holes'}))],['a3','Verder met lege plaats',ph(details({name:'Vlietlanden 18 holes',err:true}))],['a4','Aanmaken',ph(details({name:'Vlietlanden 18 holes',city:'Nieuw-Vennep',busy:true}))],['a5','Aanmaken mislukt',ph(details({name:'Vlietlanden 18 holes',city:'Nieuw-Vennep',fail:true}))]]],
+ [['a1','Geen resultaten: de rij opent de app',ph(picker)],['a2','Nieuwe baan: gegevens, club uit de zoekterm',ph(details({name:'Vlietlanden 18 holes'}))],['a3','Verder met lege plaats',ph(details({name:'Vlietlanden 18 holes',err:true}))],['a4','Aanmaken',ph(details({name:'Vlietlanden 18 holes',city:'Nieuw-Vennep',busy:true}))],['a5','Geen antwoord bij aanmaken',ph(details({name:'Vlietlanden 18 holes',city:'Nieuw-Vennep',fail:true}))]]],
 ['editor','De scorekaart','Eén geduwd scherm met de hele kaart: tees, dan de holes, dan de gegevens. Bewaar in de werkbalk bewaart ook een halve kaart; een ongeldige waarde zet Bewaar uit en staat bij zijn veld en in de samenvatting. Wie de kaart overtypt, leest per hole naar beneden: lengtes, par, SI.',
  [['b0','Net aangemaakt: leeg en bewaard',ph(fresh)],['b1','Kaart, 6 van 18 ingevuld',ph(editor())],['b1n','9 holes',ph(nine)],['b2','Onderaan: holes en gegevens',ph(editorMore)],['b3','Ongeldige slope in de samenvatting',ph(editor({err:true}))],['b4','Bewaren mislukt: alles blijft staan',ph(editor({offline:true}))],['b4s','Bewaren',ph(editor({busy:true}))]]],
 ['tee','Tees','Een tee is een kleur met een rating voor heren, dames of allebei, net als op het web. Toevoegen vraagt een kleur die nog niet op de kaart staat, in kaartvolgorde.',

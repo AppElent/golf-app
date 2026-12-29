@@ -76,7 +76,7 @@ The web keeps its form for whoever prefers a keyboard.
 | a2 | New course, filled | Toolbar Cancel / Continue. Intro text, then Club, Course, City (`FormInlineTextRow`), Holes 9/18 (`FormSegmentedRow`, default 18, footer "can't be changed later"), "Also suggest it to Fairway" switch, on by default, with its footer. |
 | a3 | New course, invalid | Continue validates with `detailIssues`; the message sits under the group and the field is outlined. Focus moves to the first wrong field. |
 | a4 | Creating | Continue shows a spinner and is disabled; a second tap is ignored; the fields stay as typed. On success the editor replaces this screen in the stack, so Back from the editor returns to the picker. |
-| a5 | Create failed | Inline error under the form; everything kept. A `ConvexError` (invalid detail, `tooManyCourses`) is definitive: its message shows and nothing was made. A dropped connection is not: `create` inserts a course on each call, so before a retry the screen reads `courses.list` and, if an own scorecard course with the same club and name exists that was not in the list when the screen opened, opens that course's editor instead of creating another. |
+| a5 | Create failed | Inline error under the form; everything kept. A `ConvexError` (invalid detail, `tooManyCourses`) is definitive: its message shows and nothing was made. A dropped connection is not: the course may or may not exist, so the message says so (`cardCreateUnsure`). `create` inserts a course on each call, so before a retry the screen reads `courses.list`. If exactly one own scorecard course with the same club, name and hole count appeared since the screen opened, it asks "Open Vlietlanden 18 holes?" (Open / Make a new one) instead of guessing; none, or more than one, retries as new. |
 | — | New course, Cancel or Back with input | The same discard alert as c5, with the details copy. Clean closes at once. |
 | b0 | Editor, fresh | Right after creating: no tees, every hole "Par and SI missing", Save reads "Saved" and is off. The Tees section shows only "Add tee"; its footer says a round needs at least one tee. |
 | b1 | Editor, partly filled | Toolbar Cancel / Save. A progress bar with one segment per hole (9 or 18) and "6 of 18 holes filled in" (a hole counts with par and SI). Sections Tees, Holes, Details. |
@@ -84,7 +84,7 @@ The web keeps its form for whoever prefers a keyboard.
 | b2 | Editor, bottom | Remaining holes, then Details: Club, Course, City and the "Suggested to Fairway" switch. The switch is applied at once through `setSuggested`, like the web, and is not part of the draft: while it runs the switch is disabled; on failure it flips back and `useToast().error` shows "Not changed. Check your connection and try again." |
 | b3 | Editor, invalid | Save off. The summary starts "1 thing to fix." in red; the broken row's subtitle names the problem. |
 | b4 | Save failed | Inline error "Not saved. Check your connection and try again." under the summary; the draft stays. Save again retries. |
-| b4s | Saving | Save shows a spinner and is disabled; the sheets can still open but a second save is blocked. |
+| b4s | Saving | Save shows a spinner and is disabled, and the editor is read-only until the save returns: rows and sheets don't open, so no edit can arrive mid-save. On success the editor stays (incomplete) or moves to c1 (complete); on failure b4. |
 | b0 | Clean | Save reads "Saved" and is off. Cancel closes at once. |
 | b5 | Add tee | Action sheet "Which colour is the tee?" with the colours not on the card, in card order (`SCORECARD_TEES`). Hidden when all five are on the card. |
 | b6 | Tee sheet | Form sheet titled with the colour dot and name, with Done only. Men and Women groups, each Course rating (decimal pad, comma or point, one decimal) and Slope (number pad). Footer "Fill in men, women or both, as on the card." Remove tee (destructive) with "Its lengths go with it." |
@@ -130,6 +130,8 @@ English text from the same codes.
 | `cardSuggest` / `cardSuggestFooter` | Ook doorgeven aan Fairway / Dan kan het Fairway-team deze baan bekijken en voor iedereen toevoegen, met kaart. Je kunt dit later terugdraaien. | Also suggest it to Fairway / We can then add it for everyone, with a map. You can undo this later. |
 | `cardSuggested` | Doorgegeven aan Fairway | Suggested to Fairway |
 | `cardCreateFailed` | Niet aangemaakt. Controleer je verbinding en probeer opnieuw. | Not created. Check your connection and try again. |
+| `cardCreateUnsure` | Geen antwoord. Misschien is de baan al gemaakt; we kijken het na als je het opnieuw probeert. | No answer. The course may already be made; we check when you try again. |
+| `cardCreateFound` / `cardCreateOpen` / `cardCreateNew` | {course} openen? / Openen / Nieuwe maken | Open {course}? / Open / Make a new one |
 | `serverErrors.tooManyCourses` | Je hebt al 50 eigen banen. Verwijder er een op het web om een nieuwe te maken. | You already have 50 courses of your own. Delete one on the web to make a new one. |
 | `cardSuggestFailed` | Niet gewijzigd. Controleer je verbinding en probeer opnieuw. | Not changed. Check your connection and try again. |
 | `cardDetailsDiscardMessage` | Deze baan is nog niet gemaakt. | This course hasn't been made yet. |
