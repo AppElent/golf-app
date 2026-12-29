@@ -11,7 +11,7 @@ import {
 	View,
 } from "react-native";
 import { api } from "../../../convex/api";
-import { useI18n } from "../../../i18n";
+import { fmt, useI18n } from "../../../i18n";
 import { spacing, useTokens } from "../../../theme";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import {
@@ -23,6 +23,14 @@ import {
 } from "../../../ui/form";
 import { NavHeader } from "../../../ui/nav-header";
 import { AppText } from "../../../ui/text";
+import {
+	createKey,
+	forgetCreate,
+	type SentCreate,
+	sentCreate,
+	trackCreate,
+	useLateAnswer,
+} from "./pending-writes";
 import {
 	type CourseDetails,
 	detailsDirty,
@@ -72,6 +80,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	const [slow, setSlow] = useState(false);
 	// Left while the create was out: its late answer opens nothing.
 	const abandoned = useRef(false);
+	const late = useLateAnswer();
 	useEffect(
 		() => () => {
 			abandoned.current = true;
@@ -96,12 +105,16 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	const guarded = !leaving && (creating || detailsDirty(details, initialClub));
 	usePreventRemove(guarded, async ({ repeat }) => {
 		if (creatingNow.current) {
-			const leave = await confirm({
-				title: copy.cardCreatePendingTitle,
-				message: copy.cardCreatePendingMessage,
-				confirmLabel: copy.cardLeave,
-				cancelLabel: copy.cardWait,
-			});
+			// An answer while this is open waits for it; Leave drops that answer.
+			const leave = await late.ask(
+				confirm({
+					title: copy.cardCreatePendingTitle,
+					message: copy.cardCreatePendingMessage,
+					confirmLabel: copy.cardLeave,
+					cancelLabel: copy.cardWait,
+				}),
+				(answer) => answer,
+			);
 			if (!leave) return;
 			abandoned.current = true;
 			setLeaving(true);
@@ -135,33 +148,18 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 		});
 	};
 
-	const submit = () => {
-		if (creatingNow.current) return;
-		setChecked(true);
-		const issues = detailIssues(details);
-		if (issues.length > 0) {
-			refs[issues[0].field as Field].current?.focus();
-			return;
-		}
-		// Offline: nothing is sent, so nothing can be made twice.
-		if (connection.hasEverConnected && !connection.isWebSocketConnected) {
-			setFailure({ kind: "failed" });
-			return;
-		}
+	/** Waits for a sent create, this screen's or an earlier one's. */
+	const follow = (sent: SentCreate) => {
 		creatingNow.current = true;
 		setCreating(true);
 		setFailure(null);
 		const timer = setTimeout(() => setSlow(true), SLOW_MS);
-		create({
-			club: details.club,
-			name: details.name,
-			city: details.city,
-			holeCount: details.holeCount,
-			suggest: details.suggest,
-		})
+		sent.promise
 			.then(
 				(courseId) => {
-					if (!abandoned.current) openEditor(courseId);
+					late.run(() => {
+						if (!abandoned.current) openEditor(courseId);
+					});
 				},
 				(error: unknown) => {
 					// Convex answered: the create ran and threw, so nothing was made.
@@ -176,6 +174,67 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 				setCreating(false);
 				setSlow(false);
 			});
+	};
+
+	const submit = async () => {
+		if (creatingNow.current) return;
+		setChecked(true);
+		const issues = detailIssues(details);
+		if (issues.length > 0) {
+			refs[issues[0].field as Field].current?.focus();
+			return;
+		}
+		const key = createKey(details);
+		const earlier = sentCreate(key);
+		// A form left while its create was out: wait for that one.
+		if (earlier && earlier.courseId === undefined) {
+			follow(earlier);
+			return;
+		}
+		// That create already made this course: open it, or knowingly make another.
+		if (earlier?.courseId) {
+			const made = earlier.courseId;
+			let makeNew = false;
+			const open = await confirm({
+				title: fmt(copy.cardCreateFound, {
+					course: fmt(copy.cardCreateFoundCourse, {
+						name: earlier.name,
+						holes: details.holeCount,
+					}),
+				}),
+				confirmLabel: copy.cardCreateOpen,
+				alternative: {
+					label: copy.cardCreateNew,
+					onPress: () => {
+						makeNew = true;
+					},
+				},
+			});
+			if (open) {
+				openEditor(made);
+				return;
+			}
+			if (!makeNew) return;
+			forgetCreate(key);
+		}
+		// Offline: nothing is sent, so nothing can be made twice.
+		if (connection.hasEverConnected && !connection.isWebSocketConnected) {
+			setFailure({ kind: "failed" });
+			return;
+		}
+		follow(
+			trackCreate(
+				key,
+				details.name.trim(),
+				create({
+					club: details.club,
+					name: details.name,
+					city: details.city,
+					holeCount: details.holeCount,
+					suggest: details.suggest,
+				}),
+			),
+		);
 	};
 
 	const headerOptions = useMemo(
@@ -232,7 +291,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 				left={{ label: t.common.cancel, onPress: () => router.back() }}
 				right={{
 					label: copy.cardContinue,
-					onPress: submit,
+					onPress: () => void submit(),
 					disabled: creating,
 				}}
 			/>

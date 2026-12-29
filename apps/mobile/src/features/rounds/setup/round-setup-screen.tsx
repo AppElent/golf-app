@@ -293,7 +293,11 @@ function RoundSetupForm({
 	const openCard = () =>
 		router.push({
 			pathname: "/scorecard/[courseId]",
-			params: cardProgress.complete ? { courseId } : { courseId, resume: "1" },
+			params: {
+				courseId,
+				...(cardProgress.complete ? {} : { resume: "1" }),
+				...(simulate ? { simulate: "1" } : {}),
+			},
 		});
 	const holesFooter =
 		incomplete.length > 0

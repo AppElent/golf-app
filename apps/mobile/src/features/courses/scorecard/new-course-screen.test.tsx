@@ -6,6 +6,7 @@ import { Text } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
 import { NewCourseScreen } from "./new-course-screen";
+import { forgetAllCreates } from "./pending-writes";
 
 const mocks = {
 	create: jest.fn(),
@@ -51,6 +52,7 @@ jest.mock("../../../ui/nav-header", () => {
 });
 
 beforeEach(() => {
+	forgetAllCreates();
 	mocks.create.mockReset();
 	mocks.confirm.mockReset();
 	mocks.connection = { hasEverConnected: true, isWebSocketConnected: true };
@@ -190,4 +192,79 @@ it("asks before Cancel throws the typed details away", async () => {
 		expect.objectContaining({ title: "Changes not saved" }),
 	);
 	expect(await screen.findByText("Picker")).toBeTruthy();
+});
+
+async function fillDuinen() {
+	await type("Course", "Duinen");
+	await type("City", "Noordwijk");
+}
+
+it("waits for a create sent before leaving when the form opens again", async () => {
+	await open("Noordwijkse");
+	await fillDuinen();
+	let answer: (id: string) => void = () => {};
+	mocks.create.mockReturnValue(
+		new Promise((resolve) => {
+			answer = resolve;
+		}),
+	);
+	await continuePress();
+	mocks.confirm.mockResolvedValue(true);
+	await act(async () => fireEvent.press(screen.getByText("Cancel")));
+	expect(await screen.findByText("Picker")).toBeTruthy();
+
+	await act(async () => router.push("/new-course"));
+	await type("Club", "noordwijkse ");
+	await fillDuinen();
+	await continuePress();
+	expect(mocks.create).toHaveBeenCalledTimes(1);
+	await act(async () => answer("new1"));
+	expect(await screen.findByText("Editor")).toBeTruthy();
+});
+
+it("offers the course an earlier create made, or knowingly makes another", async () => {
+	await open("Noordwijkse");
+	await fillDuinen();
+	mocks.create.mockResolvedValueOnce("new1");
+	await continuePress();
+	expect(await screen.findByText("Editor")).toBeTruthy();
+
+	await act(async () => router.push("/new-course"));
+	await type("Club", "Noordwijkse");
+	await fillDuinen();
+	mocks.confirm.mockImplementation(
+		async (o: { alternative?: { onPress: () => void } }) => {
+			o.alternative?.onPress();
+			return false;
+		},
+	);
+	mocks.create.mockResolvedValueOnce("new2");
+	await continuePress();
+	expect(mocks.confirm).toHaveBeenCalledWith(
+		expect.objectContaining({ title: "Open Duinen · 18 holes?" }),
+	);
+	expect(mocks.create).toHaveBeenCalledTimes(2);
+});
+
+it("holds a create's answer while Leave or Wait is open, and opens it after Wait", async () => {
+	await open("Noordwijkse");
+	await fillDuinen();
+	let answer: (id: string) => void = () => {};
+	mocks.create.mockReturnValue(
+		new Promise((resolve) => {
+			answer = resolve;
+		}),
+	);
+	await continuePress();
+	let decide: (leave: boolean) => void = () => {};
+	mocks.confirm.mockReturnValue(
+		new Promise((resolve) => {
+			decide = resolve;
+		}),
+	);
+	await act(async () => fireEvent.press(screen.getByText("Cancel")));
+	await act(async () => answer("new1"));
+	expect(screen.queryByText("Editor")).toBeNull();
+	await act(async () => decide(false));
+	expect(await screen.findByText("Editor")).toBeTruthy();
 });

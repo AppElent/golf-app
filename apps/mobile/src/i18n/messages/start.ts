@@ -219,6 +219,10 @@ export const coursesEn = {
 	cardCreateFailed: "Not created. Check your connection and try again.",
 	cardCreateUnsure:
 		"No answer yet. The course opens here as soon as it comes in; nothing is made twice.",
+	cardCreateFound: "Open {course}?",
+	cardCreateFoundCourse: "{name} · {holes} holes",
+	cardCreateOpen: "Open",
+	cardCreateNew: "Make a new one",
 	cardCreatePendingTitle: "Still creating the course",
 	cardCreatePendingMessage:
 		"It may already be made. If you leave, you find it in the course list once it is.",
@@ -385,6 +389,10 @@ export const coursesNl: typeof coursesEn = {
 		"Niet aangemaakt. Controleer je verbinding en probeer opnieuw.",
 	cardCreateUnsure:
 		"Nog geen antwoord. De baan opent hier zodra het binnen is; er wordt niets dubbel gemaakt.",
+	cardCreateFound: "{course} openen?",
+	cardCreateFoundCourse: "{name} · {holes} holes",
+	cardCreateOpen: "Openen",
+	cardCreateNew: "Nieuwe maken",
 	cardCreatePendingTitle: "Baan wordt nog gemaakt",
 	cardCreatePendingMessage:
 		"Misschien is hij al gemaakt. Als je weggaat, vind je hem in de banenlijst zodra hij er is.",

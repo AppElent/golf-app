@@ -58,6 +58,7 @@ import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
 import { HoleSheet } from "./hole-sheet";
+import { useLateAnswer } from "./pending-writes";
 import {
 	holeIssue,
 	holeSubtitle,
@@ -82,8 +83,11 @@ type Detail = NonNullable<FunctionReturnType<typeof api.courses.get>>;
 export function ScorecardEditorScreen({
 	courseId,
 	resume = false,
+	simulate = false,
 }: {
 	courseId: Id<"courses">;
+	/** Opened from a simulated round's setup: Start a round stays simulated. */
+	simulate?: boolean;
 	/** From "Complete the card": open the first hole still missing par or SI. */
 	resume?: boolean;
 }) {
@@ -127,6 +131,7 @@ export function ScorecardEditorScreen({
 			seed={seed}
 			suggested={current.suggested ?? false}
 			resume={resume}
+			simulate={simulate}
 		/>
 	);
 }
@@ -139,11 +144,13 @@ function ScorecardEditor({
 	seed,
 	suggested,
 	resume,
+	simulate,
 }: {
 	courseId: Id<"courses">;
 	seed: Detail;
 	suggested: boolean;
 	resume: boolean;
+	simulate: boolean;
 }) {
 	const { t, locale, numbers } = useI18n();
 	const copy = t.courses;
@@ -164,6 +171,7 @@ function ScorecardEditor({
 	const [slow, setSlow] = useState(false);
 	// Left while a save was out: its late answer changes nothing here.
 	const gone = useRef(false);
+	const late = useLateAnswer();
 	useEffect(
 		() => () => {
 			gone.current = true;
@@ -188,12 +196,16 @@ function ScorecardEditor({
 
 	usePreventRemove((dirty || saving) && exit === null, async ({ repeat }) => {
 		if (savingNow.current) {
-			const leave = await confirm({
-				title: copy.cardSavePendingTitle,
-				message: copy.cardSavePendingMessage,
-				confirmLabel: copy.cardLeave,
-				cancelLabel: copy.cardWait,
-			});
+			// An answer while this is open waits for it; Leave drops that answer.
+			const leave = await late.ask(
+				confirm({
+					title: copy.cardSavePendingTitle,
+					message: copy.cardSavePendingMessage,
+					confirmLabel: copy.cardLeave,
+					cancelLabel: copy.cardWait,
+				}),
+				(answer) => answer,
+			);
 			if (!leave) return;
 			gone.current = true;
 			setExit("discard");
@@ -249,13 +261,17 @@ function ScorecardEditor({
 			.then(
 				() => {
 					if (gone.current) return;
-					haptics.saveConfirmed();
 					setSaved(sent);
-					if (check.progress.complete) setReady(true);
-					else {
-						toast.success(copy.cardSavedIncomplete);
-						setExit("back");
-					}
+					// Leaving the card waits until it is on screen and asks nothing.
+					late.run(() => {
+						if (gone.current) return;
+						haptics.saveConfirmed();
+						if (check.progress.complete) setReady(true);
+						else {
+							toast.success(copy.cardSavedIncomplete);
+							setExit("back");
+						}
+					});
 				},
 				(error: unknown) => {
 					if (gone.current) return;
@@ -361,7 +377,13 @@ function ScorecardEditor({
 								title={copy.cardStartRound}
 								accent
 								chevron
-								onPress={() => router.dismissTo(`/setup/${courseId}`)}
+								onPress={() =>
+									router.dismissTo(
+										simulate
+											? `/setup/${courseId}?simulate=1`
+											: `/setup/${courseId}`,
+									)
+								}
 							/>
 						</InsetList>
 					</View>
