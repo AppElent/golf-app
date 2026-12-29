@@ -214,10 +214,10 @@ esac
 	});
 
 	// APP-2015: the publish job, which holds the token, is the one that publishes.
-	it("runs first in the publish job, before its checkout or a publish", () => {
+	it("runs right after the ref guard in the publish job, before its checkout or a publish", () => {
 		const publish = mobile.slice(mobile.indexOf("\n  publish:\n"), mobile.indexOf("\n  tag:\n"));
 		const steps = [...publish.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
-		expect(steps[0]).toBe("Guard stale re-run");
+		expect(steps.slice(0, 2)).toEqual(["Guard ref", "Guard stale re-run"]);
 		const guardAt = publish.indexOf("- name: Guard stale re-run");
 		for (const later of ["actions/checkout@", "eas update --skip-bundler"]) {
 			expect(publish.indexOf(later), later).toBeGreaterThan(guardAt);
@@ -279,6 +279,66 @@ esac
 		const unread = manual({ sha: runs.workflow_runs[0].head_sha, head: "", headFails: true });
 		expect(unread.status).toBe(1);
 		expect(unread.stdout).toContain("Could not read main's head");
+	});
+});
+
+// APP-2324: a manual run can start from any branch, and its first attempt
+// passes the stale re-run guard. Only main may publish to `preview`.
+describe("mobile-update.yml ref guard", () => {
+	const mobile = code(mobileUpdate);
+	const job = (name) => {
+		const body = mobile.slice(mobile.indexOf("\njobs:\n") + 7);
+		return body.split(/\n(?= {2}[a-z][\w-]*:\n)/).find((block) => block.startsWith(`  ${name}:\n`));
+	};
+	const guard = (block, ref) =>
+		spawnSync("bash", ["-e", "-c", stepScript(block, "Guard ref")], {
+			encoding: "utf8",
+			env: { PATH: process.env.PATH, GITHUB_REF: ref },
+		});
+
+	// Expressions compare strings ignoring case: an `if:` on github.ref would
+	// let a branch named `Main` through, so the step always runs and checks in
+	// the shell.
+	it.each(["prepare", "export", "publish"])("guards %s first, before checkout or a secret, on every run", (name) => {
+		const block = job(name);
+		const steps = [...block.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+		expect(steps[0]).toBe("Guard ref");
+		const step = block.slice(block.indexOf("- name: Guard ref"), block.indexOf("run: |", block.indexOf("- name: Guard ref")));
+		expect(step).not.toMatch(/\bif:/);
+		const guardAt = block.indexOf("- name: Guard ref");
+		for (const later of ["actions/checkout@", "secrets."]) {
+			if (block.includes(later)) expect(block.indexOf(later), later).toBeGreaterThan(guardAt);
+		}
+	});
+
+	it.each(["prepare", "export", "publish"])("%s refuses any ref but main, case-sensitively, with a clear error", (name) => {
+		const block = job(name);
+		expect(guard(block, "refs/heads/main").status).toBe(0);
+		for (const ref of ["refs/heads/feature/x", "refs/heads/Main", "refs/heads/MAIN", "refs/tags/main", "refs/heads/main2"]) {
+			const refused = guard(block, ref);
+			expect(refused.status, ref).toBe(1);
+			expect(refused.stdout).toContain(`::error::Mobile Update runs from main only (got ${ref}).`);
+		}
+	});
+
+	it("runs the guard from the workspace root where the job has another default directory", () => {
+		for (const name of ["export", "publish"]) {
+			expect(job(name), name).toMatch(/- name: Guard ref\n {8}working-directory: \.\n/);
+		}
+	});
+
+	it("tags only after this attempt's guarded publish", () => {
+		expect(job("tag")).toMatch(/\n {4}needs: publish\n {4}if: needs\.publish\.outputs\.published == 'true'\n/);
+	});
+
+	// Expressions ignore case, so the ref check alone would put `Main` in the
+	// main queue, where it could replace a pending main run before its guard.
+	it("queues main runs on one never-cancelled slot that a refused run never takes", () => {
+		const group = (yml) => yml.match(/^concurrency:\n {2}group: (.+)\n {2}cancel-in-progress: false$/m)?.[1];
+		expect(group(mobileUpdate)).toBe(
+			"${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update' || format('mobile-update-refused-{0}', github.run_id) }}",
+		);
+		expect(mobile.match(/^\s*concurrency:/gm)).toHaveLength(1);
 	});
 });
 
