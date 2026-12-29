@@ -25,6 +25,8 @@ name: Mobile Update
 # mobile-update-production.yml.
 on:
   workflow_call:
+  # A manual run publishes main's head: the recovery after a failed or skipped
+  # chained run. Each job refuses another ref (`Guard ref`, APP-2324).
   workflow_dispatch:
     inputs:
       force:
@@ -32,8 +34,11 @@ on:
         type: boolean
         default: false
 
+# One publish at a time, never cancelled. A manual run from another ref gets a
+# group of its own, so it never replaces a waiting publish for main and then
+# fails at the ref guard (deploy-chained.yml's group, APP-2324).
 concurrency:
-  group: mobile-update
+  group: ${{ github.ref == 'refs/heads/main' && 'mobile-update' || format('mobile-update-refused-{0}', github.run_id) }}
   cancel-in-progress: false
 
 # Three jobs, so EXPO_TOKEN never shares a runner with code from the
@@ -57,6 +62,15 @@ jobs:
       TAG: ota-preview
       FORCE: ${{ inputs.force && 'true' || 'false' }}
     steps:
+      # Only main publishes, also from a manual run: a run from another ref
+      # would put that ref's JavaScript on `preview`, and the daily promotion
+      # could carry it to `production` (APP-2324). deploy-chained.yml's step.
+      - name: Guard ref
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Mobile Update runs from main only (got ${GITHUB_REF})."
+          exit 1
+
       - name: Check Expo token
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
@@ -120,6 +134,16 @@ jobs:
       run:
         working-directory: apps/mobile
     steps:
+      # Only main publishes, also from a manual run: a run from another ref
+      # would put that ref's JavaScript on `preview`, and the daily promotion
+      # could carry it to `production` (APP-2324). deploy-chained.yml's step.
+      - name: Guard ref
+        if: github.ref != 'refs/heads/main'
+        working-directory: .
+        run: |
+          echo "::error::Mobile Update runs from main only (got ${GITHUB_REF})."
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -192,6 +216,16 @@ jobs:
       run:
         working-directory: .ota-publish
     steps:
+      # Only main publishes, also from a manual run: a run from another ref
+      # would put that ref's JavaScript on `preview`, and the daily promotion
+      # could carry it to `production` (APP-2324). deploy-chained.yml's step.
+      - name: Guard ref
+        if: github.ref != 'refs/heads/main'
+        working-directory: .
+        run: |
+          echo "::error::Mobile Update runs from main only (got ${GITHUB_REF})."
+          exit 1
+
       # "Re-run failed jobs" on an older Deploy run can re-run this job alone,
       # with that run's older commit: it would publish older JavaScript to
       # `preview` and move `ota-preview` back, and the daily promotion can then
