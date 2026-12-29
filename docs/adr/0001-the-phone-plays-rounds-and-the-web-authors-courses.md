@@ -31,8 +31,9 @@ editing its tees and holes are web work. Suggesting a catalog correction is
 lighter and stays on both platforms (`course-suggestion`): a golfer spots the
 mistake on the course.
 `course-authoring` is `exclusive` to the web and declared
-`layout: "large-screen"`: editing a course, and later its geometry on a map,
-needs a large screen and a keyboard. Its routes leave the 430px web shell and
+`layout: "large-screen"`: editing a copy of a catalog course, and later its
+geometry on a map, needs a large screen and a keyboard. A scorecard course is
+the exception below. Its routes leave the 430px web shell and
 use the window's width; at phone width they show a "best on a larger screen"
 notice (`src/components/large-screen.tsx`, APP-117).
 
