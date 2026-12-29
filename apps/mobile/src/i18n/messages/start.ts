@@ -218,10 +218,16 @@ export const coursesEn = {
 	cardSuggested: "Suggested to Fairway",
 	cardCreateFailed: "Not created. Check your connection and try again.",
 	cardCreateUnsure:
-		"No answer. The course may already be made; we check when you try again.",
-	cardCreateFound: "Open {course}?",
-	cardCreateOpen: "Open",
-	cardCreateNew: "Make a new one",
+		"No answer yet. The course opens here as soon as it comes in; nothing is made twice.",
+	cardCreatePendingTitle: "Still creating the course",
+	cardCreatePendingMessage:
+		"It may already be made. If you leave, you find it in the course list once it is.",
+	cardSavePendingTitle: "Still saving",
+	cardSavePendingMessage:
+		"Your changes may already be saved. If you leave, check the card later.",
+	cardStillSaving: "No answer yet. Saving as soon as the connection is back.",
+	cardLeave: "Leave",
+	cardWait: "Wait",
 	cardTooManyCourses:
 		"You already have 50 courses of your own. Delete one on the web to make a new one.",
 	cardSuggestFailed: "Not changed. Check your connection and try again.",
@@ -378,10 +384,16 @@ export const coursesNl: typeof coursesEn = {
 	cardCreateFailed:
 		"Niet aangemaakt. Controleer je verbinding en probeer opnieuw.",
 	cardCreateUnsure:
-		"Geen antwoord. Misschien is de baan al gemaakt; we kijken het na als je het opnieuw probeert.",
-	cardCreateFound: "{course} openen?",
-	cardCreateOpen: "Openen",
-	cardCreateNew: "Nieuwe maken",
+		"Nog geen antwoord. De baan opent hier zodra het binnen is; er wordt niets dubbel gemaakt.",
+	cardCreatePendingTitle: "Baan wordt nog gemaakt",
+	cardCreatePendingMessage:
+		"Misschien is hij al gemaakt. Als je weggaat, vind je hem in de banenlijst zodra hij er is.",
+	cardSavePendingTitle: "Nog aan het bewaren",
+	cardSavePendingMessage:
+		"Misschien zijn je wijzigingen al bewaard. Als je weggaat, kijk dan later op de kaart.",
+	cardStillSaving: "Nog geen antwoord. Bewaren zodra de verbinding terug is.",
+	cardLeave: "Weggaan",
+	cardWait: "Wachten",
 	cardTooManyCourses:
 		"Je hebt al 50 eigen banen. Verwijder er een op het web om een nieuwe te maken.",
 	cardSuggestFailed:

@@ -1,18 +1,17 @@
 import { isConvexError } from "@fairway/core/convex-failures";
 import { detailIssues, type ScorecardIssue } from "@fairway/core/scorecard";
-import { useConvex, useConvexConnectionState, useMutation } from "convex/react";
+import { useConvexConnectionState, useMutation } from "convex/react";
 import { Stack, usePreventRemove, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	StyleSheet,
 	type TextInputInstance,
 	View,
 } from "react-native";
-import { api, type Id } from "../../../convex/api";
-import { useQuery } from "../../../convex/query-cache";
-import { fmt, useI18n } from "../../../i18n";
+import { api } from "../../../convex/api";
+import { useI18n } from "../../../i18n";
 import { spacing, useTokens } from "../../../theme";
 import { useConfirm } from "../../../ui/confirm-dialog";
 import {
@@ -26,23 +25,20 @@ import { NavHeader } from "../../../ui/nav-header";
 import { AppText } from "../../../ui/text";
 import {
 	type CourseDetails,
-	createdSince,
 	detailsDirty,
 	issuesByField,
 } from "./scorecard-model";
 
 /**
- * Convex holds a mutation until it reconnects; past this the golfer is told
- * the course may or may not exist, and a retry checks before making another.
+ * Convex holds a mutation and resends it until it reconnects, and answers it
+ * once. Past this the golfer is told the answer is late; the screen keeps
+ * waiting for that one create and never sends a second (board a5).
  */
-const CREATE_TIMEOUT_MS = 20_000;
-/** A course "since the screen opened" when the list wasn't read at open. */
-const CLOCK_SLACK_MS = 120_000;
+const SLOW_MS = 20_000;
 
 type Failure =
 	| { kind: "refused"; tooMany?: boolean; issues: ScorecardIssue[] }
-	| { kind: "offline" }
-	| { kind: "unsure" };
+	| { kind: "failed" };
 
 const FIELDS = ["club", "name", "city"] as const;
 type Field = (typeof FIELDS)[number];
@@ -58,7 +54,6 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	const copy = t.courses;
 	const colors = useTokens();
 	const confirm = useConfirm();
-	const convex = useConvex();
 	const connection = useConvexConnectionState();
 	const create = useMutation(api.courses.create);
 
@@ -71,8 +66,18 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	});
 	// Shown after Continue, and kept in step with each edit from then on.
 	const [checked, setChecked] = useState(false);
+	// From Continue until the one create answers; the form is read-only.
 	const [creating, setCreating] = useState(false);
 	const creatingNow = useRef(false);
+	const [slow, setSlow] = useState(false);
+	// Left while the create was out: its late answer opens nothing.
+	const abandoned = useRef(false);
+	useEffect(
+		() => () => {
+			abandoned.current = true;
+		},
+		[],
+	);
 	const [failure, setFailure] = useState<Failure | null>(null);
 	const [leaving, setLeaving] = useState(false);
 	const refs = {
@@ -81,15 +86,6 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 		city: useRef<TextInputInstance>(null),
 	};
 
-	// The own courses at open: one that appears after a lost answer may be
-	// this screen's.
-	const list = useQuery(api.courses.list);
-	const openedAt = useRef(Date.now());
-	const before = useRef<Set<string> | null>(null);
-	if (list && before.current === null) {
-		before.current = new Set(list.map((c) => c._id));
-	}
-
 	const localIssues = checked ? detailIssues(details) : [];
 	const serverIssues = failure?.kind === "refused" ? failure.issues : [];
 	const byField = issuesByField(copy, locale, [
@@ -97,8 +93,21 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 		...serverIssues,
 	]);
 
-	const dirty = !leaving && detailsDirty(details, initialClub);
-	usePreventRemove(dirty, async ({ repeat }) => {
+	const guarded = !leaving && (creating || detailsDirty(details, initialClub));
+	usePreventRemove(guarded, async ({ repeat }) => {
+		if (creatingNow.current) {
+			const leave = await confirm({
+				title: copy.cardCreatePendingTitle,
+				message: copy.cardCreatePendingMessage,
+				confirmLabel: copy.cardLeave,
+				cancelLabel: copy.cardWait,
+			});
+			if (!leave) return;
+			abandoned.current = true;
+			setLeaving(true);
+			repeat();
+			return;
+		}
 		const discard = await confirm({
 			title: copy.cardDiscardTitle,
 			message: copy.cardDetailsDiscardMessage,
@@ -112,6 +121,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	});
 
 	const update = (patch: Partial<CourseDetails>) => {
+		if (creatingNow.current) return;
 		setDetails((d) => ({ ...d, ...patch }));
 		// A refusal named the old value; the next Continue asks again.
 		if (failure?.kind === "refused") setFailure(null);
@@ -125,32 +135,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 		});
 	};
 
-	/** After a lost answer: the course the lost create may have made. */
-	const madeBefore = async (): Promise<
-		{ _id: Id<"courses">; name: string } | null | "unknown"
-	> => {
-		try {
-			const now = await convex.query(api.courses.list, {});
-			const known = before.current;
-			const fresh = createdSince(now, known ?? new Set(), details).filter(
-				(c) =>
-					known !== null ||
-					c._creationTime >= openedAt.current - CLOCK_SLACK_MS,
-			);
-			const sized = [];
-			for (const c of fresh) {
-				const detail = await convex.query(api.courses.get, {
-					courseId: c._id,
-				});
-				if (detail?.holes.length === details.holeCount) sized.push(c);
-			}
-			return sized.length === 1 ? sized[0] : null;
-		} catch {
-			return "unknown";
-		}
-	};
-
-	const submit = async () => {
+	const submit = () => {
 		if (creatingNow.current) return;
 		setChecked(true);
 		const issues = detailIssues(details);
@@ -160,57 +145,37 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 		}
 		// Offline: nothing is sent, so nothing can be made twice.
 		if (connection.hasEverConnected && !connection.isWebSocketConnected) {
-			setFailure({ kind: "offline" });
+			setFailure({ kind: "failed" });
 			return;
 		}
 		creatingNow.current = true;
 		setCreating(true);
-		try {
-			if (failure?.kind === "unsure") {
-				const found = await madeBefore();
-				if (found === "unknown") {
-					setFailure({ kind: "unsure" });
-					return;
-				}
-				if (found) {
-					let makeNew = false;
-					const open = await confirm({
-						title: fmt(copy.cardCreateFound, {
-							course: `${found.name} ${details.holeCount} holes`,
-						}),
-						confirmLabel: copy.cardCreateOpen,
-						alternative: {
-							label: copy.cardCreateNew,
-							onPress: () => {
-								makeNew = true;
-							},
-						},
-					});
-					if (open) {
-						openEditor(found._id);
-						return;
+		setFailure(null);
+		const timer = setTimeout(() => setSlow(true), SLOW_MS);
+		create({
+			club: details.club,
+			name: details.name,
+			city: details.city,
+			holeCount: details.holeCount,
+			suggest: details.suggest,
+		})
+			.then(
+				(courseId) => {
+					if (!abandoned.current) openEditor(courseId);
+				},
+				(error: unknown) => {
+					// Convex answered: the create ran and threw, so nothing was made.
+					if (!abandoned.current) {
+						setFailure(refusal(error) ?? { kind: "failed" });
 					}
-					if (!makeNew) return;
-				}
-			}
-			setFailure(null);
-			const courseId = await withTimeout(
-				create({
-					club: details.club,
-					name: details.name,
-					city: details.city,
-					holeCount: details.holeCount,
-					suggest: details.suggest,
-				}),
-				CREATE_TIMEOUT_MS,
-			);
-			openEditor(courseId);
-		} catch (error) {
-			setFailure(refusal(error) ?? { kind: "unsure" });
-		} finally {
-			creatingNow.current = false;
-			setCreating(false);
-		}
+				},
+			)
+			.finally(() => {
+				clearTimeout(timer);
+				creatingNow.current = false;
+				setCreating(false);
+				setSlow(false);
+			});
 	};
 
 	const headerOptions = useMemo(
@@ -232,11 +197,9 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			? failure.tooMany
 				? copy.cardTooManyCourses
 				: undefined
-			: failure?.kind === "offline"
+			: failure?.kind === "failed"
 				? copy.cardCreateFailed
-				: failure?.kind === "unsure"
-					? copy.cardCreateUnsure
-					: undefined;
+				: undefined;
 
 	const text = (
 		field: Field,
@@ -250,6 +213,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			placeholder={placeholder}
 			value={details[field]}
 			invalid={byField.has(field)}
+			accessibilityHint={byField.get(field)}
 			editable={!creating}
 			onChangeText={(value) => update({ [field]: value })}
 			autoCapitalize="words"
@@ -268,7 +232,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 				left={{ label: t.common.cancel, onPress: () => router.back() }}
 				right={{
 					label: copy.cardContinue,
-					onPress: () => void submit(),
+					onPress: submit,
 					disabled: creating,
 				}}
 			/>
@@ -293,17 +257,22 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 						</AppText>
 					))}
 				</View>
-				<FormSection footer={copy.cardHolesFooter}>
-					<FormSegmentedRow
-						label={copy.cardHoles}
-						options={[
-							{ value: "9", label: "9" },
-							{ value: "18", label: "18" },
-						]}
-						value={String(details.holeCount) as "9" | "18"}
-						onChange={(v) => update({ holeCount: v === "9" ? 9 : 18 })}
-					/>
-				</FormSection>
+				<View
+					pointerEvents={creating ? "none" : "auto"}
+					accessibilityState={{ disabled: creating }}
+				>
+					<FormSection footer={copy.cardHolesFooter}>
+						<FormSegmentedRow
+							label={copy.cardHoles}
+							options={[
+								{ value: "9", label: "9" },
+								{ value: "18", label: "18" },
+							]}
+							value={String(details.holeCount) as "9" | "18"}
+							onChange={(v) => update({ holeCount: v === "9" ? 9 : 18 })}
+						/>
+					</FormSection>
+				</View>
 				<FormSection footer={copy.cardSuggestFooter}>
 					<FormSwitchRow
 						label={copy.cardSuggest}
@@ -313,10 +282,17 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 					/>
 				</FormSection>
 				{creating ? (
-					<ActivityIndicator
-						accessibilityLabel={copy.cardContinue}
-						color={colors.textMuted}
-					/>
+					<View style={styles.pending} accessibilityLiveRegion="polite">
+						<ActivityIndicator
+							accessibilityLabel={copy.cardContinue}
+							color={colors.textMuted}
+						/>
+						{slow ? (
+							<AppText variant="secondary" style={styles.center}>
+								{copy.cardCreateUnsure}
+							</AppText>
+						) : null}
+					</View>
 				) : failureText ? (
 					<View style={styles.failed} accessibilityRole="alert">
 						<SymbolView
@@ -354,14 +330,6 @@ function refusal(error: unknown): Failure | null {
 	return null;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => reject(new Error("Timed out.")), ms);
-	});
-	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
-
 const styles = StyleSheet.create({
 	intro: { paddingHorizontal: spacing.md },
 	group: { gap: spacing.sm },
@@ -373,4 +341,6 @@ const styles = StyleSheet.create({
 		paddingHorizontal: spacing.md,
 	},
 	flex: { flex: 1 },
+	pending: { gap: spacing.sm, paddingHorizontal: spacing.md },
+	center: { textAlign: "center" },
 });

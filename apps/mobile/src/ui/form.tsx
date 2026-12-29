@@ -275,9 +275,13 @@ export function FormSegmentedRow<Value extends string>({
 }
 
 /** On iOS a label and its control no longer fit side by side at large text. */
-function useStackedRow() {
+/**
+ * From `STACK_FONT_SCALE` a row stacks its label over its value. Text fields
+ * stack on Android too: a long label beside a field leaves it no room there.
+ */
+function useStackedRow(onAndroid = false) {
 	const { fontScale } = useWindowDimensions();
-	return Platform.OS === "ios" && fontScale >= STACK_FONT_SCALE;
+	return (Platform.OS === "ios" || onAndroid) && fontScale >= STACK_FONT_SCALE;
 }
 
 /**
@@ -341,7 +345,7 @@ export function FormInlineTextRow({
 }) {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
-	const stacked = useStackedRow();
+	const stacked = useStackedRow(true);
 	return (
 		<View
 			style={[

@@ -37,8 +37,9 @@ export function CoursePickerScreen() {
 
 	// "Course not listed?": ask Fairway to add the club (APP-2064), or type
 	// its scorecard in here to play today (APP-2330).
-	// With no results the first row names the query and prefills the club.
-	const notListed = (typed = "") => (
+	// With no results the first row names the query. Both rows prefill the
+	// club with what was typed.
+	const notListed = (typed = "", club = typed) => (
 		<InsetList header={t.courses.notListed}>
 			{/* The suggestion needs a map to place its pin on. */}
 			{HAS_MAP_IMAGERY ? (
@@ -69,15 +70,15 @@ export function CoursePickerScreen() {
 				chevron
 				onPress={() =>
 					router.push(
-						typed
-							? { pathname: "/new-course", params: { club: typed } }
+						club
+							? { pathname: "/new-course", params: { club } }
 							: "/new-course",
 					)
 				}
 			/>
 		</InsetList>
 	);
-	const newFromCard = notListed();
+	const newFromCard = notListed("", query.trim());
 
 	if (active) {
 		return (

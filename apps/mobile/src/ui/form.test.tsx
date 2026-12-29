@@ -205,6 +205,14 @@ describe("a text field row", () => {
 		expect(field().props.value).toBe("11.5");
 	});
 
+	it("stacks on Android too at the largest text size", async () => {
+		const os = jest.replaceProperty(Platform, "OS", "android");
+		mockWindow.fontScale = LARGEST;
+		await render(<Handicap />);
+		expect(direction(row())).toBe("column");
+		os.restore();
+	});
+
 	it("keeps the typed value and the same field when the text size changes", async () => {
 		mockWindow.fontScale = DEFAULT;
 		const view = await render(<Handicap />);

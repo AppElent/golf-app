@@ -68,8 +68,8 @@ import {
 import { TeeDot } from "./scorecard-sheet";
 import { TeeSheet } from "./tee-sheet";
 
-/** Convex holds a save until it reconnects; past this Save says it failed. */
-const SAVE_TIMEOUT_MS = 20_000;
+/** Convex holds a save until it reconnects; past this the card says it waits. */
+const SLOW_MS = 20_000;
 
 type Detail = NonNullable<FunctionReturnType<typeof api.courses.get>>;
 
@@ -160,6 +160,16 @@ function ScorecardEditor({
 	const [saving, setSaving] = useState(false);
 	const savingNow = useRef(false);
 	const [saveFailed, setSaveFailed] = useState(false);
+	// A save whose answer is late: still locked, and said so.
+	const [slow, setSlow] = useState(false);
+	// Left while a save was out: its late answer changes nothing here.
+	const gone = useRef(false);
+	useEffect(
+		() => () => {
+			gone.current = true;
+		},
+		[],
+	);
 	// Rules the server refused that the phone missed, until the next edit.
 	const [serverIssues, setServerIssues] = useState<ScorecardIssue[]>([]);
 	const [sheet, setSheet] = useState<Sheet | null>(() => {
@@ -176,7 +186,20 @@ function ScorecardEditor({
 	const problems = issueCount(issues);
 	const dirty = !sameDraft(draft, saved);
 
-	usePreventRemove(dirty && exit === null, async ({ repeat }) => {
+	usePreventRemove((dirty || saving) && exit === null, async ({ repeat }) => {
+		if (savingNow.current) {
+			const leave = await confirm({
+				title: copy.cardSavePendingTitle,
+				message: copy.cardSavePendingMessage,
+				confirmLabel: copy.cardLeave,
+				cancelLabel: copy.cardWait,
+			});
+			if (!leave) return;
+			gone.current = true;
+			setExit("discard");
+			repeat();
+			return;
+		}
 		const discard = await confirm({
 			title: copy.cardDiscardTitle,
 			message: copy.cardDiscardMessage,
@@ -194,6 +217,7 @@ function ScorecardEditor({
 	}, [exit, dirty, router]);
 
 	const update = (change: (d: ScorecardDraft) => ScorecardDraft) => {
+		if (savingNow.current) return;
 		setServerIssues([]);
 		setSaveFailed(false);
 		setDraft((d) => change(d));
@@ -209,38 +233,52 @@ function ScorecardEditor({
 			tees: d.tees.map((x) => (x.marker === marker ? { ...x, ...change } : x)),
 		}));
 
-	const save = async () => {
+	/**
+	 * Convex resends a mutation until it reconnects and answers it once, so the
+	 * card stays read-only until that answer: a late save is never mistaken for
+	 * a failed one, and the draft never drifts from what may already be saved.
+	 */
+	const save = () => {
 		if (savingNow.current || !dirty || problems > 0) return;
 		savingNow.current = true;
 		setSaving(true);
 		setSaveFailed(false);
 		const sent = draft;
-		try {
-			await withTimeout(
-				saveScorecard({ courseId, ...check.card }),
-				SAVE_TIMEOUT_MS,
-			);
-			haptics.saveConfirmed();
-			setSaved(sent);
-			if (check.progress.complete) setReady(true);
-			else {
-				toast.success(copy.cardSavedIncomplete);
-				setExit("back");
-			}
-		} catch (error) {
-			const refused =
-				isConvexError(error) &&
-				(error.data as { code?: string } | undefined)?.code ===
-					"invalidScorecard";
-			if (refused) {
-				setServerIssues(
-					((error.data as { issues?: ScorecardIssue[] }).issues ?? []).slice(),
-				);
-			} else setSaveFailed(true);
-		} finally {
-			savingNow.current = false;
-			setSaving(false);
-		}
+		const timer = setTimeout(() => setSlow(true), SLOW_MS);
+		saveScorecard({ courseId, ...check.card })
+			.then(
+				() => {
+					if (gone.current) return;
+					haptics.saveConfirmed();
+					setSaved(sent);
+					if (check.progress.complete) setReady(true);
+					else {
+						toast.success(copy.cardSavedIncomplete);
+						setExit("back");
+					}
+				},
+				(error: unknown) => {
+					if (gone.current) return;
+					const refused =
+						isConvexError(error) &&
+						(error.data as { code?: string } | undefined)?.code ===
+							"invalidScorecard";
+					// Either way Convex answered: nothing was saved.
+					if (refused) {
+						setServerIssues(
+							(
+								(error.data as { issues?: ScorecardIssue[] }).issues ?? []
+							).slice(),
+						);
+					} else setSaveFailed(true);
+				},
+			)
+			.finally(() => {
+				clearTimeout(timer);
+				savingNow.current = false;
+				setSaving(false);
+				setSlow(false);
+			});
 	};
 
 	const removeTeeAsked = async (marker: TeeMarker) => {
@@ -350,7 +388,7 @@ function ScorecardEditor({
 						: dirty
 							? copy.cardSave
 							: copy.cardSaved,
-					onPress: () => void save(),
+					onPress: save,
 					disabled: saving || !dirty || problems > 0,
 				}}
 			/>
@@ -399,6 +437,9 @@ function ScorecardEditor({
 							/>
 						) : null}
 					</View>
+					{saving && slow ? (
+						<AppText variant="footnote">{copy.cardStillSaving}</AppText>
+					) : null}
 					{saveFailed ? (
 						<AppText
 							accessibilityRole="alert"
@@ -490,6 +531,7 @@ function ScorecardEditor({
 								label={label}
 								value={draft[field]}
 								invalid={byField.has(field)}
+								accessibilityHint={byField.get(field)}
 								editable={!saving}
 								onChangeText={(value) =>
 									update((d) => ({ ...d, [field]: value }))
@@ -512,7 +554,11 @@ function ScorecardEditor({
 							</AppText>
 						) : null;
 					})}
-					<SuggestedSwitch courseId={courseId} suggested={suggested} />
+					<SuggestedSwitch
+						courseId={courseId}
+						suggested={suggested}
+						disabled={saving}
+					/>
 				</View>
 			</FormScreen>
 
@@ -551,9 +597,12 @@ function ScorecardEditor({
 function SuggestedSwitch({
 	courseId,
 	suggested,
+	disabled,
 }: {
 	courseId: Id<"courses">;
 	suggested: boolean;
+	/** While the card saves. */
+	disabled: boolean;
 }) {
 	const { t } = useI18n();
 	const toast = useToast();
@@ -564,14 +613,12 @@ function SuggestedSwitch({
 			<FormSwitchRow
 				label={t.courses.cardSuggested}
 				value={pending ?? suggested}
-				disabled={pending !== null}
+				disabled={disabled || pending !== null}
 				onValueChange={async (next) => {
 					setPending(next);
 					try {
-						await withTimeout(
-							setSuggested({ courseId, suggested: next }),
-							SAVE_TIMEOUT_MS,
-						);
+						// Held until Convex answers: a late answer is not a failure.
+						await setSuggested({ courseId, suggested: next });
 					} catch {
 						toast.error(t.courses.cardSuggestFailed);
 					} finally {
@@ -581,14 +628,6 @@ function SuggestedSwitch({
 			/>
 		</FormSection>
 	);
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => reject(new Error("Timed out.")), ms);
-	});
-	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 const createStyles = (colors: Tokens) =>

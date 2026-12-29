@@ -6,7 +6,6 @@ import {
 import { en } from "../../../i18n/messages/en";
 import { nl } from "../../../i18n/messages/nl";
 import {
-	createdSince,
 	detailsDirty,
 	firstEmptyField,
 	holeIssue,
@@ -129,34 +128,6 @@ it("lists a tee's rating per gender, with the locale's decimal", () => {
 	expect(teeSubtitle(en.courses, draft().tees[0], new Map(), comma)).toBe(
 		en.courses.cardTeeUnrated,
 	);
-});
-
-describe("an interrupted create", () => {
-	const course = (patch: Record<string, unknown>) => ({
-		_id: "c1",
-		_creationTime: 1,
-		name: "Old",
-		club: "Noordwijkse",
-		ownerId: "u1",
-		...patch,
-	});
-
-	it("finds only the user's new scorecard course with the same club and name", () => {
-		const list = [
-			course({ _id: "new", name: " old " }),
-			course({ _id: "before" }),
-			course({ _id: "other", name: "New" }),
-			course({ _id: "catalog", catalogKey: "k" }),
-			course({ _id: "copy", forkedFrom: "x" }),
-			course({ _id: "retired", retired: true }),
-		];
-		expect(
-			createdSince(list, new Set(["before"]), {
-				club: "noordwijkse",
-				name: "Old",
-			}).map((c) => c._id),
-		).toEqual(["new"]);
-	});
 });
 
 it("asks before leaving the new-course form only once something changed", () => {

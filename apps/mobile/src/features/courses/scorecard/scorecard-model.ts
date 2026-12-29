@@ -191,41 +191,6 @@ export function teeName(marker: TeeMarker, locale: Locale): string {
 	return tee ? tee[locale] : marker;
 }
 
-type ListedCourse = {
-	_id: string;
-	_creationTime: number;
-	name: string;
-	club?: string;
-	ownerId?: string;
-	forkedFrom?: unknown;
-	catalogKey?: string;
-	retired?: boolean;
-};
-
-const norm = (text: string) => text.trim().toLowerCase();
-
-/**
- * After a create whose answer was lost: own scorecard courses with the same
- * club and name that appeared since the screen opened (not among `before`).
- * The caller checks the hole count, which `courses.list` doesn't carry.
- */
-export function createdSince<C extends ListedCourse>(
-	list: readonly C[],
-	before: ReadonlySet<string>,
-	details: { club: string; name: string },
-): C[] {
-	return list.filter(
-		(c) =>
-			c.ownerId !== undefined &&
-			c.forkedFrom === undefined &&
-			c.catalogKey === undefined &&
-			!c.retired &&
-			!before.has(c._id) &&
-			norm(c.club ?? "") === norm(details.club) &&
-			norm(c.name) === norm(details.name),
-	);
-}
-
 /** The new-course form, as typed. */
 export type CourseDetails = {
 	club: string;

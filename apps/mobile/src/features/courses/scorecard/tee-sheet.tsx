@@ -108,13 +108,18 @@ export function TeeSheet({
 											kind === "cr" ? copy.cardCourseRating : copy.cardSlope
 										}
 										value={tee[draftKey]}
+										accessibilityLabel={`${
+											gender === "men" ? copy.cardMen : copy.cardWomen
+										}, ${kind === "cr" ? copy.cardCourseRating : copy.cardSlope}`}
+										accessibilityHint={byField.get(
+											`tee.${tee.marker}.${gender}.${kind}`,
+										)}
 										invalid={byField.has(`tee.${tee.marker}.${gender}.${kind}`)}
 										onChangeText={(value) =>
 											setTee(tee.marker, { [draftKey]: value })
 										}
 										onFocus={() => setField(k)}
 										keyboardType={kind === "cr" ? "decimal-pad" : "number-pad"}
-										maxLength={kind === "cr" ? 4 : 3}
 										inputAccessoryViewID={ACCESSORY_ID}
 									/>
 								);

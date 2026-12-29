@@ -252,3 +252,32 @@ it("says so when the course is gone", async () => {
 	await open();
 	expect(screen.getByText("This course no longer exists.")).toBeTruthy();
 });
+
+it("stays read-only through a late save, and asks before leaving it", async () => {
+	jest.useFakeTimers();
+	try {
+		await open();
+		await pressHole(3);
+		await act(async () => fireEvent.press(screen.getByText("4")));
+		await closeSheet();
+		mocks.save.mockReturnValue(new Promise(() => {}));
+		await act(async () => fireEvent.press(screen.getByText("Save")));
+		await act(async () => jest.advanceTimersByTime(20_000));
+		expect(
+			screen.getByText(
+				"No answer yet. Saving as soon as the connection is back.",
+			),
+		).toBeTruthy();
+		expect(
+			screen.queryByText("Not saved. Check your connection and try again."),
+		).toBeNull();
+
+		mocks.confirm.mockResolvedValue(false);
+		await act(async () => fireEvent.press(screen.getByText("Cancel")));
+		expect(mocks.confirm).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "Still saving" }),
+		);
+	} finally {
+		jest.useRealTimers();
+	}
+});

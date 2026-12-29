@@ -7,19 +7,9 @@ import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
 import { NewCourseScreen } from "./new-course-screen";
 
-type Listed = {
-	_id: string;
-	_creationTime: number;
-	name: string;
-	club?: string;
-	ownerId?: string;
-};
-
 const mocks = {
 	create: jest.fn(),
 	confirm: jest.fn(),
-	query: jest.fn(),
-	list: [] as Listed[],
 	connection: { hasEverConnected: true, isWebSocketConnected: true },
 };
 
@@ -30,11 +20,7 @@ jest.mock("../../../convex/api", () => {
 });
 jest.mock("convex/react", () => ({
 	useMutation: () => mocks.create,
-	useConvex: () => ({ query: mocks.query }),
 	useConvexConnectionState: () => mocks.connection,
-}));
-jest.mock("../../../convex/query-cache", () => ({
-	useQuery: () => mocks.list,
 }));
 jest.mock("../../../ui/confirm-dialog", () => ({
 	useConfirm: () => mocks.confirm,
@@ -67,8 +53,6 @@ jest.mock("../../../ui/nav-header", () => {
 beforeEach(() => {
 	mocks.create.mockReset();
 	mocks.confirm.mockReset();
-	mocks.query.mockReset();
-	mocks.list = [];
 	mocks.connection = { hasEverConnected: true, isWebSocketConnected: true };
 });
 
@@ -132,36 +116,59 @@ it("sends nothing while offline", async () => {
 	).toBeTruthy();
 });
 
-it("offers the course a lost answer made instead of making a second one", async () => {
-	mocks.list = [{ _id: "old", _creationTime: 1, name: "Old", ownerId: "u1" }];
+it("waits for the one create when its answer is late, and never sends another", async () => {
+	jest.useFakeTimers();
+	try {
+		await open("Noordwijkse");
+		await type("Course", "Duinen");
+		await type("City", "Noordwijk");
+		let answer: (id: string) => void = () => {};
+		mocks.create.mockReturnValue(
+			new Promise((resolve) => {
+				answer = resolve;
+			}),
+		);
+		await continuePress();
+		await act(async () => jest.advanceTimersByTime(20_000));
+		expect(
+			screen.getByText(
+				"No answer yet. The course opens here as soon as it comes in; nothing is made twice.",
+			),
+		).toBeTruthy();
+
+		// Neither Continue, an offline blip nor a changed hole count sends a second.
+		mocks.connection = { hasEverConnected: true, isWebSocketConnected: false };
+		await continuePress();
+		await act(async () => fireEvent.press(screen.getByText("9")));
+		expect(mocks.create).toHaveBeenCalledTimes(1);
+		expect(mocks.create.mock.calls[0][0].holeCount).toBe(18);
+
+		await act(async () => answer("new1"));
+		expect(await screen.findByText("Editor")).toBeTruthy();
+	} finally {
+		jest.useRealTimers();
+	}
+});
+
+it("asks before leaving while the create is out, and opens nothing after", async () => {
 	await open("Noordwijkse");
 	await type("Course", "Duinen");
 	await type("City", "Noordwijk");
-	mocks.create.mockRejectedValueOnce(new Error("Connection lost"));
-	await continuePress();
-	expect(mocks.create).toHaveBeenCalledTimes(1);
-
-	mocks.query.mockImplementation(async (_ref: unknown, args: object) =>
-		"courseId" in args
-			? { holes: Array.from({ length: 18 }, (_, i) => ({ number: i + 1 })) }
-			: [
-					...mocks.list,
-					{
-						_id: "made",
-						_creationTime: 2,
-						name: "Duinen",
-						club: "Noordwijkse",
-						ownerId: "u1",
-					},
-				],
+	let answer: (id: string) => void = () => {};
+	mocks.create.mockReturnValue(
+		new Promise((resolve) => {
+			answer = resolve;
+		}),
 	);
+	await continuePress();
 	mocks.confirm.mockResolvedValue(true);
-	await continuePress();
+	await act(async () => fireEvent.press(screen.getByText("Cancel")));
 	expect(mocks.confirm).toHaveBeenCalledWith(
-		expect.objectContaining({ title: "Open Duinen 18 holes?" }),
+		expect.objectContaining({ title: "Still creating the course" }),
 	);
-	expect(mocks.create).toHaveBeenCalledTimes(1);
-	expect(await screen.findByText("Editor")).toBeTruthy();
+	expect(await screen.findByText("Picker")).toBeTruthy();
+	await act(async () => answer("new1"));
+	expect(screen.queryByText("Editor")).toBeNull();
 });
 
 it("shows the server's refusal at the field", async () => {

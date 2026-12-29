@@ -130,10 +130,10 @@ export function HoleSheet({
 			unit={unit}
 			value={fieldValue(hole, key)}
 			invalid={message(key) !== undefined}
+			accessibilityHint={message(key)}
 			onChangeText={(value) => set(key, value)}
 			onFocus={() => setField(key)}
 			keyboardType="number-pad"
-			maxLength={3}
 			inputAccessoryViewID={ACCESSORY_ID}
 			selectTextOnFocus={false}
 		/>
