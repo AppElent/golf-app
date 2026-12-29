@@ -68,6 +68,8 @@ deploys its older commit, over a newer `main` if one has shipped.
 re-run, the first step of each staging, production and mobile job, `Guard
 stale re-run`, fails before anything installs or ships when a newer commit on
 `main` has its own Deploy push run, and names the newer commit and its run.
+The staging and production jobs also fail when GitHub lists no Deploy push runs
+on `main` or the listing fails, since freshness cannot be checked then.
 Re-run that newer run instead, or **Run workflow** on `main`. A re-run of the
 newest run passes, also after docs-only pushes, which start no Deploy run.
 
