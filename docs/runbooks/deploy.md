@@ -84,9 +84,9 @@ waiting newer run before its guard fails. Re-run the run the guard names.
   and data may already have moved on.
 - A stale `mobile` re-run would put older JavaScript on `preview`, and the
   daily promotion could carry it to the store `production` channel. When its
-  guard fails, first make sure production has deployed the Convex functions
-  `main`'s head calls (a newer Deploy run reached production, see
-  [Mobile](mobile.md)), then run **Mobile Update** on `main`. A re-run of a
+  guard fails, first make sure production Convex has `main`'s head commit
+  (its Deploy run passed production, see [Mobile](mobile.md)), then run
+  **Mobile Update** on `main`. A re-run of a
   manual Mobile Update run passes only while its commit is still `main`'s
   head; otherwise start a new one on `main`. The mobile guard is the toolkit's
   `deploy-chained.yml` step, so `check-project` tests it (APP-2316).
