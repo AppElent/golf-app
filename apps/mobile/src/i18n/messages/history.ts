@@ -441,7 +441,8 @@ export const profileEn = {
 	privacy: "Privacy policy",
 	opensInBrowser: "Opens in the browser",
 	newCourse: "New course from a scorecard",
-	newCourseHint: "Opens on the web. Then pick the course here on your phone.",
+	newCourseHint:
+		"Type in your club's card. Then you can play it straight away.",
 	browserFailed: "This page could not be opened. Try again in a moment.",
 	report: "Report a problem",
 	reportUnavailable:
@@ -534,7 +535,7 @@ export const profileNl: typeof profileEn = {
 	opensInBrowser: "Opent in de browser",
 	newCourse: "Nieuwe baan van scorekaart",
 	newCourseHint:
-		"Opent op het web. Daarna kies je de baan hier op je telefoon.",
+		"Typ de kaart van je club over. Daarna kun je er meteen op spelen.",
 	browserFailed: "Deze pagina kon niet worden geopend. Probeer het zo opnieuw.",
 	report: "Probleem melden",
 	reportUnavailable:

@@ -3,11 +3,13 @@ import {
 	addTee,
 	checkDraft,
 	draftFromCourse,
+	firstMissingHole,
 	freeMarkers,
 	issueCount,
 	removeTee,
 	type ScorecardDraft,
 	sameDraft,
+	teeLengthCount,
 	toScorecard,
 } from "./scorecard-draft";
 
@@ -102,10 +104,35 @@ describe("scorecard draft", () => {
 			"Slope is between 55 and 155.",
 		);
 		expect(check.byField.get("hole.5.strokeIndex")).toBe(
-			"Stroke index 1 is on holes 5 and 11. Use each number once.",
+			"SI 1 is on hole 11 too. Use each number once.",
 		);
-		expect(check.byField.get("hole.11.strokeIndex")).toBe("");
+		expect(check.byField.get("hole.11.strokeIndex")).toBe(
+			"SI 1 is on hole 5 too. Use each number once.",
+		);
 		expect(issueCount(check.issues)).toBe(2);
+	});
+
+	it("counts the holes a tee has lengths on, and finds the first missing hole", () => {
+		const draft = addTee(addTee(blank(), "yellow"), "red");
+		draft.holes[0].lengths = { yellow: "342", red: " " };
+		draft.holes[1].lengths = { yellow: "120" };
+		expect(teeLengthCount(draft, "yellow")).toBe(2);
+		expect(teeLengthCount(draft, "red")).toBe(0);
+		expect(firstMissingHole(draft)).toBe(1);
+		draft.holes[0] = { ...draft.holes[0], par: "4", strokeIndex: "7" };
+		expect(firstMissingHole(draft)).toBe(2);
+	});
+
+	it("parses a comma or a point as the decimal separator", () => {
+		const draft = addTee(blank(9), "yellow");
+		draft.tees[0] = { ...draft.tees[0], menCr: "35,4", womenCr: "36.1" };
+		draft.tees[0] = { ...draft.tees[0], menSlope: "121", womenSlope: "119" };
+		expect(toScorecard(draft).tees[0]).toEqual({
+			marker: "yellow",
+			men: { courseRating: 35.4, slopeRating: 121 },
+			women: { courseRating: 36.1, slopeRating: 119 },
+		});
+		expect(checkDraft(draft).issues).toEqual([]);
 	});
 
 	it("refuses a half-typed rating instead of dropping it", () => {

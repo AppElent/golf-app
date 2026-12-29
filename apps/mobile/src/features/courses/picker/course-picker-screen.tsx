@@ -1,5 +1,4 @@
 import { formatTravelDistance } from "@fairway/core/format";
-import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -15,7 +14,6 @@ import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { HAS_MAP_IMAGERY } from "../../location/map/map-imagery";
 import { useCurrentPosition } from "../../location/position/use-current-position";
-import { openInBrowser } from "../../profile/open-in-browser";
 import { useUnits } from "../../profile/use-units";
 import { RoundInProgress } from "../../rounds/components/round-in-progress";
 import { pickerGroups } from "./course-picker-model";
@@ -38,7 +36,7 @@ export function CoursePickerScreen() {
 		: undefined;
 
 	// "Course not listed?": ask Fairway to add the club (APP-2064), or type
-	// its scorecard in on the web to play today (APP-1251).
+	// its scorecard in here to play today (APP-2330).
 	// With no results the first row names the query and prefills the club.
 	const notListed = (typed = "") => (
 		<InsetList header={t.courses.notListed}>
@@ -68,14 +66,14 @@ export function CoursePickerScreen() {
 				title={t.courses.newFromCard}
 				secondary={t.courses.newFromCardHint}
 				accent
-				external
-				accessibilityHint={t.profile.opensInBrowser}
-				onPress={() => {
-					void openInBrowser(NEW_SCORECARD_COURSE_URL, {
-						title: t.courses.newFromCard,
-						message: t.profile.browserFailed,
-					});
-				}}
+				chevron
+				onPress={() =>
+					router.push(
+						typed
+							? { pathname: "/new-course", params: { club: typed } }
+							: "/new-course",
+					)
+				}
 			/>
 		</InsetList>
 	);

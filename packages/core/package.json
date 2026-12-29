@@ -35,6 +35,7 @@
 		"./round": "./src/round.ts",
 		"./round-formats": "./src/round-formats.ts",
 		"./scorecard": "./src/scorecard.ts",
+		"./scorecard-draft": "./src/scorecard-draft.ts",
 		"./scoring": "./src/scoring.ts",
 		"./scramble": "./src/scramble.ts",
 		"./shots": "./src/shots.ts",

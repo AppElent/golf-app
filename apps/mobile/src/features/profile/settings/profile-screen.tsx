@@ -2,7 +2,6 @@ import { useAuth, useUser } from "@clerk/expo";
 import { suggestionPhotoFetcher } from "@fairway/core/data-export";
 import type { Units } from "@fairway/core/format";
 import { legalPageUrl } from "@fairway/core/legal";
-import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
 import { useConvex, useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -143,14 +142,8 @@ export function ProfileScreen() {
 				<InsetRow
 					leading={{ symbol: "plus" }}
 					title={t.profile.newCourse}
-					external
-					accessibilityHint={t.profile.opensInBrowser}
-					onPress={() => {
-						void openInBrowser(NEW_SCORECARD_COURSE_URL, {
-							title: t.profile.newCourse,
-							message: t.profile.browserFailed,
-						});
-					}}
+					chevron
+					onPress={() => router.push("/new-course")}
 				/>
 			</InsetList>
 

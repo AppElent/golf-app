@@ -322,30 +322,51 @@ export function FormSwitchRow({
 /**
  * A text field on one line with its label; the value sits at the trailing edge.
  * On iOS the field sits under its label from `STACK_FONT_SCALE`. The field is not
- * remounted when that changes, so it keeps the keyboard.
+ * remounted when that changes, so it keeps the keyboard. `invalid` outlines the
+ * row; its message is the form's to show (under the group). `unit` follows
+ * the value, such as "m".
  */
 export function FormInlineTextRow({
+	ref,
 	label,
+	invalid = false,
+	unit,
 	...props
-}: TextInputProps & { label: string }) {
+}: TextInputProps & {
+	/** React 19 plain prop, so a form can move focus to this field. */
+	ref?: Ref<TextInputInstance>;
+	label: string;
+	invalid?: boolean;
+	unit?: string;
+}) {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
 	const stacked = useStackedRow();
 	return (
-		<View style={stacked ? styles.stackedField : styles.inlineRow}>
+		<View
+			style={[
+				stacked ? styles.stackedField : styles.inlineRow,
+				invalid && [styles.invalidRow, { borderColor: colors.danger }],
+			]}
+		>
 			<AppText variant="row" style={styles.inlineLabel}>
 				{label}
 			</AppText>
-			<TextInput
-				{...props}
-				accessibilityLabel={props.accessibilityLabel ?? label}
-				placeholderTextColor={colors.textFaint}
-				style={[
-					styles.rowInput,
-					!stacked && styles.inlineInput,
-					props.editable === false && { color: colors.textMuted },
-				]}
-			/>
+			<View style={[styles.rowValue, !stacked && styles.inlineValue]}>
+				<TextInput
+					ref={ref}
+					{...props}
+					accessibilityLabel={props.accessibilityLabel ?? label}
+					placeholderTextColor={colors.textFaint}
+					style={[
+						styles.rowInput,
+						stacked && styles.rowInputFill,
+						!stacked && styles.inlineInput,
+						props.editable === false && { color: colors.textMuted },
+					]}
+				/>
+				{unit ? <AppText variant="secondary">{unit}</AppText> : null}
+			</View>
 		</View>
 	);
 }
@@ -514,6 +535,14 @@ const createStyles = (colors: Tokens) =>
 			fontVariant: ["tabular-nums"],
 		},
 		inlineInput: { flex: 1, textAlign: "right" },
+		rowValue: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+		inlineValue: { flex: 1 },
+		rowInputFill: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+		invalidRow: {
+			borderWidth: 1.5,
+			borderRadius: radius.lg,
+			borderCurve: "continuous",
+		},
 		pressedRow: { backgroundColor: colors.surface2 },
 		textAction: {
 			minHeight: metrics.hitTarget,
