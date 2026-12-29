@@ -22,6 +22,7 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Profile | [Club pictures in Mijn tas](profile/club-pictures_final.md) | APP-1562 | 12 Dec 2026 | Local HTML: [Club pictures](profile/club-pictures_final.html) |
 | Home | [Home and first run](home/home_final.md) | APP-1247 | 23 Dec 2026 | Local HTML: [`home_final.html`](home/home_final.html) |
 | Courses | [Course from a scorecard](courses/scorecard-course_final.md) | APP-1251 | 18 Dec 2026 | Local HTML: [`scorecard-course_final.html`](courses/scorecard-course_final.html) |
+| Courses | [Course from a scorecard, on the phone](courses/phone-scorecard_final.md) | APP-1832 | Owner, 29 Dec 2026 | Local HTML: [`phone-scorecard_final.html`](courses/phone-scorecard_final.html) |
 | Catalog | [Course not listed? (suggest a club)](catalog/course-not-listed_final.md) | APP-2060 (build APP-2064) | 23 Dec 2026 | Local HTML: [`course-not-listed_final.html`](catalog/course-not-listed_final.html) |
 | Catalog | [Nog geen kaart (No map yet)](catalog/no-map-yet_final.md) | APP-2060 (build APP-2066) | 23 Dec 2026 | Local HTML: [`no-map-yet_final.html`](catalog/no-map-yet_final.html) |
 | Rounds | [Finish early, discard, open round](rounds/finish-early_final.md) | APP-2061 | Owner, 23 Dec 2026 | Local HTML: [`finish-early_final.html`](rounds/finish-early_final.html) |
