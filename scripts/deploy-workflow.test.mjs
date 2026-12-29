@@ -294,40 +294,45 @@ describe("mobile-update.yml ref guard", () => {
 		const body = mobile.slice(mobile.indexOf("\njobs:\n") + 7);
 		return body.split(/\n(?= {2}[a-z][\w-]*:\n)/).find((block) => block.startsWith(`  ${name}:\n`));
 	};
-	const guard = (ref) =>
-		spawnSync("bash", ["-e", "-c", stepScript(template, "Guard ref")], {
+	const guard = (block, ref) =>
+		spawnSync("bash", ["-e", "-c", stepScript(block, "Guard ref")], {
 			encoding: "utf8",
 			env: { PATH: process.env.PATH, GITHUB_REF: ref },
 		});
 
-	it.each(["prepare", "export", "publish"])("guards %s first, on any ref but main, before checkout or a secret", (name) => {
+	// Expressions compare strings ignoring case: an `if:` on github.ref would
+	// let a branch named `Main` through, so the step always runs and checks in
+	// the shell.
+	it.each(["prepare", "export", "publish"])("guards %s first, before checkout or a secret, on every run", (name) => {
 		const block = job(name);
 		const steps = [...block.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
 		expect(steps[0]).toBe("Guard ref");
-		expect(stepScript(block, "Guard ref")).toBe(stepScript(template, "Guard ref"));
-		const step = block.slice(block.indexOf("- name: Guard ref"));
-		expect(step).toMatch(/^- name: Guard ref\n {8}if: github\.ref != 'refs\/heads\/main'\n/);
+		const step = block.slice(block.indexOf("- name: Guard ref"), block.indexOf("run: |", block.indexOf("- name: Guard ref")));
+		expect(step).not.toMatch(/\bif:/);
 		const guardAt = block.indexOf("- name: Guard ref");
 		for (const later of ["actions/checkout@", "secrets."]) {
 			if (block.includes(later)) expect(block.indexOf(later), later).toBeGreaterThan(guardAt);
 		}
 	});
 
+	it.each(["prepare", "export", "publish"])("%s refuses any ref but main, case-sensitively, with a clear error", (name) => {
+		const block = job(name);
+		expect(guard(block, "refs/heads/main").status).toBe(0);
+		for (const ref of ["refs/heads/feature/x", "refs/heads/Main", "refs/heads/MAIN", "refs/tags/main", "refs/heads/main2"]) {
+			const refused = guard(block, ref);
+			expect(refused.status, ref).toBe(1);
+			expect(refused.stdout).toContain(`::error::Mobile Update runs from main only (got ${ref}).`);
+		}
+	});
+
 	it("runs the guard from the workspace root where the job has another default directory", () => {
 		for (const name of ["export", "publish"]) {
-			expect(job(name), name).toMatch(/- name: Guard ref\n {8}if: [^\n]+\n {8}working-directory: \.\n/);
+			expect(job(name), name).toMatch(/- name: Guard ref\n {8}working-directory: \.\n/);
 		}
 	});
 
 	it("tags only after this attempt's guarded publish", () => {
 		expect(job("tag")).toMatch(/\n {4}needs: publish\n {4}if: needs\.publish\.outputs\.published == 'true'\n/);
-	});
-
-	// Main skips the step through its `if:`, checked above.
-	it("refuses another ref with a clear error", () => {
-		const refused = guard("refs/heads/feature/x");
-		expect(refused.status).toBe(1);
-		expect(refused.stdout).toContain("::error::Mobile Update runs from main only (got refs/heads/feature/x).");
 	});
 
 	it("queues main runs on one never-cancelled slot that a refused run never takes", () => {
