@@ -1,6 +1,6 @@
 ---
 type: runbook
-version: 1.0.0
+version: 2.0.0
 description: Read before changing how the web app and Convex reach staging or production, or when a release is stuck.
 ---
 
@@ -68,8 +68,8 @@ deploys its older commit, over a newer `main` if one has shipped.
 re-run, the first step of each staging, production and mobile job, `Guard
 stale re-run`, fails before anything installs or ships when a newer commit on
 `main` has its own Deploy push run, and names the newer commit and its run.
-The staging and production jobs also fail when GitHub lists no Deploy push runs
-on `main` or the listing fails, since freshness cannot be checked then.
+Each also fails when GitHub lists no Deploy push runs on `main` or the listing
+fails, since freshness cannot be checked then.
 Re-run that newer run instead, or **Run workflow** on `main`. A re-run of the
 newest run passes, also after docs-only pushes, which start no Deploy run.
 
@@ -84,8 +84,12 @@ waiting newer run before its guard fails. Re-run the run the guard names.
   and data may already have moved on.
 - A stale `mobile` re-run would put older JavaScript on `preview`, and the
   daily promotion could carry it to the store `production` channel. When its
-  guard fails, run **Mobile Update** on `main`. A manual Mobile Update run is
-  not guarded: start a new one on `main` rather than re-running an older one.
+  guard fails, first make sure production Convex has `main`'s head commit
+  (its Deploy run passed production, see [Mobile](mobile.md)), then run
+  **Mobile Update** on `main`. A re-run of a
+  manual Mobile Update run passes only while its commit is still `main`'s
+  head; otherwise start a new one on `main`. The mobile guard is the toolkit's
+  `deploy-chained.yml` step, so `check-project` tests it (APP-2316).
 
 ## Convex dev
 
