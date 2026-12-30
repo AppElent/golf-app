@@ -634,6 +634,15 @@ describe("tee club (APP-1320)", () => {
 		expect(pickTeeClub(stored, { name: "Hybrid", _id: "c3" }).teeClubId).toBe(
 			"c3",
 		);
+		// Another bag club now holding the saved name, or one of two clubs of
+		// one name: the club picked, never the stored id.
+		expect(pickTeeClub(stored, { name: "3w", _id: "c2" }).teeClubId).toBe("c2");
+		expect(
+			pickTeeClub(
+				{ teeClub: "Hybrid", teeClubId: "c2" },
+				{ name: "Hybrid", _id: "c3" },
+			).teeClubId,
+		).toBe("c3");
 		// A default club of the picker has no id: the server finds it by name.
 		expect(pickTeeClub(stored, { name: "Driver" }).teeClubId).toBeNull();
 		// The starting club shown without an id takes the bag's.
@@ -716,6 +725,12 @@ describe("tee club (APP-1320)", () => {
 			);
 		expect(checked("3w", "c1")).toEqual(["c1"]);
 		expect(checked("Hybrid", "c3")).toEqual(["c3"]);
+		// A shared name without an id checks neither club, only the saved name.
+		expect(
+			teeClubChoices(bag, "Hybrid").flatMap((c) =>
+				c.checked ? [c._id ?? c.name] : [],
+			),
+		).toEqual(["Hybrid"]);
 		// A club gone from the bag stays, checked, by its saved name.
 		expect(teeClubChoices(bag, "2i", "c9")[0]).toEqual({
 			name: "2i",

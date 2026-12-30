@@ -40,10 +40,13 @@ export function TeeClubMenu({
 	const ios = Platform.OS === "ios";
 	const value = club ?? t.score.noClub;
 	const choices = teeClubChoices(bag, club, clubId);
-	// By position: two clubs of one name are still two choices (APP-2344).
+	// By bag id: two clubs of one name are still two choices, and a bag
+	// changing under an open menu keeps each choice (APP-2344).
+	const keyOf = (choice: TeeClubChoice) =>
+		`${CLUB}${choice._id ?? `name:${choice.name}`}`;
 	const actions: MenuAction[] = [
-		...choices.map((choice, index) => ({
-			id: `${CLUB}${index}`,
+		...choices.map((choice) => ({
+			id: keyOf(choice),
 			title: choice.name,
 			state: (choice.checked ? "on" : "off") as "on" | "off",
 		})),
@@ -55,9 +58,7 @@ export function TeeClubMenu({
 	];
 	const choose = (id: string) => {
 		haptics.selectionChanged();
-		const choice = id.startsWith(CLUB)
-			? choices[Number(id.slice(CLUB.length))]
-			: undefined;
+		const choice = choices.find((c) => keyOf(c) === id);
 		onChange(choice ? { name: choice.name, _id: choice._id } : null);
 	};
 	const pill = (

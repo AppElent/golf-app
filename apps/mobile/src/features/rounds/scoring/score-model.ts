@@ -204,8 +204,9 @@ export function teeClubHistory(
 
 /**
  * The draft change of a club picked in the tee club menu (APP-2344): chosen,
- * and with the id of the bag club picked. Picking the club shown again keeps
- * the id it has, so a stored club renamed in the bag since stays that club.
+ * and with the id of the bag club picked. Picking the club shown again by
+ * its saved name (no longer in the bag) keeps the id it has, so a club
+ * renamed since stays that club.
  */
 export function pickTeeClub(
 	draft: Pick<ScoreDraft, "teeClub" | "teeClubId">,
@@ -215,7 +216,7 @@ export function pickTeeClub(
 	return {
 		teeClub: club?.name ?? null,
 		teeClubDefault: false,
-		teeClubId: (same ? draft.teeClubId : null) ?? club?._id ?? null,
+		teeClubId: club?._id ?? (same ? draft.teeClubId : null),
 	};
 }
 
@@ -236,10 +237,12 @@ export function teeClubChoices(
 	currentId: string | null = null,
 ): (TeeClubChoice & { checked: boolean })[] {
 	const byId = currentId !== null && bag.some((c) => c._id === currentId);
+	const named = (club: TeeClubChoice) =>
+		club.name.toLowerCase() === current?.toLowerCase();
+	// A name two clubs share names neither: the saved name stays checked.
+	const oneNamed = bag.filter(named).length === 1;
 	const checked = (club: TeeClubChoice) =>
-		byId
-			? club._id === currentId
-			: club.name.toLowerCase() === current?.toLowerCase();
+		byId ? club._id === currentId : oneNamed && named(club);
 	const choices = bag.map((club) => ({ ...club, checked: checked(club) }));
 	return current && !choices.some((c) => c.checked)
 		? [{ name: current, checked: true }, ...choices]
