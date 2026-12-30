@@ -81,7 +81,8 @@ export function startingTeeClub({
 	/** The owner's tee shot marked on this hole, if any (see `teeShotMark`). */
 	teeMark: { club?: string } | undefined;
 	usual: string | null;
-	/** The bag the picker offers; its longest club is the last fallback. */
+	/** The golfer's own clubs (not the defaults filling the picker); the
+	 *  longest is the last fallback. */
 	bag: readonly { name: string; carryMeters: number }[];
 }): string {
 	return teeMark?.club?.trim() || usual || longestClub(bag) || DRIVER;
@@ -109,13 +110,15 @@ export const TEE_SHOT_RADIUS_METERS = 50;
 /**
  * The owner's tee shot among their marks on one hole: the earliest one within
  * `TEE_SHOT_RADIUS_METERS` of one of the hole's tees, so an approach marked
- * alone never names the tee club (APP-2262). Without known tees (a scorecard
- * course), the earliest mark.
+ * alone never names the tee club (APP-2262). With no tees on the hole (a
+ * scorecard course), the earliest mark; null (the course still loading)
+ * names none yet.
  */
 export function teeShotMark<M extends { position: LatLng; markedAt: number }>(
 	marks: readonly M[],
-	tees: readonly LatLng[],
+	tees: readonly LatLng[] | null,
 ): M | undefined {
+	if (!tees) return undefined;
 	return marks
 		.filter(
 			(mark) =>

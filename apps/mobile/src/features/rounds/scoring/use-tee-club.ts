@@ -5,7 +5,7 @@ import { api } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
 import { useOptionalOutbox } from "../outbox/outbox-context";
 import { withQueuedShots } from "../outbox/outbox-model";
-import { type ActiveRound, usePlayCourse } from "../use-active-round";
+import type { ActiveRound } from "../use-active-round";
 import { startingTeeClub, teeClubHistory, teeShotMark } from "./score-model";
 
 /**
@@ -24,9 +24,18 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 		: stored;
 	const history = useLiveQuery(api.rounds.teeClubs, {});
 	const clubs = useLiveQuery(api.clubs.list, { exact: true });
-	const course = usePlayCourse(active);
+	// Live, like the marks: a disk copy never decides a write.
+	const course = useLiveQuery(api.courses.get, { courseId: round.courseId });
 	const ref = round.holeRefs[holeIndex];
-	const geometry = course?.geometry.find((g) => g.ref === ref);
+	// Loading: no tees known yet, so no mark counts until the course is here.
+	const tees =
+		course === undefined
+			? null
+			: holeTees(
+					course?.geometry.find((g) => g.ref === ref) ?? {
+						tees: [],
+					},
+				);
 	// The owner's marks on this hole, stored or queued: queued marks have no
 	// user yet, and only the owner marks on this phone.
 	const teeMark = teeShotMark(
@@ -35,9 +44,8 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 				shot.holeIndex === holeIndex &&
 				(shot.userId === round.userId || shot.userId === ""),
 		),
-		geometry ? holeTees(geometry) : [],
+		tees,
 	);
-	const bag = effectiveBag(clubs ?? []);
 	return {
 		startingClub: startingTeeClub({
 			teeMark,
@@ -47,8 +55,8 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 					holeIndex,
 				}),
 			),
-			bag,
+			bag: clubs ?? [],
 		}),
-		bag,
+		bag: effectiveBag(clubs ?? []),
 	};
 }

@@ -324,18 +324,19 @@ describe("aiming along a dogleg", () => {
 });
 
 describe("holeTees", () => {
-	it("lists every tee box and tee area", () => {
+	it("lists every tee box, tee area and the hole line's start", () => {
 		const tees = holeTees({
 			teeBoxes: [{ position: p(0), colors: ["yellow"] }],
 			tees: [square(0.001, 0)],
 			holeLine: [p(-0.001), p(0.003)],
 		});
-		expect(tees).toHaveLength(2);
+		expect(tees).toHaveLength(3);
 		expect(tees[0]).toEqual(p(0));
 		expect(haversineMeters(tees[1], p(0.001))).toBeLessThan(1);
+		expect(tees[2]).toEqual(p(-0.001));
 	});
 
-	it("falls back to the hole line's start, else none", () => {
+	it("has the hole line's start alone, else none", () => {
 		expect(holeTees({ tees: [], holeLine: [p(0), p(0.003)] })).toEqual([p(0)]);
 		expect(holeTees({ tees: [] })).toEqual([]);
 	});

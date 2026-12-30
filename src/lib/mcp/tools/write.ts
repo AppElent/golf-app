@@ -1,4 +1,4 @@
-import { ROUND_NOTES_MAX } from "@fairway/core/round";
+import { ROUND_NOTES_MAX, TEE_CLUB_MAX } from "@fairway/core/round";
 import { z } from "zod";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -26,7 +26,7 @@ const resultFields = {
 		.string()
 		.trim()
 		.min(1)
-		.max(40)
+		.max(TEE_CLUB_MAX)
 		.describe(
 			"Club off the tee, par 4 and 5 only, as named in the bag (e.g. Driver, 3w)",
 		),

@@ -2,7 +2,7 @@
 name: log-a-past-round
 description: Use when the user tells Fairway about a golf round they already played and wants it recorded, or wants to correct a recorded round's scores or notes.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Log a past round

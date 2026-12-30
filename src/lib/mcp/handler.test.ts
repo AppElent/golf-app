@@ -76,6 +76,16 @@ const DETAIL = {
 			strokes: 4,
 			putts: 2,
 		},
+		{
+			_id: "s2",
+			_creationTime: 1,
+			updatedAt: 2,
+			roundId: "round_1",
+			holeIndex: 1,
+			playerIndex: 0,
+			strokes: 5,
+			teeClub: "3w",
+		},
 	],
 };
 
@@ -541,7 +551,7 @@ describe("Fairway MCP read tools", () => {
 				par: 4,
 				strokeIndex: 2,
 				lengthMeters: 320,
-				scores: [],
+				scores: [{ player: 0, strokes: 5, teeClub: "3w" }],
 			},
 		]);
 		expect(JSON.stringify(round)).not.toContain("user_1");
@@ -687,8 +697,8 @@ describe("Fairway MCP write tools", () => {
 				idempotencyKey: "u-2",
 				roundId: "round_1",
 				scores: [
-					{ hole: 1, teeClub: " 3w " },
-					{ hole: 2, teeClub: null },
+					{ hole: 2, teeClub: " 3w " },
+					{ hole: 1, teeClub: null },
 				],
 			},
 			{ backend },
@@ -697,8 +707,8 @@ describe("Fairway MCP write tools", () => {
 			calls.find((call) => call.name === "rounds:amend")?.args,
 		).toMatchObject({
 			scores: [
-				{ holeIndex: 0, teeClub: "3w" },
-				{ holeIndex: 1, teeClub: null },
+				{ holeIndex: 1, teeClub: "3w" },
+				{ holeIndex: 0, teeClub: null },
 			],
 		});
 	});
@@ -707,13 +717,13 @@ describe("Fairway MCP write tools", () => {
 		const { backend, calls } = fakeBackend();
 		await callTool(
 			"log_past_round",
-			{ ...LOG, scores: [{ hole: 1, strokes: 4, teeClub: "Driver" }] },
+			{ ...LOG, scores: [{ hole: 2, strokes: 4, teeClub: "Driver" }] },
 			{ backend },
 		);
 		expect(
 			calls.find((call) => call.name === "rounds:logPast")?.args,
 		).toMatchObject({
-			scores: [{ holeIndex: 0, strokes: 4, teeClub: "Driver" }],
+			scores: [{ holeIndex: 1, strokes: 4, teeClub: "Driver" }],
 		});
 		const blank = fakeBackend();
 		const reply = await callTool(

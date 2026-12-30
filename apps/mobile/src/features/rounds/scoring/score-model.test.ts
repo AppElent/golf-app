@@ -565,7 +565,11 @@ describe("teeShotMark", () => {
 		expect(teeShotMark([at(125, 1, "3w")], [tee, forward])?.club).toBe("3w");
 	});
 
-	it("takes the earliest mark without known tees", () => {
+	it("names none while the tees are unknown (course loading)", () => {
+		expect(teeShotMark([at(0, 1, "Driver")], null)).toBeUndefined();
+	});
+
+	it("takes the earliest mark on a hole without tees", () => {
 		expect(teeShotMark([at(250, 3, "7i"), at(400, 2, "PW")], [])?.club).toBe(
 			"PW",
 		);

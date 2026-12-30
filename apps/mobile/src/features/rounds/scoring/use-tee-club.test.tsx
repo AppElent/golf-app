@@ -9,9 +9,6 @@ let mockShots: unknown[] = [];
 let mockHistory: unknown[] = [];
 let mockClubs: unknown[] = [];
 let mockCourse: unknown;
-jest.mock("../use-active-round", () => ({
-	usePlayCourse: () => mockCourse,
-}));
 jest.mock("../../../convex/query-cache", () => {
 	const { getFunctionName } = jest.requireActual("convex/server");
 	return {
@@ -20,6 +17,7 @@ jest.mock("../../../convex/query-cache", () => {
 			if (name === "shots:forRound") return mockShots;
 			if (name === "rounds:teeClubs") return mockHistory;
 			if (name === "clubs:list") return mockClubs;
+			if (name === "courses:get") return mockCourse;
 			return [];
 		},
 	};
@@ -27,7 +25,13 @@ jest.mock("../../../convex/query-cache", () => {
 
 const roundId = "r1" as ActiveRound["round"]["_id"];
 const active = {
-	round: { _id: roundId, userId: "u1", startedAt: 1, holeRefs: ["h1"] },
+	round: {
+		_id: roundId,
+		userId: "u1",
+		startedAt: 1,
+		holeRefs: ["h1"],
+		courseId: "c1",
+	},
 	tee: { marker: "yellow" },
 	holes: [{ par: 4 }],
 	scores: [],
@@ -44,7 +48,8 @@ const withEntries =
 beforeEach(() => {
 	mockShots = [];
 	mockClubs = [];
-	mockCourse = undefined;
+	// A scorecard course: no tees known, so the earliest mark counts.
+	mockCourse = { geometry: [] };
 	mockHistory = [{ club: "3w", at: 5, roundId: "old" }];
 });
 
@@ -150,15 +155,42 @@ it("starts on a mark made at the tee", async () => {
 	expect(result.current.startingClub).toBe("5w");
 });
 
-it("falls back to the longest club in the bag, not a literal Driver", async () => {
-	mockHistory = [];
-	mockClubs = Array.from({ length: 14 }, (_, i) => ({
-		_id: `c${i}`,
-		name: i === 3 ? "1W" : `club ${i}`,
-		carryMeters: i === 3 ? 240 : 100 + i,
-	}));
+it("counts no mark while the course is still loading (APP-2262)", async () => {
+	mockCourse = undefined;
+	mockShots = [
+		{
+			_id: "s1",
+			userId: "u1",
+			holeIndex: 0,
+			club: "7i",
+			markedAt: 5,
+			position: approach,
+		},
+	];
 	const { result } = await renderHook(() => useTeeClub(active, 0), {
 		wrapper: withEntries([]),
 	});
+	expect(result.current.startingClub).toBe("3w");
+});
+
+it("falls back to the golfer's longest club, not a default Driver", async () => {
+	mockHistory = [];
+	// A small bag: the picker fills in default clubs, Driver among them.
+	mockClubs = [
+		{ _id: "c1", name: "1W", carryMeters: 200 },
+		{ _id: "c2", name: "7i", carryMeters: 140 },
+	];
+	const { result } = await renderHook(() => useTeeClub(active, 0), {
+		wrapper: withEntries([]),
+	});
+	expect(result.current.bag.map((club) => club.name)).toContain("Driver");
 	expect(result.current.startingClub).toBe("1W");
+});
+
+it("falls back to Driver without any club of the golfer's", async () => {
+	mockHistory = [];
+	const { result } = await renderHook(() => useTeeClub(active, 0), {
+		wrapper: withEntries([]),
+	});
+	expect(result.current.startingClub).toBe("Driver");
 });

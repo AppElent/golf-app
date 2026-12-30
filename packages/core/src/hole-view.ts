@@ -60,18 +60,17 @@ function teePosition(
 	);
 }
 
-/** Every place the hole plays from: its tee boxes and tee areas, else the hole
+/** Every place the hole plays from: its tee boxes, its tee areas and the hole
  *  line's start. Empty when none is known. */
 export function holeTees(
 	geo: Pick<HoleGeometry, "teeBoxes" | "tees" | "holeLine">,
 ): LatLng[] {
-	const known = [
+	const start = geo.holeLine?.[0];
+	return [
 		...(geo.teeBoxes ?? []).map((box) => box.position),
 		...geo.tees.filter((ring) => ring.length > 2).map(polygonCentroid),
+		...(start ? [start] : []),
 	];
-	if (known.length > 0) return known;
-	const start = geo.holeLine?.[0];
-	return start ? [start] : [];
 }
 
 /** Green = first green centroid, else the hole line's end. Tee = the box of the
