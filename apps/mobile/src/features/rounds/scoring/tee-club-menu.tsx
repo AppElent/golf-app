@@ -18,8 +18,9 @@ const CLUB = "club:";
 
 /**
  * The owner's club off the tee: a native menu of the bag and No club, the
- * current one checked (APP-1320, `designs/rounds/tee-club_round1.md`). Picking
- * changes the draft only; closing the menu keeps it.
+ * current one checked (APP-1320, `designs/rounds/tee-club_round1.md`), labelled
+ * "Tee club" in the pill (APP-2345). Picking changes the draft only; closing the
+ * menu keeps it.
  */
 export function TeeClubMenu({
 	club,
@@ -78,8 +79,20 @@ export function TeeClubMenu({
 				backgroundColor: colors.surface2,
 			}}
 		>
+			{/* Says what the pill records (APP-2345). Capped like the chevron so
+			    the largest text squeezes the club, never this label. */}
 			<AppText
 				variant="label"
+				numberOfLines={1}
+				maxFontSizeMultiplier={CIRCLE_FONT_SCALE}
+				style={{ color: colors.text }}
+			>
+				{t.score.teeClub}
+			</AppText>
+			<AppText
+				variant="label"
+				// At the largest text it wraps beside the label instead of clipping.
+				numberOfLines={2}
 				style={{ color: colors.accent, fontWeight: "600", flexShrink: 1 }}
 			>
 				{value}
