@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when changing Fairway's Sentry coverage, project binding, sampling, or source-map uploads.
-version: 1.3.0
+version: 2.0.0
 ---
 
 # Sentry (Fairway)
@@ -150,7 +150,7 @@ and the `func`, `func_type`, `caller` and `request_id` tags. Crons call their
 target directly: a failed cron run is a failed execution like any other. The
 inbox has no durable queue: failures older than its 100-entry replay, while the
 Mac is down, are lost, and a send Sentry rejects is logged without retry. The
-Maintainer's hourly incident check files new Sentry issues in Linear.
+same inbox polls Sentry and files new issues in Linear.
 
 To check delivery:
 
@@ -160,7 +160,8 @@ To check delivery:
 2. In Fairway Sentry, filter `app:fairway-convex environment:production` and,
    for a known failure, its `request_id` from the Convex dashboard's logs.
    Expect one event per failed execution. `FAIRWAY-H` (24 Dec 2026, event
-   `805c50513eccf28ea8c8e4f27107b5c3`) is a forwarded one.
+   `805c50513eccf28ea8c8e4f27107b5c3`) is a forwarded query failure; no
+   unattended scheduled or cron failure has been seen in production yet.
 
 The app's own job reporter (`convex/jobFailures.ts`, APP-1032) is retired. Its
 `jobFailureCursor` and `jobFailureWatch` tables are gone from the schema; rows
