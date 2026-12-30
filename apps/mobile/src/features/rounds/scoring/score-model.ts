@@ -1,3 +1,4 @@
+import { haversineMeters, type LatLng } from "@fairway/core/geo";
 import {
 	derivedGir,
 	type GreenMiss,
@@ -68,22 +69,68 @@ export function initialDrafts(
 }
 
 /**
- * The club a new owner score starts on: the club of the first shot marked on
- * the hole, else the one taken off the tee most, else Driver. A first mark
- * without a club falls through; a later mark never stands in for it.
+ * The club a new owner score starts on: the club of the tee shot marked on
+ * the hole, else the one taken off the tee most, else the longest club in the
+ * bag. A tee mark without a club falls through (APP-1320, APP-2262).
  */
 export function startingTeeClub({
-	firstMark,
+	teeMark,
 	usual,
+	bag,
 }: {
-	/** The owner's first marked shot on this hole, if any. */
-	firstMark: { club?: string } | undefined;
+	/** The owner's tee shot marked on this hole, if any (see `teeShotMark`). */
+	teeMark: { club?: string } | undefined;
 	usual: string | null;
+	/** The bag the picker offers; its longest club is the last fallback. */
+	bag: readonly { name: string; carryMeters: number }[];
 }): string {
-	return firstMark?.club?.trim() || usual || DRIVER;
+	return teeMark?.club?.trim() || usual || longestClub(bag) || DRIVER;
 }
 
 const DRIVER = "Driver";
+
+/** The bag's longest club by carry, so "1W" stands in for Driver. */
+function longestClub(
+	bag: readonly { name: string; carryMeters: number }[],
+): string | undefined {
+	return bag.reduce<{ name: string; carryMeters: number } | undefined>(
+		(longest, club) =>
+			!longest || club.carryMeters > longest.carryMeters ? club : longest,
+		undefined,
+	)?.name;
+}
+
+/**
+ * How far from the hole's tee a mark still counts as the tee shot: a tee
+ * complex's boxes lie tens of meters apart, an approach far more.
+ */
+export const TEE_SHOT_RADIUS_METERS = 50;
+
+/**
+ * The owner's tee shot among their marks on one hole: the earliest one within
+ * `TEE_SHOT_RADIUS_METERS` of one of the hole's tees, so an approach marked
+ * alone never names the tee club (APP-2262). Without known tees (a scorecard
+ * course), the earliest mark.
+ */
+export function teeShotMark<M extends { position: LatLng; markedAt: number }>(
+	marks: readonly M[],
+	tees: readonly LatLng[],
+): M | undefined {
+	return marks
+		.filter(
+			(mark) =>
+				tees.length === 0 ||
+				tees.some(
+					(tee) =>
+						haversineMeters(mark.position, tee) <= TEE_SHOT_RADIUS_METERS,
+				),
+		)
+		.reduce<M | undefined>(
+			(first, mark) =>
+				!first || mark.markedAt < first.markedAt ? mark : first,
+			undefined,
+		);
+}
 
 /**
  * The tee clubs the usual club counts: the finished rounds' (without this

@@ -14,8 +14,9 @@ metadata:
 3. `log_past_round` with a fresh UUID as `idempotencyKey`, `playedAt` (ISO 8601,
    in the past), the loop's `holeRefs`, and one score per hole the user gave:
    `hole` counts from 1 in the loop's order. Add putts, fairway (`fir`, par 4
-   and 5 only), green in regulation (`gir`), bunker and penalties only when the
-   user said them. A hole they picked up on is `nr: true`.
+   and 5 only), the club off the tee (`teeClub`, par 4 and 5 only, named as in
+   the user's bag), green in regulation (`gir`), bunker and penalties only when
+   the user said them. A hole they picked up on is `nr: true`.
 4. Read the result back: total strokes, score to par, and the score
    differential (null when the round cannot count: not 9 or 18 holes, a hole
    without strokes, or no handicap index).

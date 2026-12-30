@@ -60,6 +60,20 @@ function teePosition(
 	);
 }
 
+/** Every place the hole plays from: its tee boxes and tee areas, else the hole
+ *  line's start. Empty when none is known. */
+export function holeTees(
+	geo: Pick<HoleGeometry, "teeBoxes" | "tees" | "holeLine">,
+): LatLng[] {
+	const known = [
+		...(geo.teeBoxes ?? []).map((box) => box.position),
+		...geo.tees.filter((ring) => ring.length > 2).map(polygonCentroid),
+	];
+	if (known.length > 0) return known;
+	const start = geo.holeLine?.[0];
+	return start ? [start] : [];
+}
+
 /** Green = first green centroid, else the hole line's end. Tee = the box of the
  *  played tee color (`marker`), else the farthest known tee, else the hole
  *  line's start. Null when either is unknown. */

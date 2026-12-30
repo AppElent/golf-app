@@ -22,6 +22,14 @@ const resultFields = {
 		.describe("Side of a missed fairway, only with fir false"),
 	gir: z.boolean().describe("Green in regulation"),
 	bunker: z.boolean().describe("Was in a bunker on this hole"),
+	teeClub: z
+		.string()
+		.trim()
+		.min(1)
+		.max(40)
+		.describe(
+			"Club off the tee, par 4 and 5 only, as named in the bag (e.g. Driver, 3w)",
+		),
 };
 
 const logScore = z.object({
@@ -32,6 +40,7 @@ const logScore = z.object({
 	firMiss: resultFields.firMiss.optional(),
 	gir: resultFields.gir.optional(),
 	bunker: resultFields.bunker.optional(),
+	teeClub: resultFields.teeClub.optional(),
 	penalties: z.number().int().min(0).max(10).optional(),
 	nr: z.boolean().optional().describe("Picked up: no score on this hole"),
 });
@@ -44,6 +53,7 @@ const updateScore = z.object({
 	firMiss: resultFields.firMiss.nullable().optional(),
 	gir: resultFields.gir.nullable().optional(),
 	bunker: resultFields.bunker.nullable().optional(),
+	teeClub: resultFields.teeClub.nullable().optional(),
 	penalties: z.number().int().min(0).max(10).optional(),
 	nr: z.boolean().optional().describe("Picked up: no score on this hole"),
 });
@@ -138,7 +148,7 @@ export const writeTools = [
 		name: "update_round",
 		title: "Update round",
 		description:
-			"Correct the user's own scores on holes of one of their rounds, or its notes. Fields left out keep their value; null clears strokes, putts, fir, firMiss, gir or bunker; notes null clears the notes. A finished round's score differential is recomputed. A retry with the same idempotencyKey changes nothing again.",
+			"Correct the user's own scores on holes of one of their rounds, or its notes. Fields left out keep their value; null clears strokes, putts, fir, firMiss, gir, bunker or teeClub; notes null clears the notes. A finished round's score differential is recomputed. A retry with the same idempotencyKey changes nothing again.",
 		access: "write",
 		annotations: { idempotentHint: true },
 		input: {

@@ -7,6 +7,11 @@ import { useTeeClub } from "./use-tee-club";
 
 let mockShots: unknown[] = [];
 let mockHistory: unknown[] = [];
+let mockClubs: unknown[] = [];
+let mockCourse: unknown;
+jest.mock("../use-active-round", () => ({
+	usePlayCourse: () => mockCourse,
+}));
 jest.mock("../../../convex/query-cache", () => {
 	const { getFunctionName } = jest.requireActual("convex/server");
 	return {
@@ -14,6 +19,7 @@ jest.mock("../../../convex/query-cache", () => {
 			const name = getFunctionName(query);
 			if (name === "shots:forRound") return mockShots;
 			if (name === "rounds:teeClubs") return mockHistory;
+			if (name === "clubs:list") return mockClubs;
 			return [];
 		},
 	};
@@ -21,7 +27,8 @@ jest.mock("../../../convex/query-cache", () => {
 
 const roundId = "r1" as ActiveRound["round"]["_id"];
 const active = {
-	round: { _id: roundId, userId: "u1", startedAt: 1 },
+	round: { _id: roundId, userId: "u1", startedAt: 1, holeRefs: ["h1"] },
+	tee: { marker: "yellow" },
 	holes: [{ par: 4 }],
 	scores: [],
 } as unknown as ActiveRound;
@@ -36,6 +43,8 @@ const withEntries =
 
 beforeEach(() => {
 	mockShots = [];
+	mockClubs = [];
+	mockCourse = undefined;
 	mockHistory = [{ club: "3w", at: 5, roundId: "old" }];
 });
 
@@ -78,4 +87,78 @@ it("skips another player's stored mark and falls back to the usual club", async 
 		wrapper: withEntries([]),
 	});
 	expect(result.current.startingClub).toBe("3w");
+});
+
+// A tee at 52,5 and a mark 250 m up the hole.
+const tee = { lat: 52, lng: 5 };
+const approach = { lat: 52 + 250 / 111_200, lng: 5 };
+const withTee = {
+	geometry: [
+		{
+			ref: "h1",
+			teeBoxes: [{ position: tee, colors: ["yellow"] }],
+			tees: [],
+			greens: [],
+			fairways: [],
+			bunkers: [],
+			water: [],
+		},
+	],
+};
+
+it("ignores an approach marked alone on a hole with known tees (APP-2262)", async () => {
+	mockCourse = withTee;
+	mockShots = [
+		{
+			_id: "s1",
+			userId: "u1",
+			holeIndex: 0,
+			club: "7i",
+			markedAt: 5,
+			position: approach,
+		},
+	];
+	const { result } = await renderHook(() => useTeeClub(active, 0), {
+		wrapper: withEntries([]),
+	});
+	expect(result.current.startingClub).toBe("3w");
+});
+
+it("starts on a mark made at the tee", async () => {
+	mockCourse = withTee;
+	mockShots = [
+		{
+			_id: "s1",
+			userId: "u1",
+			holeIndex: 0,
+			club: "5w",
+			markedAt: 5,
+			position: tee,
+		},
+		{
+			_id: "s2",
+			userId: "u1",
+			holeIndex: 0,
+			club: "7i",
+			markedAt: 2,
+			position: approach,
+		},
+	];
+	const { result } = await renderHook(() => useTeeClub(active, 0), {
+		wrapper: withEntries([]),
+	});
+	expect(result.current.startingClub).toBe("5w");
+});
+
+it("falls back to the longest club in the bag, not a literal Driver", async () => {
+	mockHistory = [];
+	mockClubs = Array.from({ length: 14 }, (_, i) => ({
+		_id: `c${i}`,
+		name: i === 3 ? "1W" : `club ${i}`,
+		carryMeters: i === 3 ? 240 : 100 + i,
+	}));
+	const { result } = await renderHook(() => useTeeClub(active, 0), {
+		wrapper: withEntries([]),
+	});
+	expect(result.current.startingClub).toBe("1W");
 });
