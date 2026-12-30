@@ -5971,6 +5971,27 @@ describe("tee club (APP-1320)", () => {
 		).rejects.toThrow("Only the owner can record personal stats.");
 	});
 
+	it("refuses a tee club on a hole that is not a par 4 or 5 (APP-2262)", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course, 18);
+		const refs = course.holes.slice(0, 18).flatMap((h) => (h.ref ? [h] : []));
+		const par3 = refs.findIndex((h) => h.par === 3);
+		expect(par3).toBeGreaterThanOrEqual(0);
+		await expect(
+			alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: par3,
+				scores: [{ playerIndex: 0, strokes: 3, teeClub: "7i" }],
+			}),
+		).rejects.toThrow("A tee club is only recorded on a par 4 or 5.");
+		// Clearing one stays allowed.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: par3,
+			scores: [{ playerIndex: 0, strokes: 3, teeClub: null }],
+		});
+	});
+
 	it("keeps a club stored with a result when a starting par arrives late", async () => {
 		const { alice, course } = await setup();
 		const roundId = await startRound(alice, course);

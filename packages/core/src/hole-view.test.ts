@@ -5,6 +5,8 @@ import {
 	greenNumbers,
 	hazardsInPlay,
 	holeAnchors,
+	holeTees,
+	metersFromTees,
 	railTargets,
 	stepAlongPlay,
 } from "./hole-view";
@@ -319,5 +321,41 @@ describe("aiming along a dogleg", () => {
 		const back = stepAlongPlay(at, tee, green, holeLine, -10);
 		expect(haversineMeters(tee, back)).toBeCloseTo(185, 0);
 		expect(stepAlongPlay(tee, tee, green, holeLine, -10)).toEqual(tee);
+	});
+});
+
+describe("holeTees", () => {
+	it("lists tee boxes and the hole line's start as spots, and tee areas", () => {
+		const tees = holeTees({
+			teeBoxes: [{ position: p(0), colors: ["yellow"] }],
+			tees: [square(0.001, 0), [p(0), p(0.0001)]],
+			holeLine: [p(-0.001), p(0.003)],
+		});
+		expect(tees.spots).toEqual([p(0), p(-0.001)]);
+		expect(tees.areas).toEqual([square(0.001, 0)]);
+		expect(holeTees({ tees: [] })).toEqual({ spots: [], areas: [] });
+	});
+});
+
+describe("metersFromTees", () => {
+	// A tee area about 22 m on a side, centred ~111 m north of p(0).
+	const area = square(0.001, 0);
+	const tees = { spots: [p(0)], areas: [area] };
+
+	it("is 0 inside a tee area", () => {
+		expect(metersFromTees(p(0.001), tees)).toBe(0);
+	});
+
+	it("measures to a tee area's edge, not its centre", () => {
+		// 40 m north of the area's north edge: ~51 m from its centre.
+		const north = p(0.0011 + 40 / 111_200);
+		const fromEdge = metersFromTees(north, { spots: [], areas: [area] });
+		expect(fromEdge).toBeGreaterThan(39);
+		expect(fromEdge).toBeLessThan(41);
+	});
+
+	it("takes the nearest spot, and Infinity without any tee", () => {
+		expect(metersFromTees(p(-0.0001), tees)).toBeLessThan(12);
+		expect(metersFromTees(p(0), { spots: [], areas: [] })).toBe(Infinity);
 	});
 });

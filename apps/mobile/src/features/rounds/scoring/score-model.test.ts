@@ -19,6 +19,7 @@ import {
 	stepOther,
 	teeClubChoices,
 	teeClubHistory,
+	teeShotMark,
 	teeShotOf,
 } from "./score-model";
 
@@ -439,12 +440,20 @@ describe("flightDetail", () => {
 
 describe("tee club (APP-1320)", () => {
 	it("starts on the first marked club, else the usual one, else Driver", () => {
-		expect(startingTeeClub({ firstMark: { club: "3w" }, usual: "5w" })).toBe(
+		const bag = [
+			{ name: "1W", carryMeters: 230 },
+			{ name: "3w", carryMeters: 210 },
+		];
+		expect(startingTeeClub({ teeMark: { club: "3w" }, usual: "5w", bag })).toBe(
 			"3w",
 		);
-		// A first mark without a club falls through; no later mark stands in.
-		expect(startingTeeClub({ firstMark: {}, usual: "5w" })).toBe("5w");
-		expect(startingTeeClub({ firstMark: undefined, usual: null })).toBe(
+		// A tee mark without a club falls through.
+		expect(startingTeeClub({ teeMark: {}, usual: "5w", bag })).toBe("5w");
+		// The longest club stands in for Driver, whatever the bag calls it.
+		expect(startingTeeClub({ teeMark: undefined, usual: null, bag })).toBe(
+			"1W",
+		);
+		expect(startingTeeClub({ teeMark: undefined, usual: null, bag: [] })).toBe(
 			"Driver",
 		);
 	});
@@ -529,5 +538,56 @@ describe("tee club (APP-1320)", () => {
 		expect(quickScoreLabel(5, 4, scoreEn)).toBe("5, Bogey");
 		expect(quickScoreLabel(4, 4, scoreNl)).toBe("4, Par");
 		expect(quickScoreLabel(9, 4, scoreEn)).toBe("9");
+	});
+});
+
+describe("teeShotMark", () => {
+	const tee = { lat: 52, lng: 5 };
+	const spots = (...points: { lat: number; lng: number }[]) => ({
+		spots: points,
+		areas: [],
+	});
+	// About 11 m per 0.0001 degree of latitude.
+	const at = (northMeters: number, markedAt: number, club: string) => ({
+		position: { lat: 52 + northMeters / 111_200, lng: 5 },
+		markedAt,
+		club,
+	});
+
+	it("takes the earliest mark near one of the hole's tees", () => {
+		const approach = at(250, 1, "7i");
+		const teeShot = at(10, 2, "Driver");
+		expect(teeShotMark([approach, teeShot], spots(tee))?.club).toBe("Driver");
+	});
+
+	it("names no tee shot when only an approach is marked (APP-2262)", () => {
+		expect(teeShotMark([at(250, 1, "7i")], spots(tee))).toBeUndefined();
+	});
+
+	it("counts a forward tee of the hole too", () => {
+		const forward = { lat: 52 + 120 / 111_200, lng: 5 };
+		expect(teeShotMark([at(125, 1, "3w")], spots(tee, forward))?.club).toBe(
+			"3w",
+		);
+	});
+
+	it("counts a mark within reach of a tee area's edge", () => {
+		// A 100 m long tee area north of the tee; the mark is 40 m past its end.
+		const end = 100 / 111_200;
+		const area = [
+			{ lat: 52, lng: 4.9999 },
+			{ lat: 52, lng: 5.0001 },
+			{ lat: 52 + end, lng: 5.0001 },
+			{ lat: 52 + end, lng: 4.9999 },
+		];
+		expect(
+			teeShotMark([at(140, 1, "3w")], { spots: [], areas: [area] })?.club,
+		).toBe("3w");
+	});
+
+	it("takes the earliest mark on a hole without tees", () => {
+		expect(
+			teeShotMark([at(250, 3, "7i"), at(400, 2, "PW")], spots())?.club,
+		).toBe("PW");
 	});
 });

@@ -16,6 +16,7 @@ import {
 	derivedGir,
 	type FormatOptions,
 	hasResult,
+	hasTeeClub,
 	OWNER_INDEX,
 	ownerRoundStats,
 	playerStrokes,
@@ -568,6 +569,12 @@ async function writeScore(
 		throw new Error("Only the owner can record personal stats.");
 	}
 	if (typeof fields.teeClub === "string") {
+		// Only a par 4 or 5 has a tee club: Stats and the usual club count it
+		// (APP-2262).
+		const holes = holesOfRound(round, await courseHoles(ctx, round.courseId));
+		if (!hasTeeClub(holes[holeIndex].par)) {
+			throw new Refusal("A tee club is only recorded on a par 4 or 5.");
+		}
 		// A club name is a snapshot; a blank one clears it (APP-1320).
 		const name = fields.teeClub.trim().slice(0, TEE_CLUB_MAX);
 		fields = { ...fields, teeClub: name || null };

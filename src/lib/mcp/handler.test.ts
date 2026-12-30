@@ -57,13 +57,14 @@ const DETAIL = {
 		scoreDifferential: 19.4,
 		notes: "Windy",
 		userId: "user_1",
-		holeRefs: ["1", "2"],
+		holeRefs: ["1", "2", "3"],
 	},
 	course: { _id: "course_1", name: "De Haar" },
 	tee: { _id: "tee_1", name: "Yellow", courseRating: 71.2, slopeRating: 128 },
 	holes: [
 		{ ref: "1", par: 3, strokeIndex: 1, lengthMeters: 150 },
 		{ ref: "2", par: 4, strokeIndex: 2, lengthMeters: 320 },
+		{ ref: "3", par: 5, strokeIndex: 3 },
 	],
 	scores: [
 		{
@@ -75,6 +76,16 @@ const DETAIL = {
 			playerIndex: 0,
 			strokes: 4,
 			putts: 2,
+		},
+		{
+			_id: "s2",
+			_creationTime: 1,
+			updatedAt: 2,
+			roundId: "round_1",
+			holeIndex: 1,
+			playerIndex: 0,
+			strokes: 5,
+			teeClub: "3w",
 		},
 	],
 };
@@ -541,6 +552,15 @@ describe("Fairway MCP read tools", () => {
 				par: 4,
 				strokeIndex: 2,
 				lengthMeters: 320,
+				scores: [{ player: 0, strokes: 5, teeClub: "3w" }],
+			},
+			// An unscored hole stays listed.
+			{
+				hole: 3,
+				ref: "3",
+				par: 5,
+				strokeIndex: 3,
+				lengthMeters: null,
 				scores: [],
 			},
 		]);
@@ -677,6 +697,52 @@ describe("Fairway MCP write tools", () => {
 			scores: [{ holeIndex: 1, strokes: 6, putts: null }],
 			notes: null,
 		});
+	});
+
+	it("update_round sets and clears the tee club (APP-2262)", async () => {
+		const { backend, calls } = fakeBackend();
+		await callTool(
+			"update_round",
+			{
+				idempotencyKey: "u-2",
+				roundId: "round_1",
+				scores: [
+					{ hole: 2, teeClub: " 3w " },
+					{ hole: 1, teeClub: null },
+				],
+			},
+			{ backend },
+		);
+		expect(
+			calls.find((call) => call.name === "rounds:amend")?.args,
+		).toMatchObject({
+			scores: [
+				{ holeIndex: 1, teeClub: "3w" },
+				{ holeIndex: 0, teeClub: null },
+			],
+		});
+	});
+
+	it("log_past_round passes a tee club and refuses a blank one", async () => {
+		const { backend, calls } = fakeBackend();
+		await callTool(
+			"log_past_round",
+			{ ...LOG, scores: [{ hole: 2, strokes: 4, teeClub: "Driver" }] },
+			{ backend },
+		);
+		expect(
+			calls.find((call) => call.name === "rounds:logPast")?.args,
+		).toMatchObject({
+			scores: [{ holeIndex: 1, strokes: 4, teeClub: "Driver" }],
+		});
+		const blank = fakeBackend();
+		const reply = await callTool(
+			"log_past_round",
+			{ ...LOG, scores: [{ hole: 1, strokes: 4, teeClub: "  " }] },
+			{ backend: blank.backend },
+		);
+		expect(reply.error ?? reply.result?.isError).toBeTruthy();
+		expect(blank.calls.filter((call) => call.kind === "mutation")).toEqual([]);
 	});
 
 	it("update_round needs something to change", async () => {
