@@ -67,8 +67,8 @@ jobs:
     steps:
       # Only main publishes, also from a manual run: a run from another ref
       # would put that ref's JavaScript on `preview`, and the daily promotion
-      # could carry it to `production` (APP-2324). Unlike deploy-chained.yml's
-      # step, it checks in the shell: expressions compare strings ignoring
+      # could carry it to `production` (APP-2324). As deploy-chained.yml's
+      # step does, it checks in the shell: expressions compare strings ignoring
       # case, so `if: github.ref != 'refs/heads/main'` lets a branch named
       # `Main` through.
       - name: Guard ref
@@ -143,8 +143,8 @@ jobs:
     steps:
       # Only main publishes, also from a manual run: a run from another ref
       # would put that ref's JavaScript on `preview`, and the daily promotion
-      # could carry it to `production` (APP-2324). Unlike deploy-chained.yml's
-      # step, it checks in the shell: expressions compare strings ignoring
+      # could carry it to `production` (APP-2324). As deploy-chained.yml's
+      # step does, it checks in the shell: expressions compare strings ignoring
       # case, so `if: github.ref != 'refs/heads/main'` lets a branch named
       # `Main` through.
       - name: Guard ref
@@ -229,8 +229,8 @@ jobs:
     steps:
       # Only main publishes, also from a manual run: a run from another ref
       # would put that ref's JavaScript on `preview`, and the daily promotion
-      # could carry it to `production` (APP-2324). Unlike deploy-chained.yml's
-      # step, it checks in the shell: expressions compare strings ignoring
+      # could carry it to `production` (APP-2324). As deploy-chained.yml's
+      # step does, it checks in the shell: expressions compare strings ignoring
       # case, so `if: github.ref != 'refs/heads/main'` lets a branch named
       # `Main` through.
       - name: Guard ref
