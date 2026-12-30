@@ -6035,6 +6035,232 @@ describe("tee club (APP-1320)", () => {
 		expect(row).not.toHaveProperty("teeClub");
 	});
 
+	it("stores the bag club's id with its name, and whether it was chosen (APP-2344)", async () => {
+		const { alice, course } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "3w",
+			carryMeters: 200,
+		});
+		const roundId = await startRound(alice, course);
+		const own = async () =>
+			(await alice.query(api.rounds.active, {}))?.scores.find(
+				(s) => s.holeIndex === 0 && s.playerIndex === 0,
+			);
+		// The sheet's starting club, saved untouched.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{
+					playerIndex: 0,
+					startingPar: true,
+					strokes: 4,
+					teeClub: " 3W ",
+					teeClubDefault: true,
+				},
+			],
+		});
+		expect(await own()).toMatchObject({
+			teeClub: "3W",
+			teeClubId: clubId,
+			teeClubDefault: true,
+		});
+		// Another field leaves the club and its mark.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, putts: 2 }],
+		});
+		expect(await own()).toMatchObject({ teeClubDefault: true });
+		// A name not in the bag has no id; a club sent without the mark was chosen.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "Driver" }],
+		});
+		const chosen = await own();
+		expect(chosen).toMatchObject({ teeClub: "Driver" });
+		expect(chosen).not.toHaveProperty("teeClubId");
+		expect(chosen).not.toHaveProperty("teeClubDefault");
+		// The mark alone, without a club, changes nothing.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClubDefault: true }],
+		});
+		expect(await own()).not.toHaveProperty("teeClubDefault");
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3w", teeClubDefault: true }],
+		});
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: null }],
+		});
+		const cleared = await own();
+		for (const key of ["teeClub", "teeClubId", "teeClubDefault"]) {
+			expect(cleared).not.toHaveProperty(key);
+		}
+	});
+
+	it("keeps the club id the phone sends when it is the owner's, after a rename too (APP-2344)", async () => {
+		const { alice, bob, course } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "3 Wood",
+			carryMeters: 200,
+		});
+		const bobClub = await bob.mutation(api.clubs.create, {
+			name: "3w",
+			carryMeters: 200,
+		});
+		const roundId = await startRound(alice, course);
+		const own = async () =>
+			(await alice.query(api.rounds.active, {}))?.scores.find(
+				(s) => s.holeIndex === 0 && s.playerIndex === 0,
+			);
+		// The stored name "3w" no longer matches the bag; the id still does.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{
+					playerIndex: 0,
+					strokes: 4,
+					teeClub: "3w",
+					teeClubDefault: null,
+					teeClubId: clubId,
+				},
+			],
+		});
+		expect(await own()).toMatchObject({ teeClub: "3w", teeClubId: clubId });
+		// Someone else's club is never taken; the saved name keeps its club.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3w", teeClubId: bobClub }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+		// Without an id, the saved name too, as an older phone sends it.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3W", teeClubId: null }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+		// Another name no club has: no id.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "Putter" }],
+		});
+		expect(await own()).not.toHaveProperty("teeClubId");
+		// Nor a string that is no club id.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3 wood", teeClubId: "nonsense" }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+	});
+
+	it("leaves a name two bag clubs share without an id (APP-2344)", async () => {
+		const { alice, course } = await setup();
+		for (const carryMeters of [180, 170]) {
+			await alice.mutation(api.clubs.create, { name: "Hybrid", carryMeters });
+		}
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 4, teeClub: "hybrid" }],
+		});
+		const row = (await alice.query(api.rounds.active, {}))?.scores.find(
+			(s) => s.holeIndex === 0 && s.playerIndex === 0,
+		);
+		expect(row).toMatchObject({ teeClub: "hybrid" });
+		expect(row).not.toHaveProperty("teeClubId");
+	});
+
+	it("dates a finished round when a connected app confirms its starting club (APP-2344)", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, strokes: 5, teeClub: "Driver", teeClubDefault: true },
+			],
+		});
+		await alice.mutation(api.rounds.finish, { roundId });
+		const writer = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "fairway:read fairway:write",
+		});
+		await writer.mutation(api.rounds.amend, {
+			operationId: "mcp:confirm",
+			roundId,
+			scores: [{ holeIndex: 0, teeClub: "Driver" }],
+		});
+		const detail = await alice.query(api.rounds.detail, { roundId });
+		expect(detail?.scores[0]).not.toHaveProperty("teeClubDefault");
+		expect(detail?.round.amendedAt).toEqual(expect.any(Number));
+	});
+
+	it("counts a club a connected app sets as chosen, found by name (APP-2344)", async () => {
+		const { t, alice, course } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "3 Wood",
+			carryMeters: 200,
+		});
+		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));
+		const writer = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "fairway:read fairway:write",
+		});
+		const par4 = course.holes.slice(0, 9).findIndex((h) => h.par === 4);
+		await writer.mutation(api.rounds.amend, {
+			operationId: "mcp:club",
+			roundId,
+			scores: [
+				{
+					holeIndex: par4,
+					strokes: 5,
+					teeClub: "3 wood",
+					teeClubDefault: true,
+					teeClubId: "nonsense",
+				},
+			],
+		});
+		const row = (
+			await alice.query(api.rounds.detail, { roundId })
+		)?.scores.find((s) => s.holeIndex === par4);
+		expect(row).toMatchObject({ teeClub: "3 wood", teeClubId: clubId });
+		expect(row).not.toHaveProperty("teeClubDefault");
+	});
+
+	it("keeps an untouched starting club out of the usual club, in Stats' data (APP-2344)", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, strokes: 5, teeClub: "Driver", teeClubDefault: true },
+			],
+		});
+		await alice.mutation(api.rounds.finish, { roundId });
+		expect(await alice.query(api.rounds.teeClubs, {})).toEqual([]);
+		expect(
+			await alice.query(api.rounds.statsBatch, { ids: [roundId] }),
+		).toMatchObject([
+			{ results: [{ teeClub: "Driver", teeClubDefault: true }] },
+		]);
+	});
+
 	it("gives Stats and the starting club the owner's clubs only", async () => {
 		const { alice, bob, course } = await setup();
 		const roundId = await startRound(alice, course);

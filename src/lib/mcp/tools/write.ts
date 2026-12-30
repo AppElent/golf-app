@@ -148,7 +148,7 @@ export const writeTools = [
 		name: "update_round",
 		title: "Update round",
 		description:
-			"Correct the user's own scores on holes of one of their rounds, or its notes. Fields left out keep their value; null clears strokes, putts, fir, firMiss, gir, bunker or teeClub; notes null clears the notes. A finished round's score differential is recomputed. A retry with the same idempotencyKey changes nothing again.",
+			"Correct the user's own scores on holes of one of their rounds, or its notes. Fields left out keep their value; null clears strokes, putts, fir, firMiss, gir, bunker or teeClub; a teeClub set here counts as the golfer's choice in Stats; notes null clears the notes. A finished round's score differential is recomputed. A retry with the same idempotencyKey changes nothing again.",
 		access: "write",
 		annotations: { idempotentHint: true },
 		input: {

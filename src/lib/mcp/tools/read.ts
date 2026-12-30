@@ -118,7 +118,14 @@ export function roundView(detail: RoundDetail) {
 				.filter((score) => score.holeIndex === holeIndex)
 				.sort((a, b) => a.playerIndex - b.playerIndex)
 				.map(({ playerIndex, holeIndex: _, roundId: __, ...fields }) => {
-					const { _id, _creationTime, updatedAt: ___, ...result } = fields;
+					// The bag club's id is the server's own grouping key (APP-2344).
+					const {
+						_id,
+						_creationTime,
+						updatedAt: ___,
+						teeClubId: ____,
+						...result
+					} = fields;
 					return { player: playerIndex, ...result };
 				}),
 		})),
@@ -270,7 +277,7 @@ export const readTools = [
 		name: "get_round",
 		title: "Get round",
 		description:
-			"One round with its course, tee, players, notes and every hole's par, stroke index and scores (strokes, putts, fairway, green in regulation, bunker, penalties, teeClub = the club off the tee on a par 4 or 5, nr = picked up). `hole` counts from 1 in playing-card order.",
+			"One round with its course, tee, players, notes and every hole's par, stroke index and scores (strokes, putts, fairway, green in regulation, bunker, penalties, teeClub = the club off the tee on a par 4 or 5, teeClubDefault = true when the app saved its starting club without the golfer choosing it, so Stats skip it, nr = picked up). `hole` counts from 1 in playing-card order.",
 		access: "read",
 		input: { roundId: z.string().min(1).describe("From list_rounds") },
 		async run({ roundId }, { backend }) {

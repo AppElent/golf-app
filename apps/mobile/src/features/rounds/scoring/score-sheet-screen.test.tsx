@@ -33,8 +33,13 @@ jest.mock("../../../convex/query-cache", () => ({
 }));
 jest.mock("../../profile/use-units", () => ({ useUnits: () => "meters" }));
 let mockStartingClub: string | undefined = "Driver";
+let mockStartingClubMarked = false;
 jest.mock("./use-tee-club", () => ({
-	useTeeClub: () => ({ startingClub: mockStartingClub, bag: [] }),
+	useTeeClub: () => ({
+		startingClub: mockStartingClub,
+		startingClubMarked: mockStartingClubMarked,
+		bag: [],
+	}),
 }));
 jest.mock("./use-finish-round", () => ({
 	useFinishRound: () => ({ pending: false, error: null }),
@@ -124,6 +129,7 @@ beforeEach(() => {
 	mockHole = "0";
 	mockWindow.fontScale = 1;
 	mockStartingClub = "Driver";
+	mockStartingClubMarked = false;
 });
 
 describe("another device scoring the owner while the sheet is open (APP-916)", () => {
@@ -225,6 +231,8 @@ it("saves the starting par over a row without a result", async () => {
 			strokes: 4,
 			nr: false,
 			teeClub: "Driver",
+			teeClubDefault: true,
+			teeClubId: null,
 			gir: true,
 		},
 	]);
@@ -236,7 +244,31 @@ it("saves a par tapped here as entered, not as the starting par (APP-925)", asyn
 	await fireEvent.press(screen.getByRole("radio", { name: "4, Par" }));
 	const { scores } = await savedScores();
 	expect(scores).toEqual([
-		{ playerIndex: 0, strokes: 4, nr: false, teeClub: "Driver" },
+		{
+			playerIndex: 0,
+			strokes: 4,
+			nr: false,
+			teeClub: "Driver",
+			teeClubDefault: true,
+			teeClubId: null,
+		},
+	]);
+});
+
+it("saves the club of the tee shot marked on the hole as chosen (APP-2344)", async () => {
+	mockStartingClubMarked = true;
+	await openWhile(undefined);
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
+	const { scores } = await savedScores();
+	expect(scores).toEqual([
+		{
+			playerIndex: 0,
+			strokes: 5,
+			nr: false,
+			teeClub: "Driver",
+			teeClubDefault: null,
+			teeClubId: null,
+		},
 	]);
 });
 
@@ -249,7 +281,14 @@ it("keeps the club shown when the golfer touched their card before history arriv
 	await rerender(sheet());
 	const { scores } = await savedScores();
 	expect(scores).toEqual([
-		{ playerIndex: 0, strokes: 5, nr: false, teeClub: "Driver" },
+		{
+			playerIndex: 0,
+			strokes: 5,
+			nr: false,
+			teeClub: "Driver",
+			teeClubDefault: true,
+			teeClubId: null,
+		},
 	]);
 });
 
@@ -275,7 +314,14 @@ it("holds no club touched before the starting club has loaded (APP-2262)", async
 	await rerender(sheet());
 	const { scores } = await savedScores();
 	expect(scores).toEqual([
-		{ playerIndex: 0, strokes: 5, nr: false, teeClub: "1W" },
+		{
+			playerIndex: 0,
+			strokes: 5,
+			nr: false,
+			teeClub: "1W",
+			teeClubDefault: true,
+			teeClubId: null,
+		},
 	]);
 });
 
