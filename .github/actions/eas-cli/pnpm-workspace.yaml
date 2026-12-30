@@ -5,3 +5,31 @@ minimumReleaseAge: 4320
 # pnpm 11 denies build scripts unless listed. None are needed.
 allowBuilds:
   dtrace-provider: false # EAS CLI's optional tracing; JS fallback is enough
+
+# APP-2154: security floors for eas-cli's transitive packages, so Dependabot
+# security updates for this folder stop failing with
+# security_update_not_possible. The same floors as the repository's
+# pnpm-workspace.yaml, where apps/mobile already runs this eas-cli version on
+# them. Drop a line once eas-cli no longer resolves below its floor.
+# Left out, each waiting for eas-cli upstream: tar 8 (APP-1168), ts-deepmerge 8
+# (eas-cli calls its removed default export) and glob 14 / minimatch 11
+# (APP-1725); all three are on the APP-1992 watch list.
+overrides:
+  # tar 7.x < 7.5.24 (GHSA-ph3c-p786-j4rp and earlier); stay on tar 7.
+  "tar@<7.5.24": "^7.5.24"
+  # @xmldom/xmldom <= 0.8.14; @expo/plist and plist ask for 0.7, which the
+  # repository's workspace has run on 0.8 since APP-1146.
+  "@xmldom/xmldom@<0.8.15": "^0.8.15"
+  "joi@<17.13.9": "^17.13.9"
+  "minimatch@>=5 <5.1.8": "^5.1.8"
+  "nanoid@<3.3.18": "^3.3.18"
+  # node-forge advisories below 1.5.0 (alerts on 28-30 Dec), same major.
+  "node-forge@>=1 <1.5.0": "^1.5.0"
+  "yaml@>=2 <2.8.3": "^2.8.3"
+  "ajv@>=8 <8.18.0": "^8.18.0"
+  # eas-cli pins diff 7.0.0 and calls only diffLines, the same in 8.
+  "diff@>=6 <8.0.3": "^8.0.3"
+  # uuid < 11.1.1; callers use only v1(), v4(), validate() and version(), the
+  # same in 11.
+  "uuid@<11.1.1": "^11.1.1"
+  "semver@>=7 <7.8.6": "^7.8.6"
