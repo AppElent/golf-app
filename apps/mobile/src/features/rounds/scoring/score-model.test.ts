@@ -620,18 +620,28 @@ describe("tee club (APP-1320)", () => {
 	});
 
 	it("picks a club with its bag id, and keeps the id of the club shown (APP-2344)", () => {
-		const bag = [{ _id: "c1", name: "3 Wood" }, { name: "Driver" }];
 		const stored = { teeClub: "3w", teeClubId: "c1" };
 		// Renamed in the bag since: confirming the club shown keeps it that club.
-		expect(pickTeeClub(stored, "3w", bag)).toEqual({
+		expect(pickTeeClub(stored, { name: "3w" })).toEqual({
 			teeClub: "3w",
 			teeClubDefault: false,
 			teeClubId: "c1",
 		});
-		expect(pickTeeClub(stored, "3 Wood", bag).teeClubId).toBe("c1");
+		expect(pickTeeClub(stored, { name: "3 Wood", _id: "c1" }).teeClubId).toBe(
+			"c1",
+		);
+		// Two clubs of one name: the one picked.
+		expect(pickTeeClub(stored, { name: "Hybrid", _id: "c3" }).teeClubId).toBe(
+			"c3",
+		);
 		// A default club of the picker has no id: the server finds it by name.
-		expect(pickTeeClub(stored, "Driver", bag).teeClubId).toBeNull();
-		expect(pickTeeClub(stored, null, bag)).toEqual({
+		expect(pickTeeClub(stored, { name: "Driver" }).teeClubId).toBeNull();
+		// The starting club shown without an id takes the bag's.
+		expect(
+			pickTeeClub({ teeClub: "3w", teeClubId: null }, { name: "3w", _id: "c1" })
+				.teeClubId,
+		).toBe("c1");
+		expect(pickTeeClub(stored, null)).toEqual({
 			teeClub: null,
 			teeClubDefault: false,
 			teeClubId: null,
@@ -650,7 +660,7 @@ describe("tee club (APP-1320)", () => {
 			},
 		];
 		const live = initialDrafts(scores, 0, 1, 4);
-		const edit = pickTeeClub(live[0], "3w", [{ _id: "c1", name: "3 Wood" }]);
+		const edit = pickTeeClub(live[0], { name: "3w" });
 		expect(
 			sheetUpdates(live, { 0: edit }, scores, {
 				holeIndex: 0,
@@ -683,9 +693,62 @@ describe("tee club (APP-1320)", () => {
 
 	it("offers the bag, and a stored club no longer in it first", () => {
 		const bag = [{ name: "Driver" }, { name: "3w" }];
-		expect(teeClubChoices(bag, "driver")).toEqual(["Driver", "3w"]);
-		expect(teeClubChoices(bag, "Old 2i")).toEqual(["Old 2i", "Driver", "3w"]);
-		expect(teeClubChoices(bag, null)).toEqual(["Driver", "3w"]);
+		const names = (choices: { name: string; checked: boolean }[]) =>
+			choices.map((c) => (c.checked ? `[${c.name}]` : c.name));
+		expect(names(teeClubChoices(bag, "driver"))).toEqual(["[Driver]", "3w"]);
+		expect(names(teeClubChoices(bag, "Old 2i"))).toEqual([
+			"[Old 2i]",
+			"Driver",
+			"3w",
+		]);
+		expect(names(teeClubChoices(bag, null))).toEqual(["Driver", "3w"]);
+	});
+
+	it("checks the bag club of the stored id, renamed or sharing a name (APP-2344)", () => {
+		const bag = [
+			{ _id: "c1", name: "3 Wood" },
+			{ _id: "c2", name: "Hybrid" },
+			{ _id: "c3", name: "Hybrid" },
+		];
+		const checked = (club: string, id: string | null) =>
+			teeClubChoices(bag, club, id).flatMap((c) =>
+				c.checked ? [c._id ?? c.name] : [],
+			);
+		expect(checked("3w", "c1")).toEqual(["c1"]);
+		expect(checked("Hybrid", "c3")).toEqual(["c3"]);
+		// A club gone from the bag stays, checked, by its saved name.
+		expect(teeClubChoices(bag, "2i", "c9")[0]).toEqual({
+			name: "2i",
+			checked: true,
+		});
+	});
+
+	it("starts with the bag club's id, so a rename before the save keeps it (APP-2344)", () => {
+		const live = initialDrafts([], 0, 1, 4, "3w", false, "c1");
+		expect(live[0]).toMatchObject({
+			teeClub: "3w",
+			teeClubDefault: true,
+			teeClubId: "c1",
+		});
+		// Confirmed while offline: the queued save names the club by id.
+		const edit = pickTeeClub(live[0], { name: "3w" });
+		expect(
+			sheetUpdates(live, { 0: edit }, [], {
+				holeIndex: 0,
+				par: 4,
+				teams: false,
+			}),
+		).toEqual([
+			{
+				playerIndex: 0,
+				startingPar: true,
+				strokes: 4,
+				nr: false,
+				teeClub: "3w",
+				teeClubDefault: null,
+				teeClubId: "c1",
+			},
+		]);
 	});
 
 	it("reads a quick score with its name", () => {

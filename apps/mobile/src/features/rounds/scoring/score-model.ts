@@ -55,6 +55,8 @@ export function initialDrafts(
 	startingClub: string | null = null,
 	/** That club is the one their tee shot was marked with: it was chosen. */
 	startingClubMarked = false,
+	/** The bag club the starting club is, when the bag has it (APP-2344). */
+	startingClubId: string | null = null,
 ): ScoreDraft[] {
 	return Array.from({ length: playerCount }, (_, playerIndex) => {
 		const s = scoreAt(scores, holeIndex, playerIndex);
@@ -78,9 +80,11 @@ export function initialDrafts(
 			teeClubDefault: s?.teeClub
 				? s.teeClubDefault === true
 				: startsClub && startingClub !== null && !startingClubMarked,
-			// A starting club is named as the bag names it now: the server
-			// finds its id (APP-2344).
-			teeClubId: (s?.teeClub && s.teeClubId) || null,
+			teeClubId: s?.teeClub
+				? (s.teeClubId ?? null)
+				: startsClub && startingClub !== null
+					? startingClubId
+					: null,
 		};
 	});
 }
@@ -205,32 +209,41 @@ export function teeClubHistory(
  */
 export function pickTeeClub(
 	draft: Pick<ScoreDraft, "teeClub" | "teeClubId">,
-	club: string | null,
-	bag: readonly { name: string; _id?: string }[],
+	club: TeeClubChoice | null,
 ): Pick<ScoreDraft, "teeClub" | "teeClubDefault" | "teeClubId"> {
-	const same = club !== null && club === draft.teeClub;
+	const same = club !== null && club.name === draft.teeClub;
 	return {
-		teeClub: club,
+		teeClub: club?.name ?? null,
 		teeClubDefault: false,
-		teeClubId: same
-			? draft.teeClubId
-			: (bag.find((c) => c.name === club)?._id ?? null),
+		teeClubId: (same ? draft.teeClubId : null) ?? club?._id ?? null,
 	};
+}
+
+/** A club the tee club menu offers; a club of the golfer's bag has its id. */
+export interface TeeClubChoice {
+	name: string;
+	_id?: string;
 }
 
 /**
  * The clubs the picker offers: the bag in its order, and a stored club that
- * is no longer in it, so it stays checked.
+ * is no longer in it, so it stays checked. Each says whether it is the
+ * current club: the bag club of its id, else by name (APP-2344).
  */
 export function teeClubChoices(
-	bag: readonly { name: string }[],
+	bag: readonly TeeClubChoice[],
 	current: string | null,
-): string[] {
-	const names = bag.map((club) => club.name);
-	const known = names.some(
-		(name) => name.toLowerCase() === current?.toLowerCase(),
-	);
-	return current && !known ? [current, ...names] : names;
+	currentId: string | null = null,
+): (TeeClubChoice & { checked: boolean })[] {
+	const byId = currentId !== null && bag.some((c) => c._id === currentId);
+	const checked = (club: TeeClubChoice) =>
+		byId
+			? club._id === currentId
+			: club.name.toLowerCase() === current?.toLowerCase();
+	const choices = bag.map((club) => ({ ...club, checked: checked(club) }));
+	return current && !choices.some((c) => c.checked)
+		? [{ name: current, checked: true }, ...choices]
+		: choices;
 }
 
 /** One tap for the owner: birdie to triple (never below 1). */

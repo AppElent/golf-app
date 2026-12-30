@@ -1,6 +1,6 @@
 import { effectiveBag } from "@fairway/core/club-suggest";
 import { holeTees } from "@fairway/core/hole-view";
-import { usualTeeClub } from "@fairway/core/stats";
+import { bagClubOf, usualTeeClub } from "@fairway/core/stats";
 import { api } from "../../../convex/api";
 import { useLiveQuery } from "../../../convex/query-cache";
 import { useOptionalOutbox } from "../outbox/outbox-context";
@@ -42,7 +42,12 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 		clubs === undefined ||
 		course === undefined
 	) {
-		return { startingClub: undefined, startingClubMarked: false, bag };
+		return {
+			startingClub: undefined,
+			startingClubMarked: false,
+			startingClubId: null,
+			bag,
+		};
 	}
 	// The owner's marks on this hole, stored or queued: queued marks have no
 	// user yet, and only the owner marks on this phone.
@@ -54,22 +59,20 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 		),
 		holeTees(course?.geometry.find((g) => g.ref === ref) ?? { tees: [] }),
 	);
+	const startingClub = startingTeeClub({
+		teeMark,
+		usual: usualTeeClub(
+			teeClubHistory(history, scores, { roundId: round._id, holeIndex }, clubs),
+		),
+		bag: clubs,
+	});
 	return {
-		startingClub: startingTeeClub({
-			teeMark,
-			usual: usualTeeClub(
-				teeClubHistory(
-					history,
-					scores,
-					{ roundId: round._id, holeIndex },
-					clubs,
-				),
-			),
-			bag: clubs,
-		}),
+		startingClub,
 		// A club marked with the tee shot was chosen; the usual one or the
 		// bag's longest only shown (APP-2344).
 		startingClubMarked: Boolean(teeMark?.club?.trim()),
+		// Its bag club, so a rename before the save keeps it (APP-2344).
+		startingClubId: bagClubOf({ name: startingClub }, clubs)?._id ?? null,
 		bag,
 	};
 }

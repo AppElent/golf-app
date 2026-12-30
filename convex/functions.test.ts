@@ -6135,11 +6135,25 @@ describe("tee club (APP-1320)", () => {
 			],
 		});
 		expect(await own()).toMatchObject({ teeClub: "3w", teeClubId: clubId });
-		// Someone else's club is never taken: the name finds no club of hers.
+		// Someone else's club is never taken; the saved name keeps its club.
 		await alice.mutation(api.rounds.saveHole, {
 			roundId,
 			holeIndex: 0,
 			scores: [{ playerIndex: 0, teeClub: "3w", teeClubId: bobClub }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+		// Without an id, the saved name too, as an older phone sends it.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3W", teeClubId: null }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+		// Another name no club has: no id.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "Putter" }],
 		});
 		expect(await own()).not.toHaveProperty("teeClubId");
 		// Nor a string that is no club id.
@@ -6149,6 +6163,50 @@ describe("tee club (APP-1320)", () => {
 			scores: [{ playerIndex: 0, teeClub: "3 wood", teeClubId: "nonsense" }],
 		});
 		expect(await own()).toMatchObject({ teeClubId: clubId });
+	});
+
+	it("leaves a name two bag clubs share without an id (APP-2344)", async () => {
+		const { alice, course } = await setup();
+		for (const carryMeters of [180, 170]) {
+			await alice.mutation(api.clubs.create, { name: "Hybrid", carryMeters });
+		}
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 4, teeClub: "hybrid" }],
+		});
+		const row = (await alice.query(api.rounds.active, {}))?.scores.find(
+			(s) => s.holeIndex === 0 && s.playerIndex === 0,
+		);
+		expect(row).toMatchObject({ teeClub: "hybrid" });
+		expect(row).not.toHaveProperty("teeClubId");
+	});
+
+	it("dates a finished round when a connected app confirms its starting club (APP-2344)", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, strokes: 5, teeClub: "Driver", teeClubDefault: true },
+			],
+		});
+		await alice.mutation(api.rounds.finish, { roundId });
+		const writer = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "fairway:read fairway:write",
+		});
+		await writer.mutation(api.rounds.amend, {
+			operationId: "mcp:confirm",
+			roundId,
+			scores: [{ holeIndex: 0, teeClub: "Driver" }],
+		});
+		const detail = await alice.query(api.rounds.detail, { roundId });
+		expect(detail?.scores[0]).not.toHaveProperty("teeClubDefault");
+		expect(detail?.round.amendedAt).toEqual(expect.any(Number));
 	});
 
 	it("counts a club a connected app sets as chosen, found by name (APP-2344)", async () => {

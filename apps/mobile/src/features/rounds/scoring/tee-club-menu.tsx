@@ -11,7 +11,7 @@ import { useI18n } from "../../../i18n";
 import { metrics, radius, spacing, useTokens } from "../../../theme";
 import { AppText } from "../../../ui/text";
 import { CIRCLE_FONT_SCALE } from "./round-button";
-import { teeClubChoices } from "./score-model";
+import { type TeeClubChoice, teeClubChoices } from "./score-model";
 
 const NONE = "none";
 const CLUB = "club:";
@@ -24,25 +24,28 @@ const CLUB = "club:";
  */
 export function TeeClubMenu({
 	club,
+	clubId,
 	bag,
 	onChange,
 }: {
 	club: string | null;
-	bag: readonly { name: string }[];
-	onChange: (club: string | null) => void;
+	/** The bag club `club` is, when known: two clubs may share a name. */
+	clubId: string | null;
+	bag: readonly TeeClubChoice[];
+	onChange: (club: TeeClubChoice | null) => void;
 }) {
 	const { t } = useI18n();
 	const colors = useTokens();
 	const [expanded, setExpanded] = useState(false);
 	const ios = Platform.OS === "ios";
 	const value = club ?? t.score.noClub;
+	const choices = teeClubChoices(bag, club, clubId);
+	// By position: two clubs of one name are still two choices (APP-2344).
 	const actions: MenuAction[] = [
-		...teeClubChoices(bag, club).map((name) => ({
-			id: `${CLUB}${name}`,
-			title: name,
-			state: (name.toLowerCase() === club?.toLowerCase() ? "on" : "off") as
-				| "on"
-				| "off",
+		...choices.map((choice, index) => ({
+			id: `${CLUB}${index}`,
+			title: choice.name,
+			state: (choice.checked ? "on" : "off") as "on" | "off",
 		})),
 		{
 			id: NONE,
@@ -52,7 +55,10 @@ export function TeeClubMenu({
 	];
 	const choose = (id: string) => {
 		haptics.selectionChanged();
-		onChange(id.startsWith(CLUB) ? id.slice(CLUB.length) : null);
+		const choice = id.startsWith(CLUB)
+			? choices[Number(id.slice(CLUB.length))]
+			: undefined;
+		onChange(choice ? { name: choice.name, _id: choice._id } : null);
 	};
 	const pill = (
 		<View

@@ -16,6 +16,7 @@ import {
 	countedStrokes,
 	derivedGir,
 	type FormatOptions,
+	type HoleScore,
 	hasResult,
 	hasTeeClub,
 	OWNER_INDEX,
@@ -536,26 +537,40 @@ export async function deleteRoundData(ctx: MutationCtx, roundId: Id<"rounds">) {
 	await ctx.db.delete(roundId);
 }
 
+/** Longer than any Convex id: such a string is no club. */
+const CLUB_ID_MAX = 64;
+
 /**
- * The owner's bag club a tee club is (APP-2344): the one sent, when it is
- * theirs, so a club renamed since keeps its id; else the one with this name,
- * ignoring case and surrounding spaces; null when none has it.
+ * The owner's bag club a tee club is (APP-2344), so a club renamed since
+ * keeps its id:
+ * - the one sent, when it is theirs;
+ * - else the one stored on the row, while the name stays its saved name;
+ * - else the only one with this name, ignoring case and surrounding spaces;
+ * - null when none has it, or two share it.
  */
 async function bagClubId(
 	ctx: MutationCtx,
 	userId: string,
 	name: string,
 	sentId: string | null | undefined,
+	row: Pick<HoleScore, "teeClub" | "teeClubId"> | null,
 ): Promise<string | null> {
-	const id = sentId ? ctx.db.normalizeId("clubs", sentId) : null;
+	const id =
+		sentId && sentId.length <= CLUB_ID_MAX
+			? ctx.db.normalizeId("clubs", sentId)
+			: null;
 	const sent = id ? await ctx.db.get(id) : null;
 	if (sent?.userId === userId) return sent._id;
 	const key = name.trim().toLowerCase();
+	if (row?.teeClubId && row.teeClub?.trim().toLowerCase() === key) {
+		return row.teeClubId;
+	}
 	const clubs = await ctx.db
 		.query("clubs")
 		.withIndex("by_user", (q) => q.eq("userId", userId))
 		.collect();
-	return clubs.find((c) => c.name.trim().toLowerCase() === key)?._id ?? null;
+	const named = clubs.filter((c) => c.name.trim().toLowerCase() === key);
+	return named.length === 1 ? named[0]._id : null;
 }
 
 /** Upsert one player's (scramble: one team's) result on one active round's hole. */
@@ -596,6 +611,15 @@ async function writeScore(
 	) {
 		throw new Error("Only the owner can record personal stats.");
 	}
+	const existing = await ctx.db
+		.query("holeScores")
+		.withIndex("by_round_hole_player", (q) =>
+			q
+				.eq("roundId", round._id)
+				.eq("holeIndex", holeIndex)
+				.eq("playerIndex", playerIndex),
+		)
+		.first();
 	const { teeClubDefault, teeClubId, ...rest } = fields;
 	// The club's id and whether it was chosen go with its name, and only
 	// with it (APP-2344).
@@ -615,7 +639,7 @@ async function writeScore(
 		const name = fields.teeClub.trim().slice(0, TEE_CLUB_MAX);
 		club.teeClub = name || null;
 		club.teeClubId = name
-			? await bagClubId(ctx, round.userId, name, teeClubId)
+			? await bagClubId(ctx, round.userId, name, teeClubId, existing)
 			: null;
 		club.teeClubDefault = name && teeClubDefault === true ? true : null;
 	} else if (fields.teeClub === null) {
@@ -631,15 +655,6 @@ async function writeScore(
 			.filter(([, value]) => value === null)
 			.map(([key]) => [key, undefined]),
 	);
-	const existing = await ctx.db
-		.query("holeScores")
-		.withIndex("by_round_hole_player", (q) =>
-			q
-				.eq("roundId", round._id)
-				.eq("holeIndex", holeIndex)
-				.eq("playerIndex", playerIndex),
-		)
-		.first();
 	const revision = existing?.revision ?? 0;
 	// A revision the phone predicted over a save still queued there names
 	// that save too: if another write took its place, the revision can match
@@ -1514,7 +1529,10 @@ async function amendedCards(
 							.eq("playerIndex", playerIndex),
 					)
 					.first();
-				return Object.keys(fields).map(
+				// Which club and whether it was chosen change with the club.
+				const keys = Object.keys(fields);
+				if ("teeClub" in fields) keys.push("teeClubId", "teeClubDefault");
+				return [...new Set(keys)].map(
 					// No pick-up is stored as false or left out.
 					(key) =>
 						card?.[key as keyof ScoreUpdate] ?? (key === "nr" ? false : null),
