@@ -50,7 +50,10 @@ describe("convex-dev.yml", () => {
 	});
 
 	it("has its own queue and never touches staging or production", () => {
-		expect(workflow).toMatch(/^concurrency:\n {2}group: deploy-dev\n {2}cancel-in-progress: false$/m);
+		// APP-2331: github.ref_protected keeps a branch named Main out of main's queue.
+		expect(workflow).toMatch(
+			/^concurrency:\n {2}group: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.ref_protected && 'deploy-dev' \|\| format\('dev-refused-\{0\}', github\.run_id\) \}\}\n {2}cancel-in-progress: false$/m,
+		);
 		expect(deploy).not.toMatch(/deploy-dev|convex-dev/);
 		expect(deployWeb).not.toMatch(/deploy-dev/);
 		expect(workflow).not.toMatch(/^\s+needs:/m);
@@ -121,12 +124,18 @@ describe("convex-dev.yml", () => {
 		expect(stale.stdout).toMatch(/^::error::This run pushes aaa but main is at bbb\./m);
 	});
 
-	it("allows only main", () => {
-		expect(workflow).toMatch(/- name: Guard ref\n\s+if: github\.ref != 'refs\/heads\/main'\n/);
-		const result = run(stepScript("Guard ref"), { GITHUB_REF: "refs/heads/feature" });
-		expect(result.status).toBe(1);
-		expect(result.stdout).toMatch(/^::error::Dev pushes run from main only \(got refs\/heads\/feature\)\.$/m);
+	// APP-2331: expressions compare strings ignoring case, so the step has no
+	// `if:` and checks the ref in the shell.
+	it("allows only main, case-sensitively", () => {
+		expect(workflow).toMatch(/- name: Guard ref\n\s+run: \|\n/);
+		expect(run(stepScript("Guard ref"), { GITHUB_REF: "refs/heads/main" }).status).toBe(0);
+		for (const ref of ["refs/heads/feature", "refs/heads/Main", "refs/heads/MAIN", "refs/tags/main"]) {
+			const result = run(stepScript("Guard ref"), { GITHUB_REF: ref });
+			expect(result.status, ref).toBe(1);
+			expect(result.stdout).toContain(`::error::Dev pushes run from main only (got ${ref}).`);
+		}
 	});
+
 
 	it("lists the functions on dev in the run summary", () => {
 		const dir = mkdtempSync(join(tmpdir(), "convex-dev-"));
