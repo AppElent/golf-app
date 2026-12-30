@@ -6105,6 +6105,85 @@ describe("tee club (APP-1320)", () => {
 		}
 	});
 
+	it("keeps the club id the phone sends when it is the owner's, after a rename too (APP-2344)", async () => {
+		const { alice, bob, course } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "3 Wood",
+			carryMeters: 200,
+		});
+		const bobClub = await bob.mutation(api.clubs.create, {
+			name: "3w",
+			carryMeters: 200,
+		});
+		const roundId = await startRound(alice, course);
+		const own = async () =>
+			(await alice.query(api.rounds.active, {}))?.scores.find(
+				(s) => s.holeIndex === 0 && s.playerIndex === 0,
+			);
+		// The stored name "3w" no longer matches the bag; the id still does.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{
+					playerIndex: 0,
+					strokes: 4,
+					teeClub: "3w",
+					teeClubDefault: null,
+					teeClubId: clubId,
+				},
+			],
+		});
+		expect(await own()).toMatchObject({ teeClub: "3w", teeClubId: clubId });
+		// Someone else's club is never taken: the name finds no club of hers.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3w", teeClubId: bobClub }],
+		});
+		expect(await own()).not.toHaveProperty("teeClubId");
+		// Nor a string that is no club id.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3 wood", teeClubId: "nonsense" }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+	});
+
+	it("counts a club a connected app sets as chosen, found by name (APP-2344)", async () => {
+		const { t, alice, course } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "3 Wood",
+			carryMeters: 200,
+		});
+		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));
+		const writer = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "fairway:read fairway:write",
+		});
+		const par4 = course.holes.slice(0, 9).findIndex((h) => h.par === 4);
+		await writer.mutation(api.rounds.amend, {
+			operationId: "mcp:club",
+			roundId,
+			scores: [
+				{
+					holeIndex: par4,
+					strokes: 5,
+					teeClub: "3 wood",
+					teeClubDefault: true,
+					teeClubId: "nonsense",
+				},
+			],
+		});
+		const row = (
+			await alice.query(api.rounds.detail, { roundId })
+		)?.scores.find((s) => s.holeIndex === par4);
+		expect(row).toMatchObject({ teeClub: "3 wood", teeClubId: clubId });
+		expect(row).not.toHaveProperty("teeClubDefault");
+	});
+
 	it("keeps an untouched starting club out of the usual club, in Stats' data (APP-2344)", async () => {
 		const { alice, course } = await setup();
 		const roundId = await startRound(alice, course);

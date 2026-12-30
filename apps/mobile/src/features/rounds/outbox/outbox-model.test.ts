@@ -123,6 +123,52 @@ describe("withOutbox", () => {
 		expect(shown.scores[0]).not.toHaveProperty("teeClub");
 	});
 
+	it("changes a club with its id and mark, and keeps them under a late starting par (APP-2344)", () => {
+		const withClub = {
+			...active,
+			scores: [
+				{
+					...active.scores[0],
+					teeClub: "3w",
+					teeClubId: "c1",
+					teeClubDefault: true,
+				},
+			],
+		} as unknown as ActiveRound;
+		const save = (score: Record<string, unknown>) =>
+			withOutbox(withClub, [
+				entry({
+					kind: "saveHole",
+					args: { holeIndex: 0, scores: [{ playerIndex: 0, ...score }] },
+				}),
+			]).scores[0];
+		const changed = save({
+			teeClub: "5w",
+			teeClubDefault: null,
+			teeClubId: null,
+		});
+		expect(changed).toMatchObject({ teeClub: "5w" });
+		expect(changed).not.toHaveProperty("teeClubId");
+		expect(changed).not.toHaveProperty("teeClubDefault");
+		const cleared = save({
+			teeClub: null,
+			teeClubDefault: null,
+			teeClubId: null,
+		});
+		for (const key of ["teeClub", "teeClubId", "teeClubDefault"]) {
+			expect(cleared).not.toHaveProperty(key);
+		}
+		expect(
+			save({
+				startingPar: true,
+				strokes: 4,
+				teeClub: "Driver",
+				teeClubDefault: true,
+				teeClubId: null,
+			}),
+		).toMatchObject({ teeClub: "3w", teeClubId: "c1", teeClubDefault: true });
+	});
+
 	it("clears a field the sheet cleared", () => {
 		const shown = withOutbox(active, [
 			entry({

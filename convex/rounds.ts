@@ -493,6 +493,7 @@ export const teeClubs = query({
 						? [
 								{
 									club,
+									clubId: s.teeClubId,
 									at: s.updatedAt ?? s._creationTime,
 									roundId: round._id,
 								},
@@ -536,14 +537,19 @@ export async function deleteRoundData(ctx: MutationCtx, roundId: Id<"rounds">) {
 }
 
 /**
- * The id of the owner's bag club with this name, ignoring case and
- * surrounding spaces; null when none has it (APP-2344).
+ * The owner's bag club a tee club is (APP-2344): the one sent, when it is
+ * theirs, so a club renamed since keeps its id; else the one with this name,
+ * ignoring case and surrounding spaces; null when none has it.
  */
 async function bagClubId(
 	ctx: MutationCtx,
 	userId: string,
 	name: string,
+	sentId: string | null | undefined,
 ): Promise<string | null> {
+	const id = sentId ? ctx.db.normalizeId("clubs", sentId) : null;
+	const sent = id ? await ctx.db.get(id) : null;
+	if (sent?.userId === userId) return sent._id;
 	const key = name.trim().toLowerCase();
 	const clubs = await ctx.db
 		.query("clubs")
@@ -585,11 +591,12 @@ async function writeScore(
 		(fields.girMiss !== undefined ||
 			fields.bunker !== undefined ||
 			fields.teeClub !== undefined ||
-			fields.teeClubDefault !== undefined)
+			fields.teeClubDefault !== undefined ||
+			fields.teeClubId !== undefined)
 	) {
 		throw new Error("Only the owner can record personal stats.");
 	}
-	const { teeClubDefault, ...rest } = fields;
+	const { teeClubDefault, teeClubId, ...rest } = fields;
 	// The club's id and whether it was chosen go with its name, and only
 	// with it (APP-2344).
 	const club: {
@@ -607,7 +614,9 @@ async function writeScore(
 		// A club name is a snapshot; a blank one clears it (APP-1320).
 		const name = fields.teeClub.trim().slice(0, TEE_CLUB_MAX);
 		club.teeClub = name || null;
-		club.teeClubId = name ? await bagClubId(ctx, round.userId, name) : null;
+		club.teeClubId = name
+			? await bagClubId(ctx, round.userId, name, teeClubId)
+			: null;
 		club.teeClubDefault = name && teeClubDefault === true ? true : null;
 	} else if (fields.teeClub === null) {
 		Object.assign(club, { teeClubId: null, teeClubDefault: null });
@@ -1681,6 +1690,8 @@ export const amend = mutation({
 					holeIndex,
 					playerIndex = OWNER_INDEX,
 					startingPar = false,
+					teeClubDefault,
+					teeClubId,
 					...fields
 				} of scores) {
 					await writeScore(
@@ -1688,7 +1699,9 @@ export const amend = mutation({
 						round,
 						holeIndex,
 						playerIndex,
-						fields,
+						// A club a connected app names is the golfer's choice, found
+						// in the bag by name (APP-2344).
+						connected ? fields : { ...fields, teeClubDefault, teeClubId },
 						startingPar,
 						connected,
 					);

@@ -39,6 +39,8 @@ export interface ScoreDraft {
 	 * once saved (APP-2344). Picking a club clears it.
 	 */
 	teeClubDefault: boolean;
+	/** The bag club `teeClub` is, when known; the server checks it. */
+	teeClubId: string | null;
 }
 
 export type ScoreDraftPatch = Partial<ScoreDraft>;
@@ -76,6 +78,9 @@ export function initialDrafts(
 			teeClubDefault: s?.teeClub
 				? s.teeClubDefault === true
 				: startsClub && startingClub !== null && !startingClubMarked,
+			// A starting club is named as the bag names it now: the server
+			// finds its id (APP-2344).
+			teeClubId: (s?.teeClub && s.teeClubId) || null,
 		};
 	});
 }
@@ -149,32 +154,68 @@ export function teeShotMark<M extends { position: LatLng; markedAt: number }>(
  * Only clubs the golfer chose count (APP-2344).
  */
 export function teeClubHistory(
-	finished: readonly { club: string; at: number; roundId: string }[],
+	finished: readonly {
+		club: string;
+		clubId?: string;
+		at: number;
+		roundId: string;
+	}[],
 	scores: readonly {
 		holeIndex: number;
 		playerIndex: number;
 		teeClub?: string;
 		teeClubDefault?: boolean;
+		teeClubId?: string;
 		updatedAt?: number;
 		_creationTime?: number;
 	}[],
 	{ roundId, holeIndex }: { roundId: string; holeIndex: number },
+	/** The owner's bag: a club renamed since counts under its name now. */
+	bag: readonly { _id: string; name: string }[] = [],
 ): { club: string; at: number }[] {
+	const named = <E extends { club: string; clubId?: string }>({
+		clubId,
+		...entry
+	}: E) => ({
+		...entry,
+		club: bag.find((c) => c._id === clubId)?.name.trim() || entry.club,
+	});
 	return [
-		...finished.filter((entry) => entry.roundId !== roundId),
+		...finished.filter((entry) => entry.roundId !== roundId).map(named),
 		...scores.flatMap((s) =>
 			s.playerIndex === OWNER_INDEX &&
 			s.holeIndex !== holeIndex &&
 			chosenTeeClub(s)
 				? [
-						{
+						named({
 							club: chosenTeeClub(s) as string,
+							clubId: s.teeClubId,
 							at: s.updatedAt ?? s._creationTime ?? 0,
-						},
+						}),
 					]
 				: [],
 		),
 	];
+}
+
+/**
+ * The draft change of a club picked in the tee club menu (APP-2344): chosen,
+ * and with the id of the bag club picked. Picking the club shown again keeps
+ * the id it has, so a stored club renamed in the bag since stays that club.
+ */
+export function pickTeeClub(
+	draft: Pick<ScoreDraft, "teeClub" | "teeClubId">,
+	club: string | null,
+	bag: readonly { name: string; _id?: string }[],
+): Pick<ScoreDraft, "teeClub" | "teeClubDefault" | "teeClubId"> {
+	const same = club !== null && club === draft.teeClub;
+	return {
+		teeClub: club,
+		teeClubDefault: false,
+		teeClubId: same
+			? draft.teeClubId
+			: (bag.find((c) => c.name === club)?._id ?? null),
+	};
 }
 
 /**
@@ -292,6 +333,7 @@ export function draftUpdate(
 		...result,
 		...stats,
 		teeClubDefault: stats.teeClubDefault || null,
+		teeClubId: stats.teeClubId,
 		girMiss: gir === false ? draft.girMiss : null,
 		...(keepsGir ? {} : { gir }),
 	};
@@ -314,8 +356,11 @@ function savedFields(patch: ScoreDraftPatch): Set<keyof ScoreUpdate> {
 	if (fields.has("strokes") || fields.has("putts") || fields.has("nr")) {
 		fields.add("gir");
 	}
-	// Whether a club was chosen travels with the club (APP-2344).
-	if (fields.has("teeClub")) fields.add("teeClubDefault");
+	// Which club it is and whether it was chosen travel with it (APP-2344).
+	if (fields.has("teeClub")) {
+		fields.add("teeClubDefault");
+		fields.add("teeClubId");
+	}
 	if (fields.has("fir")) fields.add("firMiss");
 	return fields;
 }
@@ -361,7 +406,11 @@ export function sheetUpdates(
 					// marked as not chosen until the golfer picks (APP-2344).
 					...(own.teeClub === null
 						? {}
-						: { teeClub: own.teeClub, teeClubDefault: own.teeClubDefault }),
+						: {
+								teeClub: own.teeClub,
+								teeClubDefault: own.teeClubDefault,
+								teeClubId: own.teeClubId,
+							}),
 					...edits[OWNER_INDEX],
 				},
 			}

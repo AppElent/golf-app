@@ -19,6 +19,7 @@ const empty: ScoreDraft = {
 	penalties: 0,
 	teeClub: null,
 	teeClubDefault: false,
+	teeClubId: null,
 	nr: false,
 };
 

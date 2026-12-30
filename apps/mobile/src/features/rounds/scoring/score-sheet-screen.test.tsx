@@ -232,6 +232,7 @@ it("saves the starting par over a row without a result", async () => {
 			nr: false,
 			teeClub: "Driver",
 			teeClubDefault: true,
+			teeClubId: null,
 			gir: true,
 		},
 	]);
@@ -249,6 +250,7 @@ it("saves a par tapped here as entered, not as the starting par (APP-925)", asyn
 			nr: false,
 			teeClub: "Driver",
 			teeClubDefault: true,
+			teeClubId: null,
 		},
 	]);
 });
@@ -265,6 +267,7 @@ it("saves the club of the tee shot marked on the hole as chosen (APP-2344)", asy
 			nr: false,
 			teeClub: "Driver",
 			teeClubDefault: null,
+			teeClubId: null,
 		},
 	]);
 });
@@ -284,6 +287,7 @@ it("keeps the club shown when the golfer touched their card before history arriv
 			nr: false,
 			teeClub: "Driver",
 			teeClubDefault: true,
+			teeClubId: null,
 		},
 	]);
 });
@@ -316,6 +320,7 @@ it("holds no club touched before the starting club has loaded (APP-2262)", async
 			nr: false,
 			teeClub: "1W",
 			teeClubDefault: true,
+			teeClubId: null,
 		},
 	]);
 });

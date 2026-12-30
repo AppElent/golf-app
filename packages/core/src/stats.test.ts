@@ -364,9 +364,13 @@ it("filters by course before the window, using local calendar dates across leap 
 });
 
 describe("teeClubFairways (APP-1320)", () => {
+	// The rows without their keys, where only the counts matter.
+	const rows = (...args: Parameters<typeof teeClubFairways>) =>
+		teeClubFairways(...args).map(({ key: _, ...row }) => row);
+
 	it("counts par 4 and 5 tee shots per club, most used first", () => {
 		expect(
-			teeClubFairways([
+			rows([
 				{ par: 4, teeClub: "Driver", fir: true },
 				{ par: 5, teeClub: "driver ", fir: false },
 				{ par: 4, teeClub: "Driver" },
@@ -382,15 +386,15 @@ describe("teeClubFairways (APP-1320)", () => {
 	});
 
 	it("shows no share without a recorded result, and nothing without clubs", () => {
-		expect(teeClubFairways([{ par: 4, teeClub: "5i" }])).toEqual([
+		expect(rows([{ par: 4, teeClub: "5i" }])).toEqual([
 			{ club: "5i", teeShots: 1, known: 0, hit: 0, share: null },
 		]);
-		expect(teeClubFairways([{ par: 4, fir: true }])).toEqual([]);
+		expect(rows([{ par: 4, fir: true }])).toEqual([]);
 	});
 
 	it("counts clubs the golfer chose, not an untouched starting club (APP-2344)", () => {
 		expect(
-			teeClubFairways([
+			rows([
 				{ par: 4, teeClub: "Driver", fir: true },
 				{ par: 4, teeClub: "Driver", fir: false, teeClubDefault: true },
 				{ par: 5, teeClub: "3w", teeClubDefault: true },
@@ -403,7 +407,7 @@ describe("teeClubFairways (APP-1320)", () => {
 	it("keeps a renamed club in one row under its current name (APP-2344)", () => {
 		const bag = [{ _id: "c1", name: "3 Wood" }];
 		expect(
-			teeClubFairways(
+			rows(
 				[
 					{ par: 4, teeClub: "3w", teeClubId: "c1", fir: true },
 					{ par: 5, teeClub: "3 Wood", teeClubId: "c1", fir: false },
@@ -419,7 +423,7 @@ describe("teeClubFairways (APP-1320)", () => {
 
 	it("shows a club gone from the bag, or saved without id, by its saved name", () => {
 		expect(
-			teeClubFairways(
+			rows(
 				[
 					// c9 was deleted from the bag.
 					{ par: 4, teeClub: "2i", teeClubId: "c9", fir: true },
@@ -431,6 +435,46 @@ describe("teeClubFairways (APP-1320)", () => {
 		).toEqual([
 			{ club: "2i", teeShots: 2, known: 2, hit: 1, share: 0.5 },
 			{ club: "5w", teeShots: 1, known: 1, hit: 1, share: 1 },
+		]);
+	});
+	it("keeps two bag clubs of one name apart, and an older row under the bag's name (APP-2344)", () => {
+		const bag = [
+			{ _id: "c1", name: "3 Wood" },
+			{ _id: "c2", name: "Hybrid" },
+			{ _id: "c3", name: "Hybrid" },
+		];
+		expect(
+			teeClubFairways(
+				[
+					// An older row first: the bag's spelling still names the row.
+					{ par: 4, teeClub: "3 wood", fir: true },
+					{ par: 4, teeClub: "3w", teeClubId: "c1", fir: false },
+					{ par: 4, teeClub: "Hybrid", teeClubId: "c2", fir: true },
+					{ par: 4, teeClub: "Hybrid", teeClubId: "c3", fir: true },
+					// Two clubs have this name: grouped by name, apart from both.
+					{ par: 4, teeClub: "hybrid", fir: false },
+				],
+				bag,
+			),
+		).toEqual([
+			{
+				key: "id:c1",
+				club: "3 Wood",
+				teeShots: 2,
+				known: 2,
+				hit: 1,
+				share: 0.5,
+			},
+			{
+				key: "name:hybrid",
+				club: "hybrid",
+				teeShots: 1,
+				known: 1,
+				hit: 0,
+				share: 0,
+			},
+			{ key: "id:c2", club: "Hybrid", teeShots: 1, known: 1, hit: 1, share: 1 },
+			{ key: "id:c3", club: "Hybrid", teeShots: 1, known: 1, hit: 1, share: 1 },
 		]);
 	});
 });

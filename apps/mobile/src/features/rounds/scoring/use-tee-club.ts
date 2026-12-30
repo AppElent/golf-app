@@ -58,10 +58,12 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 		startingClub: startingTeeClub({
 			teeMark,
 			usual: usualTeeClub(
-				teeClubHistory(history, scores, {
-					roundId: round._id,
-					holeIndex,
-				}),
+				teeClubHistory(
+					history,
+					scores,
+					{ roundId: round._id, holeIndex },
+					clubs,
+				),
 			),
 			bag: clubs,
 		}),

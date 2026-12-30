@@ -79,6 +79,11 @@ export interface ScoreUpdate {
 	teeClub?: string | null;
 	/** Only with a `teeClub` name: true marks it the untouched starting club. */
 	teeClubDefault?: boolean | null;
+	/**
+	 * Only with a `teeClub` name: the bag club it is. The server keeps it when
+	 * it is the owner's club, else finds the club by name (APP-2344).
+	 */
+	teeClubId?: string | null;
 }
 
 export function scoreAt<S extends Pick<HoleScore, "holeIndex" | "playerIndex">>(

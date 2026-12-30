@@ -172,9 +172,14 @@ function applyScore(
 			? Object.fromEntries(
 					Object.entries(update).filter(
 						([key]) =>
-							!["strokes", "nr", "putts", "teeClub", "teeClubDefault"].includes(
-								key,
-							),
+							![
+								"strokes",
+								"nr",
+								"putts",
+								"teeClub",
+								"teeClubDefault",
+								"teeClubId",
+							].includes(key),
 					),
 				)
 			: update;

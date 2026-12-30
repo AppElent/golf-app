@@ -244,7 +244,7 @@ export function StatsScreen() {
 						<InsetList header={t.stats.teeClubs} footer={t.stats.teeClubFooter}>
 							{teeClubs.map((row) => (
 								<InsetRow
-									key={row.club}
+									key={row.key}
 									title={row.club}
 									secondary={[
 										plural(locale, row.teeShots, t.stats.teeClubShots),

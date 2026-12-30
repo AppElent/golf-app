@@ -78,6 +78,7 @@ export const scoreUpdateFields = {
 	bunker: v.optional(v.union(v.boolean(), v.null())),
 	teeClub: v.optional(v.union(v.string(), v.null())),
 	teeClubDefault: v.optional(v.union(v.boolean(), v.null())),
+	teeClubId: v.optional(v.union(v.string(), v.null())),
 };
 
 type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
