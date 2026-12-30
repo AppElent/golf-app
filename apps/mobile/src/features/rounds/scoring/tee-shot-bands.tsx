@@ -91,7 +91,7 @@ export function TeeShotBands({
 					<TeeClubMenu
 						club={draft.teeClub}
 						bag={bag}
-						onChange={(teeClub) => onChange({ teeClub })}
+						onChange={(teeClub) => onChange({ teeClub, teeClubDefault: false })}
 					/>
 				) : null}
 			</View>

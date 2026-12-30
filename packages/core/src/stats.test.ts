@@ -387,6 +387,52 @@ describe("teeClubFairways (APP-1320)", () => {
 		]);
 		expect(teeClubFairways([{ par: 4, fir: true }])).toEqual([]);
 	});
+
+	it("counts clubs the golfer chose, not an untouched starting club (APP-2344)", () => {
+		expect(
+			teeClubFairways([
+				{ par: 4, teeClub: "Driver", fir: true },
+				{ par: 4, teeClub: "Driver", fir: false, teeClubDefault: true },
+				{ par: 5, teeClub: "3w", teeClubDefault: true },
+				// Saved before the mark existed: counted as before.
+				{ par: 4, teeClub: "Driver", fir: false },
+			]),
+		).toEqual([{ club: "Driver", teeShots: 2, known: 2, hit: 1, share: 0.5 }]);
+	});
+
+	it("keeps a renamed club in one row under its current name (APP-2344)", () => {
+		const bag = [{ _id: "c1", name: "3 Wood" }];
+		expect(
+			teeClubFairways(
+				[
+					{ par: 4, teeClub: "3w", teeClubId: "c1", fir: true },
+					{ par: 5, teeClub: "3 Wood", teeClubId: "c1", fir: false },
+					// An older row without an id, under the current name.
+					{ par: 4, teeClub: "3 wood ", fir: true },
+				],
+				bag,
+			),
+		).toEqual([
+			{ club: "3 Wood", teeShots: 3, known: 3, hit: 2, share: 2 / 3 },
+		]);
+	});
+
+	it("shows a club gone from the bag, or saved without id, by its saved name", () => {
+		expect(
+			teeClubFairways(
+				[
+					// c9 was deleted from the bag.
+					{ par: 4, teeClub: "2i", teeClubId: "c9", fir: true },
+					{ par: 4, teeClub: "2I ", fir: false },
+					{ par: 4, teeClub: "5w", fir: true },
+				],
+				[{ _id: "c1", name: "Driver" }],
+			),
+		).toEqual([
+			{ club: "2i", teeShots: 2, known: 2, hit: 1, share: 0.5 },
+			{ club: "5w", teeShots: 1, known: 1, hit: 1, share: 1 },
+		]);
+	});
 });
 
 describe("usualTeeClub (APP-1320)", () => {

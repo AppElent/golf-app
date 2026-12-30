@@ -91,7 +91,8 @@ export function StatsScreen() {
 		fmt(plural(locale, rounds, t.stats.sample), { holes });
 	const shares = distributionShares(scoringDistribution(results));
 	const distribution = shares.some((b) => b.count > 0) ? shares : null;
-	const teeClubs = teeClubFairways(results);
+	// Under the bag's current names, so a renamed club stays one row (APP-2344).
+	const teeClubs = teeClubFairways(results, clubs ?? []);
 	const ids = new Set(history.map((r) => r._id));
 	const bag =
 		clubs && shots

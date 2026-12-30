@@ -1,5 +1,6 @@
 import { WHS_WINDOW } from "./handicap";
 import {
+	chosenTeeClub,
 	countedStrokes,
 	type HoleScore,
 	hasFairway,
@@ -305,15 +306,27 @@ export interface TeeClubFairways {
 /**
  * Fairways per tee club over the owner's par 4 and 5 holes, most used first.
  * A tee shot without a recorded result counts as a tee shot only, never as a
- * miss. Clubs are grouped by name, ignoring case and surrounding spaces.
+ * miss. Only clubs the golfer chose count: the sheet's untouched starting
+ * club does not, an older row without that mark does (APP-2344). A club
+ * saved with the id of a club still in `bag` shows and groups under its
+ * current name, so a rename keeps one row; any other under its saved name.
+ * Names group ignoring case and surrounding spaces.
  */
 export function teeClubFairways(
-	holes: readonly ({ par: number } & Pick<HoleScore, "fir" | "teeClub">)[],
+	holes: readonly ({ par: number } & Pick<
+		HoleScore,
+		"fir" | "teeClub" | "teeClubId" | "teeClubDefault"
+	>)[],
+	bag: readonly { _id: string; name: string }[] = [],
 ): TeeClubFairways[] {
+	const current = new Map(bag.map((club) => [club._id, club.name.trim()]));
 	const byClub = new Map<string, TeeClubFairways>();
 	for (const h of holes) {
-		const name = h.teeClub?.trim();
-		if (!name || !hasTeeClub(h.par)) continue;
+		const saved = chosenTeeClub(h);
+		if (!saved || !hasTeeClub(h.par)) continue;
+		const name =
+			(h.teeClubId === undefined ? undefined : current.get(h.teeClubId)) ||
+			saved;
 		const key = name.toLowerCase();
 		const row = byClub.get(key) ?? {
 			club: name,

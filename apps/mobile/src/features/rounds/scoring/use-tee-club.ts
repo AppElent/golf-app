@@ -42,7 +42,7 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 		clubs === undefined ||
 		course === undefined
 	) {
-		return { startingClub: undefined, bag };
+		return { startingClub: undefined, startingClubMarked: false, bag };
 	}
 	// The owner's marks on this hole, stored or queued: queued marks have no
 	// user yet, and only the owner marks on this phone.
@@ -65,6 +65,9 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 			),
 			bag: clubs,
 		}),
+		// A club marked with the tee shot was chosen; the usual one or the
+		// bag's longest only shown (APP-2344).
+		startingClubMarked: Boolean(teeMark?.club?.trim()),
 		bag,
 	};
 }

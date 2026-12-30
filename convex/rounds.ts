@@ -11,6 +11,7 @@ import {
 import { LEAK_WINDOW, type LeakRound } from "@fairway/core/leak";
 import { checkHoleRefs } from "@fairway/core/loops";
 import {
+	chosenTeeClub,
 	completedHoles,
 	countedStrokes,
 	derivedGir,
@@ -54,7 +55,7 @@ import { getOptionalUserId, getUserId, isConnectedApp } from "./lib";
 import { runOnce, withRoundReceipt } from "./receipts";
 import {
 	formatOptions,
-	holeScoreFields,
+	loggedScoreFields,
 	roundFormat,
 	roundTeam,
 	scoreUpdateFields,
@@ -485,17 +486,19 @@ export const teeClubs = query({
 		const rounds = await finishedRounds(ctx, userId);
 		const perRound = await Promise.all(
 			rounds.map(async (round) =>
-				(await roundScores(ctx, round._id)).flatMap((s) =>
-					s.playerIndex === OWNER_INDEX && s.teeClub
+				(await roundScores(ctx, round._id)).flatMap((s) => {
+					// Only clubs the golfer chose (APP-2344).
+					const club = chosenTeeClub(s);
+					return s.playerIndex === OWNER_INDEX && club
 						? [
 								{
-									club: s.teeClub,
+									club,
 									at: s.updatedAt ?? s._creationTime,
 									roundId: round._id,
 								},
 							]
-						: [],
-				),
+						: [];
+				}),
 			),
 		);
 		return perRound.flat();
@@ -532,6 +535,23 @@ export async function deleteRoundData(ctx: MutationCtx, roundId: Id<"rounds">) {
 	await ctx.db.delete(roundId);
 }
 
+/**
+ * The id of the owner's bag club with this name, ignoring case and
+ * surrounding spaces; null when none has it (APP-2344).
+ */
+async function bagClubId(
+	ctx: MutationCtx,
+	userId: string,
+	name: string,
+): Promise<string | null> {
+	const key = name.trim().toLowerCase();
+	const clubs = await ctx.db
+		.query("clubs")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.collect();
+	return clubs.find((c) => c.name.trim().toLowerCase() === key)?._id ?? null;
+}
+
 /** Upsert one player's (scramble: one team's) result on one active round's hole. */
 async function writeScore(
 	ctx: MutationCtx,
@@ -564,10 +584,19 @@ async function writeScore(
 		(playerIndex !== OWNER_INDEX || !countsForPlayer(round.format)) &&
 		(fields.girMiss !== undefined ||
 			fields.bunker !== undefined ||
-			fields.teeClub !== undefined)
+			fields.teeClub !== undefined ||
+			fields.teeClubDefault !== undefined)
 	) {
 		throw new Error("Only the owner can record personal stats.");
 	}
+	const { teeClubDefault, ...rest } = fields;
+	// The club's id and whether it was chosen go with its name, and only
+	// with it (APP-2344).
+	const club: {
+		teeClub?: string | null;
+		teeClubId?: string | null;
+		teeClubDefault?: true | null;
+	} = {};
 	if (typeof fields.teeClub === "string") {
 		// Only a par 4 or 5 has a tee club: Stats and the usual club count it
 		// (APP-2262).
@@ -577,14 +606,19 @@ async function writeScore(
 		}
 		// A club name is a snapshot; a blank one clears it (APP-1320).
 		const name = fields.teeClub.trim().slice(0, TEE_CLUB_MAX);
-		fields = { ...fields, teeClub: name || null };
+		club.teeClub = name || null;
+		club.teeClubId = name ? await bagClubId(ctx, round.userId, name) : null;
+		club.teeClubDefault = name && teeClubDefault === true ? true : null;
+	} else if (fields.teeClub === null) {
+		Object.assign(club, { teeClubId: null, teeClubDefault: null });
 	}
+	const stored = { ...rest, ...club };
 	// Values to store; a null clears the field (patch() drops undefined).
 	const set = Object.fromEntries(
-		Object.entries(fields).filter(([, value]) => value != null),
+		Object.entries(stored).filter(([, value]) => value != null),
 	);
 	const cleared = Object.fromEntries(
-		Object.entries(fields)
+		Object.entries(stored)
 			.filter(([, value]) => value === null)
 			.map(([key]) => [key, undefined]),
 	);
@@ -623,8 +657,10 @@ async function writeScore(
 		}
 		// The sheet's starting club goes with its starting par: the club, or
 		// no club, stored with that result stays (APP-1320).
-		delete set.teeClub;
-		delete cleared.teeClub;
+		for (const key of ["teeClub", "teeClubId", "teeClubDefault"]) {
+			delete set[key];
+			delete cleared[key];
+		}
 	}
 	// The sheet derives GIR from its own copy of the strokes and putts, and
 	// sends only the ones changed here. Another device can store the other one
@@ -1062,6 +1098,8 @@ export const statsBatch = query({
 								bunker: s.bunker,
 								fir: s.fir,
 								teeClub: s.teeClub,
+								teeClubId: s.teeClubId,
+								teeClubDefault: s.teeClubDefault,
 							},
 						]
 					: [];
@@ -1518,7 +1556,7 @@ export const logPast = mutation({
 		startedAt: v.number(),
 		playerName: v.string(),
 		handicapIndex: v.optional(v.number()),
-		scores: v.array(v.object({ holeIndex: v.number(), ...holeScoreFields })),
+		scores: v.array(v.object({ holeIndex: v.number(), ...loggedScoreFields })),
 		notes: v.optional(v.string()),
 	},
 	handler: async (ctx, { operationId, ...args }) => {

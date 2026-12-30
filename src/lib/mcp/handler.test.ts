@@ -86,6 +86,7 @@ const DETAIL = {
 			playerIndex: 0,
 			strokes: 5,
 			teeClub: "3w",
+			teeClubId: "club_1",
 		},
 	],
 };

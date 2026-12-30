@@ -48,6 +48,18 @@ export interface HoleScore {
 	nr?: boolean;
 	/** The owner's club off the tee on a par 4 or 5, as named then (APP-1320). */
 	teeClub?: string;
+	/**
+	 * The bag club `teeClub` named when it was saved, so Stats keep a renamed
+	 * club in one row. The server sets it; absent when no club in the bag had
+	 * that name (APP-2344).
+	 */
+	teeClubId?: string;
+	/**
+	 * true: the sheet's starting club, saved without the golfer choosing it.
+	 * Stats and the usual club skip it; absent counts, as on older rows
+	 * (APP-2344).
+	 */
+	teeClubDefault?: boolean;
 }
 
 /** The most characters a stored tee club name keeps, as for a marked shot. */
@@ -65,6 +77,8 @@ export interface ScoreUpdate {
 	penalties?: number;
 	nr?: boolean;
 	teeClub?: string | null;
+	/** Only with a `teeClub` name: true marks it the untouched starting club. */
+	teeClubDefault?: boolean | null;
 }
 
 export function scoreAt<S extends Pick<HoleScore, "holeIndex" | "playerIndex">>(
@@ -213,6 +227,15 @@ export const hasFairway = (par: number): boolean => par > 3;
 
 /** Holes that record a tee club: par 4 and 5, not par 6 (APP-1320). */
 export const hasTeeClub = (par: number): boolean => par === 4 || par === 5;
+
+/**
+ * A tee club the golfer chose, so Stats and the usual club count it: named,
+ * and not the sheet's untouched starting club (APP-2344).
+ */
+export const chosenTeeClub = (
+	s: Pick<HoleScore, "teeClub" | "teeClubDefault">,
+): string | undefined =>
+	s.teeClubDefault === true ? undefined : s.teeClub?.trim() || undefined;
 
 /**
  * Green in regulation from strokes and putts: on in par − 2 or fewer.

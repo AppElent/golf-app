@@ -55,7 +55,16 @@ export const holeScoreFields = {
 	girMiss: v.optional(greenMiss),
 	bunker: v.optional(v.boolean()),
 	teeClub: v.optional(v.string()),
+	teeClubId: v.optional(v.string()),
+	teeClubDefault: v.optional(v.boolean()),
 };
+
+/**
+ * A result a connected app logs: the stored fields without the ones the
+ * server sets with a tee club (APP-2344).
+ */
+const { teeClubId: _id, teeClubDefault: _default, ...logged } = holeScoreFields;
+export const loggedScoreFields = logged;
 
 /** A write to one result: omitted fields keep their value, `null` clears. */
 export const scoreUpdateFields = {
@@ -68,6 +77,7 @@ export const scoreUpdateFields = {
 	girMiss: v.optional(v.union(greenMiss, v.null())),
 	bunker: v.optional(v.union(v.boolean(), v.null())),
 	teeClub: v.optional(v.union(v.string(), v.null())),
+	teeClubDefault: v.optional(v.union(v.boolean(), v.null())),
 };
 
 type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

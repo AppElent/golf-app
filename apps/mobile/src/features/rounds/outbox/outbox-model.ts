@@ -171,7 +171,10 @@ function applyScore(
 		startingPar && (base.nr === true || base.strokes !== undefined)
 			? Object.fromEntries(
 					Object.entries(update).filter(
-						([key]) => !["strokes", "nr", "putts", "teeClub"].includes(key),
+						([key]) =>
+							!["strokes", "nr", "putts", "teeClub", "teeClubDefault"].includes(
+								key,
+							),
 					),
 				)
 			: update;

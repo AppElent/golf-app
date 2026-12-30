@@ -1,6 +1,7 @@
 import type { LatLng } from "@fairway/core/geo";
 import { type HoleTees, metersFromTees } from "@fairway/core/hole-view";
 import {
+	chosenTeeClub,
 	derivedGir,
 	type GreenMiss,
 	type HoleScore,
@@ -33,6 +34,11 @@ export interface ScoreDraft {
 	nr: boolean;
 	/** The owner's club off the tee on a par 4 or 5; null: none. */
 	teeClub: string | null;
+	/**
+	 * `teeClub` is the starting club the golfer has not chosen: Stats skip it
+	 * once saved (APP-2344). Picking a club clears it.
+	 */
+	teeClubDefault: boolean;
 }
 
 export type ScoreDraftPatch = Partial<ScoreDraft>;
@@ -45,6 +51,8 @@ export function initialDrafts(
 	par?: number,
 	/** The owner's starting tee club on a hole they have no result on yet. */
 	startingClub: string | null = null,
+	/** That club is the one their tee shot was marked with: it was chosen. */
+	startingClubMarked = false,
 ): ScoreDraft[] {
 	return Array.from({ length: playerCount }, (_, playerIndex) => {
 		const s = scoreAt(scores, holeIndex, playerIndex);
@@ -65,6 +73,9 @@ export function initialDrafts(
 			penalties: s?.penalties ?? 0,
 			nr: s?.nr ?? false,
 			teeClub: s?.teeClub ?? (startsClub ? startingClub : null),
+			teeClubDefault: s?.teeClub
+				? s.teeClubDefault === true
+				: startsClub && startingClub !== null && !startingClubMarked,
 		};
 	});
 }
@@ -135,6 +146,7 @@ export function teeShotMark<M extends { position: LatLng; markedAt: number }>(
  * The tee clubs the usual club counts: the finished rounds' (without this
  * round, which a correction finds there too) and this round's other owner
  * holes, each at when it was saved (a queued save at when it was queued).
+ * Only clubs the golfer chose count (APP-2344).
  */
 export function teeClubHistory(
 	finished: readonly { club: string; at: number; roundId: string }[],
@@ -142,6 +154,7 @@ export function teeClubHistory(
 		holeIndex: number;
 		playerIndex: number;
 		teeClub?: string;
+		teeClubDefault?: boolean;
 		updatedAt?: number;
 		_creationTime?: number;
 	}[],
@@ -150,10 +163,12 @@ export function teeClubHistory(
 	return [
 		...finished.filter((entry) => entry.roundId !== roundId),
 		...scores.flatMap((s) =>
-			s.playerIndex === OWNER_INDEX && s.holeIndex !== holeIndex && s.teeClub
+			s.playerIndex === OWNER_INDEX &&
+			s.holeIndex !== holeIndex &&
+			chosenTeeClub(s)
 				? [
 						{
-							club: s.teeClub,
+							club: chosenTeeClub(s) as string,
 							at: s.updatedAt ?? s._creationTime ?? 0,
 						},
 					]
@@ -276,6 +291,7 @@ export function draftUpdate(
 	return {
 		...result,
 		...stats,
+		teeClubDefault: stats.teeClubDefault || null,
 		girMiss: gir === false ? draft.girMiss : null,
 		...(keepsGir ? {} : { gir }),
 	};
@@ -298,6 +314,8 @@ function savedFields(patch: ScoreDraftPatch): Set<keyof ScoreUpdate> {
 	if (fields.has("strokes") || fields.has("putts") || fields.has("nr")) {
 		fields.add("gir");
 	}
+	// Whether a club was chosen travels with the club (APP-2344).
+	if (fields.has("teeClub")) fields.add("teeClubDefault");
 	if (fields.has("fir")) fields.add("firMiss");
 	return fields;
 }
@@ -339,8 +357,11 @@ export function sheetUpdates(
 				[OWNER_INDEX]: {
 					strokes: own.strokes,
 					nr: own.nr,
-					// The club shown is saved with it, untouched too (APP-1320).
-					...(own.teeClub === null ? {} : { teeClub: own.teeClub }),
+					// The club shown is saved with it, untouched too (APP-1320),
+					// marked as not chosen until the golfer picks (APP-2344).
+					...(own.teeClub === null
+						? {}
+						: { teeClub: own.teeClub, teeClubDefault: own.teeClubDefault }),
 					...edits[OWNER_INDEX],
 				},
 			}

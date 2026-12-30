@@ -156,13 +156,14 @@ function ScoreSheet({
 	// A starting club follows late shots and history only until the golfer
 	// touches their card; from then on the one shown stays (APP-1320). It is
 	// still only a starting club: a result stored meanwhile keeps its own.
-	const [heldClub, setHeldClub] = useState<string>();
+	const [heldClub, setHeldClub] = useState<{ club: string; marked: boolean }>();
 	const live = initialDrafts(
 		scores,
 		holeIndex,
 		saved.sides.length,
 		teams ? undefined : hole.par,
-		heldClub ?? teeClub.startingClub,
+		heldClub?.club ?? teeClub.startingClub,
+		heldClub?.marked ?? teeClub.startingClubMarked,
 	);
 	const [edits, setEdits] = useState<SheetEdits>({});
 	// The flight rows with their ⋯ part open, kept here like the edits: a new
@@ -232,7 +233,16 @@ function ScoreSheet({
 				: { ...all, [playerIndex]: readRow(rowAt(playerIndex)) },
 		);
 		if (playerIndex === OWNER_INDEX) {
-			setHeldClub((held) => held ?? teeClub.startingClub);
+			setHeldClub(
+				(held) =>
+					held ??
+					(teeClub.startingClub === undefined
+						? undefined
+						: {
+								club: teeClub.startingClub,
+								marked: teeClub.startingClubMarked,
+							}),
+			);
 		}
 		setEdits((all) => ({
 			...all,
