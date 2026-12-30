@@ -692,3 +692,49 @@ describe("OTA token isolation", () => {
 		for (const line of resolutions) expect(line).toMatch(/^ {4}resolution: \{integrity: sha512-[A-Za-z0-9+/=]+\}$/);
 	});
 });
+
+// APP-2331: deploy.yml's production job and mobile-update-production.yml's
+// jobs are gated by a job-level `if: github.ref == 'refs/heads/main'`, which
+// compares ignoring case. The shell guards refuse a branch named `Main`.
+describe("case-sensitive production ref guards", () => {
+	const bash = (script, env) =>
+		spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
+	const refused = ["refs/heads/feature", "refs/heads/Main", "refs/heads/MAIN", "refs/tags/main"];
+
+	it("deploy-web.yml refuses production from any ref but main and leaves staging to branches", () => {
+		const web = code(deployWeb);
+		const steps = [...web.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+		expect(steps.slice(0, 2)).toEqual(["Guard stale re-run", "Guard production ref"]);
+		const step = web.slice(web.indexOf("- name: Guard production ref"), web.indexOf("run: |", web.indexOf("- name: Guard production ref")));
+		expect(step).not.toMatch(/\bif:/);
+		const script = stepScript(deployWeb, "Guard production ref");
+		expect(bash(script, { ENVIRONMENT_NAME: "production", GITHUB_REF: "refs/heads/main" }).status).toBe(0);
+		for (const ref of refused) {
+			const result = bash(script, { ENVIRONMENT_NAME: "production", GITHUB_REF: ref });
+			expect(result.status, ref).toBe(1);
+			expect(result.stdout).toContain(`::error::Production deploys run from main only (got ${ref}).`);
+			expect(bash(script, { ENVIRONMENT_NAME: "staging", GITHUB_REF: ref }).status, ref).toBe(0);
+		}
+	});
+
+	const production = code(read("mobile-update-production.yml"));
+	const job = (name) => {
+		const body = production.slice(production.indexOf("\njobs:\n") + 7);
+		return body.split(/\n(?= {2}[a-z][\w-]*:\n)/).find((block) => block.startsWith(`  ${name}:\n`));
+	};
+	it.each([
+		["prepare", "Production OTA runs from main only"],
+		["tag", "Production OTA tags move from main only"],
+	])("mobile-update-production.yml %s guards the ref first, case-sensitively", (name, message) => {
+		const block = job(name);
+		const steps = [...block.matchAll(/^ {6}- (?:name|uses): (.+)$/gm)].map((match) => match[1]);
+		expect(steps[0]).toBe("Guard ref");
+		const script = stepScript(block, "Guard ref");
+		expect(bash(script, { GITHUB_REF: "refs/heads/main" }).status).toBe(0);
+		for (const ref of refused) {
+			const result = bash(script, { GITHUB_REF: ref });
+			expect(result.status, ref).toBe(1);
+			expect(result.stdout).toContain(`::error::${message} (got ${ref}).`);
+		}
+	});
+});

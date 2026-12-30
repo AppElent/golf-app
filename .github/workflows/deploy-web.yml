@@ -78,6 +78,17 @@ jobs:
             exit 1
           fi
 
+      # Only main reaches production, also from a manual run; another branch
+      # may deploy staging (docs/runbooks/deploy.md). deploy.yml's job-level
+      # `if:` compares strings ignoring case, so a branch named `Main` passes
+      # it (APP-2331): check in the shell.
+      - name: Guard production ref
+        run: |
+          if [ "$ENVIRONMENT_NAME" = production ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Production deploys run from main only (got ${GITHUB_REF})."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
 
