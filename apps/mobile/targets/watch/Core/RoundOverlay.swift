@@ -24,6 +24,11 @@ extension WatchRound {
         } else if let putts = score.putts {
           round.holes[entry.holeIndex].putts = putts
         }
+        // A starting club gives way to a result the phone stored since, and
+        // its club, as the phone saves it.
+        if let club = score.teeClub, !score.startingClub || !holes[entry.holeIndex].hasResult {
+          round.holes[entry.holeIndex].teeClub = club
+        }
       }
     }
     return round

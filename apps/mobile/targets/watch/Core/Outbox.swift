@@ -28,6 +28,14 @@ public actor Outbox {
           if let strokes = score.strokes { message["strokes"] = strokes }
           if let putts = score.putts { message["putts"] = putts }
         }
+        // The tee club travels with its score (APP-2346), as the phone's
+        // sheet saves it: the name, its bag club, whether it was chosen.
+        if let club = score.teeClub {
+          message["teeClub"] = club.name
+          if let clubId = club.clubId { message["teeClubId"] = clubId }
+          if !club.chosen { message["teeClubDefault"] = true }
+          if score.startingClub { message["teeClubStart"] = true }
+        }
       }
       return message
     }

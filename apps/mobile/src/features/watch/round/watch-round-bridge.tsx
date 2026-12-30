@@ -25,6 +25,7 @@ import {
 	useActiveRound,
 } from "../../rounds/use-active-round";
 import { useSimulationMode } from "../../simulation/mode/use-simulation-mode";
+import { useWatchTeeClubs } from "./use-watch-tee-clubs";
 import { nextWatchRev } from "./watch-context-rev";
 import { createWatchEntryRunner } from "./watch-entry-runner";
 import {
@@ -51,6 +52,7 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 	const units = useUnits();
 	const game = useGame();
 	const { distances, finishedRoundId } = useWatchRoundStore();
+	const teeClubs = useWatchTeeClubs(active);
 	const last = useRef<WatchRoundRead | null>(null);
 	const sender = useMemo(
 		() =>
@@ -74,8 +76,11 @@ function useWatchContext(active: ActiveRound | null | undefined) {
 			active.holes,
 			active.scores,
 		).cardStanding();
-		return { round: watchRound(active, { units, standing, distances }), rev };
-	}, [active, units, game, distances, rev]);
+		return {
+			round: watchRound(active, { units, standing, distances, teeClubs }),
+			rev,
+		};
+	}, [active, units, game, distances, teeClubs, rev]);
 	// The revision travels with its round, so the finished round keeps it.
 	if (read) last.current = read;
 

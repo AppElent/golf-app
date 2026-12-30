@@ -71,6 +71,10 @@ jest.mock("../../rounds/formats/use-game", () => ({
 jest.mock("../../simulation/mode/use-simulation-mode", () => ({
 	useSimulationMode: () => ({ simulating: false, setSimulating: jest.fn() }),
 }));
+let mockTeeClubs: unknown = null;
+jest.mock("./use-watch-tee-clubs", () => ({
+	useWatchTeeClubs: () => mockTeeClubs,
+}));
 jest.mock("../../../monitoring/report", () => ({
 	reportWatchEntryRejected: jest.fn(),
 }));
@@ -99,6 +103,7 @@ const score = {
 };
 
 beforeEach(() => {
+	mockTeeClubs = null;
 	mockConvexAuth = { isAuthenticated: true, isLoading: false };
 	Platform.OS = "ios";
 	jest.clearAllMocks();
@@ -163,6 +168,51 @@ describe("WatchRoundBridge", () => {
 		});
 		expect(mockSetCurrentHole).not.toHaveBeenCalled();
 		expect(mockReply.mock.calls).toEqual([["m1", "saved", mockRev]]);
+	});
+
+	it("sends the bag and starting club, and forwards the club the watch saves (APP-2346)", async () => {
+		mockTeeClubs = {
+			bag: [{ name: "Driver", _id: "c1" }, { name: "3w" }],
+			start: () => ({
+				startingClub: "Driver",
+				startingClubMarked: false,
+				startingClubId: "c1",
+			}),
+		};
+		jest.mocked(useActiveRound).mockReturnValue(round);
+		await render(<WatchRoundBridge />);
+		expect(lastContext()).toMatchObject({
+			round: {
+				clubs: [{ name: "Driver", id: "c1" }, { name: "3w" }],
+				holes: [{ teeClub: { name: "Driver", id: "c1" } }, {}, {}],
+			},
+		});
+		await act(async () => {
+			await mockListeners[0]?.({
+				id: "m1",
+				message: {
+					...score,
+					teeClub: "Driver",
+					teeClubId: "c1",
+					teeClubDefault: true,
+					teeClubStart: true,
+				},
+			});
+		});
+		expect(mockSaveHole).toHaveBeenCalledWith({
+			roundId: "r1",
+			holeIndex: 0,
+			scores: [
+				{
+					playerIndex: 0,
+					strokes: 5,
+					nr: false,
+					teeClub: "Driver",
+					teeClubDefault: true,
+					teeClubId: "c1",
+				},
+			],
+		});
 	});
 
 	it("moves to the hole the watch shows and answers it", async () => {

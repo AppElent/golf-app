@@ -146,3 +146,119 @@ describe("planWatchEntry edge cases", () => {
 		).toEqual({ action: "reject" });
 	});
 });
+
+describe("tee club (APP-2346)", () => {
+	const message = (fields: Record<string, unknown>) => ({
+		kind: "score",
+		roundId: "r1",
+		holeIndex: 0,
+		strokes: 5,
+		...fields,
+	});
+	const owner = (
+		fields: Record<string, unknown>,
+		live: Partial<Parameters<typeof planWatchEntry>[1] & object> = {},
+	) => {
+		const plan = planWatchEntry(readWatchEntry(message(fields)), {
+			...active,
+			...live,
+		});
+		if (plan.action !== "saveHole") throw new Error(plan.action);
+		return plan.args.scores[0];
+	};
+
+	it("reads the club, its bag id and whether it was chosen", () => {
+		expect(
+			readWatchEntry(
+				message({
+					teeClub: " 3w ",
+					teeClubId: "c2",
+					teeClubDefault: true,
+					teeClubStart: true,
+				}),
+			),
+		).toMatchObject({
+			teeClub: { name: "3w", id: "c2", default: true, starting: true },
+		});
+		expect(
+			readWatchEntry(message({ pickedUp: true, teeClub: "Driver" })),
+		).toMatchObject({
+			pickedUp: true,
+			teeClub: { name: "Driver", default: false, starting: false },
+		});
+	});
+
+	it.each([{ teeClub: "" }, { teeClub: "   " }, { teeClub: 3 }])(
+		"drops a malformed club, never the score: %j",
+		(fields) => {
+			expect(readWatchEntry(message(fields))).toEqual({
+				kind: "score",
+				roundId: "r1",
+				holeIndex: 0,
+				strokes: 5,
+				pickedUp: false,
+			});
+		},
+	);
+
+	it("forwards a starting club as the score sheet saves it untouched", () => {
+		expect(
+			owner({
+				teeClub: "Driver",
+				teeClubId: "c1",
+				teeClubDefault: true,
+				teeClubStart: true,
+			}),
+		).toEqual({
+			playerIndex: 0,
+			strokes: 5,
+			nr: false,
+			teeClub: "Driver",
+			teeClubDefault: true,
+			teeClubId: "c1",
+		});
+	});
+
+	it("forwards a picked club as chosen", () => {
+		expect(owner({ teeClub: "3w" })).toMatchObject({
+			teeClub: "3w",
+			teeClubDefault: null,
+			teeClubId: null,
+		});
+	});
+
+	it("sends no club when the watch sent none, so the stored one stays", () => {
+		expect(owner({})).not.toHaveProperty("teeClub");
+	});
+
+	it("lets a starting club give way to a result stored since", () => {
+		const scores = [
+			{ holeIndex: 0, playerIndex: 0, strokes: 4, teeClub: "5w" },
+		] as unknown as NonNullable<
+			NonNullable<Parameters<typeof planWatchEntry>[1]>["scores"]
+		>;
+		expect(
+			owner({ teeClub: "Driver", teeClubStart: true }, { scores }),
+		).not.toHaveProperty("teeClub");
+		// A club picked on the watch follows the score's own rule.
+		expect(owner({ teeClub: "3w" }, { scores })).toMatchObject({
+			teeClub: "3w",
+		});
+	});
+
+	it("never sends a club on a par 3 or in a scramble", () => {
+		const par3 = planWatchEntry(
+			readWatchEntry(message({ holeIndex: 1, strokes: 3, teeClub: "Driver" })),
+			active,
+		);
+		expect(
+			par3.action === "saveHole" && par3.args.scores[0],
+		).not.toHaveProperty("teeClub");
+		expect(
+			owner(
+				{ teeClub: "Driver" },
+				{ round: { ...active.round, format: "scramble" } },
+			),
+		).not.toHaveProperty("teeClub");
+	});
+});

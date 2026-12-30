@@ -11,10 +11,14 @@ public struct WatchHole: Equatable, Codable, Sendable {
   public var strokes: Int?
   public var putts: Int?
   public var pickedUp: Bool
+  /// The owner's club off the tee (APP-2346): the one stored with the
+  /// result, else the club the phone's score sheet would start on. Nil: none
+  /// yet (or a hole that records no tee club).
+  public var teeClub: TeeClub?
 
   public init(
     label: String, par: Int, si: Int, received: Int = 0, strokes: Int? = nil, putts: Int? = nil,
-    pickedUp: Bool = false
+    pickedUp: Bool = false, teeClub: TeeClub? = nil
   ) {
     self.label = label
     self.par = par
@@ -23,10 +27,44 @@ public struct WatchHole: Equatable, Codable, Sendable {
     self.strokes = strokes
     self.putts = putts
     self.pickedUp = pickedUp
+    self.teeClub = teeClub
   }
 
   /// Scored or picked up.
   public var hasResult: Bool { pickedUp || strokes != nil }
+
+  /// Only a par 4 or 5 records a tee club, as on the phone (`hasTeeClub`).
+  public var recordsTeeClub: Bool { par == 4 || par == 5 }
+}
+
+/// A club of the golfer's bag, as the phone's tee club menu offers it.
+public struct BagClub: Equatable, Codable, Sendable, Identifiable {
+  public var name: String
+  /// The bag club's id; nil for a default the golfer has not added.
+  public var clubId: String?
+
+  public init(name: String, clubId: String? = nil) {
+    self.name = name
+    self.clubId = clubId
+  }
+
+  public var id: String { clubId.map { "id:\($0)" } ?? "name:\(name)" }
+}
+
+/// The owner's tee club on one hole (APP-1320, APP-2344).
+public struct TeeClub: Equatable, Codable, Sendable {
+  public var name: String
+  /// The bag club it is, when known.
+  public var clubId: String?
+  /// The golfer chose it: picked, or marked with the tee shot. False: the
+  /// starting club, only shown, which Stats skip.
+  public var chosen: Bool
+
+  public init(name: String, clubId: String? = nil, chosen: Bool) {
+    self.name = name
+    self.clubId = clubId
+    self.chosen = chosen
+  }
 }
 
 public struct Distances: Equatable, Codable, Sendable {
@@ -61,11 +99,14 @@ public struct WatchRound: Equatable, Codable, Sendable {
   public var standing: Standing?
   public var distances: Distances?
   public var holes: [WatchHole]
+  /// The clubs the tee club picker offers, in the bag's order; empty when
+  /// the round records no tee club (a scramble) or from an older phone.
+  public var clubs: [BagClub]
 
   public init(
     id: String, course: String, holeIndex: Int, onTee: Bool = false, unit: String = "m",
     stableford: Bool = false, standing: Standing? = nil, distances: Distances? = nil,
-    holes: [WatchHole]
+    holes: [WatchHole], clubs: [BagClub] = []
   ) {
     self.id = id
     self.course = course
@@ -76,6 +117,7 @@ public struct WatchRound: Equatable, Codable, Sendable {
     self.standing = standing
     self.distances = distances
     self.holes = holes
+    self.clubs = clubs
   }
 
   public var hole: WatchHole? { holes.indices.contains(holeIndex) ? holes[holeIndex] : nil }
@@ -154,7 +196,19 @@ public enum PhoneState: Equatable, Sendable {
       stableford: raw["stableford"] as? Bool ?? false,
       standing: standing,
       distances: distances,
-      holes: holes)
+      holes: holes,
+      clubs: (raw["clubs"] as? [[String: Any]] ?? []).compactMap(readClub))
+  }
+
+  static func readClub(_ raw: [String: Any]) -> BagClub? {
+    guard let name = raw["name"] as? String, !name.isEmpty else { return nil }
+    return BagClub(name: name, clubId: raw["id"] as? String)
+  }
+
+  static func readTeeClub(_ raw: Any?) -> TeeClub? {
+    guard let raw = raw as? [String: Any], let name = raw["name"] as? String, !name.isEmpty
+    else { return nil }
+    return TeeClub(name: name, clubId: raw["id"] as? String, chosen: raw["chosen"] as? Bool ?? false)
   }
 
   static func readHole(_ raw: [String: Any]) -> WatchHole? {
@@ -166,7 +220,8 @@ public enum PhoneState: Equatable, Sendable {
       received: int(raw["received"]) ?? 0,
       strokes: int(raw["strokes"]),
       putts: int(raw["putts"]),
-      pickedUp: raw["pickedUp"] as? Bool ?? false)
+      pickedUp: raw["pickedUp"] as? Bool ?? false,
+      teeClub: readTeeClub(raw["teeClub"]))
   }
 
   /// A number of any size as a Double: a revision is past `Int` on a 32-bit

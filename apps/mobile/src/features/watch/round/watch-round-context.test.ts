@@ -286,3 +286,70 @@ describe("contextFor", () => {
 		expect(contextFor(null, null, "r1")).toEqual({ v: 1, state: "none" });
 	});
 });
+
+describe("watchRound tee club (APP-2346)", () => {
+	const teeClubs = {
+		bag: [{ name: "Driver", _id: "c1" }, { name: "3w" }],
+		start: (holeIndex: number) => ({
+			startingClub: holeIndex === 2 ? "3w" : "Driver",
+			startingClubMarked: holeIndex === 2,
+			startingClubId: holeIndex === 2 ? null : "c1",
+		}),
+	};
+	const round = (
+		scores: HoleScore[] = [],
+		extra: Partial<WatchRoundSource["round"]> = {},
+	) =>
+		watchRound(source(scores, extra), {
+			units: "m",
+			standing: null,
+			distances: null,
+			teeClubs,
+		});
+
+	it("sends the bag and the sheet's starting club on par 4 and 5, none on a par 3", () => {
+		const r = round();
+		expect(r.clubs).toEqual([{ name: "Driver", id: "c1" }, { name: "3w" }]);
+		expect(r.holes[0].teeClub).toEqual({ name: "Driver", id: "c1" });
+		expect(r.holes[1]).not.toHaveProperty("teeClub");
+		expect(r.holes[2].teeClub).toEqual({ name: "3w", chosen: true });
+	});
+
+	it("sends the club stored with a result, and none when it has none", () => {
+		const r = round([
+			{
+				holeIndex: 0,
+				playerIndex: 0,
+				strokes: 5,
+				teeClub: "5w",
+				teeClubId: "c5",
+			} as HoleScore,
+			{
+				holeIndex: 2,
+				playerIndex: 0,
+				strokes: 6,
+				teeClub: "Driver",
+				teeClubDefault: true,
+			} as HoleScore,
+		]);
+		expect(r.holes[0].teeClub).toEqual({ name: "5w", id: "c5", chosen: true });
+		expect(r.holes[2].teeClub).toEqual({ name: "Driver" });
+		const none = round([
+			{ holeIndex: 0, playerIndex: 0, strokes: 5 } as HoleScore,
+		]);
+		expect(none.holes[0]).not.toHaveProperty("teeClub");
+	});
+
+	it("sends no club until its inputs load, and none in a scramble", () => {
+		const loading = watchRound(source(), {
+			units: "m",
+			standing: null,
+			distances: null,
+		});
+		expect(loading).not.toHaveProperty("clubs");
+		expect(loading.holes[0]).not.toHaveProperty("teeClub");
+		const scramble = round([], { format: "scramble" });
+		expect(scramble).not.toHaveProperty("clubs");
+		expect(scramble.holes[0]).not.toHaveProperty("teeClub");
+	});
+});

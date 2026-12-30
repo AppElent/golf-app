@@ -35,6 +35,16 @@ struct HoleScreen: View {
     .sheet(item: $scoring) {
       ScoreEntrySheet(round: $0.round, holeIndex: $0.holeIndex)
     }
+    #if DEBUG
+      // Simulator only (`-FairwayWatchOpen score|club`): opens the score
+      // entry, or its tee club picker, since the simulator takes no
+      // scripted taps.
+      .onAppear {
+        if UserDefaults.standard.string(forKey: "FairwayWatchOpen") != nil {
+          scoring = ScoringHole(round: round, holeIndex: round.holeIndex)
+        }
+      }
+    #endif
   }
 
   @ViewBuilder private func subLine(_ hole: WatchHole, totals: RoundTotals) -> some View {
