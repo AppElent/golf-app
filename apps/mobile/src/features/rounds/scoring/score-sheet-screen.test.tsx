@@ -82,7 +82,7 @@ type Stored = {
 };
 
 /** The round as Convex has it now, with the owner's score on hole 1. */
-function stored(own?: Stored) {
+function stored(own?: Stored, par = 4) {
 	jest.mocked(useActiveRound).mockReturnValue({
 		round: {
 			_id: "round",
@@ -90,7 +90,7 @@ function stored(own?: Stored) {
 			currentHoleIndex: 1,
 			players: [{ name: "Eric" }],
 		},
-		holes: [1, 2, 3].map((n) => ({ ref: String(n), par: 4, strokeIndex: n })),
+		holes: [1, 2, 3].map((n) => ({ ref: String(n), par, strokeIndex: n })),
 		scores: own ? [{ holeIndex: 0, playerIndex: 0, ...own }] : [],
 	} as unknown as ReturnType<typeof useActiveRound>);
 }
@@ -286,6 +286,26 @@ it("follows a late starting club until the card is touched (APP-1320)", async ()
 	await rerender(sheet());
 	expect(await savedScores()).toMatchObject({
 		scores: [{ playerIndex: 0, startingPar: true, teeClub: "3 wood" }],
+	});
+});
+
+describe("the tee club pill (APP-2345)", () => {
+	// On iOS the SwiftUI menu carries the name; the pill is only its look.
+	const shown = (text: string) =>
+		screen.queryAllByText(text, { includeHiddenElements: true });
+
+	it("says it is the tee club on a par 4", async () => {
+		stored(undefined);
+		await render(sheet());
+		expect(shown("Tee club")).toHaveLength(1);
+		expect(shown("Driver")).toHaveLength(1);
+	});
+
+	it("shows no tee club on a par 3", async () => {
+		stored(undefined, 3);
+		await render(sheet());
+		expect(shown("Tee club")).toHaveLength(0);
+		expect(shown("Driver")).toHaveLength(0);
 	});
 });
 
