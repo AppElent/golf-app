@@ -195,7 +195,6 @@ describe("WatchRoundBridge", () => {
 					teeClub: "Driver",
 					teeClubId: "c1",
 					teeClubDefault: true,
-					teeClubStart: true,
 				},
 			});
 		});

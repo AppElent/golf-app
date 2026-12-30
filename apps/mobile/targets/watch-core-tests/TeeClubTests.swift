@@ -153,6 +153,27 @@ final class TeeClubTests: XCTestCase {
     XCTAssertEqual(picked.first?.score?.startingClub, false)
   }
 
+  func testACorrectionDuringTheSendOfAStartingClubSendsNoClub() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let outbox = Outbox(file: file)
+    let starting = ScoreEntry(
+      strokes: 4, putts: nil, pickedUp: false, teeClub: TeeClub(name: "Driver", chosen: false),
+      startingClub: true)
+    try await outbox.enqueueScore(roundId: "r1", holeIndex: 0, score: starting)
+    let correction = ScoreEntry(strokes: 5, putts: nil, pickedUp: false)
+    // The phone stored 5w meanwhile; the watch shows it and the golfer
+    // corrects only the strokes while the first score is still out.
+    _ = await outbox.flush { entry in
+      guard entry.score == starting else { return .retry }
+      try? await outbox.enqueueScore(roundId: "r1", holeIndex: 0, score: correction)
+      return .saved
+    }
+    let pending = await outbox.pending
+    XCTAssertEqual(pending.count, 1)
+    XCTAssertEqual(pending.first?.score?.strokes, 5)
+    XCTAssertNil(pending.first?.score?.teeClub)
+  }
+
   private func entry(_ score: ScoreEntry) -> Outbox.Entry {
     Outbox.Entry(id: "e", kind: .score, roundId: "r1", holeIndex: 0, score: score, enteredAt: Date())
   }

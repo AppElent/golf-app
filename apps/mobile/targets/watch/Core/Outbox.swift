@@ -79,6 +79,8 @@ public actor Outbox {
   private let now: @Sendable () -> Date
   private var entries: [Entry]
   private var flushing = false
+  /// The entry out with the phone now, if any.
+  private var inFlight: String?
 
   public init(file: URL, now: @escaping @Sendable () -> Date = { Date() }) {
     self.file = file
@@ -103,11 +105,14 @@ public actor Outbox {
   private func enqueue(kind: Entry.Kind, roundId: String, holeIndex: Int, score: ScoreEntry?) throws -> Entry {
     var score = score
     // A correction that leaves the club alone keeps the club of the score it
-    // replaces: score and club go together (APP-2346).
+    // replaces: score and club go together (APP-2346). A starting club already
+    // out with the phone is not carried: the phone may have kept its own club,
+    // which is the one shown.
     if var corrected = score, corrected.teeClub == nil,
-      let replaced = entries.last(where: {
+      let replacedEntry = entries.last(where: {
         $0.kind == .score && $0.roundId == roundId && $0.holeIndex == holeIndex
-      })?.score, let club = replaced.teeClub
+      }), let replaced = replacedEntry.score, let club = replaced.teeClub,
+      !(replaced.startingClub && replacedEntry.id == inFlight)
     {
       corrected.teeClub = club
       corrected.startingClub = replaced.startingClub
@@ -148,8 +153,11 @@ public actor Outbox {
       sent.insert(entry.id)
       let answer: Answer
       do {
+        inFlight = entry.id
         answer = try await send(entry)
+        inFlight = nil
       } catch {
+        inFlight = nil
         break
       }
       if answer.reply == .retry { break }
