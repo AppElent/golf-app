@@ -32,7 +32,11 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 	// Until every input is here there is no starting club yet: one guessed
 	// meanwhile would be held and saved once the golfer touches their card
 	// (APP-2262).
+	// The stored marks, not the merged ones: a queued mark alone turns
+	// stored marks still loading into a list, and an earlier stored tee mark
+	// would then arrive after the club was held.
 	if (
+		stored === undefined ||
 		shots === undefined ||
 		history === undefined ||
 		clubs === undefined ||

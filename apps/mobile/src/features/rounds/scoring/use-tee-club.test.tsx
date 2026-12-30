@@ -202,3 +202,32 @@ it("falls back to Driver without any club of the golfer's", async () => {
 	});
 	expect(result.current.startingClub).toBe("Driver");
 });
+
+it("waits for the stored marks even with a mark queued (APP-2262)", async () => {
+	mockShots = undefined as never;
+	const queued = {
+		id: "q1",
+		at: 9,
+		roundId,
+		kind: "mark",
+		args: { holeIndex: 0, position: { lat: 52, lng: 5 }, markedAt: 9 },
+		club: "5w",
+	} as unknown as OutboxEntry;
+	const { result, rerender } = await renderHook(() => useTeeClub(active, 0), {
+		wrapper: withEntries([queued]),
+	});
+	expect(result.current.startingClub).toBeUndefined();
+	// An earlier stored tee mark arrives: it is the tee shot.
+	mockShots = [
+		{
+			_id: "s1",
+			userId: "u1",
+			holeIndex: 0,
+			club: "3w",
+			markedAt: 2,
+			position: { lat: 52, lng: 5 },
+		},
+	];
+	await rerender({});
+	expect(result.current.startingClub).toBe("3w");
+});
