@@ -57,13 +57,14 @@ const DETAIL = {
 		scoreDifferential: 19.4,
 		notes: "Windy",
 		userId: "user_1",
-		holeRefs: ["1", "2"],
+		holeRefs: ["1", "2", "3"],
 	},
 	course: { _id: "course_1", name: "De Haar" },
 	tee: { _id: "tee_1", name: "Yellow", courseRating: 71.2, slopeRating: 128 },
 	holes: [
 		{ ref: "1", par: 3, strokeIndex: 1, lengthMeters: 150 },
 		{ ref: "2", par: 4, strokeIndex: 2, lengthMeters: 320 },
+		{ ref: "3", par: 5, strokeIndex: 3 },
 	],
 	scores: [
 		{
@@ -552,6 +553,15 @@ describe("Fairway MCP read tools", () => {
 				strokeIndex: 2,
 				lengthMeters: 320,
 				scores: [{ player: 0, strokes: 5, teeClub: "3w" }],
+			},
+			// An unscored hole stays listed.
+			{
+				hole: 3,
+				ref: "3",
+				par: 5,
+				strokeIndex: 3,
+				lengthMeters: null,
+				scores: [],
 			},
 		]);
 		expect(JSON.stringify(round)).not.toContain("user_1");

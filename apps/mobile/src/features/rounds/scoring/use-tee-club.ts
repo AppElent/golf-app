@@ -10,7 +10,8 @@ import { startingTeeClub, teeClubHistory, teeShotMark } from "./score-model";
 
 /**
  * The owner's starting tee club on this hole and the bag the picker offers
- * (APP-1320). A mark counts as the tee shot only near the hole's tee
+ * (APP-1320). A mark counts as the tee shot only near one of the hole's
+ * tees, and there is no starting club until every input has loaded
  * (APP-2262). It seeds a write, so it reads live values (Play keeps the same
  * subscriptions retained offline) and the marks still queued on this phone.
  * The sheet stops following it once the golfer touches their card.
@@ -27,15 +28,18 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 	// Live, like the marks: a disk copy never decides a write.
 	const course = useLiveQuery(api.courses.get, { courseId: round.courseId });
 	const ref = round.holeRefs[holeIndex];
-	// Loading: no tees known yet, so no mark counts until the course is here.
-	const tees =
+	const bag = effectiveBag(clubs ?? []);
+	// Until every input is here there is no starting club yet: one guessed
+	// meanwhile would be held and saved once the golfer touches their card
+	// (APP-2262).
+	if (
+		shots === undefined ||
+		history === undefined ||
+		clubs === undefined ||
 		course === undefined
-			? null
-			: holeTees(
-					course?.geometry.find((g) => g.ref === ref) ?? {
-						tees: [],
-					},
-				);
+	) {
+		return { startingClub: undefined, bag };
+	}
 	// The owner's marks on this hole, stored or queued: queued marks have no
 	// user yet, and only the owner marks on this phone.
 	const teeMark = teeShotMark(
@@ -44,19 +48,19 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 				shot.holeIndex === holeIndex &&
 				(shot.userId === round.userId || shot.userId === ""),
 		),
-		tees,
+		holeTees(course?.geometry.find((g) => g.ref === ref) ?? { tees: [] }),
 	);
 	return {
 		startingClub: startingTeeClub({
 			teeMark,
 			usual: usualTeeClub(
-				teeClubHistory(history ?? [], scores, {
+				teeClubHistory(history, scores, {
 					roundId: round._id,
 					holeIndex,
 				}),
 			),
-			bag: clubs ?? [],
+			bag: clubs,
 		}),
-		bag: effectiveBag(clubs ?? []),
+		bag,
 	};
 }

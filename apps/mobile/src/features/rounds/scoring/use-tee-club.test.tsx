@@ -155,23 +155,31 @@ it("starts on a mark made at the tee", async () => {
 	expect(result.current.startingClub).toBe("5w");
 });
 
-it("counts no mark while the course is still loading (APP-2262)", async () => {
-	mockCourse = undefined;
-	mockShots = [
-		{
-			_id: "s1",
-			userId: "u1",
-			holeIndex: 0,
-			club: "7i",
-			markedAt: 5,
-			position: approach,
-		},
-	];
-	const { result } = await renderHook(() => useTeeClub(active, 0), {
-		wrapper: withEntries([]),
-	});
-	expect(result.current.startingClub).toBe("3w");
-});
+it.each([
+	["course", () => (mockCourse = undefined)],
+	["bag", () => (mockClubs = undefined as never)],
+	["tee club history", () => (mockHistory = undefined as never)],
+	["marks", () => (mockShots = undefined as never)],
+])(
+	"has no starting club while the %s is loading (APP-2262)",
+	async (_, unload) => {
+		mockShots = [
+			{
+				_id: "s1",
+				userId: "u1",
+				holeIndex: 0,
+				club: "7i",
+				markedAt: 5,
+				position: approach,
+			},
+		];
+		unload();
+		const { result } = await renderHook(() => useTeeClub(active, 0), {
+			wrapper: withEntries([]),
+		});
+		expect(result.current.startingClub).toBeUndefined();
+	},
+);
 
 it("falls back to the golfer's longest club, not a default Driver", async () => {
 	mockHistory = [];

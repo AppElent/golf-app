@@ -32,7 +32,7 @@ jest.mock("../../../convex/query-cache", () => ({
 	useQuery: () => undefined,
 }));
 jest.mock("../../profile/use-units", () => ({ useUnits: () => "meters" }));
-let mockStartingClub = "Driver";
+let mockStartingClub: string | undefined = "Driver";
 jest.mock("./use-tee-club", () => ({
 	useTeeClub: () => ({ startingClub: mockStartingClub, bag: [] }),
 }));
@@ -263,6 +263,20 @@ it("never sends a held starting club over a result stored after the first touch 
 	const { scores } = await savedScores();
 	// Only the putts touched here, never the held club.
 	expect(scores).toEqual([{ playerIndex: 0, putts: 2, gir: false }]);
+});
+
+it("holds no club touched before the starting club has loaded (APP-2262)", async () => {
+	mockStartingClub = undefined;
+	stored(undefined);
+	const { rerender } = await render(sheet());
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
+	// The golfer's own bag lands after the first tap.
+	mockStartingClub = "1W";
+	await rerender(sheet());
+	const { scores } = await savedScores();
+	expect(scores).toEqual([
+		{ playerIndex: 0, strokes: 5, nr: false, teeClub: "1W" },
+	]);
 });
 
 it("follows a late starting club until the card is touched (APP-1320)", async () => {

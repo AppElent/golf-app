@@ -13,8 +13,10 @@ import {
 	locateOnPolyline,
 	type PolylineFix,
 	pointAlongPolyline,
+	pointInPolygon,
 	polygonCentroid,
 	polylineCrossings,
+	projectToLocal,
 } from "./geo";
 
 /** One tee position: where the listed tee colors (`tee.marker`) play from. */
@@ -60,17 +62,53 @@ function teePosition(
 	);
 }
 
-/** Every place the hole plays from: its tee boxes, its tee areas and the hole
- *  line's start. Empty when none is known. */
+/** Where the hole plays from: tee boxes and the hole line's start as spots,
+ *  and the mapped tee areas. Both empty when none is known. */
+export interface HoleTees {
+	spots: LatLng[];
+	areas: LatLng[][];
+}
+
 export function holeTees(
 	geo: Pick<HoleGeometry, "teeBoxes" | "tees" | "holeLine">,
-): LatLng[] {
+): HoleTees {
 	const start = geo.holeLine?.[0];
-	return [
-		...(geo.teeBoxes ?? []).map((box) => box.position),
-		...geo.tees.filter((ring) => ring.length > 2).map(polygonCentroid),
-		...(start ? [start] : []),
-	];
+	return {
+		spots: [
+			...(geo.teeBoxes ?? []).map((box) => box.position),
+			...(start ? [start] : []),
+		],
+		areas: geo.tees.filter((ring) => ring.length > 2),
+	};
+}
+
+/** Meters from `point` to the nearest tee spot or tee area (0 inside one);
+ *  Infinity without any. */
+export function metersFromTees(point: LatLng, tees: HoleTees): number {
+	const toSpots = tees.spots.map((spot) => haversineMeters(point, spot));
+	const toAreas = tees.areas.map((ring) =>
+		pointInPolygon(point, ring) ? 0 : metersToRing(point, ring),
+	);
+	return Math.min(Infinity, ...toSpots, ...toAreas);
+}
+
+/** Meters from `point` to a ring's nearest edge, on a local meter grid. */
+function metersToRing(point: LatLng, ring: readonly LatLng[]): number {
+	const local = ring.map((p) => projectToLocal(point, p));
+	return Math.min(
+		...local.map((a, i) => {
+			const b = local[(i + 1) % local.length];
+			const dx = b.x - a.x;
+			const dy = b.y - a.y;
+			const length2 = dx * dx + dy * dy;
+			// The point is the grid's origin.
+			const t =
+				length2 === 0
+					? 0
+					: Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / length2));
+			return Math.hypot(a.x + t * dx, a.y + t * dy);
+		}),
+	);
 }
 
 /** Green = first green centroid, else the hole line's end. Tee = the box of the

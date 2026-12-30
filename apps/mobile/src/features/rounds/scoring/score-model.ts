@@ -1,4 +1,5 @@
-import { haversineMeters, type LatLng } from "@fairway/core/geo";
+import type { LatLng } from "@fairway/core/geo";
+import { type HoleTees, metersFromTees } from "@fairway/core/hole-view";
 import {
 	derivedGir,
 	type GreenMiss,
@@ -111,22 +112,17 @@ export const TEE_SHOT_RADIUS_METERS = 50;
  * The owner's tee shot among their marks on one hole: the earliest one within
  * `TEE_SHOT_RADIUS_METERS` of one of the hole's tees, so an approach marked
  * alone never names the tee club (APP-2262). With no tees on the hole (a
- * scorecard course), the earliest mark; null (the course still loading)
- * names none yet.
+ * scorecard course), the earliest mark.
  */
 export function teeShotMark<M extends { position: LatLng; markedAt: number }>(
 	marks: readonly M[],
-	tees: readonly LatLng[] | null,
+	tees: HoleTees,
 ): M | undefined {
-	if (!tees) return undefined;
+	const known = tees.spots.length > 0 || tees.areas.length > 0;
 	return marks
 		.filter(
 			(mark) =>
-				tees.length === 0 ||
-				tees.some(
-					(tee) =>
-						haversineMeters(mark.position, tee) <= TEE_SHOT_RADIUS_METERS,
-				),
+				!known || metersFromTees(mark.position, tees) <= TEE_SHOT_RADIUS_METERS,
 		)
 		.reduce<M | undefined>(
 			(first, mark) =>
