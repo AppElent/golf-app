@@ -24,7 +24,6 @@ final class TeeClubTests: XCTestCase {
     let message = entry(ScoreDraft(hole: par(5, club: marked)).entry).message
     XCTAssertEqual(message["teeClub"] as? String, "Driver")
     XCTAssertNil(message["teeClubDefault"])
-    XCTAssertEqual(message["teeClubStart"] as? Bool, true)
   }
 
   func testAPickedClubIsChosen() {
@@ -59,7 +58,6 @@ final class TeeClubTests: XCTestCase {
   func testNoStartingClubSendsNone() {
     let message = entry(ScoreDraft(hole: par(4)).entry).message
     XCTAssertNil(message["teeClub"])
-    XCTAssertNil(message["teeClubStart"])
     XCTAssertEqual(message["strokes"] as? Int, 4)
   }
 
@@ -71,7 +69,6 @@ final class TeeClubTests: XCTestCase {
     XCTAssertEqual(message["teeClub"] as? String, "Driver")
     XCTAssertEqual(message["teeClubId"] as? String, "c1")
     XCTAssertEqual(message["teeClubDefault"] as? Bool, true)
-    XCTAssertEqual(message["teeClubStart"] as? Bool, true)
   }
 
   func testAQueuedClubSurvivesARestartAndOldEntriesStillRead() async throws {
@@ -126,6 +123,34 @@ final class TeeClubTests: XCTestCase {
       Outbox.Entry(id: "c", kind: .score, roundId: "r1", holeIndex: 1, score: picked, enteredAt: Date())
     ])
     XCTAssertEqual(picks.holes[1].teeClub?.name, "3w")
+  }
+
+  func testACorrectionKeepsTheClubOfTheScoreItReplaces() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let outbox = Outbox(file: file)
+    let round = WatchRound(id: "r1", course: "", holeIndex: 0, holes: [par(4, club: driver)])
+    let starting = ScoreDraft(hole: round.holes[0]).entry
+    for first in [starting, ScoreEntry(strokes: 4, putts: nil, pickedUp: false, teeClub: TeeClub(name: "3w", chosen: true))] {
+      try await outbox.enqueueScore(roundId: "r1", holeIndex: 0, score: first)
+      // Reopened over the waiting score: only the strokes change.
+      let shown = round.applying(await outbox.pending)
+      var draft = ScoreDraft(hole: shown.holes[0])
+      draft.step(1)
+      XCTAssertNil(draft.entry.teeClub)
+      try await outbox.enqueueScore(roundId: "r1", holeIndex: 0, score: draft.entry)
+      let reopened = await Outbox(file: file).pending
+      XCTAssertEqual(reopened.count, 1)
+      XCTAssertEqual(reopened[0].score?.strokes, 5)
+      XCTAssertEqual(reopened[0].score?.teeClub, first.teeClub)
+      XCTAssertEqual(reopened[0].score?.startingClub, first.startingClub)
+    }
+    // A club picked in the correction wins.
+    var draft = ScoreDraft(hole: round.applying(await outbox.pending).holes[0])
+    draft.pick(BagClub(name: "5w"))
+    try await outbox.enqueueScore(roundId: "r1", holeIndex: 0, score: draft.entry)
+    let picked = await outbox.pending
+    XCTAssertEqual(picked.first?.score?.teeClub, TeeClub(name: "5w", chosen: true))
+    XCTAssertEqual(picked.first?.score?.startingClub, false)
   }
 
   private func entry(_ score: ScoreEntry) -> Outbox.Entry {

@@ -8,11 +8,9 @@
 import {
 	derivedGir,
 	type HoleScore,
-	hasResult,
 	hasTeeClub,
 	OWNER_INDEX,
 	type ScoreUpdate,
-	scoreAt,
 	TEE_CLUB_MAX,
 } from "@fairway/core/round";
 
@@ -35,8 +33,6 @@ export type WatchEntryClub = {
 	id?: string;
 	/** The starting club, not chosen: Stats skip it (APP-2344). */
 	default: boolean;
-	/** Untouched on the watch: a result stored since keeps its club. */
-	starting: boolean;
 };
 
 /** The most strokes the watch's Crown reaches on one hole. */
@@ -89,7 +85,6 @@ function readClub(message: Record<string, unknown>): WatchEntryClub | null {
 			? { id: teeClubId.slice(0, TEE_CLUB_MAX) }
 			: {}),
 		default: message.teeClubDefault === true,
-		starting: message.teeClubStart === true,
 	};
 }
 
@@ -121,8 +116,6 @@ export function planWatchEntry(
 		| {
 				round: { _id: string; holeRefs: readonly string[]; format?: string };
 				holes: ReadonlyArray<{ par: number }>;
-				/** The live scores: a starting club gives way to a stored result. */
-				scores?: readonly HoleScore[];
 		  }
 		| null
 		| undefined,
@@ -185,10 +178,10 @@ function ownerUpdate(
 /**
  * The tee club as the score sheet saves it (APP-2346): its name, bag club
  * and whether it was chosen, on a par 4 or 5 of a round with an owner card.
- * Anything else is dropped, never refused: the score still saves. A starting
- * club the watch sent untouched gives way to a result stored since and its
- * club (or none), as the sheet's starting club with its starting par
- * (APP-925); a picked club follows the score's own rule.
+ * Anything else is dropped, never refused: the score still saves. The club
+ * follows the score's own rule, and the payload depends on the message only,
+ * so a retried save stays the same write. The watch sends an untouched club
+ * only with a hole's first score.
  */
 function clubUpdate(
 	entry: Extract<WatchEntry, { kind: "score" }>,
@@ -200,12 +193,6 @@ function clubUpdate(
 ): ScoreUpdate {
 	const club = entry.teeClub;
 	if (!club || !hasTeeClub(par) || active.round.format === "scramble") {
-		return {};
-	}
-	if (
-		club.starting &&
-		hasResult(scoreAt(active.scores ?? [], entry.holeIndex, OWNER_INDEX))
-	) {
 		return {};
 	}
 	return {

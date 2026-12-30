@@ -34,7 +34,6 @@ public actor Outbox {
           message["teeClub"] = club.name
           if let clubId = club.clubId { message["teeClubId"] = clubId }
           if !club.chosen { message["teeClubDefault"] = true }
-          if score.startingClub { message["teeClubStart"] = true }
         }
       }
       return message
@@ -102,6 +101,18 @@ public actor Outbox {
   }
 
   private func enqueue(kind: Entry.Kind, roundId: String, holeIndex: Int, score: ScoreEntry?) throws -> Entry {
+    var score = score
+    // A correction that leaves the club alone keeps the club of the score it
+    // replaces: score and club go together (APP-2346).
+    if var corrected = score, corrected.teeClub == nil,
+      let replaced = entries.last(where: {
+        $0.kind == .score && $0.roundId == roundId && $0.holeIndex == holeIndex
+      })?.score, let club = replaced.teeClub
+    {
+      corrected.teeClub = club
+      corrected.startingClub = replaced.startingClub
+      score = corrected
+    }
     let entry = Entry(
       id: UUID().uuidString, kind: kind, roundId: roundId, holeIndex: holeIndex, score: score,
       enteredAt: now())

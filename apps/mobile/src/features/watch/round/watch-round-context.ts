@@ -47,9 +47,6 @@ export type WatchTeeClub = {
 	chosen?: true;
 };
 
-/** The most bag clubs the watch's picker lists (a bag holds 14). */
-export const WATCH_BAG_MAX = 30;
-
 export type WatchRound = {
 	id: string;
 	course: string;
@@ -185,7 +182,7 @@ export function watchRound(
 			: {}),
 		...(clubs
 			? {
-					clubs: clubs.bag.slice(0, WATCH_BAG_MAX).map((club) => ({
+					clubs: clubs.bag.map((club) => ({
 						name: club.name,
 						...(club._id ? { id: club._id } : {}),
 					})),
@@ -217,22 +214,23 @@ export function watchRound(
 }
 
 /**
- * The owner's club on a hole: the one stored with a result (none stays none,
- * as the sheet opens a stored result), else the sheet's starting club.
+ * The owner's club on a hole: the stored one, as the sheet opens it (a club
+ * saved without a score too); none with a result stays none; else the
+ * sheet's starting club.
  */
 function watchTeeClub(
 	score: HoleScore | undefined,
 	start: () => ReturnType<WatchTeeClubs["start"]>,
 ): WatchTeeClub | undefined {
-	if (hasResult(score)) {
-		const name = score?.teeClub?.trim();
-		if (!name) return undefined;
+	const name = score?.teeClub?.trim();
+	if (name) {
 		return {
 			name,
 			...(score?.teeClubId ? { id: score.teeClubId } : {}),
 			...(score?.teeClubDefault === true ? {} : { chosen: true as const }),
 		};
 	}
+	if (hasResult(score)) return undefined;
 	const { startingClub, startingClubMarked, startingClubId } = start();
 	return {
 		name: startingClub,

@@ -231,6 +231,8 @@ struct TeeClubPicker: View {
     if let id = current.clubId, clubs.contains(where: { $0.clubId == id }) {
       return club.clubId == id
     }
-    return club.name.lowercased() == current.name.lowercased()
+    // By name only when one club has it, as the phone's choices do.
+    let named = clubs.filter { $0.name.lowercased() == current.name.lowercased() }
+    return named.count == 1 && named[0].id == club.id
   }
 }

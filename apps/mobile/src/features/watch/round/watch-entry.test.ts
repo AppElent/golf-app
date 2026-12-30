@@ -174,17 +174,16 @@ describe("tee club (APP-2346)", () => {
 					teeClub: " 3w ",
 					teeClubId: "c2",
 					teeClubDefault: true,
-					teeClubStart: true,
 				}),
 			),
 		).toMatchObject({
-			teeClub: { name: "3w", id: "c2", default: true, starting: true },
+			teeClub: { name: "3w", id: "c2", default: true },
 		});
 		expect(
 			readWatchEntry(message({ pickedUp: true, teeClub: "Driver" })),
 		).toMatchObject({
 			pickedUp: true,
-			teeClub: { name: "Driver", default: false, starting: false },
+			teeClub: { name: "Driver", default: false },
 		});
 	});
 
@@ -207,7 +206,6 @@ describe("tee club (APP-2346)", () => {
 				teeClub: "Driver",
 				teeClubId: "c1",
 				teeClubDefault: true,
-				teeClubStart: true,
 			}),
 		).toEqual({
 			playerIndex: 0,
@@ -231,19 +229,14 @@ describe("tee club (APP-2346)", () => {
 		expect(owner({})).not.toHaveProperty("teeClub");
 	});
 
-	it("lets a starting club give way to a result stored since", () => {
-		const scores = [
-			{ holeIndex: 0, playerIndex: 0, strokes: 4, teeClub: "5w" },
-		] as unknown as NonNullable<
-			NonNullable<Parameters<typeof planWatchEntry>[1]>["scores"]
-		>;
-		expect(
-			owner({ teeClub: "Driver", teeClubStart: true }, { scores }),
-		).not.toHaveProperty("teeClub");
-		// A club picked on the watch follows the score's own rule.
-		expect(owner({ teeClub: "3w" }, { scores })).toMatchObject({
-			teeClub: "3w",
-		});
+	it("plans the same write when the message is retried after its result was stored", () => {
+		// A lost reply: the save went through and the relay sends it again.
+		// A different payload under the same operation id would be refused.
+		const fields = { teeClub: "Driver", teeClubId: "c1", teeClubDefault: true };
+		const stored = {
+			scores: [{ holeIndex: 0, playerIndex: 0, strokes: 5, teeClub: "Driver" }],
+		} as unknown as Partial<NonNullable<Parameters<typeof planWatchEntry>[1]>>;
+		expect(owner(fields, stored)).toEqual(owner(fields));
 	});
 
 	it("never sends a club on a par 3 or in a scramble", () => {

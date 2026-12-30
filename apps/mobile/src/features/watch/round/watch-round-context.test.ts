@@ -340,6 +340,25 @@ describe("watchRound tee club (APP-2346)", () => {
 		expect(none.holes[0]).not.toHaveProperty("teeClub");
 	});
 
+	it("sends a club stored without a score, as the sheet opens it", () => {
+		const r = round([
+			{ holeIndex: 0, playerIndex: 0, teeClub: "5w" } as HoleScore,
+		]);
+		expect(r.holes[0].teeClub).toEqual({ name: "5w", chosen: true });
+	});
+
+	it("sends every club in the bag", () => {
+		const bag = Array.from({ length: 31 }, (_, i) => ({ name: `Club ${i}` }));
+		const r = watchRound(source(), {
+			units: "m",
+			standing: null,
+			distances: null,
+			teeClubs: { ...teeClubs, bag },
+		});
+		expect(r.clubs).toHaveLength(31);
+		expect(r.clubs?.[30]).toEqual({ name: "Club 30" });
+	});
+
 	it("sends no club until its inputs load, and none in a scramble", () => {
 		const loading = watchRound(source(), {
 			units: "m",
