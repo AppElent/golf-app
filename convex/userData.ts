@@ -188,14 +188,6 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		kind: "shared",
 		reason: "Catalog map source (convex/catalog/geometry), no account data.",
 	},
-	jobFailureCursor: {
-		kind: "shared",
-		reason: "Job-failure bookkeeping (convex/jobFailures.ts), no account data.",
-	},
-	jobFailureWatch: {
-		kind: "shared",
-		reason: "Job-failure bookkeeping (convex/jobFailures.ts), no account data.",
-	},
 	mcpReceipts: {
 		kind: "receipt",
 		index: "by_user_and_operation",
