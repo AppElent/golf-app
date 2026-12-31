@@ -46,6 +46,8 @@ export function ScorecardSheet({
 		<>
 			<FormScreen
 				nativeSheet={ios}
+				// KeyboardSpace below owns the keyboard on iOS.
+				adjustKeyboardInsets={false}
 				header={
 					<View collapsable={false} style={styles.bar}>
 						{/* An unseen twin of Done keeps the title centred. */}

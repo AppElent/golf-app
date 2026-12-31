@@ -51,6 +51,7 @@ export function FormScreen({
 	primaryAction,
 	nativeSheet = false,
 	avoidKeyboard = true,
+	adjustKeyboardInsets = true,
 }: {
 	children: ReactNode;
 	header?: ReactNode;
@@ -62,6 +63,12 @@ export function FormScreen({
 	 * turn this off: there is nothing for the keyboard to cover.
 	 */
 	avoidKeyboard?: boolean;
+	/**
+	 * In a native sheet, let the scroll view inset itself for the keyboard.
+	 * Turn it off when a wrapper such as `KeyboardSpace` already owns the
+	 * keyboard, so only one of them makes room.
+	 */
+	adjustKeyboardInsets?: boolean;
 }) {
 	const styles = useThemedStyles(createStyles);
 	const insets = useSafeAreaInsets();
@@ -84,7 +91,7 @@ export function FormScreen({
 			{header}
 			<ScrollView
 				style={nativeSheet ? styles.screen : undefined}
-				automaticallyAdjustKeyboardInsets={nativeSheet}
+				automaticallyAdjustKeyboardInsets={nativeSheet && adjustKeyboardInsets}
 				scrollToOverflowEnabled={nativeSheet}
 				contentInsetAdjustmentBehavior="automatic"
 				keyboardDismissMode="interactive"
