@@ -12,7 +12,12 @@ import {
 	type TeeGender,
 	teeName,
 } from "./scorecard-model";
-import { FieldAccessory, ScorecardSheet, TeeDot } from "./scorecard-sheet";
+import {
+	FieldAccessory,
+	ScorecardSheet,
+	TeeDot,
+	useShownErrors,
+} from "./scorecard-sheet";
 
 const FIELDS = TEE_GENDERS.flatMap((g) =>
 	(["cr", "slope"] as const).map((k) => ({ gender: g, kind: k })),
@@ -26,7 +31,7 @@ const key = (f: { gender: TeeGender; kind: "cr" | "slope" }) =>
  */
 export function TeeSheet({
 	tee,
-	byField,
+	byField: allErrors,
 	setTee,
 	onRemove,
 	onClose,
@@ -49,6 +54,7 @@ export function TeeSheet({
 		setField(target);
 		inputs.current[target]?.focus();
 	};
+	const { visible: byField, reveal } = useShownErrors(allErrors);
 	const own = byField.get(`tee.${tee.marker}`);
 
 	return (
@@ -114,6 +120,9 @@ export function TeeSheet({
 											setTee(tee.marker, { [draftKey]: value })
 										}
 										onFocus={() => setField(k)}
+										onBlur={() =>
+											reveal([`tee.${tee.marker}.${k}`, `tee.${tee.marker}`])
+										}
 										keyboardType={kind === "cr" ? "decimal-pad" : "number-pad"}
 									/>
 								);

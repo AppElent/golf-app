@@ -89,7 +89,7 @@ The web keeps its form for whoever prefers a keyboard.
 | b5 | Add tee | Action sheet "Which colour is the tee?" with the colours not on the card, in card order (`SCORECARD_TEES`). Hidden when all five are on the card. |
 | b6 | Tee sheet | Form sheet titled with the colour dot and name, with Done only. Men and Women groups, each Course rating (decimal pad, comma or point, one decimal) and Slope (number pad). Footer "Fill in men, women or both, as on the card." Remove tee (destructive) with "Its lengths go with it." |
 | b6r | Remove a tee with lengths | Alert "Remove Red?" / "The lengths of 7 holes go with it." Remove (destructive) / Cancel. A tee without lengths goes without asking. Removing changes only the draft; Discard in the editor brings it back. |
-| b7 | Tee sheet, invalid | The field outlined, its message under the group. Done still closes (the value stays in the draft and blocks Save). |
+| b7 | Tee sheet, invalid | The field outlined, its message under the group, once the golfer has left that field or the problem was already there when the sheet opened (APP-2369); a field not reached yet stays plain. Done still closes (the value stays in the draft and blocks Save). The hole sheet follows the same rule. |
 | b8 | Hole sheet | "Hole 7 of 18", Done only. Par segmented 3–6, then SI and one length per tee (number pad, unit "m"). Keyboard accessory: ‹ › between fields, Next. On Android the same bar sits above the keyboard as a view in the sheet (b8a). |
 | b8a | Hole sheet, Android | Material sheet; the ‹ › / Next bar above the system number keyboard. |
 | b9 | Hole sheet, last field | Next reads "Hole 8 ›" and moves to hole 8's first empty field. On the last hole (9 or 18) it reads Done and closes the sheet. |
