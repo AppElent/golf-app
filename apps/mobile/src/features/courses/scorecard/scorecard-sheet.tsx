@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReduceMotion } from "../../../feedback/reduce-motion";
@@ -222,3 +222,29 @@ const createStyles = (colors: Tokens) =>
 		},
 		flex: { flex: 1 },
 	});
+
+/**
+ * The field errors a sheet shows (APP-2369). An error already there when the
+ * sheet opened shows at once: Done or Save left it behind, and the editor
+ * counts it. A field the golfer is filling in shows its error only once
+ * left, so typing a course rating doesn't mark Slope before it's reached.
+ * Once shown, an error goes as soon as the value is valid.
+ */
+export function useShownErrors(byField: ReadonlyMap<string, string>) {
+	const [shown, setShown] = useState(() => new Set(byField.keys()));
+	const reveal = useCallback((keys: Iterable<string>) => {
+		setShown((prev) => {
+			const add = [...keys].filter((k) => !prev.has(k));
+			return add.length > 0 ? new Set([...prev, ...add]) : prev;
+		});
+	}, []);
+	const visible = useMemo(
+		() =>
+			new Map([...byField].filter(([k]) => shown.has(k))) as ReadonlyMap<
+				string,
+				string
+			>,
+		[byField, shown],
+	);
+	return { visible, reveal };
+}

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { ConvexError } from "convex/values";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
@@ -235,6 +235,68 @@ it("saves once while a save is running, then shows the server's refusal at the f
 		),
 	);
 	expect(screen.getByText("Par is between 3 and 6.")).toBeTruthy();
+});
+
+describe("a tee field's error waits until the field was left", () => {
+	const SLOPE = "Slope is between 55 and 155.";
+	const teeSheet = () => within(screen.getByTestId("scorecard-tee-sheet"));
+	const womenSlope = () => teeSheet().getByLabelText("Women, Slope");
+	const typeWomenRating = async () => {
+		await act(async () => fireEvent.press(screen.getByText("White")));
+		await act(async () =>
+			fireEvent.changeText(
+				teeSheet().getByLabelText("Women, Course rating"),
+				"70.1",
+			),
+		);
+	};
+
+	it("keeps Slope unmarked while course rating is being typed", async () => {
+		await open();
+		await typeWomenRating();
+		expect(teeSheet().queryByText(SLOPE)).toBeNull();
+		expect(womenSlope().props.accessibilityHint).toBeUndefined();
+		await closeSheet();
+		// The draft is still invalid: the editor counts it and Save stays off.
+		expect(screen.getByText("1 thing to fix.")).toBeTruthy();
+		await act(async () => fireEvent.press(screen.getByText("Save")));
+		expect(mocks.save).not.toHaveBeenCalled();
+	});
+
+	it("marks Slope once it was left empty, and clears it once valid", async () => {
+		await open();
+		await typeWomenRating();
+		await act(async () => fireEvent(womenSlope(), "focus"));
+		await act(async () => fireEvent(womenSlope(), "blur"));
+		expect(teeSheet().getByText(SLOPE)).toBeTruthy();
+		expect(womenSlope().props.accessibilityHint).toBe(SLOPE);
+		await act(async () => fireEvent.changeText(womenSlope(), "128"));
+		expect(teeSheet().queryByText(SLOPE)).toBeNull();
+		expect(womenSlope().props.accessibilityHint).toBeUndefined();
+	});
+
+	it("marks Slope when the sheet is opened again after Done", async () => {
+		await open();
+		await typeWomenRating();
+		await closeSheet();
+		await act(async () => fireEvent.press(screen.getByText("White")));
+		expect(teeSheet().getByText(SLOPE)).toBeTruthy();
+		expect(womenSlope().props.accessibilityHint).toBe(SLOPE);
+	});
+});
+
+it("marks a hole's SI only once it was left", async () => {
+	await open();
+	await pressHole(3);
+	const si = () =>
+		within(screen.getByTestId("scorecard-hole-sheet")).getByLabelText(
+			"Stroke index (SI)",
+		);
+	const message = "SI 1 is on hole 1 too. Use each number once.";
+	await act(async () => fireEvent.changeText(si(), "1"));
+	expect(si().props.accessibilityHint).toBeUndefined();
+	await act(async () => fireEvent(si(), "blur"));
+	expect(si().props.accessibilityHint).toBe(message);
 });
 
 it("asks before removing a tee that has lengths", async () => {

@@ -21,7 +21,12 @@ import {
 	nextStep,
 	teeName,
 } from "./scorecard-model";
-import { FieldAccessory, ScorecardSheet, TeeDot } from "./scorecard-sheet";
+import {
+	FieldAccessory,
+	ScorecardSheet,
+	TeeDot,
+	useShownErrors,
+} from "./scorecard-sheet";
 
 const PARS = ["3", "4", "5", "6"] as const;
 
@@ -34,7 +39,7 @@ const PARS = ["3", "4", "5", "6"] as const;
 export function HoleSheet({
 	draft,
 	number,
-	byField,
+	byField: allErrors,
 	onHole,
 	setHole,
 	onClose,
@@ -52,6 +57,7 @@ export function HoleSheet({
 	const total = draft.holes.length;
 	const hole = draft.holes.find((h) => h.number === number);
 	const fields = holeFields(draft);
+	const { visible: byField, reveal } = useShownErrors(allErrors);
 	const [field, setField] = useState(() => firstEmptyField(draft, number));
 	// Keyed by field, not by hole: the same inputs serve every hole, so moving
 	// on keeps the keyboard up.
@@ -76,6 +82,8 @@ export function HoleSheet({
 	const next = () => {
 		if (step.kind === "field") focus(step.field);
 		else if (step.kind === "hole") {
+			// Reaching a hole is like opening it: what's already wrong there shows.
+			reveal(allErrors.keys());
 			const target = firstEmptyField(draft, step.number);
 			pending.current = target;
 			setField(target);
@@ -128,6 +136,7 @@ export function HoleSheet({
 			accessibilityHint={message(key)}
 			onChangeText={(value) => set(key, value)}
 			onFocus={() => setField(key)}
+			onBlur={() => reveal([holeIssueField(number, key)])}
 			keyboardType="number-pad"
 			selectTextOnFocus={false}
 		/>
