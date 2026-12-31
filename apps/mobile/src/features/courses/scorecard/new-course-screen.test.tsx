@@ -434,3 +434,47 @@ it("sends one create when Continue is tapped twice while it checks an earlier co
 	await act(async () => check(null));
 	expect(mocks.create).toHaveBeenCalledTimes(2);
 });
+
+it("waits for Discard or Keep editing when the check answers while that is asked", async () => {
+	let check: (live: null) => void = () => {};
+	await madeThenReopen();
+	mocks.query.mockReturnValue(
+		new Promise((resolve) => {
+			check = resolve;
+		}),
+	);
+	await continuePress();
+	let decide: (discard: boolean) => void = () => {};
+	mocks.confirm.mockReturnValueOnce(
+		new Promise((resolve) => {
+			decide = resolve;
+		}),
+	);
+	await act(async () => fireEvent.press(screen.getByText("Cancel")));
+	await act(async () => check(null));
+	expect(mocks.create).toHaveBeenCalledTimes(1);
+	await act(async () => decide(true));
+	expect(mocks.create).toHaveBeenCalledTimes(1);
+	expect(screen.queryByLabelText("Course")).toBeNull();
+});
+
+it("goes on with the create after Keep editing", async () => {
+	let check: (live: null) => void = () => {};
+	await madeThenReopen();
+	mocks.query.mockReturnValue(
+		new Promise((resolve) => {
+			check = resolve;
+		}),
+	);
+	await continuePress();
+	let decide: (discard: boolean) => void = () => {};
+	mocks.confirm.mockReturnValueOnce(
+		new Promise((resolve) => {
+			decide = resolve;
+		}),
+	);
+	await act(async () => fireEvent.press(screen.getByText("Cancel")));
+	await act(async () => check(null));
+	await act(async () => decide(false));
+	expect(mocks.create).toHaveBeenCalledTimes(2);
+});

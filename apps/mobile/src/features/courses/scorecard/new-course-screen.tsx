@@ -86,6 +86,8 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	// While Continue checks an earlier create's course: read-only, one tap.
 	const [checking, setChecking] = useState(false);
 	const checkingNow = useRef(false);
+	// The open question about throwing the form away, if any.
+	const leaveAsked = useRef<Promise<boolean> | null>(null);
 	const busy = creating || checking;
 	// Left while the create was out: its late answer opens nothing.
 	const abandoned = useRef(false);
@@ -130,12 +132,17 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			repeat();
 			return;
 		}
-		const discard = await confirm({
+		const question = confirm({
 			title: copy.cardDiscardTitle,
 			message: copy.cardDetailsDiscardMessage,
 			confirmLabel: copy.cardDiscard,
 			cancelLabel: copy.cardKeepEditing,
 			destructive: true,
+		});
+		// A check that answers meanwhile waits for this choice.
+		leaveAsked.current = question;
+		const discard = await question.finally(() => {
+			if (leaveAsked.current === question) leaveAsked.current = null;
 		});
 		if (!discard) return;
 		// A check still out acts on nothing once the form is gone.
@@ -207,10 +214,16 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 		if (earlier?.courseId) {
 			checkingNow.current = true;
 			setChecking(true);
-			const same = await stillMade(key, earlier.courseId).finally(() => {
-				checkingNow.current = false;
-				setChecking(false);
-			});
+			const same = await stillMade(key, earlier.courseId)
+				.then(async (answer) => {
+					// Discard or keep editing decides first.
+					while (leaveAsked.current) await leaveAsked.current.catch(() => {});
+					return answer;
+				})
+				.finally(() => {
+					checkingNow.current = false;
+					setChecking(false);
+				});
 			// Left while it checked: prompt, open and send nothing.
 			if (abandoned.current) return;
 			if (!same) {
