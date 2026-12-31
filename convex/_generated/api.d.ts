@@ -17,7 +17,6 @@ import type * as courseCatalog from "../courseCatalog.js";
 import type * as courses from "../courses.js";
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
-import type * as jobFailures from "../jobFailures.js";
 import type * as lib from "../lib.js";
 import type * as liveShares from "../liveShares.js";
 import type * as receipts from "../receipts.js";
@@ -46,7 +45,6 @@ declare const fullApi: ApiFromModules<{
   courses: typeof courses;
   crons: typeof crons;
   http: typeof http;
-  jobFailures: typeof jobFailures;
   lib: typeof lib;
   liveShares: typeof liveShares;
   receipts: typeof receipts;

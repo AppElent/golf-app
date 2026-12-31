@@ -9,6 +9,7 @@ import {
 	longestResult,
 	ownerQuickStrokes,
 	pickStrokes,
+	pickTeeClub,
 	pickTeeShot,
 	quickScoreLabel,
 	resultBadge,
@@ -19,6 +20,7 @@ import {
 	stepOther,
 	teeClubChoices,
 	teeClubHistory,
+	teeShotMark,
 	teeShotOf,
 } from "./score-model";
 
@@ -32,6 +34,8 @@ const draft = (over: Partial<ScoreDraft> = {}): ScoreDraft => ({
 	penalties: 0,
 	nr: false,
 	teeClub: null,
+	teeClubDefault: false,
+	teeClubId: null,
 	...over,
 });
 
@@ -60,10 +64,11 @@ describe("initialDrafts", () => {
 			penalties: 1,
 			nr: false,
 			teeClub: "3w",
+			teeClubId: "c1",
 		};
 		expect(
 			initialDrafts([{ holeIndex: 2, playerIndex: 0, ...stored }], 2, 1, 4),
-		).toEqual([stored]);
+		).toEqual([{ ...stored, teeClubDefault: false }]);
 	});
 });
 
@@ -156,6 +161,8 @@ describe("draftUpdate", () => {
 			penalties: 0,
 			nr: false,
 			teeClub: null,
+			teeClubDefault: null,
+			teeClubId: null,
 			gir: true,
 		});
 	});
@@ -439,12 +446,20 @@ describe("flightDetail", () => {
 
 describe("tee club (APP-1320)", () => {
 	it("starts on the first marked club, else the usual one, else Driver", () => {
-		expect(startingTeeClub({ firstMark: { club: "3w" }, usual: "5w" })).toBe(
+		const bag = [
+			{ name: "1W", carryMeters: 230 },
+			{ name: "3w", carryMeters: 210 },
+		];
+		expect(startingTeeClub({ teeMark: { club: "3w" }, usual: "5w", bag })).toBe(
 			"3w",
 		);
-		// A first mark without a club falls through; no later mark stands in.
-		expect(startingTeeClub({ firstMark: {}, usual: "5w" })).toBe("5w");
-		expect(startingTeeClub({ firstMark: undefined, usual: null })).toBe(
+		// A tee mark without a club falls through.
+		expect(startingTeeClub({ teeMark: {}, usual: "5w", bag })).toBe("5w");
+		// The longest club stands in for Driver, whatever the bag calls it.
+		expect(startingTeeClub({ teeMark: undefined, usual: null, bag })).toBe(
+			"1W",
+		);
+		expect(startingTeeClub({ teeMark: undefined, usual: null, bag: [] })).toBe(
 			"Driver",
 		);
 	});
@@ -470,6 +485,14 @@ describe("tee club (APP-1320)", () => {
 			{ holeIndex: 1, playerIndex: 1, teeClub: "7i", updatedAt: 40 },
 			// Queued: the outbox gives it the time it was queued.
 			{ holeIndex: 2, playerIndex: 0, teeClub: "3w", updatedAt: 50 },
+			// The starting club saved untouched is no choice (APP-2344).
+			{
+				holeIndex: 3,
+				playerIndex: 0,
+				teeClub: "Driver",
+				teeClubDefault: true,
+				updatedAt: 60,
+			},
 		];
 		expect(
 			teeClubHistory(finished, scores, { roundId: "r1", holeIndex: 1 }),
@@ -477,6 +500,38 @@ describe("tee club (APP-1320)", () => {
 			{ club: "3w", at: 10, roundId: "old" },
 			{ club: "5w", at: 20 },
 			{ club: "3w", at: 50 },
+		]);
+	});
+
+	it("counts a club renamed in the bag since under its name now (APP-2344)", () => {
+		const bag = [{ _id: "c1", name: "3 Wood" }];
+		expect(
+			teeClubHistory(
+				[{ club: "3w", clubId: "c1", at: 10, roundId: "old" }],
+				[
+					{
+						holeIndex: 0,
+						playerIndex: 0,
+						teeClub: "3w",
+						teeClubId: "c1",
+						updatedAt: 20,
+					},
+					// Gone from the bag: its saved name.
+					{
+						holeIndex: 2,
+						playerIndex: 0,
+						teeClub: "2i",
+						teeClubId: "c9",
+						updatedAt: 30,
+					},
+				],
+				{ roundId: "r1", holeIndex: 1 },
+				bag,
+			),
+		).toEqual([
+			{ club: "3 Wood", at: 10, roundId: "old" },
+			{ club: "3 Wood", at: 20 },
+			{ club: "2i", at: 30 },
 		]);
 	});
 
@@ -500,6 +555,133 @@ describe("tee club (APP-1320)", () => {
 				strokes: 4,
 				nr: false,
 				teeClub: "Driver",
+				teeClubDefault: true,
+				teeClubId: null,
+			},
+		]);
+	});
+
+	it("saves a club the golfer picked or marked as chosen (APP-2344)", () => {
+		const opts = { holeIndex: 0, par: 4, teams: false };
+		const live = initialDrafts([], 0, 1, 4, "Driver");
+		expect(
+			sheetUpdates(
+				live,
+				{ 0: { teeClub: "3w", teeClubDefault: false } },
+				[],
+				opts,
+			),
+		).toEqual([
+			{
+				playerIndex: 0,
+				startingPar: true,
+				strokes: 4,
+				nr: false,
+				teeClub: "3w",
+				teeClubDefault: null,
+				teeClubId: null,
+			},
+		]);
+		// Picking the club already shown confirms it too.
+		expect(
+			sheetUpdates(
+				live,
+				{ 0: { teeClub: "Driver", teeClubDefault: false } },
+				[],
+				opts,
+			)[0].teeClubDefault,
+		).toBeNull();
+		// The club of the tee shot marked on the hole was chosen there.
+		const marked = initialDrafts([], 0, 1, 4, "5w", true);
+		expect(marked[0].teeClubDefault).toBe(false);
+		expect(sheetUpdates(marked, {}, [], opts)[0].teeClubDefault).toBeNull();
+	});
+
+	it("opens a stored starting club as still not chosen (APP-2344)", () => {
+		const scores = [
+			{
+				holeIndex: 0,
+				playerIndex: 0,
+				strokes: 4,
+				teeClub: "Driver",
+				teeClubDefault: true,
+			},
+		];
+		const live = initialDrafts(scores, 0, 1, 4, "3w");
+		expect(live[0]).toMatchObject({ teeClub: "Driver", teeClubDefault: true });
+		// Another edit leaves the club and its mark as stored.
+		expect(
+			sheetUpdates(live, { 0: { putts: 2 } }, scores, {
+				holeIndex: 0,
+				par: 4,
+				teams: false,
+			}),
+		).toEqual([{ playerIndex: 0, putts: 2, gir: true }]);
+	});
+
+	it("picks a club with its bag id, and keeps the id of the club shown (APP-2344)", () => {
+		const stored = { teeClub: "3w", teeClubId: "c1" };
+		// Renamed in the bag since: confirming the club shown keeps it that club.
+		expect(pickTeeClub(stored, { name: "3w" })).toEqual({
+			teeClub: "3w",
+			teeClubDefault: false,
+			teeClubId: "c1",
+		});
+		expect(pickTeeClub(stored, { name: "3 Wood", _id: "c1" }).teeClubId).toBe(
+			"c1",
+		);
+		// Two clubs of one name: the one picked.
+		expect(pickTeeClub(stored, { name: "Hybrid", _id: "c3" }).teeClubId).toBe(
+			"c3",
+		);
+		// Another bag club now holding the saved name, or one of two clubs of
+		// one name: the club picked, never the stored id.
+		expect(pickTeeClub(stored, { name: "3w", _id: "c2" }).teeClubId).toBe("c2");
+		expect(
+			pickTeeClub(
+				{ teeClub: "Hybrid", teeClubId: "c2" },
+				{ name: "Hybrid", _id: "c3" },
+			).teeClubId,
+		).toBe("c3");
+		// A default club of the picker has no id: the server finds it by name.
+		expect(pickTeeClub(stored, { name: "Driver" }).teeClubId).toBeNull();
+		// The starting club shown without an id takes the bag's.
+		expect(
+			pickTeeClub({ teeClub: "3w", teeClubId: null }, { name: "3w", _id: "c1" })
+				.teeClubId,
+		).toBe("c1");
+		expect(pickTeeClub(stored, null)).toEqual({
+			teeClub: null,
+			teeClubDefault: false,
+			teeClubId: null,
+		});
+	});
+
+	it("confirms a stored starting club renamed since as the same club (APP-2344)", () => {
+		const scores = [
+			{
+				holeIndex: 0,
+				playerIndex: 0,
+				strokes: 4,
+				teeClub: "3w",
+				teeClubId: "c1",
+				teeClubDefault: true,
+			},
+		];
+		const live = initialDrafts(scores, 0, 1, 4);
+		const edit = pickTeeClub(live[0], { name: "3w" });
+		expect(
+			sheetUpdates(live, { 0: edit }, scores, {
+				holeIndex: 0,
+				par: 4,
+				teams: false,
+			}),
+		).toEqual([
+			{
+				playerIndex: 0,
+				teeClub: "3w",
+				teeClubDefault: null,
+				teeClubId: "c1",
 			},
 		]);
 	});
@@ -511,7 +693,7 @@ describe("tee club (APP-1320)", () => {
 		const live = initialDrafts(scores, 0, 1, 4, "3w");
 		const opts = { holeIndex: 0, par: 4, teams: false };
 		expect(sheetUpdates(live, { 0: { teeClub: null } }, scores, opts)).toEqual([
-			{ playerIndex: 0, teeClub: null },
+			{ playerIndex: 0, teeClub: null, teeClubDefault: null, teeClubId: null },
 		]);
 		expect(sheetUpdates(live, { 0: { putts: 2 } }, scores, opts)).toEqual([
 			{ playerIndex: 0, putts: 2, gir: true },
@@ -520,14 +702,124 @@ describe("tee club (APP-1320)", () => {
 
 	it("offers the bag, and a stored club no longer in it first", () => {
 		const bag = [{ name: "Driver" }, { name: "3w" }];
-		expect(teeClubChoices(bag, "driver")).toEqual(["Driver", "3w"]);
-		expect(teeClubChoices(bag, "Old 2i")).toEqual(["Old 2i", "Driver", "3w"]);
-		expect(teeClubChoices(bag, null)).toEqual(["Driver", "3w"]);
+		const names = (choices: { name: string; checked: boolean }[]) =>
+			choices.map((c) => (c.checked ? `[${c.name}]` : c.name));
+		expect(names(teeClubChoices(bag, "driver"))).toEqual(["[Driver]", "3w"]);
+		expect(names(teeClubChoices(bag, "Old 2i"))).toEqual([
+			"[Old 2i]",
+			"Driver",
+			"3w",
+		]);
+		expect(names(teeClubChoices(bag, null))).toEqual(["Driver", "3w"]);
+	});
+
+	it("checks the bag club of the stored id, renamed or sharing a name (APP-2344)", () => {
+		const bag = [
+			{ _id: "c1", name: "3 Wood" },
+			{ _id: "c2", name: "Hybrid" },
+			{ _id: "c3", name: "Hybrid" },
+		];
+		const checked = (club: string, id: string | null) =>
+			teeClubChoices(bag, club, id).flatMap((c) =>
+				c.checked ? [c._id ?? c.name] : [],
+			);
+		expect(checked("3w", "c1")).toEqual(["c1"]);
+		expect(checked("Hybrid", "c3")).toEqual(["c3"]);
+		// A shared name without an id checks neither club, only the saved name.
+		expect(
+			teeClubChoices(bag, "Hybrid").flatMap((c) =>
+				c.checked ? [c._id ?? c.name] : [],
+			),
+		).toEqual(["Hybrid"]);
+		// A club gone from the bag stays, checked, by its saved name.
+		expect(teeClubChoices(bag, "2i", "c9")[0]).toEqual({
+			name: "2i",
+			checked: true,
+		});
+	});
+
+	it("starts with the bag club's id, so a rename before the save keeps it (APP-2344)", () => {
+		const live = initialDrafts([], 0, 1, 4, "3w", false, "c1");
+		expect(live[0]).toMatchObject({
+			teeClub: "3w",
+			teeClubDefault: true,
+			teeClubId: "c1",
+		});
+		// Confirmed while offline: the queued save names the club by id.
+		const edit = pickTeeClub(live[0], { name: "3w" });
+		expect(
+			sheetUpdates(live, { 0: edit }, [], {
+				holeIndex: 0,
+				par: 4,
+				teams: false,
+			}),
+		).toEqual([
+			{
+				playerIndex: 0,
+				startingPar: true,
+				strokes: 4,
+				nr: false,
+				teeClub: "3w",
+				teeClubDefault: null,
+				teeClubId: "c1",
+			},
+		]);
 	});
 
 	it("reads a quick score with its name", () => {
 		expect(quickScoreLabel(5, 4, scoreEn)).toBe("5, Bogey");
 		expect(quickScoreLabel(4, 4, scoreNl)).toBe("4, Par");
 		expect(quickScoreLabel(9, 4, scoreEn)).toBe("9");
+	});
+});
+
+describe("teeShotMark", () => {
+	const tee = { lat: 52, lng: 5 };
+	const spots = (...points: { lat: number; lng: number }[]) => ({
+		spots: points,
+		areas: [],
+	});
+	// About 11 m per 0.0001 degree of latitude.
+	const at = (northMeters: number, markedAt: number, club: string) => ({
+		position: { lat: 52 + northMeters / 111_200, lng: 5 },
+		markedAt,
+		club,
+	});
+
+	it("takes the earliest mark near one of the hole's tees", () => {
+		const approach = at(250, 1, "7i");
+		const teeShot = at(10, 2, "Driver");
+		expect(teeShotMark([approach, teeShot], spots(tee))?.club).toBe("Driver");
+	});
+
+	it("names no tee shot when only an approach is marked (APP-2262)", () => {
+		expect(teeShotMark([at(250, 1, "7i")], spots(tee))).toBeUndefined();
+	});
+
+	it("counts a forward tee of the hole too", () => {
+		const forward = { lat: 52 + 120 / 111_200, lng: 5 };
+		expect(teeShotMark([at(125, 1, "3w")], spots(tee, forward))?.club).toBe(
+			"3w",
+		);
+	});
+
+	it("counts a mark within reach of a tee area's edge", () => {
+		// A 100 m long tee area north of the tee; the mark is 40 m past its end.
+		const end = 100 / 111_200;
+		const area = [
+			{ lat: 52, lng: 4.9999 },
+			{ lat: 52, lng: 5.0001 },
+			{ lat: 52 + end, lng: 5.0001 },
+			{ lat: 52 + end, lng: 4.9999 },
+		];
+		expect(
+			teeShotMark([at(140, 1, "3w")], { spots: [], areas: [area] })?.club,
+		).toBe("3w");
+	});
+
+	it("takes the earliest mark on a hole without tees", () => {
+		expect(
+			teeShotMark([at(250, 3, "7i"), at(400, 2, "PW")], spots())?.club,
+		).toBe("PW");
 	});
 });

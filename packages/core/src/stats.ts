@@ -1,5 +1,6 @@
 import { WHS_WINDOW } from "./handicap";
 import {
+	chosenTeeClub,
 	countedStrokes,
 	type HoleScore,
 	hasFairway,
@@ -292,6 +293,8 @@ export function recoveryStats(
 
 /** Fairways hit off the tee with one club (APP-1320). */
 export interface TeeClubFairways {
+	/** Stable per row: the bag club's id, else the name (APP-2344). */
+	key: string;
 	club: string;
 	/** Par 4 and 5 holes with this club named off the tee. */
 	teeShots: number;
@@ -303,20 +306,47 @@ export interface TeeClubFairways {
 }
 
 /**
+ * The bag club a saved tee club is, for grouping (APP-2344): the club of its
+ * id while that is still in the bag, else the only bag club with its name
+ * (ignoring case and surrounding spaces). undefined for a club gone from
+ * the bag, a name no club has, or one two clubs share.
+ */
+export function bagClubOf<C extends { _id: string; name: string }>(
+	saved: { name: string; id?: string },
+	bag: readonly C[],
+): C | undefined {
+	const byId = bag.find((club) => club._id === saved.id);
+	if (byId) return byId;
+	const key = saved.name.trim().toLowerCase();
+	const named = bag.filter((club) => club.name.trim().toLowerCase() === key);
+	return named.length === 1 ? named[0] : undefined;
+}
+
+/**
  * Fairways per tee club over the owner's par 4 and 5 holes, most used first.
  * A tee shot without a recorded result counts as a tee shot only, never as a
- * miss. Clubs are grouped by name, ignoring case and surrounding spaces.
+ * miss. Only clubs the golfer chose count: the sheet's untouched starting
+ * club does not, an older row without that mark does (APP-2344). A club of
+ * the bag (see `bagClubOf`) is one row under its current name, so a rename
+ * keeps one row; any other groups by its saved name, ignoring case and
+ * surrounding spaces.
  */
 export function teeClubFairways(
-	holes: readonly ({ par: number } & Pick<HoleScore, "fir" | "teeClub">)[],
+	holes: readonly ({ par: number } & Pick<
+		HoleScore,
+		"fir" | "teeClub" | "teeClubId" | "teeClubDefault"
+	>)[],
+	bag: readonly { _id: string; name: string }[] = [],
 ): TeeClubFairways[] {
 	const byClub = new Map<string, TeeClubFairways>();
 	for (const h of holes) {
-		const name = h.teeClub?.trim();
-		if (!name || !hasTeeClub(h.par)) continue;
-		const key = name.toLowerCase();
+		const saved = chosenTeeClub(h);
+		if (!saved || !hasTeeClub(h.par)) continue;
+		const club = bagClubOf({ name: saved, id: h.teeClubId }, bag);
+		const key = club ? `id:${club._id}` : `name:${saved.toLowerCase()}`;
 		const row = byClub.get(key) ?? {
-			club: name,
+			key,
+			club: club?.name.trim() || saved,
 			teeShots: 0,
 			known: 0,
 			hit: 0,

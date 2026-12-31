@@ -153,7 +153,9 @@ Designers and coding agents start from it; product decisions below still bind th
 - **Tee club** (APP-1320): on par 4 and 5 the owner card's tee-shot heading holds
   a club menu pill (`surface2`, `accent` text), built like the Stats filters
   (SwiftUI `Menu` on iOS, `MenuView` on Android). It lists the bag and "No club"
-  last; the shown club is saved with the score, so saving stays one tap.
+  last; the shown club is saved with the score, so saving stays one tap. The
+  pill reads "Tee club" in `text` before the club (APP-2345); the label stops
+  growing at 1.3× text size and the club wraps to a second line instead.
 
 ### Web (`src/`)
 

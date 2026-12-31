@@ -27,7 +27,7 @@ export async function checkProject(root) {
     catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   };
   const [major, minor] = process.versions.node.split('.').map(Number);
-  add(major > 22 || (major === 22 && minor >= 15) ? 'pass' : 'fail', 'Toolkit requires Node 22.15+');
+  add(major > 22 || (major === 22 && minor >= 19) ? 'pass' : 'fail', 'Toolkit requires Node 22.19+');
   const text = await read('package.json');
   if (text) {
     const pkg = JSON.parse(text);
@@ -271,10 +271,10 @@ async function checkWorkflows(root, read, add) {
     let problems;
     try {
       problems = [
-        ...workflowProblems(yaml, name),
+        ...workflowProblems(yaml),
         ...(/^deploy[\w.-]*\.ya?ml$/.test(name) ? deployWorkflowProblems(yaml) : []),
         ...(/^preview\.ya?ml$/.test(name) ? previewWorkflowProblems(yaml) : []),
-        ...deployGuardProblems(yaml, name, { callers: callers.get(name) }),
+        ...deployGuardProblems(yaml, name, { callers: callers.get(name), workflows: texts }),
       ];
     } catch (error) { add('warn', `${path}: ${unreadable(error, 'YAML')}`); continue; }
     for (const problem of problems) add('warn', `${path}: ${problem}`);

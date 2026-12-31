@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when changing Fairway's Sentry coverage, project binding, sampling, or source-map uploads.
-version: 1.2.0
+version: 2.0.0
 ---
 
 # Sentry (Fairway)
@@ -18,7 +18,7 @@ Every surface reports to one Sentry project, `appelent/fairway`, with one DSN
 | --- | --- | --- | --- |
 | Browser | `fairway-web` | `src/instrument.client.ts`, `src/client.tsx`, `src/router.tsx` | React render/query errors (`onUncaughtError`/`onCaughtError`/`onRecoverableError`), failed Convex calls (see [Policy](#policy)), route navigation traces |
 | Worker SSR | `fairway-web-server` | `src/server.ts` (`wrangler.jsonc` `main`) | Uncaught Worker exceptions and SSR responses ≥ 500 that TanStack Start turned into a response, request traces |
-| Convex | `fairway-convex` | `convex/jobFailures.ts`; `scripts/convex-sentry.mjs` (`pnpm sentry:convex`) for manual runs | Failed crons and scheduled jobs in production (see [Production](#production)) |
+| Convex | `fairway-convex` | Production: the incident inbox on Eric's Mac; `scripts/convex-sentry.mjs` (`pnpm sentry:convex`) for dev or preview runs | Failed executions in production, including crons and scheduled jobs (see [Production](#production)) |
 | Mobile | `fairway-mobile` | `apps/mobile/src/monitoring/`, `apps/mobile/src/convex/provider.tsx` | Failed Convex calls (see [Policy](#policy)); the rest in the [mobile runbook](mobile.md) |
 
 One project because it is one product with one team and low volume: a broken
@@ -66,7 +66,7 @@ Revisit if a surface's volume or alerting needs to diverge.
   `ConvexError`s and an action dropped by a lost connection are left out. The
   SDK marks the error captured, so an error boundary does not send it again
   with its message. A `useQuery` subscription error goes through React error
-  handling instead. `convex/jobFailures.ts` uses the same `withholdMessage`.
+  handling instead.
 - **Trace headers** go to same-origin requests only; Convex and Clerk get none.
 
 ### Sampling and cost
@@ -139,37 +139,41 @@ stop the reader for that deployment first to avoid duplicates.
 
 ### Production
 
-Since 30 Nov 2026 the deployment reports its own failed crons and scheduled
-jobs (APP-1032); the incident inbox on Eric's Mac that forwarded production
-failures is off. `convex/jobFailures.ts` runs every cron's target through
-`jobFailures.runCron`, which makes each run a scheduled job. Its hourly
-`report` cron reads the jobs created since its last run from
-`_scheduled_functions` and watches each one that has not succeeded
-(`jobFailureWatch`, cursor in `jobFailureCursor`) until it succeeds or its
-failure reaches this app's Sentry project, so a job scheduled weeks ahead or a
-delivery Sentry refused is still reported. Tag `app=fairway-convex`, `func` = the
-function, `environment=production`, one Sentry issue per failing function. It
-sends the function name and a built-in error class (else `Error`): never the
-message or stack
-(Convex puts argument keys, IDs and values in it) or arguments; the full error
-stays in the Convex dashboard. The
-first run reads every retained job, so jobs queued before the change are
-watched too, but sends no failure older than itself. A failure
-of `runCron` or `report` itself shows only in the Convex dashboard's logs. The
-Maintainer's hourly incident check files new Sentry issues in Linear.
+The [incident inbox](https://github.com/AppElent/developer-home/tree/main/services/incident-inbox)
+on Eric's Mac reads `convex logs` for `eric-jansen:golf:prod`
+(`giddy-pelican-141`; staging runs on it too) and forwards failed executions to
+`appelent/fairway` with the toolkit's forwarder rules (APP-2349). It sends
+final failures only, not retries or `ConvexError` refusals a client received,
+and never arguments, log lines or identity. Each event carries `app=fairway-convex`,
+`logger=convex`, `environment=production`, `server_name=eric-jansen:golf:prod`
+and the `func`, `func_type`, `caller` and `request_id` tags. Crons call their
+target directly: a failed cron run is a failed execution like any other. The
+inbox has no durable queue: failures older than its 100-entry replay, while the
+Mac is down, are lost, and a send Sentry rejects is logged without retry. The
+same inbox polls Sentry and files new issues in Linear.
 
-- Variable: `SENTRY_DSN` on `giddy-pelican-141` (production; staging runs on it too), the same public value
-  as `VITE_SENTRY_DSN`. Without it `report` sends nothing. Set it alone with
-  `npx convex env set --prod SENTRY_DSN '<dsn>'`; `env.manifest.ts` routes
-  Infisical `sentry-dsn` there for `pnpm env:apply production --only convex`.
-- A new cron goes through `internal.jobFailures.runCron` with
-  `viaScheduler(target, args)`; `convex/jobFailures.test.ts` fails otherwise.
-- Failures of queries, mutations and actions a client calls are reported by
-  the client, including ones the UI catches and shows (APP-1054; see
-  [Policy](#policy)).
+To check delivery:
+
+1. `~/Library/Logs/incident-inbox.log` shows `convex fairway: reading
+   eric-jansen:golf:prod` after each restart, and no reader exits or Sentry
+   errors after it. `launchctl list | grep incident-inbox` shows a PID.
+2. In Fairway Sentry, filter `app:fairway-convex environment:production` and,
+   for a known failure, its `request_id` from the Convex dashboard's logs.
+   Expect one event per failed execution. `FAIRWAY-H` (24 Dec 2026, event
+   `805c50513eccf28ea8c8e4f27107b5c3`) is a forwarded query failure; no
+   unattended scheduled or cron failure has been seen in production yet.
+
+The app's own job reporter (`convex/jobFailures.ts`, APP-1032) is retired. Its
+`jobFailureCursor` and `jobFailureWatch` tables are gone from the schema; rows
+left in production and the production Convex `SENTRY_DSN` are cleaned up
+separately (APP-2354).
+
+Failures of queries, mutations and actions a client calls are reported by the
+client, including ones the UI catches and shows (APP-1054; see
+[Policy](#policy)).
 
 Do not run `pnpm sentry:convex` against production: Sentry would get each
-scheduled failure twice.
+failure twice.
 
 ## Acceptance (not yet done)
 
