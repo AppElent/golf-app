@@ -1,9 +1,18 @@
 import { SymbolView } from "expo-symbols";
-import { Children, type ReactNode, type Ref } from "react";
+import {
+	Children,
+	createContext,
+	type ReactNode,
+	type Ref,
+	useCallback,
+	useContext,
+	useRef,
+} from "react";
 import {
 	Platform,
 	Pressable,
 	ScrollView,
+	type ScrollViewInstance,
 	StyleSheet,
 	Switch,
 	TextInput,
@@ -29,6 +38,24 @@ import { Segmented } from "./segmented";
 import type { SegmentedOption } from "./segmented.shared";
 import { AppText } from "./text";
 import { ACCESSIBILITY_FONT_SCALE, STACK_FONT_SCALE } from "./text-scale";
+
+/**
+ * Set by a FormScreen whose parent owns the keyboard: its fields call it on
+ * focus so the scroll view can bring them into view, which UIKit only does
+ * when the scroll view insets itself for the keyboard.
+ */
+const RevealFocused = createContext<(() => void) | null>(null);
+
+function withReveal(
+	reveal: (() => void) | null,
+	onFocus: TextInputProps["onFocus"],
+): TextInputProps["onFocus"] {
+	if (!reveal) return onFocus;
+	return (event) => {
+		onFocus?.(event);
+		reveal();
+	};
+}
 
 type PrimaryAction = {
 	label: string;
@@ -66,7 +93,8 @@ export function FormScreen({
 	/**
 	 * In a native sheet, let the scroll view inset itself for the keyboard.
 	 * Turn it off when a wrapper such as `KeyboardSpace` already owns the
-	 * keyboard, so only one of them makes room.
+	 * keyboard, so only one of them makes room. The form then keeps the
+	 * focused field in view itself.
 	 */
 	adjustKeyboardInsets?: boolean;
 }) {
@@ -75,6 +103,24 @@ export function FormScreen({
 	const { fontScale } = useWindowDimensions();
 	const actionScrolls =
 		Platform.OS === "ios" && fontScale >= ACCESSIBILITY_FONT_SCALE;
+	const revealsFocused = nativeSheet && !adjustKeyboardInsets;
+	const scrollRef = useRef<ScrollViewInstance>(null);
+	const scrollY = useRef(0);
+	const reveal = useCallback(() => {
+		const scroll = scrollRef.current;
+		const input = TextInput.State.currentlyFocusedInput();
+		if (!scroll || !input) return;
+		// Both in window coordinates, so only their difference matters.
+		scroll.measureInWindow((_x, top, _w, height) => {
+			input.measureInWindow((_ix, inputTop, _iw, inputHeight) => {
+				const above = inputTop - top - spacing.md;
+				const below = inputTop + inputHeight - (top + height) + spacing.md;
+				const by = above < 0 ? above : Math.max(below, 0);
+				if (by === 0) return;
+				scroll.scrollTo({ y: Math.max(0, scrollY.current + by) });
+			});
+		});
+	}, []);
 
 	const action = primaryAction ? (
 		<PrimaryButton
@@ -90,6 +136,17 @@ export function FormScreen({
 		<>
 			{header}
 			<ScrollView
+				ref={scrollRef}
+				// The keyboard shrinks the view after the field took focus.
+				onLayout={revealsFocused ? reveal : undefined}
+				onScroll={
+					revealsFocused
+						? (event) => {
+								scrollY.current = event.nativeEvent.contentOffset.y;
+							}
+						: undefined
+				}
+				scrollEventThrottle={revealsFocused ? 16 : undefined}
 				style={nativeSheet ? styles.screen : undefined}
 				automaticallyAdjustKeyboardInsets={nativeSheet && adjustKeyboardInsets}
 				scrollToOverflowEnabled={nativeSheet}
@@ -99,7 +156,9 @@ export function FormScreen({
 				showsVerticalScrollIndicator={false}
 				contentContainerStyle={styles.content}
 			>
-				{children}
+				<RevealFocused value={revealsFocused ? reveal : null}>
+					{children}
+				</RevealFocused>
 				{actionScrolls ? action : null}
 			</ScrollView>
 			{footer ? (
@@ -184,6 +243,7 @@ export function FormTextField({
 }) {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
+	const reveal = useContext(RevealFocused);
 	const feedback = error ? (
 		<AppText selectable accessibilityRole="alert" style={styles.error}>
 			{error}
@@ -193,6 +253,7 @@ export function FormTextField({
 		<TextInput
 			ref={ref}
 			{...props}
+			onFocus={withReveal(reveal, props.onFocus)}
 			accessibilityLabel={props.accessibilityLabel ?? label}
 			placeholderTextColor={colors.textFaint}
 			style={[
@@ -353,6 +414,7 @@ export function FormInlineTextRow({
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
 	const stacked = useStackedRow(true);
+	const reveal = useContext(RevealFocused);
 	return (
 		<View
 			style={[
@@ -367,6 +429,7 @@ export function FormInlineTextRow({
 				<TextInput
 					ref={ref}
 					{...props}
+					onFocus={withReveal(reveal, props.onFocus)}
 					accessibilityLabel={props.accessibilityLabel ?? label}
 					placeholderTextColor={colors.textFaint}
 					style={[
