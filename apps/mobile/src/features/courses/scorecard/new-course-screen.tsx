@@ -1,6 +1,7 @@
+import { useAuth } from "@clerk/expo";
 import { isConvexError } from "@fairway/core/convex-failures";
 import { detailIssues, type ScorecardIssue } from "@fairway/core/scorecard";
-import { useConvexConnectionState, useMutation } from "convex/react";
+import { useConvex, useConvexConnectionState, useMutation } from "convex/react";
 import { Stack, usePreventRemove, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import {
 	type TextInputInstance,
 	View,
 } from "react-native";
-import { api } from "../../../convex/api";
+import { api, type Id } from "../../../convex/api";
 import { fmt, useI18n } from "../../../i18n";
 import { spacing, useTokens } from "../../../theme";
 import { useConfirm } from "../../../ui/confirm-dialog";
@@ -43,6 +44,8 @@ import {
  * waiting for that one create and never sends a second (board a5).
  */
 const SLOW_MS = 20_000;
+/** How long Continue waits to check that an earlier create's course is unchanged. */
+const CHECK_MS = 3_000;
 
 type Failure =
 	| { kind: "refused"; tooMany?: boolean; issues: ScorecardIssue[] }
@@ -64,6 +67,8 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	const confirm = useConfirm();
 	const connection = useConvexConnectionState();
 	const create = useMutation(api.courses.create);
+	const convex = useConvex();
+	const { userId } = useAuth();
 
 	const [details, setDetails] = useState<CourseDetails>({
 		club: initialClub,
@@ -184,12 +189,18 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			refs[issues[0].field as Field].current?.focus();
 			return;
 		}
-		const key = createKey(details);
-		const earlier = sentCreate(key);
+		// The app shell only shows this signed in; no account, no shared key.
+		const key = createKey(userId ?? "", details);
+		let earlier = sentCreate(key);
 		// A form left while its create was out: wait for that one.
 		if (earlier && earlier.courseId === undefined) {
 			follow(earlier);
 			return;
+		}
+		// A course renamed or deleted since is no longer the one asked for.
+		if (earlier?.courseId && !(await stillMade(key, earlier.courseId))) {
+			forgetCreate(key);
+			earlier = undefined;
 		}
 		// That create already made this course: open it, or knowingly make another.
 		if (earlier?.courseId) {
@@ -235,6 +246,34 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 				}),
 			),
 		);
+	};
+
+	/** Whether the course a create made still has the details it was made with. */
+	const stillMade = async (key: string, courseId: Id<"courses">) => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			// Offline the query waits for the connection; the golfer should not.
+			const live = await Promise.race([
+				convex.query(api.courses.get, { courseId }),
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(() => reject(new Error("timeout")), CHECK_MS);
+				}),
+			]);
+			return (
+				live !== null &&
+				!live.course.retired &&
+				createKey(userId ?? "", {
+					club: live.course.club ?? "",
+					name: live.course.name,
+					holeCount: live.holes.length,
+				}) === key
+			);
+		} catch {
+			// Unknown, so keep offering it: a second course is the worse mistake.
+			return true;
+		} finally {
+			clearTimeout(timer);
+		}
 	};
 
 	const headerOptions = useMemo(

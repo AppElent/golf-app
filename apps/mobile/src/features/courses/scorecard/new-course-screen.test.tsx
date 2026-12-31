@@ -6,10 +6,12 @@ import { Text } from "react-native";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
 import { NewCourseScreen } from "./new-course-screen";
-import { forgetAllCreates } from "./pending-writes";
+import { forgetAllPendingWrites } from "./pending-writes";
 
 const mocks = {
 	create: jest.fn(),
+	query: jest.fn(),
+	userId: "u1",
 	confirm: jest.fn(),
 	connection: { hasEverConnected: true, isWebSocketConnected: true },
 };
@@ -21,7 +23,11 @@ jest.mock("../../../convex/api", () => {
 });
 jest.mock("convex/react", () => ({
 	useMutation: () => mocks.create,
+	useConvex: () => ({ query: mocks.query }),
 	useConvexConnectionState: () => mocks.connection,
+}));
+jest.mock("@clerk/expo", () => ({
+	useAuth: () => ({ userId: mocks.userId }),
 }));
 jest.mock("../../../ui/confirm-dialog", () => ({
 	useConfirm: () => mocks.confirm,
@@ -52,11 +58,22 @@ jest.mock("../../../ui/nav-header", () => {
 });
 
 beforeEach(() => {
-	forgetAllCreates();
+	forgetAllPendingWrites();
 	mocks.create.mockReset();
+	mocks.userId = "u1";
+	// The course an earlier create made, unchanged.
+	mocks.query.mockReset();
+	mocks.query.mockImplementation(async () => liveCourse());
 	mocks.confirm.mockReset();
 	mocks.connection = { hasEverConnected: true, isWebSocketConnected: true };
 });
+
+function liveCourse(change: { name?: string; retired?: boolean } = {}) {
+	return {
+		course: { club: "Noordwijkse", name: "Duinen", ...change },
+		holes: Array.from({ length: 18 }, (_, i) => ({ number: i + 1 })),
+	};
+}
 
 async function open(club = "") {
 	await renderRouter(
@@ -71,6 +88,7 @@ async function open(club = "") {
 			index: () => <Text>Picker</Text>,
 			"new-course": () => <NewCourseScreen initialClub={club} />,
 			"scorecard/[courseId]": () => <Text>Editor</Text>,
+			elsewhere: () => <Text>Elsewhere</Text>,
 		},
 		{ initialUrl: "/" },
 	);
@@ -266,5 +284,84 @@ it("holds a create's answer while Leave or Wait is open, and opens it after Wait
 	await act(async () => answer("new1"));
 	expect(screen.queryByText("Editor")).toBeNull();
 	await act(async () => decide(false));
+	expect(await screen.findByText("Editor")).toBeTruthy();
+});
+
+/** A create that made Duinen, then the form opened again with the same details. */
+async function madeThenReopen() {
+	await open("Noordwijkse");
+	await fillDuinen();
+	mocks.create.mockResolvedValueOnce("new1");
+	await continuePress();
+	expect(await screen.findByText("Editor")).toBeTruthy();
+	await act(async () => router.push("/new-course"));
+	await type("Club", "Noordwijkse");
+	await fillDuinen();
+	mocks.create.mockResolvedValueOnce("new2");
+}
+
+it("never offers another account's course after a sign-in on the same phone", async () => {
+	await open("Noordwijkse");
+	await fillDuinen();
+	mocks.create.mockResolvedValueOnce("new1");
+	await continuePress();
+	expect(await screen.findByText("Editor")).toBeTruthy();
+
+	mocks.userId = "u2";
+	await act(async () => router.push("/new-course"));
+	await type("Club", "Noordwijkse");
+	await fillDuinen();
+	mocks.create.mockResolvedValueOnce("new2");
+	await continuePress();
+	expect(mocks.confirm).not.toHaveBeenCalled();
+	expect(mocks.create).toHaveBeenCalledTimes(2);
+});
+
+it("no longer offers a course renamed since its create", async () => {
+	mocks.query.mockImplementation(async () => liveCourse({ name: "Bos" }));
+	await madeThenReopen();
+	await continuePress();
+	expect(mocks.query).toHaveBeenCalledWith(expect.anything(), {
+		courseId: "new1",
+	});
+	expect(mocks.confirm).not.toHaveBeenCalled();
+	expect(mocks.create).toHaveBeenCalledTimes(2);
+});
+
+it("no longer offers a course deleted since its create", async () => {
+	mocks.query.mockImplementation(async () => null);
+	await madeThenReopen();
+	await continuePress();
+	expect(mocks.confirm).not.toHaveBeenCalled();
+	expect(mocks.create).toHaveBeenCalledTimes(2);
+});
+
+it("keeps offering the course when it cannot check it", async () => {
+	mocks.query.mockRejectedValue(new Error("offline"));
+	await madeThenReopen();
+	mocks.confirm.mockResolvedValue(false);
+	await continuePress();
+	expect(mocks.confirm).toHaveBeenCalledWith(
+		expect.objectContaining({ title: "Open Duinen · 18 holes?" }),
+	);
+	expect(mocks.create).toHaveBeenCalledTimes(1);
+});
+
+it("opens the card when the create answers while another screen is in front", async () => {
+	await open("Noordwijkse");
+	await fillDuinen();
+	let answer: (id: string) => void = () => {};
+	mocks.create.mockReturnValue(
+		new Promise((resolve) => {
+			answer = resolve;
+		}),
+	);
+	await continuePress();
+	await act(async () => router.push("/elsewhere"));
+	await act(async () => answer("new1"));
+	expect(screen.getByText("Elsewhere")).toBeTruthy();
+	expect(screen.queryByText("Editor")).toBeNull();
+
+	await act(async () => router.back());
 	expect(await screen.findByText("Editor")).toBeTruthy();
 });

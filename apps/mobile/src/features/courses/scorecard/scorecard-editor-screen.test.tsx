@@ -1,11 +1,13 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { ConvexError } from "convex/values";
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import { Text } from "react-native";
+import ScorecardRoute from "../../../../app/(app)/(tabs)/(home)/scorecard/[courseId]";
 import type { Id } from "../../../convex/api";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
+import { forgetAllPendingWrites } from "./pending-writes";
 import { ScorecardEditorScreen } from "./scorecard-editor-screen";
 
 const mocks = {
@@ -101,6 +103,7 @@ function detail() {
 }
 
 beforeEach(() => {
+	forgetAllPendingWrites();
 	mocks.save.mockReset();
 	mocks.setSuggested.mockReset();
 	mocks.confirm.mockReset();
@@ -280,4 +283,83 @@ it("stays read-only through a late save, and asks before leaving it", async () =
 	} finally {
 		jest.useRealTimers();
 	}
+});
+
+it("starts a card opened again from a save still out, so a second save keeps it", async () => {
+	await open();
+	await pressHole(3);
+	await act(async () => fireEvent.press(screen.getByText("4")));
+	await closeSheet();
+	let answer: () => void = () => {};
+	mocks.save.mockReturnValueOnce(
+		new Promise<null>((resolve) => {
+			answer = () => resolve(null);
+		}),
+	);
+	await act(async () => fireEvent.press(screen.getByText("Save")));
+	mocks.confirm.mockResolvedValue(true);
+	await act(async () => fireEvent.press(screen.getByText("Cancel")));
+	expect(await screen.findByText("Setup")).toBeTruthy();
+
+	// The server data does not have the save yet; the card waits for it.
+	await act(async () => router.push(`/scorecard/${COURSE}`));
+	expect(screen.queryByText("Hole 3")).toBeNull();
+	await act(async () => answer());
+	expect(await screen.findByText("Par 4 · SI missing")).toBeTruthy();
+
+	await pressHole(4);
+	await act(async () => fireEvent.press(screen.getByText("5")));
+	await closeSheet();
+	mocks.save.mockResolvedValueOnce(null);
+	await act(async () => fireEvent.press(screen.getByText("Save")));
+	expect(mocks.save).toHaveBeenCalledTimes(2);
+	const second = mocks.save.mock.calls[1][0];
+	expect(second.holes[2]).toMatchObject({ number: 3, par: 4 });
+	expect(second.holes[3]).toMatchObject({ number: 4, par: 5 });
+});
+
+it("keeps a simulated round simulated from setup through the card to Start a round", async () => {
+	const full = detail();
+	full.holes = full.holes.map((h, i) => ({
+		...h,
+		par: 4,
+		...(i < 8 ? { strokeIndex: i + 1 } : {}),
+	}));
+	mocks.detail = full;
+	await renderRouter(
+		{
+			_layout: () => (
+				<AppearanceProvider>
+					<LocaleProvider>
+						<Stack />
+					</LocaleProvider>
+				</AppearanceProvider>
+			),
+			index: () => <Text>Home</Text>,
+			"setup/[courseId]": function Setup() {
+				const { simulate } = useLocalSearchParams<{ simulate?: string }>();
+				return <Text>{simulate === "1" ? "Simulated setup" : "Setup"}</Text>;
+			},
+			"scorecard/[courseId]": ScorecardRoute,
+		},
+		{ initialUrl: "/" },
+	);
+	await act(async () => router.push(`/setup/${COURSE}?simulate=1`));
+	await act(async () =>
+		router.push({
+			pathname: "/scorecard/[courseId]",
+			params: { courseId: COURSE, resume: "1", simulate: "1" },
+		}),
+	);
+	expect(screen.getByText("Hole 9 of 9")).toBeTruthy();
+	await act(async () =>
+		fireEvent.changeText(screen.getByLabelText("Stroke index (SI)"), "9"),
+	);
+	await closeSheet();
+	mocks.save.mockResolvedValue(null);
+	await act(async () => fireEvent.press(screen.getByText("Save")));
+	await act(async () =>
+		fireEvent.press(await screen.findByText("Start a round")),
+	);
+	expect(await screen.findByText("Simulated setup")).toBeTruthy();
 });

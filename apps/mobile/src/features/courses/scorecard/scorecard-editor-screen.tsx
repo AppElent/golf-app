@@ -58,7 +58,12 @@ import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
 import { HoleSheet } from "./hole-sheet";
-import { useLateAnswer } from "./pending-writes";
+import {
+	forgetCreatesOf,
+	trackSave,
+	useEarlierSave,
+	useLateAnswer,
+} from "./pending-writes";
 import {
 	holeIssue,
 	holeSubtitle,
@@ -94,11 +99,15 @@ export function ScorecardEditorScreen({
 	const { t } = useI18n();
 	const router = useRouter();
 	const detail = useLiveQuery(api.courses.get, { courseId });
+	// A save sent by a card left before it answered: start from it, not before.
+	const earlier = useEarlierSave(courseId);
 	// The first answer seeds the draft; later ones (our own save) don't reset it.
 	const [seed, setSeed] = useState<Detail | null>(null);
-	if (detail && !seed) setSeed(detail);
+	if (detail && !seed && earlier.state === "settled") setSeed(detail);
+	// Its create has done its work: the new-course form no longer offers it.
+	useEffect(() => forgetCreatesOf(courseId), [courseId]);
 
-	if (detail === undefined && !seed) {
+	if ((detail === undefined && !seed) || earlier.state === "waiting") {
 		return (
 			<FormScreen>
 				<Stack.Screen options={{ title: t.courses.cardTitle }} />
@@ -129,6 +138,7 @@ export function ScorecardEditorScreen({
 		<ScorecardEditor
 			courseId={courseId}
 			seed={seed}
+			earlierDraft={earlier.draft}
 			suggested={current.suggested ?? false}
 			resume={resume}
 			simulate={simulate}
@@ -142,12 +152,15 @@ type Sheet =
 function ScorecardEditor({
 	courseId,
 	seed,
+	earlierDraft,
 	suggested,
 	resume,
 	simulate,
 }: {
 	courseId: Id<"courses">;
 	seed: Detail;
+	/** What a save sent from an earlier card wrote; newer than the seed may be. */
+	earlierDraft?: ScorecardDraft;
 	suggested: boolean;
 	resume: boolean;
 	simulate: boolean;
@@ -161,7 +174,10 @@ function ScorecardEditor({
 	const toast = useToast();
 	const saveScorecard = useMutation(api.courses.saveScorecard);
 
-	const initial = useMemo(() => draftFromCourse(seed), [seed]);
+	const initial = useMemo(
+		() => earlierDraft ?? draftFromCourse(seed),
+		[earlierDraft, seed],
+	);
 	const [saved, setSaved] = useState(initial);
 	const [draft, setDraft] = useState(initial);
 	const [saving, setSaving] = useState(false);
@@ -257,7 +273,10 @@ function ScorecardEditor({
 		setSaveFailed(false);
 		const sent = draft;
 		const timer = setTimeout(() => setSlow(true), SLOW_MS);
-		saveScorecard({ courseId, ...check.card })
+		const pending = saveScorecard({ courseId, ...check.card });
+		// A card opened again while this is out starts from it (APP-2335).
+		trackSave(courseId, sent, pending);
+		pending
 			.then(
 				() => {
 					if (gone.current) return;
