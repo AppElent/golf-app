@@ -8,7 +8,7 @@ import { detectLoops, selectLoops } from "@fairway/core/loops";
 import type { RoundFormat } from "@fairway/core/round";
 import { canQualify, cleanMarker } from "@fairway/core/round-complete";
 import { countsForPlayer, formatFits } from "@fairway/core/round-formats";
-import { isScorecardCourse } from "@fairway/core/scorecard";
+import { isScorecardCourse, scorecardProgress } from "@fairway/core/scorecard";
 import { useMutation } from "convex/react";
 import { Stack, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -278,9 +278,32 @@ function RoundSetupForm({
 	const strokeIndexes = holeRefs.map(
 		(ref) => detail.holes.find((h) => h.ref === ref)?.strokeIndex,
 	);
+	// An own scorecard course: the phone completes its card itself (APP-2330).
+	const ownCard = isScorecardCourse(detail.course);
+	const cardProgress = scorecardProgress({
+		holes: detail.holes.map((h) => ({
+			number: h.number,
+			par: h.par,
+			strokeIndex: h.strokeIndex,
+			lengths: {},
+		})),
+		// Only the count matters here.
+		tees: detail.tees.map(() => ({ marker: "white" as const })),
+	});
+	const openCard = () =>
+		router.push({
+			pathname: "/scorecard/[courseId]",
+			params: {
+				courseId,
+				...(cardProgress.complete ? {} : { resume: "1" }),
+				...(simulate ? { simulate: "1" } : {}),
+			},
+		});
 	const holesFooter =
 		incomplete.length > 0
-			? fmt(t.setup.incomplete, { holes: incomplete.join(", ") })
+			? fmt(ownCard ? t.setup.incompleteCard : t.setup.incomplete, {
+					holes: incomplete.join(", "),
+				})
 			: holeRefs.length === 0
 				? t.setup.holesHint
 				: doubled !== null
@@ -423,8 +446,30 @@ function RoundSetupForm({
 				</AppText>
 			) : null}
 
-			{isScorecardCourse(detail.course) && !simulate ? (
+			{ownCard && !simulate ? (
 				<MapVersionOffer courseId={detail.course._id} />
+			) : null}
+
+			{ownCard ? (
+				<InsetList header={t.setup.courseHeader}>
+					<InsetRow
+						leading={{ symbol: "square.and.pencil" }}
+						title={
+							cardProgress.complete ? t.setup.editCard : t.setup.completeCard
+						}
+						secondary={
+							cardProgress.complete
+								? undefined
+								: fmt(t.courses.cardProgress, {
+										done: cardProgress.filled,
+										total: cardProgress.total,
+									})
+						}
+						accent={!cardProgress.complete}
+						chevron
+						onPress={openCard}
+					/>
+				</InsetList>
 			) : null}
 
 			<SetupSection title={t.setup.holes} footer={holesFooter}>
@@ -488,7 +533,9 @@ function RoundSetupForm({
 
 			<SetupSection title={t.setup.tee}>
 				{detail.tees.length === 0 ? (
-					<AppText variant="footnote">{t.setup.noTees}</AppText>
+					<AppText variant="footnote">
+						{ownCard ? t.setup.noTeeYet : t.setup.noTees}
+					</AppText>
 				) : (
 					<ScrollView
 						ref={teeScroll}

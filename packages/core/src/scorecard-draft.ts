@@ -9,12 +9,16 @@ import {
 	scorecardProgress,
 	type TeeMarker,
 	teesFromRows,
-} from "@fairway/core/scorecard";
+} from "./scorecard";
+
+export { issueCount } from "./scorecard";
 
 /**
- * The scorecard editor's form: every field as typed, so a half-typed number
+ * A scorecard editor's draft: every field as typed, so a half-typed number
  * stays on screen. `toScorecard` turns it into the card Convex saves; the
- * same rules (`scorecardIssues`) run on both sides.
+ * same rules (`scorecardIssues`) run on both sides. Shared by the web editor
+ * and the phone's (APP-2330), so both parse a typed number the same way:
+ * comma or point as the decimal separator, empty as not filled in.
  */
 export type TeeDraft = {
 	marker: TeeMarker;
@@ -127,7 +131,7 @@ export function toScorecard(draft: ScorecardDraft): Scorecard {
 export type DraftCheck = {
 	card: Scorecard;
 	issues: ScorecardIssue[];
-	/** The message per field; an empty string marks a field without a line. */
+	/** The first message per field. */
 	byField: Map<string, string>;
 	progress: { filled: number; total: number; complete: boolean };
 };
@@ -186,7 +190,20 @@ export function sameDraft(a: ScorecardDraft, b: ScorecardDraft): boolean {
 	return key(a) === key(b);
 }
 
-/** "2 things to fix." counts lines, not the marked second holes. */
-export function issueCount(issues: ReadonlyArray<ScorecardIssue>): number {
-	return issues.filter((i) => i.message !== "").length;
+/** How many holes have a length for this tee: what removing it loses. */
+export function teeLengthCount(
+	draft: ScorecardDraft,
+	marker: TeeMarker,
+): number {
+	return draft.holes.filter((h) => (h.lengths[marker] ?? "").trim() !== "")
+		.length;
+}
+
+/** The first hole without par or stroke index, if any. */
+export function firstMissingHole(draft: ScorecardDraft): number | null {
+	const card = toScorecard(draft);
+	const hole = card.holes.find(
+		(h) => h.par === undefined || h.strokeIndex === undefined,
+	);
+	return hole?.number ?? null;
 }

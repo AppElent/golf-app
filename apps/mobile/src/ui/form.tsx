@@ -1,9 +1,18 @@
 import { SymbolView } from "expo-symbols";
-import { Children, type ReactNode, type Ref } from "react";
+import {
+	Children,
+	createContext,
+	type ReactNode,
+	type Ref,
+	useCallback,
+	useContext,
+	useRef,
+} from "react";
 import {
 	Platform,
 	Pressable,
 	ScrollView,
+	type ScrollViewInstance,
 	StyleSheet,
 	Switch,
 	TextInput,
@@ -30,6 +39,24 @@ import type { SegmentedOption } from "./segmented.shared";
 import { AppText } from "./text";
 import { ACCESSIBILITY_FONT_SCALE, STACK_FONT_SCALE } from "./text-scale";
 
+/**
+ * Set by a FormScreen whose parent owns the keyboard: its fields call it on
+ * focus so the scroll view can bring them into view, which UIKit only does
+ * when the scroll view insets itself for the keyboard.
+ */
+const RevealFocused = createContext<(() => void) | null>(null);
+
+function withReveal(
+	reveal: (() => void) | null,
+	onFocus: TextInputProps["onFocus"],
+): TextInputProps["onFocus"] {
+	if (!reveal) return onFocus;
+	return (event) => {
+		onFocus?.(event);
+		reveal();
+	};
+}
+
 type PrimaryAction = {
 	label: string;
 	onPress: () => void;
@@ -51,6 +78,7 @@ export function FormScreen({
 	primaryAction,
 	nativeSheet = false,
 	avoidKeyboard = true,
+	adjustKeyboardInsets = true,
 }: {
 	children: ReactNode;
 	header?: ReactNode;
@@ -62,12 +90,37 @@ export function FormScreen({
 	 * turn this off: there is nothing for the keyboard to cover.
 	 */
 	avoidKeyboard?: boolean;
+	/**
+	 * In a native sheet, let the scroll view inset itself for the keyboard.
+	 * Turn it off when a wrapper such as `KeyboardSpace` already owns the
+	 * keyboard, so only one of them makes room. The form then keeps the
+	 * focused field in view itself.
+	 */
+	adjustKeyboardInsets?: boolean;
 }) {
 	const styles = useThemedStyles(createStyles);
 	const insets = useSafeAreaInsets();
 	const { fontScale } = useWindowDimensions();
 	const actionScrolls =
 		Platform.OS === "ios" && fontScale >= ACCESSIBILITY_FONT_SCALE;
+	const revealsFocused = nativeSheet && !adjustKeyboardInsets;
+	const scrollRef = useRef<ScrollViewInstance>(null);
+	const scrollY = useRef(0);
+	const reveal = useCallback(() => {
+		const scroll = scrollRef.current;
+		const input = TextInput.State.currentlyFocusedInput();
+		if (!scroll || !input) return;
+		// Both in window coordinates, so only their difference matters.
+		scroll.measureInWindow((_x, top, _w, height) => {
+			input.measureInWindow((_ix, inputTop, _iw, inputHeight) => {
+				const above = inputTop - top - spacing.md;
+				const below = inputTop + inputHeight - (top + height) + spacing.md;
+				const by = above < 0 ? above : Math.max(below, 0);
+				if (by === 0) return;
+				scroll.scrollTo({ y: Math.max(0, scrollY.current + by) });
+			});
+		});
+	}, []);
 
 	const action = primaryAction ? (
 		<PrimaryButton
@@ -83,8 +136,19 @@ export function FormScreen({
 		<>
 			{header}
 			<ScrollView
+				ref={scrollRef}
+				// The keyboard shrinks the view after the field took focus.
+				onLayout={revealsFocused ? reveal : undefined}
+				onScroll={
+					revealsFocused
+						? (event) => {
+								scrollY.current = event.nativeEvent.contentOffset.y;
+							}
+						: undefined
+				}
+				scrollEventThrottle={revealsFocused ? 16 : undefined}
 				style={nativeSheet ? styles.screen : undefined}
-				automaticallyAdjustKeyboardInsets={nativeSheet}
+				automaticallyAdjustKeyboardInsets={nativeSheet && adjustKeyboardInsets}
 				scrollToOverflowEnabled={nativeSheet}
 				contentInsetAdjustmentBehavior="automatic"
 				keyboardDismissMode="interactive"
@@ -92,7 +156,9 @@ export function FormScreen({
 				showsVerticalScrollIndicator={false}
 				contentContainerStyle={styles.content}
 			>
-				{children}
+				<RevealFocused value={revealsFocused ? reveal : null}>
+					{children}
+				</RevealFocused>
 				{actionScrolls ? action : null}
 			</ScrollView>
 			{footer ? (
@@ -177,6 +243,7 @@ export function FormTextField({
 }) {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
+	const reveal = useContext(RevealFocused);
 	const feedback = error ? (
 		<AppText selectable accessibilityRole="alert" style={styles.error}>
 			{error}
@@ -186,6 +253,7 @@ export function FormTextField({
 		<TextInput
 			ref={ref}
 			{...props}
+			onFocus={withReveal(reveal, props.onFocus)}
 			accessibilityLabel={props.accessibilityLabel ?? label}
 			placeholderTextColor={colors.textFaint}
 			style={[
@@ -275,9 +343,13 @@ export function FormSegmentedRow<Value extends string>({
 }
 
 /** On iOS a label and its control no longer fit side by side at large text. */
-function useStackedRow() {
+/**
+ * From `STACK_FONT_SCALE` a row stacks its label over its value. Text fields
+ * stack on Android too: a long label beside a field leaves it no room there.
+ */
+function useStackedRow(onAndroid = false) {
 	const { fontScale } = useWindowDimensions();
-	return Platform.OS === "ios" && fontScale >= STACK_FONT_SCALE;
+	return (Platform.OS === "ios" || onAndroid) && fontScale >= STACK_FONT_SCALE;
 }
 
 /**
@@ -322,30 +394,53 @@ export function FormSwitchRow({
 /**
  * A text field on one line with its label; the value sits at the trailing edge.
  * On iOS the field sits under its label from `STACK_FONT_SCALE`. The field is not
- * remounted when that changes, so it keeps the keyboard.
+ * remounted when that changes, so it keeps the keyboard. `invalid` outlines the
+ * row; its message is the form's to show (under the group). `unit` follows
+ * the value, such as "m".
  */
 export function FormInlineTextRow({
+	ref,
 	label,
+	invalid = false,
+	unit,
 	...props
-}: TextInputProps & { label: string }) {
+}: TextInputProps & {
+	/** React 19 plain prop, so a form can move focus to this field. */
+	ref?: Ref<TextInputInstance>;
+	label: string;
+	invalid?: boolean;
+	unit?: string;
+}) {
 	const colors = useTokens();
 	const styles = useThemedStyles(createStyles);
-	const stacked = useStackedRow();
+	const stacked = useStackedRow(true);
+	const reveal = useContext(RevealFocused);
 	return (
-		<View style={stacked ? styles.stackedField : styles.inlineRow}>
+		<View
+			style={[
+				stacked ? styles.stackedField : styles.inlineRow,
+				invalid && [styles.invalidRow, { borderColor: colors.danger }],
+			]}
+		>
 			<AppText variant="row" style={styles.inlineLabel}>
 				{label}
 			</AppText>
-			<TextInput
-				{...props}
-				accessibilityLabel={props.accessibilityLabel ?? label}
-				placeholderTextColor={colors.textFaint}
-				style={[
-					styles.rowInput,
-					!stacked && styles.inlineInput,
-					props.editable === false && { color: colors.textMuted },
-				]}
-			/>
+			<View style={[styles.rowValue, !stacked && styles.inlineValue]}>
+				<TextInput
+					ref={ref}
+					{...props}
+					onFocus={withReveal(reveal, props.onFocus)}
+					accessibilityLabel={props.accessibilityLabel ?? label}
+					placeholderTextColor={colors.textFaint}
+					style={[
+						styles.rowInput,
+						stacked && styles.rowInputFill,
+						!stacked && styles.inlineInput,
+						props.editable === false && { color: colors.textMuted },
+					]}
+				/>
+				{unit ? <AppText variant="secondary">{unit}</AppText> : null}
+			</View>
 		</View>
 	);
 }
@@ -514,6 +609,14 @@ const createStyles = (colors: Tokens) =>
 			fontVariant: ["tabular-nums"],
 		},
 		inlineInput: { flex: 1, textAlign: "right" },
+		rowValue: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+		inlineValue: { flex: 1 },
+		rowInputFill: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+		invalidRow: {
+			borderWidth: 1.5,
+			borderRadius: radius.lg,
+			borderCurve: "continuous",
+		},
 		pressedRow: { backgroundColor: colors.surface2 },
 		textAction: {
 			minHeight: metrics.hitTarget,

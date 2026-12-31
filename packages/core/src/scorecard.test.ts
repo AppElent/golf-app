@@ -4,11 +4,13 @@ import {
 	courseRatingIssue,
 	detailIssues,
 	isScorecardCourse,
+	issueCount,
 	parIssue,
 	SCORECARD_TEES,
 	type Scorecard,
 	sameClub,
 	scorecardIssues,
+	scorecardIssueText,
 	scorecardProgress,
 	slopeIssue,
 	strokeIndexIssues,
@@ -84,18 +86,37 @@ describe("stroke index", () => {
 		expect(scorecardIssues(card(), 18)).toEqual([]);
 	});
 
-	it("names both holes of a duplicate", () => {
+	it("marks every hole of a duplicate, naming the others, as one thing to fix", () => {
 		const issues = strokeIndexIssues([
 			{ number: 5, strokeIndex: 1 },
 			{ number: 11, strokeIndex: 1 },
+			{ number: 14, strokeIndex: 1 },
+			{ number: 2, strokeIndex: 2 },
 		]);
 		expect(issues[0]).toEqual({
 			field: "hole.5.strokeIndex",
-			message: "Stroke index 1 is on holes 5 and 11. Use each number once.",
+			code: "strokeIndexTwice",
+			params: { si: 1, others: [11, 14] },
+			group: "strokeIndex.1",
+			message: "SI 1 is on holes 11 and 14 too. Use each number once.",
 		});
 		expect(fields(issues)).toEqual([
 			"hole.5.strokeIndex",
 			"hole.11.strokeIndex",
+			"hole.14.strokeIndex",
+		]);
+		expect(issues[1].params?.others).toEqual([5, 14]);
+		expect(issueCount(issues)).toBe(1);
+	});
+
+	it("words a duplicate with one other hole in the singular", () => {
+		const issues = strokeIndexIssues([
+			{ number: 5, strokeIndex: 1 },
+			{ number: 11, strokeIndex: 1 },
+		]);
+		expect(issues.map((i) => i.message)).toEqual([
+			"SI 1 is on hole 11 too. Use each number once.",
+			"SI 1 is on hole 5 too. Use each number once.",
 		]);
 	});
 
@@ -225,5 +246,69 @@ describe("tee markers", () => {
 			"red",
 			"orange",
 		]);
+	});
+});
+
+describe("issue codes", () => {
+	it("gives every issue a code and the params a client words it with", () => {
+		const issues = scorecardIssues(
+			card({
+				club: "",
+				name: "x".repeat(81),
+				tees: [
+					{ marker: "yellow", men: { courseRating: 19, slopeRating: 30 } },
+					{ marker: "red" },
+				],
+				holes: [
+					{ number: 1, par: 7, strokeIndex: 19, lengths: { blue: 300 } },
+					...holes([2, 3, 4, 5, 6, 7, 8, 9]).map((h) => ({
+						...h,
+						number: h.number + 1,
+						lengths: { yellow: 1000 },
+					})),
+				],
+			}),
+			9,
+		);
+		expect(
+			issues.map(({ field, code, params }) => ({ field, code, params })),
+		).toEqual([
+			{ field: "club", code: "detailMissing", params: { detail: "club" } },
+			{
+				field: "name",
+				code: "detailTooLong",
+				params: { detail: "name", limit: 81 },
+			},
+			{ field: "tee.yellow.men.cr", code: "courseRating", params: { low: 20 } },
+			{ field: "tee.yellow.men.slope", code: "slope", params: undefined },
+			{ field: "tee.red", code: "teeUnrated", params: undefined },
+			{ field: "hole.1.par", code: "par", params: undefined },
+			{ field: "hole.1.length.blue", code: "lengthNoTee", params: undefined },
+			...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
+				field: `hole.${n}.length.yellow`,
+				code: "length",
+				params: undefined,
+			})),
+			{
+				field: "hole.1.strokeIndex",
+				code: "strokeIndexRange",
+				params: undefined,
+			},
+		]);
+		for (const i of issues) {
+			expect(i.message).toBe(scorecardIssueText(i.code, i.params));
+		}
+	});
+
+	it("keeps the web's English text", () => {
+		expect(scorecardIssueText("detailMissing", { detail: "name" })).toBe(
+			"Enter the course name.",
+		);
+		expect(scorecardIssueText("courseRating", { low: 45 })).toBe(
+			"Course rating is between 45 and 90, with one decimal.",
+		);
+		expect(scorecardIssueText("holeCount", { holes: 18 })).toBe(
+			"The card has 18 holes.",
+		);
 	});
 });
