@@ -31,7 +31,7 @@ export function ScorecardSheet({
 	title: ReactNode;
 	onClose: () => void;
 	onShow?: () => void;
-	/** The ‹ › / Next bar under the form, kept above the keyboard. */
+	/** The ‹ › / Next bar under the form; on iOS kept above the keyboard. */
 	accessory?: ReactNode;
 	children: ReactNode;
 	testID?: string;
@@ -42,6 +42,37 @@ export function ScorecardSheet({
 	const insets = useSafeAreaInsets();
 	const reduce = useReduceMotion();
 	const ios = Platform.OS === "ios";
+	const body = (
+		<>
+			<FormScreen
+				nativeSheet={ios}
+				header={
+					<View collapsable={false} style={styles.bar}>
+						{/* An unseen twin of Done keeps the title centred. */}
+						<View
+							style={[styles.barSide, styles.twin]}
+							accessibilityElementsHidden
+							importantForAccessibility="no-hide-descendants"
+							pointerEvents="none"
+						>
+							<TextAction label={t.courses.cardDone} onPress={() => {}} />
+						</View>
+						<View style={styles.title}>{title}</View>
+						<View style={[styles.barSide, styles.barEnd]}>
+							<TextAction label={t.courses.cardDone} onPress={onClose} />
+						</View>
+					</View>
+				}
+			>
+				{children}
+			</FormScreen>
+			{accessory ? (
+				<View style={[styles.fieldBar, { paddingBottom: insets.bottom }]}>
+					{accessory}
+				</View>
+			) : null}
+		</>
+	);
 	return (
 		<Modal
 			testID={testID}
@@ -62,36 +93,11 @@ export function ScorecardSheet({
 					},
 				]}
 			>
-				<KeyboardSpace coverable={ios ? insets.bottom : 0}>
-					<FormScreen
-						nativeSheet={ios}
-						header={
-							<View collapsable={false} style={styles.bar}>
-								{/* An unseen twin of Done keeps the title centred and both
-								    sides as wide as Done at any text size. */}
-								<View
-									style={[styles.barSide, styles.twin]}
-									accessibilityElementsHidden
-									importantForAccessibility="no-hide-descendants"
-									pointerEvents="none"
-								>
-									<TextAction label={t.courses.cardDone} onPress={() => {}} />
-								</View>
-								<View style={styles.title}>{title}</View>
-								<View style={[styles.barSide, styles.barEnd]}>
-									<TextAction label={t.courses.cardDone} onPress={onClose} />
-								</View>
-							</View>
-						}
-					>
-						{children}
-					</FormScreen>
-					{accessory ? (
-						<View style={[styles.fieldBar, { paddingBottom: insets.bottom }]}>
-							{accessory}
-						</View>
-					) : null}
-				</KeyboardSpace>
+				{ios ? (
+					<KeyboardSpace coverable={insets.bottom}>{body}</KeyboardSpace>
+				) : (
+					body
+				)}
 			</View>
 		</Modal>
 	);
