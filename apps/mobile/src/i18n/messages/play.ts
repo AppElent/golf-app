@@ -153,6 +153,9 @@ export const playEn = {
 	noMapCourse: "Course without a map",
 	noMapCourseHint:
 		"You play from the scorecard. Score and handicap count as usual; there are no distances to the green.",
+	/** A simulated round saves nothing: the banner says so, this line stays quiet about it. */
+	noMapCourseSimHint:
+		"You play from the scorecard; there are no distances to the green.",
 	/** Required by the OpenStreetMap licence wherever its data is shown. */
 	osmCredit: "© OpenStreetMap contributors",
 	/** Required by Open-Meteo's CC BY 4.0 licence while its data is used. */
@@ -314,6 +317,8 @@ export const playNl: typeof playEn = {
 	noMapCourse: "Baan zonder kaart",
 	noMapCourseHint:
 		"Je speelt van de scorekaart. Score en handicap tellen gewoon mee; afstanden tot de green zijn er niet.",
+	noMapCourseSimHint:
+		"Je speelt van de scorekaart; afstanden tot de green zijn er niet.",
 	osmCredit: "© OpenStreetMap-bijdragers",
 	weatherCredit: "Weer: Open-Meteo.com",
 	holeError: "Hole wisselen mislukt. Controleer je verbinding.",
