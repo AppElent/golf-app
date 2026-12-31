@@ -21,12 +21,7 @@ import {
 	nextStep,
 	teeName,
 } from "./scorecard-model";
-import {
-	ACCESSORY_ID,
-	FieldAccessory,
-	ScorecardSheet,
-	TeeDot,
-} from "./scorecard-sheet";
+import { FieldAccessory, ScorecardSheet, TeeDot } from "./scorecard-sheet";
 
 const PARS = ["3", "4", "5", "6"] as const;
 
@@ -134,7 +129,6 @@ export function HoleSheet({
 			onChangeText={(value) => set(key, value)}
 			onFocus={() => setField(key)}
 			keyboardType="number-pad"
-			inputAccessoryViewID={ACCESSORY_ID}
 			selectTextOnFocus={false}
 		/>
 	);

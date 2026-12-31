@@ -12,12 +12,7 @@ import {
 	type TeeGender,
 	teeName,
 } from "./scorecard-model";
-import {
-	ACCESSORY_ID,
-	FieldAccessory,
-	ScorecardSheet,
-	TeeDot,
-} from "./scorecard-sheet";
+import { FieldAccessory, ScorecardSheet, TeeDot } from "./scorecard-sheet";
 
 const FIELDS = TEE_GENDERS.flatMap((g) =>
 	(["cr", "slope"] as const).map((k) => ({ gender: g, kind: k })),
@@ -120,7 +115,6 @@ export function TeeSheet({
 										}
 										onFocus={() => setField(k)}
 										keyboardType={kind === "cr" ? "decimal-pad" : "number-pad"}
-										inputAccessoryViewID={ACCESSORY_ID}
 									/>
 								);
 							})}

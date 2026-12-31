@@ -1,11 +1,5 @@
 import type { ReactNode } from "react";
-import {
-	InputAccessoryView,
-	Platform,
-	Pressable,
-	StyleSheet,
-	View,
-} from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReduceMotion } from "../../../feedback/reduce-motion";
 import { useI18n } from "../../../i18n";
@@ -17,11 +11,9 @@ import {
 	useTokens,
 } from "../../../theme";
 import { FormScreen, TextAction } from "../../../ui/form";
+import { KeyboardSpace } from "../../../ui/keyboard-space";
 import { Modal } from "../../../ui/modal";
 import { AppText } from "../../../ui/text";
-
-/** The iOS keyboard accessory shared by a sheet's number fields. */
-export const ACCESSORY_ID = "scorecard-fields";
 
 /**
  * A tee or hole sheet over the card editor (boards b6, b8): a local form
@@ -39,7 +31,7 @@ export function ScorecardSheet({
 	title: ReactNode;
 	onClose: () => void;
 	onShow?: () => void;
-	/** The ‹ › / Next bar: on iOS above the keyboard, on Android under the form. */
+	/** The ‹ › / Next bar under the form, kept above the keyboard. */
 	accessory?: ReactNode;
 	children: ReactNode;
 	testID?: string;
@@ -70,31 +62,37 @@ export function ScorecardSheet({
 					},
 				]}
 			>
-				<FormScreen
-					nativeSheet={ios}
-					header={
-						<View collapsable={false} style={styles.bar}>
-							<View style={styles.barSide} />
-							<View style={styles.title}>{title}</View>
-							<View style={[styles.barSide, styles.barEnd]}>
-								<TextAction label={t.courses.cardDone} onPress={onClose} />
+				<KeyboardSpace coverable={ios ? insets.bottom : 0}>
+					<FormScreen
+						nativeSheet={ios}
+						header={
+							<View collapsable={false} style={styles.bar}>
+								{/* An unseen twin of Done keeps the title centred and both
+								    sides as wide as Done at any text size. */}
+								<View
+									style={[styles.barSide, styles.twin]}
+									accessibilityElementsHidden
+									importantForAccessibility="no-hide-descendants"
+									pointerEvents="none"
+								>
+									<TextAction label={t.courses.cardDone} onPress={() => {}} />
+								</View>
+								<View style={styles.title}>{title}</View>
+								<View style={[styles.barSide, styles.barEnd]}>
+									<TextAction label={t.courses.cardDone} onPress={onClose} />
+								</View>
 							</View>
+						}
+					>
+						{children}
+					</FormScreen>
+					{accessory ? (
+						<View style={[styles.fieldBar, { paddingBottom: insets.bottom }]}>
+							{accessory}
 						</View>
-					}
-				>
-					{children}
-				</FormScreen>
-				{!ios && accessory ? (
-					<View style={[styles.androidBar, { paddingBottom: insets.bottom }]}>
-						{accessory}
-					</View>
-				) : null}
+					) : null}
+				</KeyboardSpace>
 			</View>
-			{ios && accessory ? (
-				<InputAccessoryView nativeID={ACCESSORY_ID}>
-					<View style={styles.iosBar}>{accessory}</View>
-				</InputAccessoryView>
-			) : null}
 		</Modal>
 	);
 }
@@ -182,7 +180,9 @@ const createStyles = (colors: Tokens) =>
 			paddingHorizontal: spacing.md,
 			paddingBottom: spacing.sm,
 		},
-		barSide: { flex: 1 },
+		barSide: { flexGrow: 1, flexShrink: 0, flexBasis: "auto" },
+		// Gives way first when the title and Done need the room.
+		twin: { opacity: 0, flexShrink: 100, minWidth: 0, overflow: "hidden" },
 		barEnd: { alignItems: "flex-end" },
 		title: {
 			flexDirection: "row",
@@ -190,12 +190,7 @@ const createStyles = (colors: Tokens) =>
 			gap: spacing.sm,
 			flexShrink: 1,
 		},
-		iosBar: {
-			backgroundColor: colors.surface,
-			borderTopWidth: StyleSheet.hairlineWidth,
-			borderTopColor: colors.border,
-		},
-		androidBar: {
+		fieldBar: {
 			backgroundColor: colors.surface,
 			borderTopWidth: StyleSheet.hairlineWidth,
 			borderTopColor: colors.border,
@@ -207,8 +202,8 @@ const createStyles = (colors: Tokens) =>
 			paddingHorizontal: spacing.sm,
 		},
 		arrow: {
-			width: metrics.hitTarget,
-			height: metrics.hitTarget,
+			minWidth: metrics.hitTarget,
+			minHeight: metrics.hitTarget,
 			alignItems: "center",
 			justifyContent: "center",
 		},
