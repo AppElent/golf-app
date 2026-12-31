@@ -49,6 +49,7 @@ import {
 	doubledLoop,
 	FORMAT_TILES,
 	loopOrder,
+	loopTileDetail,
 	MAX_PLAYERS,
 	playerInitial,
 	playingHandicapText,
@@ -481,13 +482,11 @@ function RoundSetupForm({
 							<ChoiceTile
 								key={loop.label}
 								label={loopName(i)}
-								detail={fmt(
-									count === 2
-										? t.setup.loopParTwice
-										: order
-											? t.setup.loopParOrder[order]
-											: t.setup.loopPar,
-									{ par: selectLoops(detail.holes, loops, [i]).par },
+								detail={loopTileDetail(
+									selectLoops(detail.holes, loops, [i]),
+									count,
+									order,
+									t.setup,
 								)}
 								selected={count > 0}
 								onPress={() => {

@@ -81,8 +81,22 @@ describe("selectLoops", () => {
 		const eighteen = selectLoops(holes, loops, [0, 1]);
 		expect(eighteen.holeRefs).toHaveLength(18);
 		expect(eighteen.par).toBe(72);
+		expect(eighteen.parHoles).toBe(18);
 		expect(eighteen.incomplete).toEqual([]);
 		expect(eighteen.label).toBe("1–9 + 10–18");
 		expect(selectLoops(holes, loops, [2]).incomplete).toEqual(["(1)"]);
+	});
+	it("counts only the holes that have a par", () => {
+		const partial = [
+			{ ref: "1", number: 1, par: 4, strokeIndex: 1 },
+			{ ref: "2", number: 2, par: 3 },
+			{ ref: "3", number: 3, strokeIndex: 3 },
+			{ ref: "4", number: 4 },
+		];
+		const loop = selectLoops(partial, detectLoops(partial), [0]);
+		expect(loop.par).toBe(7);
+		expect(loop.parHoles).toBe(2);
+		expect(loop.holeRefs).toHaveLength(4);
+		expect(selectLoops(partial, detectLoops(partial), [0, 0]).parHoles).toBe(4);
 	});
 });
