@@ -484,6 +484,7 @@ export function PlayHole({
 						layout.cover.top + hudLayout.gap,
 					)}
 					scorecard={detail ? isScorecardCourse(detail.course) : false}
+					simulated={simulated}
 				/>
 			)}
 			{draft ? (
