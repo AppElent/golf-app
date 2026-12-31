@@ -56,13 +56,14 @@ export function detectLoops(holes: ReadonlyArray<SetupHole>): Loop[] {
 }
 
 /**
- * The par of the given holes, and those that can't be scored because the
- * course is missing them or their par or stroke index.
+ * The par of the given holes, how many of them have a par (`par` is only the
+ * course par when that is all of them), and those that can't be scored because
+ * the course is missing them or their par or stroke index.
  */
 export function checkHoleRefs(
 	holeRefs: ReadonlyArray<string>,
 	holes: ReadonlyArray<SetupHole>,
-): { par: number; incomplete: string[] } {
+): { par: number; parHoles: number; incomplete: string[] } {
 	const byRef = new Map(holes.map((h) => [h.ref, h]));
 	const incomplete = holeRefs.filter((ref) => {
 		const h = byRef.get(ref);
@@ -72,7 +73,10 @@ export function checkHoleRefs(
 		(sum, ref) => sum + (byRef.get(ref)?.par ?? 0),
 		0,
 	);
-	return { par, incomplete };
+	const parHoles = holeRefs.filter(
+		(ref) => byRef.get(ref)?.par !== undefined,
+	).length;
+	return { par, parHoles, incomplete };
 }
 
 /** What the picked loops add up to; a loop may be picked twice. */

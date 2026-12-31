@@ -1,7 +1,10 @@
+import { en } from "../../../i18n/messages/en";
+import { nl } from "../../../i18n/messages/nl";
 import {
 	defaultTeeId,
 	doubledLoop,
 	loopOrder,
+	loopTileDetail,
 	nextPartner,
 	playerInitial,
 	playingHandicapText,
@@ -187,5 +190,44 @@ describe("scorecardCardHref", () => {
 			pathname: "/scorecard/[courseId]",
 			params: { courseId: "c1" },
 		});
+	});
+});
+
+describe("loopTileDetail", () => {
+	const nine = Array.from({ length: 9 }, (_, i) => String(i + 1));
+	const complete = { par: 36, parHoles: 9, holeRefs: nine };
+	const partial = { par: 21, parHoles: 4, holeRefs: nine };
+
+	it("shows the par total when every hole has a par", () => {
+		expect(loopTileDetail(complete, 1, null, en.setup)).toBe("Par 36");
+		expect(loopTileDetail(complete, 2, null, en.setup)).toBe("Par 36 · ×2");
+		expect(loopTileDetail(complete, 1, 1, en.setup)).toBe("Par 36 · first");
+		expect(loopTileDetail(complete, 1, 2, nl.setup)).toBe("Par 36 · daarna");
+	});
+
+	it("says how many holes have a par instead of a partial total", () => {
+		expect(loopTileDetail(partial, 0, null, en.setup)).toBe(
+			"Par for 4 of 9 holes",
+		);
+		expect(loopTileDetail(partial, 0, null, nl.setup)).toBe(
+			"Par voor 4 van 9 holes",
+		);
+		expect(loopTileDetail(partial, 2, null, nl.setup)).toBe(
+			"Par voor 4 van 9 holes · ×2",
+		);
+		expect(loopTileDetail(partial, 1, 1, en.setup)).toBe(
+			"Par for 4 of 9 holes · first",
+		);
+	});
+
+	it("treats a card without any par as partial, not par 0", () => {
+		expect(
+			loopTileDetail(
+				{ par: 0, parHoles: 0, holeRefs: nine },
+				0,
+				null,
+				en.setup,
+			),
+		).toBe("Par for 0 of 9 holes");
 	});
 });

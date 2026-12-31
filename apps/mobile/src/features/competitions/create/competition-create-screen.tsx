@@ -25,7 +25,10 @@ import {
 import { SkeletonList } from "../../../ui/skeleton";
 import { AppText } from "../../../ui/text";
 import { useToast } from "../../../ui/toast";
-import { toggleLoopPick } from "../../rounds/setup/round-setup-model";
+import {
+	loopTileDetail,
+	toggleLoopPick,
+} from "../../rounds/setup/round-setup-model";
 import { competitionErrorText } from "../competition-error";
 import {
 	courseMatches,
@@ -93,7 +96,7 @@ export function CompetitionCreateScreen() {
 	);
 	const selection = detail
 		? selectLoops(detail.holes, loops, picks)
-		: { holeRefs: [], incomplete: [], label: "", par: 0 };
+		: { holeRefs: [], incomplete: [], label: "", par: 0, parHoles: 0 };
 	const issues = createIssues({
 		name,
 		date,
@@ -254,9 +257,11 @@ export function CompetitionCreateScreen() {
 									<ChoiceTile
 										key={loop.label}
 										label={fmt(t.setup.loop, { label: loop.label })}
-										detail={fmt(
-											count === 2 ? t.setup.loopParTwice : t.setup.loopPar,
-											{ par: selectLoops(detail.holes, loops, [i]).par },
+										detail={loopTileDetail(
+											selectLoops(detail.holes, loops, [i]),
+											count,
+											null,
+											t.setup,
 										)}
 										selected={count > 0}
 										onPress={() => setPicks((prev) => toggleLoopPick(prev, i))}

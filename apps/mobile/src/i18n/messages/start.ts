@@ -501,10 +501,13 @@ export const setupEn = {
 		"Pick one loop for 9 holes, two for 18. The same loop twice is fine.",
 	holesAgain: "Tap a loop again to play it twice.",
 	loop: "Holes {label}",
+	/** A loop tile's par; partial while holes on the card have no par yet. */
 	loopPar: "Par {par}",
-	loopParTwice: "Par {par} · ×2",
+	loopParPartial: "Par for {done} of {total} holes",
+	/** {par} is loopPar or loopParPartial. */
+	loopParTwice: "{par} · ×2",
 	/** Two different loops: which one is played first. */
-	loopParOrder: { 1: "Par {par} · first", 2: "Par {par} · second" },
+	loopParOrder: { 1: "{par} · first", 2: "{par} · second" },
 	loopTwice: "{loop} twice · par {par}",
 	holeCount: "{count} holes · par {par}",
 	incomplete:
@@ -619,8 +622,9 @@ export const setupNl: typeof setupEn = {
 	holesAgain: "Tik nog eens op een lus om hem twee keer te spelen.",
 	loop: "Holes {label}",
 	loopPar: "Par {par}",
-	loopParTwice: "Par {par} · ×2",
-	loopParOrder: { 1: "Par {par} · eerst", 2: "Par {par} · daarna" },
+	loopParPartial: "Par voor {done} van {total} holes",
+	loopParTwice: "{par} · ×2",
+	loopParOrder: { 1: "{par} · eerst", 2: "{par} · daarna" },
 	loopTwice: "{loop} twee keer · par {par}",
 	holeCount: "{count} holes · par {par}",
 	incomplete:

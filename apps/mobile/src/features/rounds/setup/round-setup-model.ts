@@ -4,6 +4,8 @@ import {
 	type RoundTeam,
 } from "@fairway/core/round";
 import { FORMAT_PLAYERS, formatFits } from "@fairway/core/round-formats";
+import { fmt } from "../../../i18n";
+import type { Messages } from "../../../i18n/messages/en";
 
 /** A round has the owner and at most three guests. */
 export const MAX_PLAYERS = 4;
@@ -86,6 +88,27 @@ export function loopOrder(
 	if (picks.length !== 2 || picks[0] === picks[1]) return null;
 	const at = picks.indexOf(index);
 	return at === 0 ? 1 : at === 1 ? 2 : null;
+}
+
+/**
+ * A loop tile's detail line. The par is a total only when every hole has one;
+ * otherwise it says how many do, so a half-filled card can't pass for the
+ * course par (APP-2367).
+ */
+export function loopTileDetail(
+	loop: { par: number; parHoles: number; holeRefs: readonly string[] },
+	count: number,
+	order: 1 | 2 | null,
+	copy: Messages["setup"],
+): string {
+	const total = loop.holeRefs.length;
+	const par =
+		loop.parHoles === total
+			? fmt(copy.loopPar, { par: loop.par })
+			: fmt(copy.loopParPartial, { done: loop.parHoles, total });
+	if (count === 2) return fmt(copy.loopParTwice, { par });
+	if (order) return fmt(copy.loopParOrder[order], { par });
+	return par;
 }
 
 /** The loop played twice, or null when every pick is a different loop. */
