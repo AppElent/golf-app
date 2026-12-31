@@ -176,3 +176,21 @@ export function startHoleChoices(
 		holeRefs.indexOf(ref) === index ? [{ index, ref }] : [],
 	);
 }
+
+/**
+ * The scorecard card from setup (APP-2330): at the first hole still missing
+ * when the card is incomplete, and still simulated in a simulated round.
+ */
+export function scorecardCardHref(
+	courseId: string,
+	{ complete, simulate }: { complete: boolean; simulate: boolean },
+) {
+	return {
+		pathname: "/scorecard/[courseId]" as const,
+		params: {
+			courseId,
+			...(complete ? {} : { resume: "1" }),
+			...(simulate ? { simulate: "1" } : {}),
+		},
+	};
+}

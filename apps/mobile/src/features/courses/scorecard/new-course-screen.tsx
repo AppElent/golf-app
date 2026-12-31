@@ -1,6 +1,7 @@
+import { useAuth } from "@clerk/expo";
 import { isConvexError } from "@fairway/core/convex-failures";
 import { detailIssues, type ScorecardIssue } from "@fairway/core/scorecard";
-import { useConvexConnectionState, useMutation } from "convex/react";
+import { useConvex, useConvexConnectionState, useMutation } from "convex/react";
 import { Stack, usePreventRemove, useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import {
 	type TextInputInstance,
 	View,
 } from "react-native";
-import { api } from "../../../convex/api";
+import { api, type Id } from "../../../convex/api";
 import { fmt, useI18n } from "../../../i18n";
 import { spacing, useTokens } from "../../../theme";
 import { useConfirm } from "../../../ui/confirm-dialog";
@@ -43,6 +44,8 @@ import {
  * waiting for that one create and never sends a second (board a5).
  */
 const SLOW_MS = 20_000;
+/** How long Continue waits to check that an earlier create's course is unchanged. */
+const CHECK_MS = 3_000;
 
 type Failure =
 	| { kind: "refused"; tooMany?: boolean; issues: ScorecardIssue[] }
@@ -64,6 +67,8 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	const confirm = useConfirm();
 	const connection = useConvexConnectionState();
 	const create = useMutation(api.courses.create);
+	const convex = useConvex();
+	const { userId } = useAuth();
 
 	const [details, setDetails] = useState<CourseDetails>({
 		club: initialClub,
@@ -78,6 +83,12 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	const [creating, setCreating] = useState(false);
 	const creatingNow = useRef(false);
 	const [slow, setSlow] = useState(false);
+	// While Continue checks an earlier create's course: read-only, one tap.
+	const [checking, setChecking] = useState(false);
+	const checkingNow = useRef(false);
+	// The open question about throwing the form away, if any.
+	const leaveAsked = useRef<Promise<boolean> | null>(null);
+	const busy = creating || checking;
 	// Left while the create was out: its late answer opens nothing.
 	const abandoned = useRef(false);
 	const late = useLateAnswer();
@@ -121,20 +132,27 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			repeat();
 			return;
 		}
-		const discard = await confirm({
+		const question = confirm({
 			title: copy.cardDiscardTitle,
 			message: copy.cardDetailsDiscardMessage,
 			confirmLabel: copy.cardDiscard,
 			cancelLabel: copy.cardKeepEditing,
 			destructive: true,
 		});
+		// A check that answers meanwhile waits for this choice.
+		leaveAsked.current = question;
+		const discard = await question.finally(() => {
+			if (leaveAsked.current === question) leaveAsked.current = null;
+		});
 		if (!discard) return;
+		// A check still out acts on nothing once the form is gone.
+		abandoned.current = true;
 		setLeaving(true);
 		repeat();
 	});
 
 	const update = (patch: Partial<CourseDetails>) => {
-		if (creatingNow.current) return;
+		if (creatingNow.current || checkingNow.current) return;
 		setDetails((d) => ({ ...d, ...patch }));
 		// A refusal named the old value; the next Continue asks again.
 		if (failure?.kind === "refused") setFailure(null);
@@ -177,19 +195,41 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	};
 
 	const submit = async () => {
-		if (creatingNow.current) return;
+		if (creatingNow.current || checkingNow.current) return;
 		setChecked(true);
 		const issues = detailIssues(details);
 		if (issues.length > 0) {
 			refs[issues[0].field as Field].current?.focus();
 			return;
 		}
-		const key = createKey(details);
-		const earlier = sentCreate(key);
+		// The app shell only shows this signed in; no account, no shared key.
+		const key = createKey(userId ?? "", details);
+		let earlier = sentCreate(key);
 		// A form left while its create was out: wait for that one.
 		if (earlier && earlier.courseId === undefined) {
 			follow(earlier);
 			return;
+		}
+		// A course renamed or deleted since is no longer the one asked for.
+		if (earlier?.courseId) {
+			checkingNow.current = true;
+			setChecking(true);
+			const same = await stillMade(key, earlier.courseId)
+				.then(async (answer) => {
+					// Discard or keep editing decides first.
+					while (leaveAsked.current) await leaveAsked.current.catch(() => {});
+					return answer;
+				})
+				.finally(() => {
+					checkingNow.current = false;
+					setChecking(false);
+				});
+			// Left while it checked: prompt, open and send nothing.
+			if (abandoned.current) return;
+			if (!same) {
+				forgetCreate(key);
+				earlier = undefined;
+			}
 		}
 		// That create already made this course: open it, or knowingly make another.
 		if (earlier?.courseId) {
@@ -237,6 +277,34 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 		);
 	};
 
+	/** Whether the course a create made still has the details it was made with. */
+	const stillMade = async (key: string, courseId: Id<"courses">) => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			// Offline the query waits for the connection; the golfer should not.
+			const live = await Promise.race([
+				convex.query(api.courses.get, { courseId }),
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(() => reject(new Error("timeout")), CHECK_MS);
+				}),
+			]);
+			return (
+				live !== null &&
+				!live.course.retired &&
+				createKey(userId ?? "", {
+					club: live.course.club ?? "",
+					name: live.course.name,
+					holeCount: live.holes.length,
+				}) === key
+			);
+		} catch {
+			// Unknown, so keep offering it: a second course is the worse mistake.
+			return true;
+		} finally {
+			clearTimeout(timer);
+		}
+	};
+
 	const headerOptions = useMemo(
 		() => ({
 			headerLargeTitle: false,
@@ -273,7 +341,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			value={details[field]}
 			invalid={byField.has(field)}
 			accessibilityHint={byField.get(field)}
-			editable={!creating}
+			editable={!busy}
 			onChangeText={(value) => update({ [field]: value })}
 			autoCapitalize="words"
 			autoCorrect={false}
@@ -292,7 +360,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 				right={{
 					label: copy.cardContinue,
 					onPress: () => void submit(),
-					disabled: creating,
+					disabled: busy,
 				}}
 			/>
 			<Stack.Screen options={headerOptions} />
@@ -317,8 +385,8 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 					))}
 				</View>
 				<View
-					pointerEvents={creating ? "none" : "auto"}
-					accessibilityState={{ disabled: creating }}
+					pointerEvents={busy ? "none" : "auto"}
+					accessibilityState={{ disabled: busy }}
 				>
 					<FormSection footer={copy.cardHolesFooter}>
 						<FormSegmentedRow
@@ -336,7 +404,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 					<FormSwitchRow
 						label={copy.cardSuggest}
 						value={details.suggest}
-						disabled={creating}
+						disabled={busy}
 						onValueChange={(suggest) => update({ suggest })}
 					/>
 				</FormSection>
