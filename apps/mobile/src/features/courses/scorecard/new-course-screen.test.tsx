@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { ConvexError } from "convex/values";
 import { router, Stack } from "expo-router";
+import { NativeTabs } from "expo-router/native-tabs";
 import { renderRouter } from "expo-router/testing-library";
 import { Text } from "react-native";
 import { LocaleProvider } from "../../../i18n";
@@ -88,7 +89,6 @@ async function open(club = "") {
 			index: () => <Text>Picker</Text>,
 			"new-course": () => <NewCourseScreen initialClub={club} />,
 			"scorecard/[courseId]": () => <Text>Editor</Text>,
-			elsewhere: () => <Text>Elsewhere</Text>,
 		},
 		{ initialUrl: "/" },
 	);
@@ -347,8 +347,28 @@ it("keeps offering the course when it cannot check it", async () => {
 	expect(mocks.create).toHaveBeenCalledTimes(1);
 });
 
-it("opens the card when the create answers while another screen is in front", async () => {
-	await open("Noordwijkse");
+it("opens the card once when the create answers while another tab is open", async () => {
+	await renderRouter(
+		{
+			_layout: () => (
+				<AppearanceProvider>
+					<LocaleProvider>
+						<NativeTabs>
+							<NativeTabs.Trigger name="(home)" />
+							<NativeTabs.Trigger name="stats" />
+						</NativeTabs>
+					</LocaleProvider>
+				</AppearanceProvider>
+			),
+			"(home)/_layout": () => <Stack />,
+			"(home)/index": () => <Text>Picker</Text>,
+			"(home)/new-course": () => <NewCourseScreen initialClub="Noordwijkse" />,
+			"(home)/scorecard/[courseId]": () => <Text>Editor</Text>,
+			stats: () => <Text>Stats screen</Text>,
+		},
+		{ initialUrl: "/" },
+	);
+	await act(async () => router.push("/new-course"));
 	await fillDuinen();
 	let answer: (id: string) => void = () => {};
 	mocks.create.mockReturnValue(
@@ -357,11 +377,60 @@ it("opens the card when the create answers while another screen is in front", as
 		}),
 	);
 	await continuePress();
-	await act(async () => router.push("/elsewhere"));
+	await act(async () => router.navigate("/stats"));
 	await act(async () => answer("new1"));
-	expect(screen.getByText("Elsewhere")).toBeTruthy();
+	expect(screen.getByText("Stats screen")).toBeTruthy();
 	expect(screen.queryByText("Editor")).toBeNull();
 
-	await act(async () => router.back());
-	expect(await screen.findByText("Editor")).toBeTruthy();
+	await act(async () => router.navigate("/new-course"));
+	expect(await screen.findAllByText("Editor")).toHaveLength(1);
+});
+
+it("sends and asks nothing when the form is discarded while it checks an earlier course", async () => {
+	let check: (live: ReturnType<typeof liveCourse> | null) => void = () => {};
+	await madeThenReopen();
+	mocks.query.mockReturnValue(
+		new Promise((resolve) => {
+			check = resolve;
+		}),
+	);
+	await continuePress();
+	mocks.confirm.mockResolvedValue(true);
+	await act(async () => fireEvent.press(screen.getByText("Cancel")));
+	expect(mocks.confirm).toHaveBeenCalledWith(
+		expect.objectContaining({ title: "Changes not saved" }),
+	);
+	expect(screen.queryByLabelText("Course")).toBeNull();
+	await act(async () => check(null));
+	expect(mocks.create).toHaveBeenCalledTimes(1);
+	expect(mocks.confirm).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the form read-only while it checks an earlier course", async () => {
+	let check: (live: null) => void = () => {};
+	await madeThenReopen();
+	mocks.query.mockReturnValue(
+		new Promise((resolve) => {
+			check = resolve;
+		}),
+	);
+	await continuePress();
+	await type("Course", "Bos");
+	await act(async () => check(null));
+	expect(mocks.create).toHaveBeenCalledTimes(2);
+	expect(mocks.create.mock.calls[1][0].name).toBe("Duinen");
+});
+
+it("sends one create when Continue is tapped twice while it checks an earlier course", async () => {
+	let check: (live: null) => void = () => {};
+	await madeThenReopen();
+	mocks.query.mockReturnValue(
+		new Promise((resolve) => {
+			check = resolve;
+		}),
+	);
+	await continuePress();
+	await continuePress();
+	await act(async () => check(null));
+	expect(mocks.create).toHaveBeenCalledTimes(2);
 });

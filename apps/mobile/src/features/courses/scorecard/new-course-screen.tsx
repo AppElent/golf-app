@@ -83,6 +83,10 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	const [creating, setCreating] = useState(false);
 	const creatingNow = useRef(false);
 	const [slow, setSlow] = useState(false);
+	// While Continue checks an earlier create's course: read-only, one tap.
+	const [checking, setChecking] = useState(false);
+	const checkingNow = useRef(false);
+	const busy = creating || checking;
 	// Left while the create was out: its late answer opens nothing.
 	const abandoned = useRef(false);
 	const late = useLateAnswer();
@@ -134,12 +138,14 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			destructive: true,
 		});
 		if (!discard) return;
+		// A check still out acts on nothing once the form is gone.
+		abandoned.current = true;
 		setLeaving(true);
 		repeat();
 	});
 
 	const update = (patch: Partial<CourseDetails>) => {
-		if (creatingNow.current) return;
+		if (creatingNow.current || checkingNow.current) return;
 		setDetails((d) => ({ ...d, ...patch }));
 		// A refusal named the old value; the next Continue asks again.
 		if (failure?.kind === "refused") setFailure(null);
@@ -182,7 +188,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 	};
 
 	const submit = async () => {
-		if (creatingNow.current) return;
+		if (creatingNow.current || checkingNow.current) return;
 		setChecked(true);
 		const issues = detailIssues(details);
 		if (issues.length > 0) {
@@ -198,9 +204,19 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			return;
 		}
 		// A course renamed or deleted since is no longer the one asked for.
-		if (earlier?.courseId && !(await stillMade(key, earlier.courseId))) {
-			forgetCreate(key);
-			earlier = undefined;
+		if (earlier?.courseId) {
+			checkingNow.current = true;
+			setChecking(true);
+			const same = await stillMade(key, earlier.courseId).finally(() => {
+				checkingNow.current = false;
+				setChecking(false);
+			});
+			// Left while it checked: prompt, open and send nothing.
+			if (abandoned.current) return;
+			if (!same) {
+				forgetCreate(key);
+				earlier = undefined;
+			}
 		}
 		// That create already made this course: open it, or knowingly make another.
 		if (earlier?.courseId) {
@@ -312,7 +328,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 			value={details[field]}
 			invalid={byField.has(field)}
 			accessibilityHint={byField.get(field)}
-			editable={!creating}
+			editable={!busy}
 			onChangeText={(value) => update({ [field]: value })}
 			autoCapitalize="words"
 			autoCorrect={false}
@@ -331,7 +347,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 				right={{
 					label: copy.cardContinue,
 					onPress: () => void submit(),
-					disabled: creating,
+					disabled: busy,
 				}}
 			/>
 			<Stack.Screen options={headerOptions} />
@@ -356,8 +372,8 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 					))}
 				</View>
 				<View
-					pointerEvents={creating ? "none" : "auto"}
-					accessibilityState={{ disabled: creating }}
+					pointerEvents={busy ? "none" : "auto"}
+					accessibilityState={{ disabled: busy }}
 				>
 					<FormSection footer={copy.cardHolesFooter}>
 						<FormSegmentedRow
@@ -375,7 +391,7 @@ export function NewCourseScreen({ initialClub }: { initialClub: string }) {
 					<FormSwitchRow
 						label={copy.cardSuggest}
 						value={details.suggest}
-						disabled={creating}
+						disabled={busy}
 						onValueChange={(suggest) => update({ suggest })}
 					/>
 				</FormSection>

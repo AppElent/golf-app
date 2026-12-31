@@ -52,6 +52,7 @@ import {
 	MAX_PLAYERS,
 	playerInitial,
 	playingHandicapText,
+	scorecardCardHref,
 	startHoleChoices,
 	teeLengthMeters,
 	toggleLoopPick,
@@ -291,14 +292,12 @@ function RoundSetupForm({
 		tees: detail.tees.map(() => ({ marker: "white" as const })),
 	});
 	const openCard = () =>
-		router.push({
-			pathname: "/scorecard/[courseId]",
-			params: {
-				courseId,
-				...(cardProgress.complete ? {} : { resume: "1" }),
-				...(simulate ? { simulate: "1" } : {}),
-			},
-		});
+		router.push(
+			scorecardCardHref(courseId, {
+				complete: cardProgress.complete,
+				simulate,
+			}),
+		);
 	const holesFooter =
 		incomplete.length > 0
 			? fmt(ownCard ? t.setup.incompleteCard : t.setup.incomplete, {

@@ -7,6 +7,7 @@ import ScorecardRoute from "../../../../app/(app)/(tabs)/(home)/scorecard/[cours
 import type { Id } from "../../../convex/api";
 import { LocaleProvider } from "../../../i18n";
 import { AppearanceProvider } from "../../../theme";
+import { scorecardCardHref } from "../../rounds/setup/round-setup-model";
 import { forgetAllPendingWrites } from "./pending-writes";
 import { ScorecardEditorScreen } from "./scorecard-editor-screen";
 
@@ -345,11 +346,9 @@ it("keeps a simulated round simulated from setup through the card to Start a rou
 		{ initialUrl: "/" },
 	);
 	await act(async () => router.push(`/setup/${COURSE}?simulate=1`));
+	// The link setup opens the card with, as a simulated round sets it.
 	await act(async () =>
-		router.push({
-			pathname: "/scorecard/[courseId]",
-			params: { courseId: COURSE, resume: "1", simulate: "1" },
-		}),
+		router.push(scorecardCardHref(COURSE, { complete: false, simulate: true })),
 	);
 	expect(screen.getByText("Hole 9 of 9")).toBeTruthy();
 	await act(async () =>

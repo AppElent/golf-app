@@ -5,6 +5,7 @@ import {
 	nextPartner,
 	playerInitial,
 	playingHandicapText,
+	scorecardCardHref,
 	scrambleTeams,
 	startHoleChoices,
 	teeLengthMeters,
@@ -169,5 +170,22 @@ describe("startHoleChoices", () => {
 			{ index: 1, ref: "2" },
 		]);
 		expect(startHoleChoices([])).toEqual([]);
+	});
+});
+
+describe("scorecardCardHref", () => {
+	it("keeps a simulated round simulated and resumes an incomplete card", () => {
+		expect(
+			scorecardCardHref("c1", { complete: false, simulate: true }),
+		).toEqual({
+			pathname: "/scorecard/[courseId]",
+			params: { courseId: "c1", resume: "1", simulate: "1" },
+		});
+		expect(
+			scorecardCardHref("c1", { complete: true, simulate: false }),
+		).toEqual({
+			pathname: "/scorecard/[courseId]",
+			params: { courseId: "c1" },
+		});
 	});
 });
