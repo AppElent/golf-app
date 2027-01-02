@@ -2742,6 +2742,16 @@ async function fillEveryTable(who: Who, course: Course, name: string) {
 		position: { lat: 51.6, lng: 4.87 },
 	});
 	await who.mutation(api.liveShares.start, { roundId });
+	await who.mutation(api.roundInvites.create, { roundId });
+	await who.run((ctx) =>
+		ctx.db.insert("roundSeats", {
+			roundId,
+			userId: "guest",
+			playerIndex: 1,
+			name: "Guest",
+			pending: false,
+		}),
+	);
 	const copyId = await who.mutation(api.courses.fork, {
 		courseId: catalogId,
 		name: `${name}'s copy`,
@@ -2860,6 +2870,8 @@ describe("data export", () => {
 		// Idempotency receipts are bookkeeping, not the user's data.
 		expect(data.tables.mcpReceipts).toBeUndefined();
 		// A flight's write key never leaves Convex (APP-1731).
+		expect(data.tables.roundInvites[0]).not.toHaveProperty("token");
+		expect(data.tables.roundSeats[0]).not.toHaveProperty("userId");
 		expect(data.tables.competitionFlights).toHaveLength(1);
 		expect(data.tables.competitionFlights[0]).not.toHaveProperty("key");
 		expect(data.tables.competitions[0]).not.toHaveProperty("ownerId");
@@ -3022,6 +3034,84 @@ describe("account portal", () => {
 			}
 			return ids;
 		});
+
+	it("exports only the participant's own submitted seat through both account paths", async () => {
+		const { alice, bob, course, t } = await setup();
+		const roundId = await startRound(alice, course);
+		const a = api.roundInvites;
+		await alice.mutation(a.create, { roundId });
+		const token = (await alice.query(a.manage, { roundId }))?.token;
+		if (!token) throw new Error("Missing invite");
+		await bob.mutation(a.join, { token, name: "Bob on the green" });
+		const other = t.withIdentity({ subject: "third" });
+		await other.mutation(a.join, { token, name: "Another player" });
+		const data = await collectExport((step) =>
+			bob.query(api.account.exportPage, { step }),
+		);
+		const portal = merged(await drain(bob));
+		expect(portal).toEqual({ roundSeats: data.tables.roundSeats });
+		expect(portal.roundSeats).toEqual([
+			{
+				_id: expect.any(String),
+				_creationTime: expect.any(Number),
+				roundId,
+				playerIndex: 1,
+				name: "Bob on the green",
+				pending: false,
+			},
+		]);
+		expect(data.tables.rounds).toEqual([]);
+		expect(data.tables.roundInvites).toEqual([]);
+		expect(data.catalog).toEqual({ courses: [], tees: [] });
+		expect(
+			(await bob.query(api.accountPortal.summary, {}))?.counts,
+		).toContainEqual({ key: "rounds", count: 1, more: false });
+		const owner = merged(await drain(alice));
+		for (const row of owner.roundSeats) expect(row).not.toHaveProperty("name");
+	});
+
+	it("keeps a pending guest's submitted name private in a mixed export", async () => {
+		const { alice, bob, course } = await setup();
+		const { roundId } = await fillEveryTable(alice, course, "Alice");
+		const own = await startRound(bob, course);
+		await bob.mutation(api.roundInvites.create, { roundId: own });
+		const link = await bob.query(api.roundInvites.manage, { roundId: own });
+		if (!link?.token) throw new Error("Missing invite");
+		await bob.run(async (ctx) => {
+			const round = await ctx.db.get(own);
+			if (!round) throw new Error("Missing round");
+			await ctx.db.patch(own, {
+				players: [...round.players, { name: "Guest" }],
+			});
+		});
+		expect(
+			await alice.mutation(api.roundInvites.join, {
+				token: link.token,
+				index: 1,
+				name: "Only in my export",
+			}),
+		).toBe(true);
+		const tables = merged(await drain(alice));
+		expect(tables.roundSeats).toEqual([
+			expect.objectContaining({ roundId }),
+			expect.objectContaining({
+				roundId: own,
+				name: "Only in my export",
+				pending: true,
+			}),
+		]);
+		expect(tables.roundSeats[0]).not.toHaveProperty("name");
+		expect(JSON.stringify(merged(await drain(bob)))).not.toContain(
+			"Only in my export",
+		);
+		expect(
+			(
+				await collectExport((step) =>
+					alice.query(api.account.exportPage, { step }),
+				)
+			).tables.roundSeats,
+		).toEqual(tables.roundSeats);
+	});
 
 	it("answers a never-used caller with null and an empty export, writing nothing", async () => {
 		const { t, alice, bob, course } = await setup();
@@ -5668,6 +5758,127 @@ describe("live links (APP-1249)", () => {
 		return { ...ctx, roundId, token };
 	}
 
+	async function invited() {
+		const ctx = await shared();
+		const { alice, roundId, t } = ctx;
+		await alice.mutation(api.roundInvites.create, { roundId });
+		const link = await alice.query(api.roundInvites.manage, { roundId });
+		if (!link?.token) throw new Error("Missing invite");
+		return {
+			...ctx,
+			invite: link.token,
+			other: t.withIdentity({ subject: "other" }),
+		};
+	}
+	it("reserves one guest atomically and only exposes earlier scores after approval", async () => {
+		const {
+			alice,
+			bob,
+			other,
+			t,
+			roundId,
+			invite: token,
+			token: spectator,
+		} = await invited();
+		const a = api.roundInvites;
+		await saveScore(alice, {
+			roundId,
+			holeIndex: 0,
+			playerIndex: 1,
+			strokes: 4,
+		});
+		expect(await t.query(a.view, { token })).toBeNull();
+		expect(await bob.query(a.manage, { roundId })).toBeNull();
+		expect(await bob.query(a.view, { token: spectator })).toBeNull();
+		expect(await bob.mutation(a.join, { token, index: 0, name: "Bob" })).toBe(
+			false,
+		);
+		const racers = [bob, other];
+		const result = await Promise.all(
+			racers.map((r, i) =>
+				r.mutation(a.join, { token, index: 1, name: `B${i}` }),
+			),
+		);
+		expect(result.filter(Boolean)).toHaveLength(1);
+		const winner = racers[result.indexOf(true)];
+		const waiting = await winner.query(a.view, { token });
+		if (waiting?.state !== "waiting") throw new Error("Expected reservation");
+		expect(waiting).not.toHaveProperty("card");
+		const args = { roundId, id: waiting.id, approve: true };
+		await expect(winner.mutation(a.decide, args)).rejects.toThrow();
+		expect(await alice.mutation(a.decide, args)).toBe(true);
+		expect(await alice.mutation(a.decide, args)).toBe(false);
+		expect(await winner.query(a.view, { token })).toMatchObject({
+			state: "joined",
+			index: 1,
+			card: {
+				scores: expect.arrayContaining([
+					expect.objectContaining({ playerIndex: 1, strokes: 4 }),
+				]),
+			},
+		});
+		expect(
+			await racers[result.indexOf(false)].mutation(a.join, {
+				token,
+				index: 1,
+				name: "Sam",
+			}),
+		).toBe(false);
+	});
+	it("withdraws, declines, stops stale claims and blocks joins after finish", async () => {
+		const { alice, bob, t, roundId, invite: token } = await invited();
+		const a = api.roundInvites;
+		for (const action of ["withdraw", "decline", "stop"]) {
+			expect(
+				await bob.mutation(a.join, { token, index: 1, name: "Bram" }),
+			).toBe(true);
+			const waiting = await bob.query(a.view, { token });
+			if (waiting?.state !== "waiting") throw new Error("Expected reservation");
+			const id = waiting.id;
+			if (action === "withdraw") await bob.mutation(a.withdraw, { id });
+			if (action === "decline")
+				await alice.mutation(a.decide, { id, roundId, approve: false });
+			if (action === "stop") await alice.mutation(a.stop, { roundId, token });
+			expect(
+				await alice.mutation(a.decide, { id, roundId, approve: true }),
+			).toBe(false);
+		}
+		expect(await bob.mutation(a.join, { token, name: "Bob" })).toBe(false);
+		await alice.mutation(a.create, { roundId });
+		const fresh = (await alice.query(a.manage, { roundId }))?.token;
+		if (!fresh) throw new Error("Expected fresh link");
+		expect(fresh).not.toBe(token);
+		await t.run((ctx) => ctx.db.patch(roundId, { status: "finished" }));
+		expect(await bob.mutation(a.join, { token: fresh, name: "Bob" })).toBe(
+			false,
+		);
+	});
+	it("adds each player once, caps the flight and drops bindings on deletion", async () => {
+		const { bob, other, t, invite: token, roundId } = await invited();
+		const a = api.roundInvites;
+		for (const r of [bob, bob, other])
+			expect(await r.mutation(a.join, { token, name: "Guest" })).toBe(true);
+		expect(
+			await t
+				.withIdentity({ subject: "fifth" })
+				.mutation(a.join, { token, name: "Fifth" }),
+		).toBe(false);
+		expect((await t.run((ctx) => ctx.db.get(roundId)))?.players).toHaveLength(
+			4,
+		);
+		expect(
+			(await t.run((ctx) => ctx.db.get(roundId)))?.players[2].beforeJoin,
+		).toEqual([0]);
+		await t.run((ctx) => purgeUserData(ctx, BOB.subject));
+		expect((await t.run((ctx) => ctx.db.get(roundId)))?.players[2].name).toBe(
+			"—",
+		);
+		expect(await bob.query(a.view, { token })).toMatchObject({
+			state: "choose",
+			canAdd: false,
+		});
+	});
+
 	it("makes a 128-bit token and keeps it until stopped", async () => {
 		const { alice, roundId, token } = await shared();
 		expect(token).toMatch(/^[0-9a-f]{32}$/);
@@ -5971,6 +6182,27 @@ describe("tee club (APP-1320)", () => {
 		).rejects.toThrow("Only the owner can record personal stats.");
 	});
 
+	it("refuses a tee club on a hole that is not a par 4 or 5 (APP-2262)", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course, 18);
+		const refs = course.holes.slice(0, 18).flatMap((h) => (h.ref ? [h] : []));
+		const par3 = refs.findIndex((h) => h.par === 3);
+		expect(par3).toBeGreaterThanOrEqual(0);
+		await expect(
+			alice.mutation(api.rounds.saveHole, {
+				roundId,
+				holeIndex: par3,
+				scores: [{ playerIndex: 0, strokes: 3, teeClub: "7i" }],
+			}),
+		).rejects.toThrow("A tee club is only recorded on a par 4 or 5.");
+		// Clearing one stays allowed.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: par3,
+			scores: [{ playerIndex: 0, strokes: 3, teeClub: null }],
+		});
+	});
+
 	it("keeps a club stored with a result when a starting par arrives late", async () => {
 		const { alice, course } = await setup();
 		const roundId = await startRound(alice, course);
@@ -6012,6 +6244,232 @@ describe("tee club (APP-1320)", () => {
 		);
 		expect(row).toMatchObject({ strokes: 6 });
 		expect(row).not.toHaveProperty("teeClub");
+	});
+
+	it("stores the bag club's id with its name, and whether it was chosen (APP-2344)", async () => {
+		const { alice, course } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "3w",
+			carryMeters: 200,
+		});
+		const roundId = await startRound(alice, course);
+		const own = async () =>
+			(await alice.query(api.rounds.active, {}))?.scores.find(
+				(s) => s.holeIndex === 0 && s.playerIndex === 0,
+			);
+		// The sheet's starting club, saved untouched.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{
+					playerIndex: 0,
+					startingPar: true,
+					strokes: 4,
+					teeClub: " 3W ",
+					teeClubDefault: true,
+				},
+			],
+		});
+		expect(await own()).toMatchObject({
+			teeClub: "3W",
+			teeClubId: clubId,
+			teeClubDefault: true,
+		});
+		// Another field leaves the club and its mark.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, putts: 2 }],
+		});
+		expect(await own()).toMatchObject({ teeClubDefault: true });
+		// A name not in the bag has no id; a club sent without the mark was chosen.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "Driver" }],
+		});
+		const chosen = await own();
+		expect(chosen).toMatchObject({ teeClub: "Driver" });
+		expect(chosen).not.toHaveProperty("teeClubId");
+		expect(chosen).not.toHaveProperty("teeClubDefault");
+		// The mark alone, without a club, changes nothing.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClubDefault: true }],
+		});
+		expect(await own()).not.toHaveProperty("teeClubDefault");
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3w", teeClubDefault: true }],
+		});
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: null }],
+		});
+		const cleared = await own();
+		for (const key of ["teeClub", "teeClubId", "teeClubDefault"]) {
+			expect(cleared).not.toHaveProperty(key);
+		}
+	});
+
+	it("keeps the club id the phone sends when it is the owner's, after a rename too (APP-2344)", async () => {
+		const { alice, bob, course } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "3 Wood",
+			carryMeters: 200,
+		});
+		const bobClub = await bob.mutation(api.clubs.create, {
+			name: "3w",
+			carryMeters: 200,
+		});
+		const roundId = await startRound(alice, course);
+		const own = async () =>
+			(await alice.query(api.rounds.active, {}))?.scores.find(
+				(s) => s.holeIndex === 0 && s.playerIndex === 0,
+			);
+		// The stored name "3w" no longer matches the bag; the id still does.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{
+					playerIndex: 0,
+					strokes: 4,
+					teeClub: "3w",
+					teeClubDefault: null,
+					teeClubId: clubId,
+				},
+			],
+		});
+		expect(await own()).toMatchObject({ teeClub: "3w", teeClubId: clubId });
+		// Someone else's club is never taken; the saved name keeps its club.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3w", teeClubId: bobClub }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+		// Without an id, the saved name too, as an older phone sends it.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3W", teeClubId: null }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+		// Another name no club has: no id.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "Putter" }],
+		});
+		expect(await own()).not.toHaveProperty("teeClubId");
+		// Nor a string that is no club id.
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, teeClub: "3 wood", teeClubId: "nonsense" }],
+		});
+		expect(await own()).toMatchObject({ teeClubId: clubId });
+	});
+
+	it("leaves a name two bag clubs share without an id (APP-2344)", async () => {
+		const { alice, course } = await setup();
+		for (const carryMeters of [180, 170]) {
+			await alice.mutation(api.clubs.create, { name: "Hybrid", carryMeters });
+		}
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [{ playerIndex: 0, strokes: 4, teeClub: "hybrid" }],
+		});
+		const row = (await alice.query(api.rounds.active, {}))?.scores.find(
+			(s) => s.holeIndex === 0 && s.playerIndex === 0,
+		);
+		expect(row).toMatchObject({ teeClub: "hybrid" });
+		expect(row).not.toHaveProperty("teeClubId");
+	});
+
+	it("dates a finished round when a connected app confirms its starting club (APP-2344)", async () => {
+		const { t, alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, strokes: 5, teeClub: "Driver", teeClubDefault: true },
+			],
+		});
+		await alice.mutation(api.rounds.finish, { roundId });
+		const writer = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "fairway:read fairway:write",
+		});
+		await writer.mutation(api.rounds.amend, {
+			operationId: "mcp:confirm",
+			roundId,
+			scores: [{ holeIndex: 0, teeClub: "Driver" }],
+		});
+		const detail = await alice.query(api.rounds.detail, { roundId });
+		expect(detail?.scores[0]).not.toHaveProperty("teeClubDefault");
+		expect(detail?.round.amendedAt).toEqual(expect.any(Number));
+	});
+
+	it("counts a club a connected app sets as chosen, found by name (APP-2344)", async () => {
+		const { t, alice, course } = await setup();
+		const clubId = await alice.mutation(api.clubs.create, {
+			name: "3 Wood",
+			carryMeters: 200,
+		});
+		const roundId = await alice.mutation(api.rounds.logPast, pastRound(course));
+		const writer = t.withIdentity({
+			...ALICE,
+			client_id: "client_claude",
+			scope: "fairway:read fairway:write",
+		});
+		const par4 = course.holes.slice(0, 9).findIndex((h) => h.par === 4);
+		await writer.mutation(api.rounds.amend, {
+			operationId: "mcp:club",
+			roundId,
+			scores: [
+				{
+					holeIndex: par4,
+					strokes: 5,
+					teeClub: "3 wood",
+					teeClubDefault: true,
+					teeClubId: "nonsense",
+				},
+			],
+		});
+		const row = (
+			await alice.query(api.rounds.detail, { roundId })
+		)?.scores.find((s) => s.holeIndex === par4);
+		expect(row).toMatchObject({ teeClub: "3 wood", teeClubId: clubId });
+		expect(row).not.toHaveProperty("teeClubDefault");
+	});
+
+	it("keeps an untouched starting club out of the usual club, in Stats' data (APP-2344)", async () => {
+		const { alice, course } = await setup();
+		const roundId = await startRound(alice, course);
+		await alice.mutation(api.rounds.saveHole, {
+			roundId,
+			holeIndex: 0,
+			scores: [
+				{ playerIndex: 0, strokes: 5, teeClub: "Driver", teeClubDefault: true },
+			],
+		});
+		await alice.mutation(api.rounds.finish, { roundId });
+		expect(await alice.query(api.rounds.teeClubs, {})).toEqual([]);
+		expect(
+			await alice.query(api.rounds.statsBatch, { ids: [roundId] }),
+		).toMatchObject([
+			{ results: [{ teeClub: "Driver", teeClubDefault: true }] },
+		]);
 	});
 
 	it("gives Stats and the starting club the owner's clubs only", async () => {

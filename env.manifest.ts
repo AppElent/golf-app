@@ -11,6 +11,7 @@
 // Staging is a frontend on the production Convex deployment: there are three
 // backends (dev, per-PR previews, production) and no staging one. A merge
 // ships the golf-app-staging Worker; backend changes ship with production.
+// The `dev` Environment also builds the golf-app-dev Worker (worker-dev.yml).
 
 export const ENV_CONFIG = {
 	appName: "fairway",
@@ -40,7 +41,7 @@ export const ENTRIES = [
 		lands: {
 			"vite-build": {
 				name: "VITE_CLERK_PUBLISHABLE_KEY",
-				environments: ["local", ...WEB_DEPLOYED],
+				environments: ["local", "dev", ...WEB_DEPLOYED],
 			},
 			"expo-build": {
 				name: "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY",
@@ -88,7 +89,7 @@ export const ENTRIES = [
 		lands: {
 			"vite-build": {
 				name: "VITE_CONVEX_URL",
-				environments: ["local", ...WEB_DEPLOYED],
+				environments: ["local", "dev", ...WEB_DEPLOYED],
 				// Staging builds against the production URL from Infisical prod.
 				suppliedIn: {
 					preview: "convex deploy",
@@ -157,10 +158,8 @@ export const ENTRIES = [
 		optional: true,
 		secret: false,
 		lands: {
-			"vite-build": { name: "VITE_SENTRY_DSN", environments: WEB_DEPLOYED },
+			"vite-build": { name: "VITE_SENTRY_DSN", environments: ["dev", ...WEB_DEPLOYED] },
 			"expo-build": { name: "EXPO_PUBLIC_SENTRY_DSN", environments: APP },
-			// convex/jobFailures.ts reports failed crons and scheduled jobs (APP-1032).
-			"convex-functions": { name: "SENTRY_DSN", environments: ["production"] },
 		},
 	},
 	{
@@ -221,13 +220,13 @@ export const ENTRIES = [
 		infisicalKey: "cloudflare-account-token",
 		description: "Cloudflare token CI uses to deploy and delete Workers and attach the custom domain.",
 		secret: true,
-		lands: { workflow: { name: "CLOUDFLARE_API_TOKEN", environments: WEB_DEPLOYED } },
+		lands: { workflow: { name: "CLOUDFLARE_API_TOKEN", environments: ["dev", ...WEB_DEPLOYED] } },
 	},
 	{
 		key: "cloudflareAccountId",
 		infisicalKey: "cloudflare-account-id",
 		description: "Cloudflare account CI deploys Workers to.",
 		secret: false,
-		lands: { workflow: { name: "CLOUDFLARE_ACCOUNT_ID", environments: WEB_DEPLOYED } },
+		lands: { workflow: { name: "CLOUDFLARE_ACCOUNT_ID", environments: ["dev", ...WEB_DEPLOYED] } },
 	},
 ];

@@ -108,7 +108,7 @@ export const stop = mutation({
 });
 
 /** The round as the live page shows it. */
-async function publicRound(
+export async function publicRound(
 	ctx: QueryCtx,
 	round: Doc<"rounds">,
 	showNames: boolean,
@@ -163,6 +163,9 @@ async function publicRound(
 		}),
 		players: round.players.map((p, i) => ({
 			label: labels[i],
+			...(round.format === "skins" && p.beforeJoin
+				? { beforeJoin: p.beforeJoin }
+				: {}),
 			playingHandicap: usesHandicaps ? p.playingHandicap : 0,
 		})),
 		scores: scores.map((s) => ({

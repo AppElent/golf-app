@@ -4,13 +4,6 @@ import {
 	type TeeMarker,
 	teeColor,
 } from "@fairway/core/scorecard";
-import { useBlocker, useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
-import { Plus, X } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
-import { api } from "../../convex/_generated/api";
-import type { Doc, Id } from "../../convex/_generated/dataModel";
 import {
 	addTee,
 	checkDraft,
@@ -22,7 +15,14 @@ import {
 	type ScorecardDraft,
 	sameDraft,
 	type TeeDraft,
-} from "../lib/scorecard-draft";
+} from "@fairway/core/scorecard-draft";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
+import { useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
+import { Plus, X } from "lucide-react";
+import { useId, useMemo, useRef, useState } from "react";
+import { api } from "../../convex/_generated/api";
+import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { ConfirmPanel } from "./ConfirmPanel";
 import { FIELD, SURFACE } from "./classes";
 import { PageTitle, SectionTitle } from "./Page";
@@ -493,7 +493,7 @@ function HolesCard({ draft, errors, update }: CardProps) {
 		}));
 	const holeMessages = draft.holes.flatMap((hole) =>
 		[...errors.entries()]
-			.filter(([field, m]) => field.startsWith(`hole.${hole.number}.`) && m)
+			.filter(([field]) => field.startsWith(`hole.${hole.number}.`))
 			.map(([, m]) => m),
 	);
 	const cardMessage = errors.get("holes");
@@ -503,22 +503,8 @@ function HolesCard({ draft, errors, update }: CardProps) {
 		...new Set(holeMessages),
 		...(cardMessage ? [cardMessage] : []),
 	];
-	// The duplicate stroke index's second hole has no line of its own: it
-	// points at its twin's.
 	const describedBy = (field: string) => {
-		let message = errors.get(field);
-		if (message === undefined) return undefined;
-		if (!message && field.endsWith(".strokeIndex")) {
-			const number = Number(field.split(".")[1]);
-			const index = draft.holes.find((h) => h.number === number)?.strokeIndex;
-			const twin = draft.holes.find(
-				(h) =>
-					h.number !== number &&
-					h.strokeIndex === index &&
-					errors.get(`hole.${h.number}.strokeIndex`),
-			);
-			message = twin ? errors.get(`hole.${twin.number}.strokeIndex`) : "";
-		}
+		const message = errors.get(field);
 		return message ? `${messagesId}-${messages.indexOf(message)}` : undefined;
 	};
 

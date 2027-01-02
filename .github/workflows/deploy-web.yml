@@ -45,8 +45,9 @@ jobs:
       EXPECTED_WORKER: ${{ inputs.worker }}
     steps:
       # "Re-run jobs" on an older run keeps its older commit, which would put an
-      # older backend and Worker back. Fail a re-run when a newer commit on main
-      # has its own push run of deploy.yml. GitHub starts no run for a push
+      # older backend and Worker back. Fail a re-run when GitHub cannot list
+      # deploy.yml's push runs on main, lists none, or lists a newer commit's
+      # run; a newer run of the same commit passes. GitHub starts no run for a push
       # that only touches paths-ignore, so a failed deploy can still be retried
       # after such commits. A first attempt is never blocked. "Re-run failed
       # jobs" can re-run the production job alone, so it guards itself too.
@@ -74,6 +75,17 @@ jobs:
           read -r sha number <<< "$newer" || true
           if [ -n "$sha" ]; then
             echo "::error::This run deploys $GITHUB_SHA, but main has the newer commit $sha with its own run #$number. Re-running this one would roll $ENVIRONMENT_NAME back; re-run run #$number instead, or run this workflow on main. To roll back, revert on main."
+            exit 1
+          fi
+
+      # Only main reaches production, also from a manual run; another branch
+      # may deploy staging (docs/runbooks/deploy.md). deploy.yml's job-level
+      # `if:` compares strings ignoring case, so a branch named `Main` passes
+      # it (APP-2331): check in the shell.
+      - name: Guard production ref
+        run: |
+          if [ "$ENVIRONMENT_NAME" = production ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Production deploys run from main only (got ${GITHUB_REF})."
             exit 1
           fi
 

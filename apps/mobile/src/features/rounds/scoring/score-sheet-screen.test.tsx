@@ -32,9 +32,14 @@ jest.mock("../../../convex/query-cache", () => ({
 	useQuery: () => undefined,
 }));
 jest.mock("../../profile/use-units", () => ({ useUnits: () => "meters" }));
-let mockStartingClub = "Driver";
+let mockStartingClub: string | undefined = "Driver";
+let mockStartingClubMarked = false;
 jest.mock("./use-tee-club", () => ({
-	useTeeClub: () => ({ startingClub: mockStartingClub, bag: [] }),
+	useTeeClub: () => ({
+		startingClub: mockStartingClub,
+		startingClubMarked: mockStartingClubMarked,
+		bag: [],
+	}),
 }));
 jest.mock("./use-finish-round", () => ({
 	useFinishRound: () => ({ pending: false, error: null }),
@@ -82,7 +87,7 @@ type Stored = {
 };
 
 /** The round as Convex has it now, with the owner's score on hole 1. */
-function stored(own?: Stored) {
+function stored(own?: Stored, par = 4) {
 	jest.mocked(useActiveRound).mockReturnValue({
 		round: {
 			_id: "round",
@@ -90,7 +95,7 @@ function stored(own?: Stored) {
 			currentHoleIndex: 1,
 			players: [{ name: "Eric" }],
 		},
-		holes: [1, 2, 3].map((n) => ({ ref: String(n), par: 4, strokeIndex: n })),
+		holes: [1, 2, 3].map((n) => ({ ref: String(n), par, strokeIndex: n })),
 		scores: own ? [{ holeIndex: 0, playerIndex: 0, ...own }] : [],
 	} as unknown as ReturnType<typeof useActiveRound>);
 }
@@ -124,6 +129,7 @@ beforeEach(() => {
 	mockHole = "0";
 	mockWindow.fontScale = 1;
 	mockStartingClub = "Driver";
+	mockStartingClubMarked = false;
 });
 
 describe("another device scoring the owner while the sheet is open (APP-916)", () => {
@@ -225,6 +231,8 @@ it("saves the starting par over a row without a result", async () => {
 			strokes: 4,
 			nr: false,
 			teeClub: "Driver",
+			teeClubDefault: true,
+			teeClubId: null,
 			gir: true,
 		},
 	]);
@@ -236,7 +244,31 @@ it("saves a par tapped here as entered, not as the starting par (APP-925)", asyn
 	await fireEvent.press(screen.getByRole("radio", { name: "4, Par" }));
 	const { scores } = await savedScores();
 	expect(scores).toEqual([
-		{ playerIndex: 0, strokes: 4, nr: false, teeClub: "Driver" },
+		{
+			playerIndex: 0,
+			strokes: 4,
+			nr: false,
+			teeClub: "Driver",
+			teeClubDefault: true,
+			teeClubId: null,
+		},
+	]);
+});
+
+it("saves the club of the tee shot marked on the hole as chosen (APP-2344)", async () => {
+	mockStartingClubMarked = true;
+	await openWhile(undefined);
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
+	const { scores } = await savedScores();
+	expect(scores).toEqual([
+		{
+			playerIndex: 0,
+			strokes: 5,
+			nr: false,
+			teeClub: "Driver",
+			teeClubDefault: null,
+			teeClubId: null,
+		},
 	]);
 });
 
@@ -249,7 +281,14 @@ it("keeps the club shown when the golfer touched their card before history arriv
 	await rerender(sheet());
 	const { scores } = await savedScores();
 	expect(scores).toEqual([
-		{ playerIndex: 0, strokes: 5, nr: false, teeClub: "Driver" },
+		{
+			playerIndex: 0,
+			strokes: 5,
+			nr: false,
+			teeClub: "Driver",
+			teeClubDefault: true,
+			teeClubId: null,
+		},
 	]);
 });
 
@@ -265,6 +304,27 @@ it("never sends a held starting club over a result stored after the first touch 
 	expect(scores).toEqual([{ playerIndex: 0, putts: 2, gir: false }]);
 });
 
+it("holds no club touched before the starting club has loaded (APP-2262)", async () => {
+	mockStartingClub = undefined;
+	stored(undefined);
+	const { rerender } = await render(sheet());
+	await fireEvent.press(screen.getByRole("radio", { name: "5, Bogey" }));
+	// The golfer's own bag lands after the first tap.
+	mockStartingClub = "1W";
+	await rerender(sheet());
+	const { scores } = await savedScores();
+	expect(scores).toEqual([
+		{
+			playerIndex: 0,
+			strokes: 5,
+			nr: false,
+			teeClub: "1W",
+			teeClubDefault: true,
+			teeClubId: null,
+		},
+	]);
+});
+
 it("follows a late starting club until the card is touched (APP-1320)", async () => {
 	stored(undefined);
 	const { rerender } = await render(sheet());
@@ -272,6 +332,26 @@ it("follows a late starting club until the card is touched (APP-1320)", async ()
 	await rerender(sheet());
 	expect(await savedScores()).toMatchObject({
 		scores: [{ playerIndex: 0, startingPar: true, teeClub: "3 wood" }],
+	});
+});
+
+describe("the tee club pill (APP-2345)", () => {
+	// On iOS the SwiftUI menu carries the name; the pill is only its look.
+	const shown = (text: string) =>
+		screen.queryAllByText(text, { includeHiddenElements: true });
+
+	it("says it is the tee club on a par 4", async () => {
+		stored(undefined);
+		await render(sheet());
+		expect(shown("Tee club")).toHaveLength(1);
+		expect(shown("Driver")).toHaveLength(1);
+	});
+
+	it("shows no tee club on a par 3", async () => {
+		stored(undefined, 3);
+		await render(sheet());
+		expect(shown("Tee club")).toHaveLength(0);
+		expect(shown("Driver")).toHaveLength(0);
 	});
 });
 

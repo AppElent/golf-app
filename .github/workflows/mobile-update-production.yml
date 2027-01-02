@@ -95,6 +95,15 @@ jobs:
       SOAK_HOURS: "24"
       EAS_PROJECT_DIR: ${{ github.workspace }}/.ota-publish
     steps:
+      # The job-level `if:` compares strings ignoring case, so a branch named
+      # `Main` passes it (APP-2331): check in the shell too.
+      - name: Guard ref
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Production OTA runs from main only (got ${GITHUB_REF})."
+            exit 1
+          fi
+
       - name: Check Expo token
         env:
           EXPO_TOKEN: ${{ secrets.PREVIEW_EXPO_TOKEN }}
@@ -574,6 +583,15 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       TAG: ota-production-${{ matrix.platform }}
     steps:
+      # The job-level `if:` compares strings ignoring case, so a branch named
+      # `Main` passes it (APP-2331): check in the shell too.
+      - name: Guard ref
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Production OTA tags move from main only (got ${GITHUB_REF})."
+            exit 1
+          fi
+
       - name: Download publish record
         id: download
         continue-on-error: true

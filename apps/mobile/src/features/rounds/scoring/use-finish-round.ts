@@ -30,6 +30,7 @@ export function finishProgress({ round, holes, scores }: FinishRound) {
 		holes.length,
 		scores,
 		sideCount(round),
+		round.players,
 	).length;
 	return { complete, total: holes.length, early: complete < holes.length };
 }
@@ -60,7 +61,7 @@ function storesDifferential({ round, holes, scores }: FinishRound): boolean {
 	const count = holes.length;
 	if (owner?.playingHandicap === undefined) return false;
 	if (count !== 9 && count !== 18) return false;
-	const played = completedHoles(count, scores, sideCount(round));
+	const played = completedHoles(count, scores, sideCount(round), round.players);
 	if (noDifferentialReason(count, played.length)) return false;
 	// A 9-hole round adds the expected nine, and a round finished early fills
 	// the holes not played: both need the index. A 9-hole round can't end early.

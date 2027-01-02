@@ -205,6 +205,10 @@ export function PlayHole({
 
 	const { round, holes } = active;
 	const simulated = round.simulated === true;
+	const invitations = useLiveQuery(
+		api.roundInvites.manage,
+		offline || simulated || serverDown ? "skip" : { roundId: round._id },
+	);
 	const onPlayClosed = useRoundReminderOnPlay(active, !offline);
 	const watched = useWatchPosition(!simulated);
 	const [{ useHole, useMarking }] = useState(() => (offline ? OFFLINE : LIVE));
@@ -377,7 +381,9 @@ export function PlayHole({
 				accuracyMeters: gps.accuracyMeters,
 				offline,
 			}),
-			standing,
+			standing: invitations?.requests?.length
+				? t.invite.requestNotice
+				: standing,
 			simulated,
 			sync: outbox ? syncNotice(outbox, t.outbox, locale) : null,
 		},
@@ -484,6 +490,7 @@ export function PlayHole({
 						layout.cover.top + hudLayout.gap,
 					)}
 					scorecard={detail ? isScorecardCourse(detail.course) : false}
+					simulated={simulated}
 				/>
 			)}
 			{draft ? (
@@ -543,6 +550,15 @@ export function PlayHole({
 				notice={notice}
 				offline={offline}
 				onClosed={onPlayClosed}
+				onInvite={
+					simulated || serverDown
+						? undefined
+						: () =>
+								router.push({
+									pathname: "/round-invite",
+									params: { roundId: active.round._id },
+								})
+				}
 				onShareLive={
 					simulated || serverDown
 						? undefined

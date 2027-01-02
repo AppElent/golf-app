@@ -38,13 +38,16 @@ export function PlayHoleView({
 }
 
 /** The hole has no geometry: scoring still works. A course typed in from a
- *  scorecard (APP-1251) has no map at all, and says so for the course. */
+ *  scorecard (APP-1251) has no map at all, and says so for the course. In a
+ *  simulated round only the banner speaks about saving (APP-2368). */
 export function PlayNoMap({
 	top,
 	scorecard = false,
+	simulated = false,
 }: {
 	top: number;
 	scorecard?: boolean;
+	simulated?: boolean;
 }) {
 	const { t } = useI18n();
 	return (
@@ -61,7 +64,11 @@ export function PlayNoMap({
 				variant="footnote"
 				style={[hudStyles.onHudMuted, styles.noMapHint]}
 			>
-				{scorecard ? t.play.noMapCourseHint : t.play.noMapHint}
+				{scorecard
+					? simulated
+						? t.play.noMapCourseSimHint
+						: t.play.noMapCourseHint
+					: t.play.noMapHint}
 			</AppText>
 		</View>
 	);

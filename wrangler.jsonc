@@ -26,6 +26,17 @@
         { "name": "LIVE_BOARD_IP_LIMITER", "namespace_id": "214011", "simple": { "limit": 180, "period": 60 } }
       ]
     },
+    // What a merge to main publishes for agents (.github/workflows/worker-dev.yml),
+    // on the shared dev Convex deployment and the Clerk development instance.
+    "dev": {
+      "name": "golf-app-dev",
+      "workers_dev": true,
+      "routes": [],
+      "ratelimits": [
+        { "name": "LIVE_SHARE_IP_LIMITER", "namespace_id": "124931", "simple": { "limit": 30, "period": 60 } },
+        { "name": "LIVE_BOARD_IP_LIMITER", "namespace_id": "214031", "simple": { "limit": 180, "period": 60 } }
+      ]
+    },
     // PR previews (.github/workflows/preview.yml) build with CLOUDFLARE_ENV=pr
     // and deploy under --name golf-app-pr-<N>. Without this env they inherit
     // the production route and take over fairway.appelent.nl.

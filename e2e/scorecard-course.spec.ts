@@ -90,13 +90,19 @@ for (const scheme of ["light", "dark"] as const) {
 						.getByLabel(`Hole ${i + 1}, Yellow tee, metres`)
 						.fill(String(300 + i * 10));
 				}
-				// The same stroke index twice is named once, and blocks Save.
+				// The same stroke index twice is flagged on both holes, counted once,
+				// and blocks Save.
 				await page.getByLabel("Hole 2, stroke index").fill("5");
 				await expect(
-					page.getByText(
-						"Stroke index 5 is on holes 1 and 2. Use each number once.",
-					),
-				).toBeVisible();
+					page.getByLabel("Hole 1, stroke index"),
+				).toHaveAccessibleDescription(
+					"SI 5 is on hole 2 too. Use each number once.",
+				);
+				await expect(
+					page.getByLabel("Hole 2, stroke index"),
+				).toHaveAccessibleDescription(
+					"SI 5 is on hole 1 too. Use each number once.",
+				);
 				await expect(page.getByText("1 thing to fix.")).toBeVisible();
 				await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
 				await shoot(page, info, `editor-invalid-${tag}`);

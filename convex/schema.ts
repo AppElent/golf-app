@@ -138,6 +138,22 @@ export default defineSchema({
 		sortOrder: v.number(),
 	}).index("by_user", ["userId"]),
 
+	roundInvites: defineTable({
+		roundId: v.id("rounds"),
+		token: v.string(),
+		stopped: v.boolean(),
+	})
+		.index("by_round", ["roundId", "stopped"])
+		.index("by_token", ["token"]),
+	roundSeats: defineTable({
+		roundId: v.id("rounds"),
+		userId: v.string(),
+		playerIndex: v.number(),
+		name: v.string(),
+		pending: v.boolean(),
+	})
+		.index("by_round", ["roundId"])
+		.index("by_user", ["userId"]),
 	rounds: defineTable({
 		userId: v.string(),
 		courseId: v.id("courses"),
@@ -156,6 +172,8 @@ export default defineSchema({
 				name: v.string(),
 				handicapIndex: v.optional(v.number()),
 				playingHandicap: v.optional(v.number()),
+				// Earlier holes do not require a score from a late entrant.
+				beforeJoin: v.optional(v.array(v.number())),
 			}),
 		),
 		currentHoleIndex: v.optional(v.number()),
@@ -366,15 +384,4 @@ export default defineSchema({
 			}),
 		),
 	}).index("by_competition", ["competitionId"]),
-
-	// convex/jobFailures.ts (APP-1032): how far `report` has read
-	// `_scheduled_functions`, one row.
-	jobFailureCursor: defineTable({
-		scannedThrough: v.number(),
-		// The first run's time: an older failure is not sent.
-		reportFailedAfter: v.number(),
-	}),
-	// Scheduled jobs that had not succeeded when `report` read them; each stays
-	// until it succeeds or its failure reaches Sentry.
-	jobFailureWatch: defineTable({ jobId: v.id("_scheduled_functions") }),
 });

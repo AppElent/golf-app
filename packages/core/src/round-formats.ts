@@ -85,7 +85,10 @@ export interface FormatRound {
 	format: RoundFormat;
 	formatOptions?: FormatOptions;
 	teams?: readonly RoundTeam[];
-	players: ReadonlyArray<{ playingHandicap?: number }>;
+	players: ReadonlyArray<{
+		playingHandicap?: number;
+		beforeJoin?: readonly number[];
+	}>;
 	/** The hole the round began on; absent, the order is inferred. */
 	startHoleIndex?: number;
 }
@@ -182,6 +185,7 @@ export function formatStanding(
 					received,
 					carriesOver(round.formatOptions),
 					order,
+					round.players,
 				),
 			};
 		case "sixes":

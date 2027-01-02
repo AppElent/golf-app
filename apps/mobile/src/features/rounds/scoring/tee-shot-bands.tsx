@@ -12,6 +12,7 @@ import { AppText } from "../../../ui/text";
 import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { CIRCLE_FONT_SCALE } from "./round-button";
 import {
+	pickTeeClub,
 	pickTeeShot,
 	type ScoreDraft,
 	type ScoreDraftPatch,
@@ -28,7 +29,7 @@ export function TeeShotBands({
 }: {
 	draft: ScoreDraft;
 	/** The clubs the tee club menu offers; null: no menu (par 6). */
-	bag: readonly { name: string }[] | null;
+	bag: readonly { name: string; _id?: string }[] | null;
 	onChange: (patch: ScoreDraftPatch) => void;
 }) {
 	const { t } = useI18n();
@@ -90,8 +91,9 @@ export function TeeShotBands({
 				{bag ? (
 					<TeeClubMenu
 						club={draft.teeClub}
+						clubId={draft.teeClubId}
 						bag={bag}
-						onChange={(teeClub) => onChange({ teeClub })}
+						onChange={(teeClub) => onChange(pickTeeClub(draft, teeClub))}
 					/>
 				) : null}
 			</View>

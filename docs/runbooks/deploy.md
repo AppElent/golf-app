@@ -1,5 +1,6 @@
 ---
 type: runbook
+version: 2.0.0
 description: Read before changing how the web app and Convex reach staging or production, or when a release is stuck.
 ---
 
@@ -67,6 +68,8 @@ deploys its older commit, over a newer `main` if one has shipped.
 re-run, the first step of each staging, production and mobile job, `Guard
 stale re-run`, fails before anything installs or ships when a newer commit on
 `main` has its own Deploy push run, and names the newer commit and its run.
+Each also fails when GitHub lists no Deploy push runs on `main` or the listing
+fails, since freshness cannot be checked then.
 Re-run that newer run instead, or **Run workflow** on `main`. A re-run of the
 newest run passes, also after docs-only pushes, which start no Deploy run.
 
@@ -81,8 +84,12 @@ waiting newer run before its guard fails. Re-run the run the guard names.
   and data may already have moved on.
 - A stale `mobile` re-run would put older JavaScript on `preview`, and the
   daily promotion could carry it to the store `production` channel. When its
-  guard fails, run **Mobile Update** on `main`. A manual Mobile Update run is
-  not guarded: start a new one on `main` rather than re-running an older one.
+  guard fails, first make sure production Convex has `main`'s head commit
+  (its Deploy run passed production, see [Mobile](mobile.md)), then run
+  **Mobile Update** on `main`. A re-run of a
+  manual Mobile Update run passes only while its commit is still `main`'s
+  head; otherwise start a new one on `main`. The mobile guard is the toolkit's
+  `deploy-chained.yml` step, so `check-project` tests it (APP-2316).
 
 ## Convex dev
 
@@ -110,6 +117,30 @@ When it fails, start a new run on `main` (Run workflow; "Re-run jobs" would
 redeploy that run's older commit over a newer `main`). The manual push in
 [development](development.md#shared-dev-deployment) is the fallback. It pushes
 functions only; it does not sync the course catalog.
+
+## Dev Worker
+
+**Worker dev** (`.github/workflows/worker-dev.yml`) keeps the `golf-app-dev`
+Worker (https://golf-app-dev.appelent.workers.dev) on `main`'s web app, so agents
+can check a merged change on a deployed URL without a local server. It runs on
+every shipping push to `main` (the paths Deploy ignores are skipped) and by
+**Run workflow** on `main`.
+
+- It builds with `CLOUDFLARE_ENV=dev` (`wrangler.jsonc` `env.dev`, its own rate
+  limiter namespaces) against the `dev` GitHub Environment: the Clerk development
+  instance and `amiable-cuttlefish-923`, written by `pnpm env:apply dev --only github`.
+- `Check dev services` fails the run unless the Clerk key is `pk_test_` and
+  `VITE_CONVEX_URL` is `amiable-cuttlefish-923`; `Guard Worker name` fails any
+  build that is not `golf-app-dev`, so it can never replace `golf-app-staging` or
+  `golf-app`. Only `Deploy Worker` gets the Cloudflare token.
+- The smoke check needs `/version` to report the commit, this build's `deployedAt`
+  (`BUILT_AT`) and `amiable-cuttlefish-923`, and `/` to answer 200.
+- Runs queue in their own group `deploy-dev-worker`, apart from Deploy and Convex
+  dev, so the dev Worker can run a few minutes ahead of dev Convex.
+
+Every run publishes `main`'s head when it starts, so a re-run of an older run,
+or one that replaced a newer run in the queue, still ends on the latest `main`.
+When it fails, start a new run on `main`.
 
 ## Auth
 

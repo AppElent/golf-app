@@ -53,6 +53,10 @@ describe("completedHoles", () => {
 			{ holeIndex: 2, playerIndex: 0, strokes: 4 },
 		];
 		expect(completedHoles(4, scores, 2)).toEqual([0, 3]);
+		// A third side joined after hole 0. Hole 3 still needs their score.
+		expect(completedHoles(4, scores, 3, [{}, {}, { beforeJoin: [0] }])).toEqual(
+			[0],
+		);
 		expect(completedHoles(4, scores, 1)).toEqual([0, 1, 2, 3]);
 		expect(completedHoles(4, scores, 0)).toEqual([]);
 	});

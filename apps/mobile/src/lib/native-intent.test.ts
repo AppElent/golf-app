@@ -23,3 +23,10 @@ it.each(["fairway://sso-callback?code=1", "/scorecard?roundId=abc"])(
 		expect(pendingLink()).toBe(HELD);
 	},
 );
+
+it("holds an invite across sign-in", () => {
+	const route = `/join/${"a".repeat(32)}`;
+	expect(open(`https://fairway.appelent.nl${route}`)).toBe(route);
+	open("fairway://sso-callback?code=1");
+	expect(pendingLink()).toBe(route);
+});

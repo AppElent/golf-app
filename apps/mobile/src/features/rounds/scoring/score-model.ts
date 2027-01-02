@@ -1,4 +1,7 @@
+import type { LatLng } from "@fairway/core/geo";
+import { type HoleTees, metersFromTees } from "@fairway/core/hole-view";
 import {
+	chosenTeeClub,
 	derivedGir,
 	type GreenMiss,
 	type HoleScore,
@@ -31,6 +34,13 @@ export interface ScoreDraft {
 	nr: boolean;
 	/** The owner's club off the tee on a par 4 or 5; null: none. */
 	teeClub: string | null;
+	/**
+	 * `teeClub` is the starting club the golfer has not chosen: Stats skip it
+	 * once saved (APP-2344). Picking a club clears it.
+	 */
+	teeClubDefault: boolean;
+	/** The bag club `teeClub` is, when known; the server checks it. */
+	teeClubId: string | null;
 }
 
 export type ScoreDraftPatch = Partial<ScoreDraft>;
@@ -43,6 +53,10 @@ export function initialDrafts(
 	par?: number,
 	/** The owner's starting tee club on a hole they have no result on yet. */
 	startingClub: string | null = null,
+	/** That club is the one their tee shot was marked with: it was chosen. */
+	startingClubMarked = false,
+	/** The bag club the starting club is, when the bag has it (APP-2344). */
+	startingClubId: string | null = null,
 ): ScoreDraft[] {
 	return Array.from({ length: playerCount }, (_, playerIndex) => {
 		const s = scoreAt(scores, holeIndex, playerIndex);
@@ -63,53 +77,125 @@ export function initialDrafts(
 			penalties: s?.penalties ?? 0,
 			nr: s?.nr ?? false,
 			teeClub: s?.teeClub ?? (startsClub ? startingClub : null),
+			teeClubDefault: s?.teeClub
+				? s.teeClubDefault === true
+				: startsClub && startingClub !== null && !startingClubMarked,
+			teeClubId: s?.teeClub
+				? (s.teeClubId ?? null)
+				: startsClub && startingClub !== null
+					? startingClubId
+					: null,
 		};
 	});
 }
 
 /**
- * The club a new owner score starts on: the club of the first shot marked on
- * the hole, else the one taken off the tee most, else Driver. A first mark
- * without a club falls through; a later mark never stands in for it.
+ * The club a new owner score starts on: the club of the tee shot marked on
+ * the hole, else the one taken off the tee most, else the longest club in the
+ * bag. A tee mark without a club falls through (APP-1320, APP-2262).
  */
 export function startingTeeClub({
-	firstMark,
+	teeMark,
 	usual,
+	bag,
 }: {
-	/** The owner's first marked shot on this hole, if any. */
-	firstMark: { club?: string } | undefined;
+	/** The owner's tee shot marked on this hole, if any (see `teeShotMark`). */
+	teeMark: { club?: string } | undefined;
 	usual: string | null;
+	/** The golfer's own clubs (not the defaults filling the picker); the
+	 *  longest is the last fallback. */
+	bag: readonly { name: string; carryMeters: number }[];
 }): string {
-	return firstMark?.club?.trim() || usual || DRIVER;
+	return teeMark?.club?.trim() || usual || longestClub(bag) || DRIVER;
 }
 
 const DRIVER = "Driver";
+
+/** The bag's longest club by carry, so "1W" stands in for Driver. */
+function longestClub(
+	bag: readonly { name: string; carryMeters: number }[],
+): string | undefined {
+	return bag.reduce<{ name: string; carryMeters: number } | undefined>(
+		(longest, club) =>
+			!longest || club.carryMeters > longest.carryMeters ? club : longest,
+		undefined,
+	)?.name;
+}
+
+/**
+ * How far from the hole's tee a mark still counts as the tee shot: a tee
+ * complex's boxes lie tens of meters apart, an approach far more.
+ */
+export const TEE_SHOT_RADIUS_METERS = 50;
+
+/**
+ * The owner's tee shot among their marks on one hole: the earliest one within
+ * `TEE_SHOT_RADIUS_METERS` of one of the hole's tees, so an approach marked
+ * alone never names the tee club (APP-2262). With no tees on the hole (a
+ * scorecard course), the earliest mark.
+ */
+export function teeShotMark<M extends { position: LatLng; markedAt: number }>(
+	marks: readonly M[],
+	tees: HoleTees,
+): M | undefined {
+	const known = tees.spots.length > 0 || tees.areas.length > 0;
+	return marks
+		.filter(
+			(mark) =>
+				!known || metersFromTees(mark.position, tees) <= TEE_SHOT_RADIUS_METERS,
+		)
+		.reduce<M | undefined>(
+			(first, mark) =>
+				!first || mark.markedAt < first.markedAt ? mark : first,
+			undefined,
+		);
+}
 
 /**
  * The tee clubs the usual club counts: the finished rounds' (without this
  * round, which a correction finds there too) and this round's other owner
  * holes, each at when it was saved (a queued save at when it was queued).
+ * Only clubs the golfer chose count (APP-2344).
  */
 export function teeClubHistory(
-	finished: readonly { club: string; at: number; roundId: string }[],
+	finished: readonly {
+		club: string;
+		clubId?: string;
+		at: number;
+		roundId: string;
+	}[],
 	scores: readonly {
 		holeIndex: number;
 		playerIndex: number;
 		teeClub?: string;
+		teeClubDefault?: boolean;
+		teeClubId?: string;
 		updatedAt?: number;
 		_creationTime?: number;
 	}[],
 	{ roundId, holeIndex }: { roundId: string; holeIndex: number },
+	/** The owner's bag: a club renamed since counts under its name now. */
+	bag: readonly { _id: string; name: string }[] = [],
 ): { club: string; at: number }[] {
+	const named = <E extends { club: string; clubId?: string }>({
+		clubId,
+		...entry
+	}: E) => ({
+		...entry,
+		club: bag.find((c) => c._id === clubId)?.name.trim() || entry.club,
+	});
 	return [
-		...finished.filter((entry) => entry.roundId !== roundId),
+		...finished.filter((entry) => entry.roundId !== roundId).map(named),
 		...scores.flatMap((s) =>
-			s.playerIndex === OWNER_INDEX && s.holeIndex !== holeIndex && s.teeClub
+			s.playerIndex === OWNER_INDEX &&
+			s.holeIndex !== holeIndex &&
+			chosenTeeClub(s)
 				? [
-						{
-							club: s.teeClub,
+						named({
+							club: chosenTeeClub(s) as string,
+							clubId: s.teeClubId,
 							at: s.updatedAt ?? s._creationTime ?? 0,
-						},
+						}),
 					]
 				: [],
 		),
@@ -117,18 +203,50 @@ export function teeClubHistory(
 }
 
 /**
+ * The draft change of a club picked in the tee club menu (APP-2344): chosen,
+ * and with the id of the bag club picked. Picking the club shown again by
+ * its saved name (no longer in the bag) keeps the id it has, so a club
+ * renamed since stays that club.
+ */
+export function pickTeeClub(
+	draft: Pick<ScoreDraft, "teeClub" | "teeClubId">,
+	club: TeeClubChoice | null,
+): Pick<ScoreDraft, "teeClub" | "teeClubDefault" | "teeClubId"> {
+	const same = club !== null && club.name === draft.teeClub;
+	return {
+		teeClub: club?.name ?? null,
+		teeClubDefault: false,
+		teeClubId: club?._id ?? (same ? draft.teeClubId : null),
+	};
+}
+
+/** A club the tee club menu offers; a club of the golfer's bag has its id. */
+export interface TeeClubChoice {
+	name: string;
+	_id?: string;
+}
+
+/**
  * The clubs the picker offers: the bag in its order, and a stored club that
- * is no longer in it, so it stays checked.
+ * is no longer in it, so it stays checked. Each says whether it is the
+ * current club: the bag club of its id, else by name (APP-2344).
  */
 export function teeClubChoices(
-	bag: readonly { name: string }[],
+	bag: readonly TeeClubChoice[],
 	current: string | null,
-): string[] {
-	const names = bag.map((club) => club.name);
-	const known = names.some(
-		(name) => name.toLowerCase() === current?.toLowerCase(),
-	);
-	return current && !known ? [current, ...names] : names;
+	currentId: string | null = null,
+): (TeeClubChoice & { checked: boolean })[] {
+	const byId = currentId !== null && bag.some((c) => c._id === currentId);
+	const named = (club: TeeClubChoice) =>
+		club.name.toLowerCase() === current?.toLowerCase();
+	// A name two clubs share names neither: the saved name stays checked.
+	const oneNamed = bag.filter(named).length === 1;
+	const checked = (club: TeeClubChoice) =>
+		byId ? club._id === currentId : oneNamed && named(club);
+	const choices = bag.map((club) => ({ ...club, checked: checked(club) }));
+	return current && !choices.some((c) => c.checked)
+		? [{ name: current, checked: true }, ...choices]
+		: choices;
 }
 
 /** One tap for the owner: birdie to triple (never below 1). */
@@ -230,6 +348,8 @@ export function draftUpdate(
 	return {
 		...result,
 		...stats,
+		teeClubDefault: stats.teeClubDefault || null,
+		teeClubId: stats.teeClubId,
 		girMiss: gir === false ? draft.girMiss : null,
 		...(keepsGir ? {} : { gir }),
 	};
@@ -251,6 +371,11 @@ function savedFields(patch: ScoreDraftPatch): Set<keyof ScoreUpdate> {
 	const fields = new Set(Object.keys(patch) as (keyof ScoreUpdate)[]);
 	if (fields.has("strokes") || fields.has("putts") || fields.has("nr")) {
 		fields.add("gir");
+	}
+	// Which club it is and whether it was chosen travel with it (APP-2344).
+	if (fields.has("teeClub")) {
+		fields.add("teeClubDefault");
+		fields.add("teeClubId");
 	}
 	if (fields.has("fir")) fields.add("firMiss");
 	return fields;
@@ -293,8 +418,15 @@ export function sheetUpdates(
 				[OWNER_INDEX]: {
 					strokes: own.strokes,
 					nr: own.nr,
-					// The club shown is saved with it, untouched too (APP-1320).
-					...(own.teeClub === null ? {} : { teeClub: own.teeClub }),
+					// The club shown is saved with it, untouched too (APP-1320),
+					// marked as not chosen until the golfer picks (APP-2344).
+					...(own.teeClub === null
+						? {}
+						: {
+								teeClub: own.teeClub,
+								teeClubDefault: own.teeClubDefault,
+								teeClubId: own.teeClubId,
+							}),
 					...edits[OWNER_INDEX],
 				},
 			}

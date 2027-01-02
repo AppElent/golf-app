@@ -3,7 +3,6 @@ import {
 	NETHERLANDS_REGION,
 } from "@fairway/core/course-suggestion";
 import type { LatLng } from "@fairway/core/geo";
-import { NEW_SCORECARD_COURSE_URL } from "@fairway/core/web-app";
 import { useConvexConnectionState, useMutation } from "convex/react";
 import * as Crypto from "expo-crypto";
 import { Image } from "expo-image";
@@ -42,7 +41,6 @@ import { AppText } from "../../../ui/text";
 import { STACK_FONT_SCALE } from "../../../ui/text-scale";
 import { useToast } from "../../../ui/toast";
 import { useCurrentPosition } from "../../location/position/use-current-position";
-import { openInBrowser } from "../../profile/open-in-browser";
 import { photoBytes, pickScorecardPhoto } from "./scorecard-photo";
 import {
 	type ClubDraft,
@@ -331,14 +329,13 @@ export function SuggestClubScreen({ initialClub }: { initialClub: string }) {
 			title={t.courses.newFromCard}
 			secondary={hint}
 			accent
-			external
-			accessibilityHint={t.profile.opensInBrowser}
-			onPress={() => {
-				void openInBrowser(NEW_SCORECARD_COURSE_URL, {
-					title: t.courses.newFromCard,
-					message: t.profile.browserFailed,
-				});
-			}}
+			chevron
+			onPress={() =>
+				router.replace({
+					pathname: "/new-course",
+					params: { club: sentClub ?? "" },
+				})
+			}
 		/>
 	);
 

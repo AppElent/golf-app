@@ -51,8 +51,125 @@ export type Scorecard = {
 	holes: ScorecardHole[];
 };
 
-/** One rule a card breaks, at the field the form marks. */
-export type ScorecardIssue = { field: string; message: string };
+/** Which rule a card breaks; each client words it in its own language. */
+export type ScorecardIssueCode =
+	| "detailMissing"
+	| "detailTooLong"
+	| "holeCount"
+	| "holeNumbers"
+	| "teeTwice"
+	| "teeUnrated"
+	| "courseRating"
+	| "slope"
+	| "par"
+	| "length"
+	| "lengthNoTee"
+	| "strokeIndexRange"
+	| "strokeIndexTwice";
+
+export type ScorecardIssueParams = {
+	/** detailMissing, detailTooLong: which text field. */
+	detail?: "club" | "name" | "city";
+	/** detailTooLong: the shortest length refused. */
+	limit?: number;
+	/** holeCount: how many holes the card has. */
+	holes?: number;
+	/** courseRating: the lowest rating taken. */
+	low?: number;
+	/** strokeIndexTwice: the stroke index used more than once. */
+	si?: number;
+	/** strokeIndexTwice: the other holes with that stroke index. */
+	others?: number[];
+};
+
+/**
+ * One rule a card breaks, at the field the form marks. `message` is the
+ * English text (the web's); the phone words `code` and `params` itself.
+ * Issues that share a `group` are one thing to fix (a stroke index used on
+ * several holes is marked on each of them).
+ */
+export type ScorecardIssue = {
+	field: string;
+	code: ScorecardIssueCode;
+	params?: ScorecardIssueParams;
+	group?: string;
+	message: string;
+};
+
+const DETAIL_LABEL = { club: "club", name: "course name", city: "city" };
+
+/** "5", "5 and 11", "5, 11 and 14". */
+function andList(numbers: readonly number[]): string {
+	return numbers.length < 2
+		? numbers.join("")
+		: `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
+}
+
+/** The English text of an issue, as the web shows it. */
+export function scorecardIssueText(
+	code: ScorecardIssueCode,
+	params: ScorecardIssueParams = {},
+): string {
+	switch (code) {
+		case "detailMissing":
+			return `Enter the ${DETAIL_LABEL[params.detail ?? "name"]}.`;
+		case "detailTooLong":
+			return `Keep the ${DETAIL_LABEL[params.detail ?? "name"]} under ${params.limit ?? MAX_COURSE_TEXT + 1} characters.`;
+		case "holeCount":
+			return `The card has ${params.holes} holes.`;
+		case "holeNumbers":
+			return "Holes are numbered from 1.";
+		case "teeTwice":
+			return "Each tee colour once.";
+		case "teeUnrated":
+			return "Rate the tee for men, women or both.";
+		case "courseRating":
+			return `Course rating is between ${params.low ?? 45} and 90, with one decimal.`;
+		case "slope":
+			return "Slope is between 55 and 155.";
+		case "par":
+			return "Par is between 3 and 6.";
+		case "length":
+			return "Length is in whole metres, up to 999.";
+		case "lengthNoTee":
+			return "Length for a tee the card does not have.";
+		case "strokeIndexRange":
+			return "Stroke index is between 1 and 18.";
+		case "strokeIndexTwice": {
+			const others = params.others ?? [];
+			return `SI ${params.si} is on hole${others.length > 1 ? "s" : ""} ${andList(others)} too. Use each number once.`;
+		}
+	}
+}
+
+function issue(
+	field: string,
+	code: ScorecardIssueCode,
+	params?: ScorecardIssueParams,
+	group?: string,
+): ScorecardIssue {
+	return {
+		field,
+		code,
+		...(params ? { params } : {}),
+		...(group ? { group } : {}),
+		message: scorecardIssueText(code, params),
+	};
+}
+
+/** How many things there are to fix: issues of one group count once. */
+export function issueCount(issues: ReadonlyArray<ScorecardIssue>): number {
+	const groups = new Set<string>();
+	let count = 0;
+	for (const i of issues) {
+		if (i.group === undefined) count++;
+		else if (!groups.has(i.group)) {
+			groups.add(i.group);
+			count++;
+		}
+	}
+	return count;
+}
 
 export function isTeeMarker(value: string | undefined): value is TeeMarker {
 	return SCORECARD_TEES.some((t) => t.marker === value);
@@ -107,18 +224,17 @@ export function detailIssues(fields: {
 	city: string;
 }): ScorecardIssue[] {
 	const issues: ScorecardIssue[] = [];
-	for (const [field, label] of [
-		["club", "club"],
-		["name", "course name"],
-		["city", "city"],
-	] as const) {
+	for (const field of ["club", "name", "city"] as const) {
 		const value = fields[field].trim();
-		if (value === "") issues.push({ field, message: `Enter the ${label}.` });
+		if (value === "")
+			issues.push(issue(field, "detailMissing", { detail: field }));
 		else if (value.length > MAX_COURSE_TEXT) {
-			issues.push({
-				field,
-				message: `Keep the ${label} under ${MAX_COURSE_TEXT + 1} characters.`,
-			});
+			issues.push(
+				issue(field, "detailTooLong", {
+					detail: field,
+					limit: MAX_COURSE_TEXT + 1,
+				}),
+			);
 		}
 	}
 	return issues;
@@ -130,7 +246,7 @@ const isInt = (n: number) => Number.isInteger(n);
 export function slopeIssue(slope: number): string | null {
 	return isInt(slope) && slope >= 55 && slope <= 155
 		? null
-		: "Slope is between 55 and 155.";
+		: scorecardIssueText("slope");
 }
 
 /**
@@ -148,17 +264,17 @@ export function courseRatingIssue(
 		rating <= 90 &&
 		Math.round(rating * 10) === rating * 10;
 	if (ok) return null;
-	return `Course rating is between ${low} and 90, with one decimal.`;
+	return scorecardIssueText("courseRating", { low });
 }
 
 export function parIssue(par: number): string | null {
-	return isInt(par) && par >= 3 && par <= 6 ? null : "Par is between 3 and 6.";
+	return isInt(par) && par >= 3 && par <= 6 ? null : scorecardIssueText("par");
 }
 
 export function lengthIssue(meters: number): string | null {
 	return isInt(meters) && meters >= 1 && meters <= 999
 		? null
-		: "Length is in whole metres, up to 999.";
+		: scorecardIssueText("length");
 }
 
 /**
@@ -174,98 +290,76 @@ export function strokeIndexIssues(
 		const si = hole.strokeIndex;
 		if (si === undefined) continue;
 		if (!isInt(si) || si < 1 || si > 18) {
-			issues.push({
-				field: `hole.${hole.number}.strokeIndex`,
-				message: "Stroke index is between 1 and 18.",
-			});
+			issues.push(issue(`hole.${hole.number}.strokeIndex`, "strokeIndexRange"));
 			continue;
 		}
 		byIndex.set(si, [...(byIndex.get(si) ?? []), hole.number]);
 	}
+	// Every hole with a used-twice index is marked and names the others;
+	// together they are one thing to fix.
 	for (const [si, numbers] of byIndex) {
 		if (numbers.length < 2) continue;
-		const list =
-			numbers.length === 2
-				? `${numbers[0]} and ${numbers[1]}`
-				: `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
-		issues.push({
-			field: `hole.${numbers[0]}.strokeIndex`,
-			message: `Stroke index ${si} is on holes ${list}. Use each number once.`,
-		});
-		for (const n of numbers.slice(1)) {
-			issues.push({ field: `hole.${n}.strokeIndex`, message: "" });
+		for (const n of numbers) {
+			issues.push(
+				issue(
+					`hole.${n}.strokeIndex`,
+					"strokeIndexTwice",
+					{ si, others: numbers.filter((o) => o !== n) },
+					`strokeIndex.${si}`,
+				),
+			);
 		}
 	}
 	return issues;
 }
 
-/**
- * Every rule the card breaks; empty when it may be saved. A field with an
- * empty message is marked without its own line (the duplicate stroke index's
- * second hole).
- */
+/** Every rule the card breaks; empty when it may be saved. */
 export function scorecardIssues(
 	card: Scorecard,
 	holeCount: number,
 ): ScorecardIssue[] {
 	const issues = detailIssues(card);
 	if (card.holes.length !== holeCount) {
-		issues.push({
-			field: "holes",
-			message: `The card has ${holeCount} holes.`,
-		});
+		issues.push(issue("holes", "holeCount", { holes: holeCount }));
 	}
 	const numbers = card.holes.map((h) => h.number).sort((a, b) => a - b);
 	if (numbers.some((n, i) => n !== i + 1)) {
-		issues.push({ field: "holes", message: "Holes are numbered from 1." });
+		issues.push(issue("holes", "holeNumbers"));
 	}
 	const markers = new Set<string>();
 	for (const tee of card.tees) {
 		if (!isTeeMarker(tee.marker) || markers.has(tee.marker)) {
-			issues.push({
-				field: `tee.${tee.marker}`,
-				message: "Each tee colour once.",
-			});
+			issues.push(issue(`tee.${tee.marker}`, "teeTwice"));
 		}
 		markers.add(tee.marker);
 		if (!tee.men && !tee.women) {
-			issues.push({
-				field: `tee.${tee.marker}`,
-				message: "Rate the tee for men, women or both.",
-			});
+			issues.push(issue(`tee.${tee.marker}`, "teeUnrated"));
 		}
 		for (const gender of ["men", "women"] as const) {
 			const rating = tee[gender];
 			if (!rating) continue;
-			const cr = courseRatingIssue(rating.courseRating, holeCount);
-			if (cr) {
-				issues.push({ field: `tee.${tee.marker}.${gender}.cr`, message: cr });
+			if (courseRatingIssue(rating.courseRating, holeCount)) {
+				issues.push(
+					issue(`tee.${tee.marker}.${gender}.cr`, "courseRating", {
+						low: holeCount === 9 ? 20 : 45,
+					}),
+				);
 			}
-			const slope = slopeIssue(rating.slopeRating);
-			if (slope) {
-				issues.push({
-					field: `tee.${tee.marker}.${gender}.slope`,
-					message: slope,
-				});
+			if (slopeIssue(rating.slopeRating)) {
+				issues.push(issue(`tee.${tee.marker}.${gender}.slope`, "slope"));
 			}
 		}
 	}
 	for (const hole of card.holes) {
 		if (hole.par !== undefined) {
-			const par = parIssue(hole.par);
-			if (par) issues.push({ field: `hole.${hole.number}.par`, message: par });
+			if (parIssue(hole.par))
+				issues.push(issue(`hole.${hole.number}.par`, "par"));
 		}
 		for (const [marker, meters] of Object.entries(hole.lengths)) {
 			if (meters === undefined) continue;
-			const issue = !markers.has(marker)
-				? "Length for a tee the card does not have."
-				: lengthIssue(meters);
-			if (issue) {
-				issues.push({
-					field: `hole.${hole.number}.length.${marker}`,
-					message: issue,
-				});
-			}
+			const field = `hole.${hole.number}.length.${marker}`;
+			if (!markers.has(marker)) issues.push(issue(field, "lengthNoTee"));
+			else if (lengthIssue(meters)) issues.push(issue(field, "length"));
 		}
 	}
 	issues.push(...strokeIndexIssues(card.holes));

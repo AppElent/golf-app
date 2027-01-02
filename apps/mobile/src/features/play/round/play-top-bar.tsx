@@ -46,6 +46,7 @@ export function PlayTopBar({
 	offline = false,
 	note,
 	onClosed,
+	onInvite,
 	onShareLive,
 }: {
 	top: number;
@@ -83,6 +84,7 @@ export function PlayTopBar({
 	note?: { exists: boolean; editable: boolean; open: () => void };
 	onClosed?: () => void;
 	/** "Deel live" (APP-1249); absent in a simulation. */
+	onInvite?: () => void;
 	onShareLive?: () => void;
 }) {
 	const { t, numbers } = useI18n();
@@ -318,6 +320,16 @@ export function PlayTopBar({
 										image: "list.number",
 										onPress: () => router.push("/scorecard"),
 									},
+									...(onInvite
+										? [
+												{
+													id: "invite",
+													title: t.invite.title,
+													image: "person.badge.plus" as const,
+													onPress: onInvite,
+												},
+											]
+										: []),
 									...(onShareLive
 										? [
 												{

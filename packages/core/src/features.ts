@@ -304,11 +304,30 @@ export const FEATURES = defineFeatures([
 		status: "exclusive",
 		platforms: ["web"],
 		reason:
-			"Authoring courses (copies of catalog courses, scorecard courses, tees, holes) is the web's job (ADR 0001); the phone only picks a course to play and links here to add one.",
+			"Authoring courses with a map (copies of catalog courses, their tees, holes and geometry) is the web's job (ADR 0001); the phone picks a course to play.",
 		layout: "large-screen",
 		layoutReason:
 			"Editing a course's tees and holes, and later its geometry on a map, needs a large screen and a keyboard.",
-		routes: { web: ["courses.index", "courses.new", "courses.$courseId.edit"] },
+		routes: { web: ["courses.index", "courses.$courseId.edit"] },
+	},
+	{
+		// A course typed in from a club's scorecard, no map (APP-1832, APP-2330;
+		// ADR 0001 amended). Web: the new-course form; its card editor is part of
+		// the shared edit page above.
+		id: "course-scorecard",
+		kind: "product",
+		status: "parity",
+		platforms: ["web", "mobile"],
+		layout: "large-screen",
+		layoutReason:
+			"On the web the new-course form sits in the course authoring pages, which use the window's width.",
+		routes: {
+			web: ["courses.new"],
+			mobile: [
+				"(app)/(tabs)/(home)/new-course",
+				"(app)/(tabs)/(home)/scorecard/*",
+			],
+		},
 	},
 	{
 		id: "course-suggestion",
@@ -393,6 +412,14 @@ export const FEATURES = defineFeatures([
 		layoutReason:
 			"Standings and the whole scorecard sit side by side on a laptop or clubhouse screen.",
 		routes: { web: ["r.$token"] },
+	},
+	{
+		id: "round-invites",
+		kind: "product",
+		status: "exclusive",
+		platforms: ["mobile"],
+		reason: `Only signed-in phone users can join an active round. The web hands the link to the app (${ADR}).`,
+		routes: { mobile: ["(app)/round-invite", "(app)/join/[token]"] },
 	},
 	{
 		id: "live-round-share",

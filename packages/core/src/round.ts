@@ -48,6 +48,18 @@ export interface HoleScore {
 	nr?: boolean;
 	/** The owner's club off the tee on a par 4 or 5, as named then (APP-1320). */
 	teeClub?: string;
+	/**
+	 * The bag club `teeClub` named when it was saved, so Stats keep a renamed
+	 * club in one row. The server sets it; absent when no club in the bag had
+	 * that name (APP-2344).
+	 */
+	teeClubId?: string;
+	/**
+	 * true: the sheet's starting club, saved without the golfer choosing it.
+	 * Stats and the usual club skip it; absent counts, as on older rows
+	 * (APP-2344).
+	 */
+	teeClubDefault?: boolean;
 }
 
 /** The most characters a stored tee club name keeps, as for a marked shot. */
@@ -65,6 +77,13 @@ export interface ScoreUpdate {
 	penalties?: number;
 	nr?: boolean;
 	teeClub?: string | null;
+	/** Only with a `teeClub` name: true marks it the untouched starting club. */
+	teeClubDefault?: boolean | null;
+	/**
+	 * Only with a `teeClub` name: the bag club it is. The server keeps it when
+	 * it is the owner's club, else finds the club by name (APP-2344).
+	 */
+	teeClubId?: string | null;
 }
 
 export function scoreAt<S extends Pick<HoleScore, "holeIndex" | "playerIndex">>(
@@ -109,11 +128,13 @@ export function holeNets(
 	scores: ReadonlyArray<HoleScore>,
 	holeIndex: number,
 	received: ReadonlyArray<ReadonlyArray<number>>,
+	players: readonly { beforeJoin?: readonly number[] }[] = [],
 ): (number | null)[] | null {
 	const nets: (number | null)[] = [];
 	for (const [side, strokes] of received.entries()) {
 		const score = scoreAt(scores, holeIndex, side);
-		if (score?.nr) nets.push(null);
+		if (score?.nr || players[side]?.beforeJoin?.includes(holeIndex))
+			nets.push(null);
 		else if (score?.strokes !== undefined) {
 			nets.push(score.strokes - (strokes[holeIndex] ?? 0));
 		} else return null;
@@ -152,13 +173,18 @@ export function completedHoles(
 	holeCount: number,
 	scores: ReadonlyArray<HoleScore>,
 	sides: number,
+	players: readonly { beforeJoin?: readonly number[] }[] = [],
 ): number[] {
 	const perSide = Array.from(
 		{ length: sides },
 		(_, side) => new Set(playedHoles(holeCount, scores, side)),
 	);
 	return Array.from({ length: holeCount }, (_, i) => i).filter(
-		(i) => sides > 0 && perSide.every((done) => done.has(i)),
+		(i) =>
+			sides > 0 &&
+			perSide.every(
+				(done, side) => done.has(i) || players[side]?.beforeJoin?.includes(i),
+			),
 	);
 }
 
@@ -213,6 +239,15 @@ export const hasFairway = (par: number): boolean => par > 3;
 
 /** Holes that record a tee club: par 4 and 5, not par 6 (APP-1320). */
 export const hasTeeClub = (par: number): boolean => par === 4 || par === 5;
+
+/**
+ * A tee club the golfer chose, so Stats and the usual club count it: named,
+ * and not the sheet's untouched starting club (APP-2344).
+ */
+export const chosenTeeClub = (
+	s: Pick<HoleScore, "teeClub" | "teeClubDefault">,
+): string | undefined =>
+	s.teeClubDefault === true ? undefined : s.teeClub?.trim() || undefined;
 
 /**
  * Green in regulation from strokes and putts: on in par − 2 or fewer.
