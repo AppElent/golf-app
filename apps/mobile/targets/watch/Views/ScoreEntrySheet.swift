@@ -20,12 +20,17 @@ struct ScoreEntrySheet: View {
   @State private var draft: ScoreDraft
   @State private var crown = 0.0
   @State private var pickingUp = false
+  @State private var choosingClub = false
 
   init(round: WatchRound, holeIndex: Int) {
     self.round = round
     self.holeIndex = holeIndex
     let hole = round.holes[safe: holeIndex] ?? WatchHole(label: "", par: 4, si: 0)
     _draft = State(initialValue: ScoreDraft(hole: hole))
+    #if DEBUG
+      _choosingClub = State(
+        initialValue: UserDefaults.standard.string(forKey: "FairwayWatchOpen") == "club")
+    #endif
   }
 
   private var hole: WatchHole { round.holes[safe: holeIndex] ?? WatchHole(label: "", par: 4, si: 0) }
@@ -47,6 +52,7 @@ struct ScoreEntrySheet: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
         }
+        if showsClub { clubRow }
       }
       .focusable()
       .digitalCrownRotation(
@@ -57,6 +63,12 @@ struct ScoreEntrySheet: View {
         draft.step(Int(new.rounded()) - Int(old.rounded()))
       }
       .navigationTitle(Text("Hole \(hole.label)"))
+      .navigationDestination(isPresented: $choosingClub) {
+        TeeClubPicker(clubs: round.clubs, current: draft.teeClub) { club in
+          draft.pick(club)
+          choosingClub = false
+        }
+      }
       .toolbar {
         ToolbarItemGroup(placement: .bottomBar) {
           Button {
@@ -89,6 +101,43 @@ struct ScoreEntrySheet: View {
     }
   }
 
+  /// A par 4 or 5 of a round that records the tee club (APP-2346).
+  private var showsClub: Bool { hole.recordsTeeClub && !round.clubs.isEmpty }
+
+  /// The club off the tee: the phone's starting club until picked here, so
+  /// Save stays the only step (design: `designs/watch/tee-club_final.md`).
+  private var clubRow: some View {
+    let name = draft.teeClub?.name ?? String(localized: "No club")
+    return Button {
+      choosingClub = true
+    } label: {
+      HStack(spacing: 4) {
+        Text("Tee club")
+          .foregroundStyle(Theme.muted)
+          .lineLimit(1)
+          .fixedSize()
+        Spacer(minLength: 4)
+        Text(verbatim: name)
+          .foregroundStyle(Theme.text)
+          .fontWeight(.semibold)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+        Image(systemName: "chevron.right")
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(Theme.muted)
+      }
+      .font(.system(size: 14))
+      .padding(.horizontal, 10)
+      .frame(maxWidth: .infinity, minHeight: 32)
+      .background(Theme.row, in: Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text("Tee club"))
+    .accessibilityValue(Text(verbatim: name))
+    .accessibilityAddTraits(.isButton)
+  }
+
   private func field(_ which: ScoreDraft.Field, caption: LocalizedStringKey, value: Int?) -> some View {
     let focused = draft.focus == which
     return Button {
@@ -103,7 +152,7 @@ struct ScoreEntrySheet: View {
           .foregroundStyle(Theme.text)
           .minimumScaleFactor(0.6)
       }
-      .frame(maxWidth: .infinity, minHeight: 76)
+      .frame(maxWidth: .infinity, minHeight: showsClub ? 64 : 76)
       .background(Theme.row, in: RoundedRectangle(cornerRadius: 12))
       .overlay(
         RoundedRectangle(cornerRadius: 12).stroke(focused ? Theme.green : .clear, lineWidth: 2))
@@ -147,5 +196,43 @@ struct ScoreEntrySheet: View {
     case .double: String(localized: "Double bogey")
     case .triple: String(localized: "Triple bogey")
     }
+  }
+}
+
+/// The golfer's bag, the current club checked (by its bag id, else by name,
+/// as the phone's menu). Picking one closes the list.
+struct TeeClubPicker: View {
+  let clubs: [BagClub]
+  let current: TeeClub?
+  let onPick: (BagClub) -> Void
+
+  var body: some View {
+    List(clubs) { club in
+      Button {
+        onPick(club)
+      } label: {
+        HStack {
+          Text(verbatim: club.name)
+          Spacer()
+          if checked(club) {
+            Image(systemName: "checkmark")
+              .foregroundStyle(Theme.green)
+          }
+        }
+        .frame(minHeight: Theme.rowHeight)
+      }
+      .accessibilityAddTraits(checked(club) ? .isSelected : [])
+    }
+    .navigationTitle(Text("Tee club"))
+  }
+
+  private func checked(_ club: BagClub) -> Bool {
+    guard let current else { return false }
+    if let id = current.clubId, clubs.contains(where: { $0.clubId == id }) {
+      return club.clubId == id
+    }
+    // By name only when one club has it, as the phone's choices do.
+    let named = clubs.filter { $0.name.lowercased() == current.name.lowercased() }
+    return named.count == 1 && named[0].id == club.id
   }
 }

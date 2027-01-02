@@ -146,3 +146,112 @@ describe("planWatchEntry edge cases", () => {
 		).toEqual({ action: "reject" });
 	});
 });
+
+describe("tee club (APP-2346)", () => {
+	const message = (fields: Record<string, unknown>) => ({
+		kind: "score",
+		roundId: "r1",
+		holeIndex: 0,
+		strokes: 5,
+		...fields,
+	});
+	const owner = (
+		fields: Record<string, unknown>,
+		live: Partial<Parameters<typeof planWatchEntry>[1] & object> = {},
+	) => {
+		const plan = planWatchEntry(readWatchEntry(message(fields)), {
+			...active,
+			...live,
+		});
+		if (plan.action !== "saveHole") throw new Error(plan.action);
+		return plan.args.scores[0];
+	};
+
+	it("reads the club, its bag id and whether it was chosen", () => {
+		expect(
+			readWatchEntry(
+				message({
+					teeClub: " 3w ",
+					teeClubId: "c2",
+					teeClubDefault: true,
+				}),
+			),
+		).toMatchObject({
+			teeClub: { name: "3w", id: "c2", default: true },
+		});
+		expect(
+			readWatchEntry(message({ pickedUp: true, teeClub: "Driver" })),
+		).toMatchObject({
+			pickedUp: true,
+			teeClub: { name: "Driver", default: false },
+		});
+	});
+
+	it.each([{ teeClub: "" }, { teeClub: "   " }, { teeClub: 3 }])(
+		"drops a malformed club, never the score: %j",
+		(fields) => {
+			expect(readWatchEntry(message(fields))).toEqual({
+				kind: "score",
+				roundId: "r1",
+				holeIndex: 0,
+				strokes: 5,
+				pickedUp: false,
+			});
+		},
+	);
+
+	it("forwards a starting club as the score sheet saves it untouched", () => {
+		expect(
+			owner({
+				teeClub: "Driver",
+				teeClubId: "c1",
+				teeClubDefault: true,
+			}),
+		).toEqual({
+			playerIndex: 0,
+			strokes: 5,
+			nr: false,
+			teeClub: "Driver",
+			teeClubDefault: true,
+			teeClubId: "c1",
+		});
+	});
+
+	it("forwards a picked club as chosen", () => {
+		expect(owner({ teeClub: "3w" })).toMatchObject({
+			teeClub: "3w",
+			teeClubDefault: null,
+			teeClubId: null,
+		});
+	});
+
+	it("sends no club when the watch sent none, so the stored one stays", () => {
+		expect(owner({})).not.toHaveProperty("teeClub");
+	});
+
+	it("plans the same write when the message is retried after its result was stored", () => {
+		// A lost reply: the save went through and the relay sends it again.
+		// A different payload under the same operation id would be refused.
+		const fields = { teeClub: "Driver", teeClubId: "c1", teeClubDefault: true };
+		const stored = {
+			scores: [{ holeIndex: 0, playerIndex: 0, strokes: 5, teeClub: "Driver" }],
+		} as unknown as Partial<NonNullable<Parameters<typeof planWatchEntry>[1]>>;
+		expect(owner(fields, stored)).toEqual(owner(fields));
+	});
+
+	it("never sends a club on a par 3 or in a scramble", () => {
+		const par3 = planWatchEntry(
+			readWatchEntry(message({ holeIndex: 1, strokes: 3, teeClub: "Driver" })),
+			active,
+		);
+		expect(
+			par3.action === "saveHole" && par3.args.scores[0],
+		).not.toHaveProperty("teeClub");
+		expect(
+			owner(
+				{ teeClub: "Driver" },
+				{ round: { ...active.round, format: "scramble" } },
+			),
+		).not.toHaveProperty("teeClub");
+	});
+});

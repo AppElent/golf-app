@@ -1,4 +1,5 @@
 import { effectiveBag } from "@fairway/core/club-suggest";
+import type { LatLng } from "@fairway/core/geo";
 import { holeTees } from "@fairway/core/hole-view";
 import { bagClubOf, usualTeeClub } from "@fairway/core/stats";
 import { api } from "../../../convex/api";
@@ -27,7 +28,6 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 	const clubs = useLiveQuery(api.clubs.list, { exact: true });
 	// Live, like the marks: a disk copy never decides a write.
 	const course = useLiveQuery(api.courses.get, { courseId: round.courseId });
-	const ref = round.holeRefs[holeIndex];
 	const bag = effectiveBag(clubs ?? []);
 	// Until every input is here there is no starting club yet: one guessed
 	// meanwhile would be held and saved once the golfer touches their card
@@ -49,10 +49,57 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 			bag,
 		};
 	}
+	return {
+		...teeClubStart({
+			round,
+			scores,
+			holeIndex,
+			shots: shots ?? [],
+			history,
+			clubs,
+			course,
+		}),
+		bag,
+	};
+}
+
+/** The inputs `useTeeClub` reads, once loaded. */
+export type TeeClubInputs = {
+	round: { _id: string; userId: string; holeRefs: readonly string[] };
+	scores: Parameters<typeof teeClubHistory>[1];
+	shots: ReadonlyArray<{
+		holeIndex: number;
+		userId: string;
+		club?: string;
+		position: LatLng;
+		markedAt: number;
+	}>;
+	history: Parameters<typeof teeClubHistory>[0];
+	clubs: ReadonlyArray<{ _id: string; name: string; carryMeters: number }>;
+	course: {
+		geometry: ReadonlyArray<{ ref: string } & Parameters<typeof holeTees>[0]>;
+	} | null;
+};
+
+/**
+ * The owner's starting tee club on one hole, from loaded inputs: what the
+ * score sheet starts on, and what Fairway Watch shows and saves untouched
+ * (APP-2346).
+ */
+export function teeClubStart({
+	round,
+	scores,
+	holeIndex,
+	shots,
+	history,
+	clubs,
+	course,
+}: TeeClubInputs & { holeIndex: number }) {
+	const ref = round.holeRefs[holeIndex];
 	// The owner's marks on this hole, stored or queued: queued marks have no
 	// user yet, and only the owner marks on this phone.
 	const teeMark = teeShotMark(
-		(shots ?? []).filter(
+		shots.filter(
 			(shot) =>
 				shot.holeIndex === holeIndex &&
 				(shot.userId === round.userId || shot.userId === ""),
@@ -73,6 +120,5 @@ export function useTeeClub(active: ActiveRound, holeIndex: number) {
 		startingClubMarked: Boolean(teeMark?.club?.trim()),
 		// Its bag club, so a rename before the save keeps it (APP-2344).
 		startingClubId: bagClubOf({ name: startingClub }, clubs)?._id ?? null,
-		bag,
 	};
 }

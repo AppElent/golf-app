@@ -15,8 +15,16 @@ public struct ScoreDraft: Equatable, Sendable {
   public var focus: Field = .strokes
   /// Putts were entered here, or the hole already had them: they are sent.
   public var puttsTouched: Bool
+  /// The club off the tee on a par 4 or 5 (APP-2346): the hole's stored
+  /// club, or on a hole without a result the phone's starting club.
+  public private(set) var teeClub: TeeClub?
+  /// Picked here: it is sent, as chosen.
+  public private(set) var clubTouched = false
 
   private let par: Int
+  /// The hole had no result when the sheet opened: the club shown is saved
+  /// with the first score, untouched too, as the phone's sheet does.
+  private let firstEntry: Bool
 
   /// Strokes start at par when the hole has no score; putts start empty.
   public init(hole: WatchHole) {
@@ -25,6 +33,25 @@ public struct ScoreDraft: Equatable, Sendable {
     putts = hole.pickedUp ? nil : hole.putts
     pickedUp = hole.pickedUp
     puttsTouched = hole.putts != nil
+    teeClub = hole.recordsTeeClub ? hole.teeClub : nil
+    firstEntry = !hole.hasResult
+  }
+
+  /// The golfer picked `club` from their bag: chosen, so Stats count it.
+  public mutating func pick(_ club: BagClub) {
+    guard par == 4 || par == 5 else { return }
+    teeClub = TeeClub(name: club.name, clubId: club.clubId, chosen: true)
+    clubTouched = true
+  }
+
+  /// The club the entry sends: a picked one; else on a first entry the club
+  /// shown, marked as the starting club so a result stored elsewhere since
+  /// keeps its own (the phone's starting par rule, APP-925); else none, so
+  /// the stored club stays.
+  private var sentClub: (club: TeeClub, starting: Bool)? {
+    guard let teeClub, par == 4 || par == 5 else { return nil }
+    if clubTouched { return (teeClub, false) }
+    return firstEntry ? (teeClub, true) : nil
   }
 
   public mutating func step(_ delta: Int) {
@@ -65,9 +92,14 @@ public struct ScoreDraft: Equatable, Sendable {
 
   /// What the outbox sends.
   public var entry: ScoreEntry {
-    pickedUp
-      ? ScoreEntry(strokes: nil, putts: nil, pickedUp: true)
-      : ScoreEntry(strokes: strokes, putts: puttsTouched ? putts : nil, pickedUp: false)
+    let club = sentClub
+    return pickedUp
+      ? ScoreEntry(
+        strokes: nil, putts: nil, pickedUp: true, teeClub: club?.club,
+        startingClub: club?.starting ?? false)
+      : ScoreEntry(
+        strokes: strokes, putts: puttsTouched ? putts : nil, pickedUp: false, teeClub: club?.club,
+        startingClub: club?.starting ?? false)
   }
 }
 
@@ -75,10 +107,34 @@ public struct ScoreEntry: Equatable, Codable, Sendable {
   public var strokes: Int?
   public var putts: Int?
   public var pickedUp: Bool
+  /// The tee club to save with the score; nil keeps the stored one. An entry
+  /// queued by an older watch app decodes without it.
+  public var teeClub: TeeClub?
+  /// `teeClub` is the untouched starting club: a result stored meanwhile
+  /// keeps its own club.
+  public var startingClub: Bool
 
-  public init(strokes: Int?, putts: Int?, pickedUp: Bool) {
+  public init(
+    strokes: Int?, putts: Int?, pickedUp: Bool, teeClub: TeeClub? = nil, startingClub: Bool = false
+  ) {
     self.strokes = strokes
     self.putts = putts
     self.pickedUp = pickedUp
+    self.teeClub = teeClub
+    self.startingClub = teeClub != nil && startingClub
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case strokes, putts, pickedUp, teeClub, startingClub
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      strokes: try c.decodeIfPresent(Int.self, forKey: .strokes),
+      putts: try c.decodeIfPresent(Int.self, forKey: .putts),
+      pickedUp: try c.decode(Bool.self, forKey: .pickedUp),
+      teeClub: try c.decodeIfPresent(TeeClub.self, forKey: .teeClub),
+      startingClub: try c.decodeIfPresent(Bool.self, forKey: .startingClub) ?? false)
   }
 }

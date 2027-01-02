@@ -590,6 +590,26 @@
           }
         }
       }
+    },
+    "Tee club": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afslag"
+          }
+        }
+      }
+    },
+    "No club": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen club"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

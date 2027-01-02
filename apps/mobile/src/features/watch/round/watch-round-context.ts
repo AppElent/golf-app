@@ -10,7 +10,13 @@
 import type { Units } from "@fairway/core/format";
 import { distanceValue, holeLabel } from "@fairway/core/format";
 import type { HoleNumbers } from "@fairway/core/hole-view";
-import { type HoleScore, OWNER_INDEX, scoreAt } from "@fairway/core/round";
+import {
+	type HoleScore,
+	hasResult,
+	hasTeeClub,
+	OWNER_INDEX,
+	scoreAt,
+} from "@fairway/core/round";
 import { strokesPerHole } from "@fairway/core/scoring";
 
 export const WATCH_CONTEXT_VERSION = 1;
@@ -25,6 +31,20 @@ export type WatchHole = {
 	strokes?: number;
 	putts?: number;
 	pickedUp?: true;
+	/**
+	 * Par 4 and 5 (APP-2346): the club stored with the owner's result, else
+	 * the club the score sheet would start on. Absent: none (yet).
+	 */
+	teeClub?: WatchTeeClub;
+};
+
+/** A tee club as the watch shows and saves it. */
+export type WatchTeeClub = {
+	name: string;
+	/** The bag club it is, when known. */
+	id?: string;
+	/** Picked or marked with the tee shot; absent: the starting club only shown. */
+	chosen?: true;
 };
 
 export type WatchRound = {
@@ -46,6 +66,23 @@ export type WatchRound = {
 		at: number;
 	};
 	holes: WatchHole[];
+	/**
+	 * The clubs the watch's tee club picker offers, in the bag's order, as the
+	 * score sheet's menu; absent when the round records none (a scramble).
+	 */
+	clubs?: Array<{ name: string; id?: string }>;
+};
+
+/** What the watch needs for the tee club; absent until every input loaded. */
+export type WatchTeeClubs = {
+	/** The bag the score sheet's menu offers; a club of the golfer's has an id. */
+	bag: ReadonlyArray<{ name: string; _id?: string }>;
+	/** The score sheet's starting club on a hole without an owner result. */
+	start: (holeIndex: number) => {
+		startingClub: string;
+		startingClubMarked: boolean;
+		startingClubId: string | null;
+	};
 };
 
 export type WatchContext =
@@ -92,10 +129,12 @@ export function watchRound(
 		units,
 		standing,
 		distances,
+		teeClubs = null,
 	}: {
 		units: Units;
 		standing: { title: string; sub?: string | null } | null;
 		distances: WatchDistances | null;
+		teeClubs?: WatchTeeClubs | null;
 	},
 ): WatchRound {
 	const { round, course, holes, scores } = source;
@@ -105,6 +144,8 @@ export function watchRound(
 			? 0
 			: (round.players[OWNER_INDEX]?.playingHandicap ?? 0);
 	const received = strokesPerHole(holes, handicap);
+	// A scramble has no owner card, so no tee club (as the score sheet).
+	const clubs = round.format === "scramble" ? null : teeClubs;
 	const here =
 		distances &&
 		distances.roundId === round._id &&
@@ -139,8 +180,20 @@ export function watchRound(
 					},
 				}
 			: {}),
+		...(clubs
+			? {
+					clubs: clubs.bag.map((club) => ({
+						name: club.name,
+						...(club._id ? { id: club._id } : {}),
+					})),
+				}
+			: {}),
 		holes: holes.map((hole, holeIndex) => {
 			const score = scoreAt(scores, holeIndex, OWNER_INDEX);
+			const teeClub =
+				clubs && hasTeeClub(hole.par)
+					? watchTeeClub(score, () => clubs.start(holeIndex))
+					: undefined;
 			return {
 				label: holeLabel(hole.ref),
 				par: hole.par,
@@ -154,8 +207,35 @@ export function watchRound(
 								: {}),
 							...(score?.putts !== undefined ? { putts: score.putts } : {}),
 						}),
+				...(teeClub ? { teeClub } : {}),
 			};
 		}),
+	};
+}
+
+/**
+ * The owner's club on a hole: the stored one, as the sheet opens it (a club
+ * saved without a score too); none with a result stays none; else the
+ * sheet's starting club.
+ */
+function watchTeeClub(
+	score: HoleScore | undefined,
+	start: () => ReturnType<WatchTeeClubs["start"]>,
+): WatchTeeClub | undefined {
+	const name = score?.teeClub?.trim();
+	if (name) {
+		return {
+			name,
+			...(score?.teeClubId ? { id: score.teeClubId } : {}),
+			...(score?.teeClubDefault === true ? {} : { chosen: true as const }),
+		};
+	}
+	if (hasResult(score)) return undefined;
+	const { startingClub, startingClubMarked, startingClubId } = start();
+	return {
+		name: startingClub,
+		...(startingClubId ? { id: startingClubId } : {}),
+		...(startingClubMarked ? { chosen: true as const } : {}),
 	};
 }
 

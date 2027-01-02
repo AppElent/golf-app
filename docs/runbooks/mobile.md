@@ -724,7 +724,9 @@ to the iPhone; the iPhone writes to Convex.
 - **Protocol.** Phone → watch: `updateApplicationContext` with the whole
   round (`watch-round-context.ts`, version `v: 1`), distances throttled to one
   update per 5 s. Watch → phone: one message per entry
-  (`watch-entry.ts`), answered `saved`, `rejected` (the round is no longer the
+  (`watch-entry.ts`): a hole move, or the owner's strokes, putts or pick-up
+  with, on a par 4/5, the tee club (APP-2346,
+  [design](../../designs/watch/tee-club_final.md)), answered `saved`, `rejected` (the round is no longer the
   active one, or the server can never save it: a `ConvexError`, an argument
   validation error, or 10 server errors in a row, reported to Sentry as
   "Watch entry rejected") or `retry`. The watch keeps unanswered entries on
@@ -771,8 +773,9 @@ to the iPhone; the iPhone writes to Convex.
 - **Simulator.** Use a paired iPhone and Apple Watch simulator
   (`xcrun simctl list pairs`). Build the dev client with Xcode (the watch app
   is embedded), install the iPhone app, then install
-  `Debug-watchsimulator/watch.app` on the watch. Debug builds accept two
+  `Debug-watchsimulator/watch.app` on the watch. Debug builds accept three
   launch arguments, compiled out of Release: `-FairwayWatchContext <base64
-  JSON>` (a context as the phone sends it) and `-FairwayWatchScore "5,2"`
-  (saves strokes and putts on the current hole once the round arrives), since
-  the watch simulator takes no scripted taps.
+  JSON>` (a context as the phone sends it), `-FairwayWatchScore "5,2"`
+  (saves strokes and putts on the current hole once the round arrives) and
+  `-FairwayWatchOpen score|club` (opens the score entry, or its tee club
+  picker), since the watch simulator takes no scripted taps.

@@ -28,6 +28,13 @@ public actor Outbox {
           if let strokes = score.strokes { message["strokes"] = strokes }
           if let putts = score.putts { message["putts"] = putts }
         }
+        // The tee club travels with its score (APP-2346), as the phone's
+        // sheet saves it: the name, its bag club, whether it was chosen.
+        if let club = score.teeClub {
+          message["teeClub"] = club.name
+          if let clubId = club.clubId { message["teeClubId"] = clubId }
+          if !club.chosen { message["teeClubDefault"] = true }
+        }
       }
       return message
     }
@@ -72,6 +79,8 @@ public actor Outbox {
   private let now: @Sendable () -> Date
   private var entries: [Entry]
   private var flushing = false
+  /// The entry out with the phone now, if any.
+  private var inFlight: String?
 
   public init(file: URL, now: @escaping @Sendable () -> Date = { Date() }) {
     self.file = file
@@ -94,6 +103,21 @@ public actor Outbox {
   }
 
   private func enqueue(kind: Entry.Kind, roundId: String, holeIndex: Int, score: ScoreEntry?) throws -> Entry {
+    var score = score
+    // A correction that leaves the club alone keeps the club of the score it
+    // replaces: score and club go together (APP-2346). A starting club already
+    // out with the phone is not carried: the phone may have kept its own club,
+    // which is the one shown.
+    if var corrected = score, corrected.teeClub == nil,
+      let replacedEntry = entries.last(where: {
+        $0.kind == .score && $0.roundId == roundId && $0.holeIndex == holeIndex
+      }), let replaced = replacedEntry.score, let club = replaced.teeClub,
+      !(replaced.startingClub && replacedEntry.id == inFlight)
+    {
+      corrected.teeClub = club
+      corrected.startingClub = replaced.startingClub
+      score = corrected
+    }
     let entry = Entry(
       id: UUID().uuidString, kind: kind, roundId: roundId, holeIndex: holeIndex, score: score,
       enteredAt: now())
@@ -129,8 +153,11 @@ public actor Outbox {
       sent.insert(entry.id)
       let answer: Answer
       do {
+        inFlight = entry.id
         answer = try await send(entry)
+        inFlight = nil
       } catch {
+        inFlight = nil
         break
       }
       if answer.reply == .retry { break }
