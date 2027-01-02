@@ -95,6 +95,25 @@ export const USER_DATA: { [T in TableNames]: Treatment<T> } = {
 		pageSize: 200,
 		references: (note) => ({ courses: [note.courseId] }),
 	},
+	roundInvites: {
+		kind: "child",
+		parent: "rounds",
+		index: "by_round",
+		field: "roundId",
+		exportRow: ({ _id, roundId, stopped }) => ({ _id, roundId, stopped }),
+	},
+	roundSeats: {
+		kind: "child",
+		parent: "rounds",
+		index: "by_round",
+		field: "roundId",
+		exportRow: ({ _id, roundId, playerIndex, pending }) => ({
+			_id,
+			roundId,
+			playerIndex,
+			pending,
+		}),
+	},
 	holeScores: {
 		kind: "child",
 		parent: "rounds",
@@ -200,6 +219,29 @@ export const OWNED_TABLES = (Object.keys(USER_DATA) as TableNames[]).filter(
 	(table) => USER_DATA[table].kind === "owned",
 );
 
+// A seat has two views. The starter gets the redacted child row above.
+// A participant gets their own submitted details, never the parent round.
+const participantSeats: Owned<"roundSeats"> = {
+	kind: "owned",
+	index: "by_user",
+	field: "userId",
+	pageSize: 100,
+	exportRow: ({ _id, _creationTime, roundId, playerIndex, name, pending }) => ({
+		_id,
+		_creationTime,
+		roundId,
+		playerIndex,
+		name,
+		pending,
+	}),
+};
+export const EXPORT_TABLES: TableNames[] = [...OWNED_TABLES, "roundSeats"];
+export function exportSource(table: TableNames) {
+	return (
+		table === "roundSeats" ? participantSeats : USER_DATA[table]
+	) as Owned<TableNames>;
+}
+
 /** Receipt tables: purged after the owned tables, never exported. */
 export const RECEIPT_TABLES = (Object.keys(USER_DATA) as TableNames[]).filter(
 	(table) => USER_DATA[table].kind === "receipt",
@@ -254,7 +296,26 @@ export async function purgeUserData(
 	budget = PURGE_BATCH,
 	legacyHistoryScheduled = false,
 ): Promise<{ done: boolean }> {
-	let left = budget;
+	// Removing a participant account releases its seats without deleting the starter's scores.
+	const seats = await ctx.db
+		.query("roundSeats")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.take(budget);
+	for (const seat of seats) {
+		if (!seat.pending) {
+			const round = await ctx.db.get(seat.roundId);
+			const player = round?.players[seat.playerIndex];
+			// A starter-entered guest name belongs to the starter's original card.
+			if (round && player?.beforeJoin && player.name === seat.name) {
+				const players = [...round.players];
+				players[seat.playerIndex] = { ...player, name: "—" };
+				await ctx.db.patch(round._id, { players });
+			}
+		}
+		await ctx.db.delete(seat._id);
+	}
+	if (seats.length === budget) return { done: false };
+	let left = budget - seats.length;
 	for (const table of [...OWNED_TABLES, ...RECEIPT_TABLES]) {
 		if (legacyHistoryScheduled && table === "clubDistanceChanges") continue;
 		const owned = USER_DATA[table] as Owned<TableNames> | Receipt<TableNames>;

@@ -33,13 +33,14 @@ export function skinsStanding(
 	received: ReadonlyArray<ReadonlyArray<number>>,
 	carryOver: boolean,
 	order: readonly number[] = cardOrder(holeCount),
+	players: readonly { beforeJoin?: readonly number[] }[] = [],
 ): SkinsStanding {
 	const won = received.map(() => 0);
 	let carriedFrom: number[] = [];
 	let played = 0;
 	const holes = new Array<SkinsHole | null>(holeCount).fill(null);
 	for (const holeIndex of order) {
-		const nets = holeNets(scores, holeIndex, received);
+		const nets = holeNets(scores, holeIndex, received, players);
 		if (!nets) continue;
 		played++;
 		const value = 1 + carriedFrom.length;
@@ -75,6 +76,7 @@ export function skinValue(
 	received: ReadonlyArray<ReadonlyArray<number>>,
 	carryOver: boolean,
 	order: readonly number[] = cardOrder(holeCount),
+	players: readonly { beforeJoin?: readonly number[] }[] = [],
 ): { value: number; carriedFrom: number[] } {
 	const before = new Set(order.slice(0, order.indexOf(holeIndex)));
 	const { carriedFrom } = skinsStanding(
@@ -83,6 +85,7 @@ export function skinValue(
 		received,
 		carryOver,
 		order,
+		players,
 	);
 	return { value: 1 + carriedFrom.length, carriedFrom };
 }

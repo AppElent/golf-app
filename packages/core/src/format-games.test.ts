@@ -137,6 +137,16 @@ describe("skinsStanding", () => {
 	const skins = (carryOver: boolean, ...rows: Entry[][]) =>
 		skinsStanding(9, card(...rows), none(rows.length, 9), carryOver);
 
+	it("keeps a win and a carry when someone joins on hole three", () => {
+		const players = [{}, {}, { beforeJoin: [0, 1] }];
+		const scores = card([4, 4, 4], [5, 4, 5], []);
+		expect(
+			skinsStanding(9, scores, none(3, 9), true, undefined, players),
+		).toMatchObject({ won: [1, 0, 0], played: 2, carried: 1 });
+		expect(
+			skinValue(2, 9, scores, none(3, 9), true, undefined, players).value,
+		).toBe(2);
+	});
 	it("gives a skin to the only best score", () => {
 		expect(skins(true, [4, 5], [5, 4], [5, 5])).toMatchObject({
 			won: [1, 1, 0],

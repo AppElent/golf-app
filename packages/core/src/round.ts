@@ -128,11 +128,13 @@ export function holeNets(
 	scores: ReadonlyArray<HoleScore>,
 	holeIndex: number,
 	received: ReadonlyArray<ReadonlyArray<number>>,
+	players: readonly { beforeJoin?: readonly number[] }[] = [],
 ): (number | null)[] | null {
 	const nets: (number | null)[] = [];
 	for (const [side, strokes] of received.entries()) {
 		const score = scoreAt(scores, holeIndex, side);
-		if (score?.nr) nets.push(null);
+		if (score?.nr || players[side]?.beforeJoin?.includes(holeIndex))
+			nets.push(null);
 		else if (score?.strokes !== undefined) {
 			nets.push(score.strokes - (strokes[holeIndex] ?? 0));
 		} else return null;
@@ -171,13 +173,18 @@ export function completedHoles(
 	holeCount: number,
 	scores: ReadonlyArray<HoleScore>,
 	sides: number,
+	players: readonly { beforeJoin?: readonly number[] }[] = [],
 ): number[] {
 	const perSide = Array.from(
 		{ length: sides },
 		(_, side) => new Set(playedHoles(holeCount, scores, side)),
 	);
 	return Array.from({ length: holeCount }, (_, i) => i).filter(
-		(i) => sides > 0 && perSide.every((done) => done.has(i)),
+		(i) =>
+			sides > 0 &&
+			perSide.every(
+				(done, side) => done.has(i) || players[side]?.beforeJoin?.includes(i),
+			),
 	);
 }
 
