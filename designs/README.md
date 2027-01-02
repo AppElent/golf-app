@@ -14,6 +14,7 @@ Approved design studies ([design studies standard](../docs/standards/design-stud
 | Play | [Target ring and hole list](play/aiming_final.md) | APP-1317, APP-1318 | 9 Dec 2026 | [Fairway — Play](https://claude.ai/artifact/VYPjtoBowitiupzHkKh2Ly) |
 | Play | [Hole notes](play/hole-notes_final.md) | APP-1321 | 25 Dec 2026 | [Study](play/hole-notes_final.html) |
 | Play | [Hole view without covers](play/hole-view_final.md) | APP-1410 | 10 Dec 2026 | [Fairway — Play](https://claude.ai/artifact/VYPjtoBowitiupzHkKh2Ly#page-app1410) |
+| Play | [Slagen herkennen: offer, found-while-locked sheet, setting](play/shot-detection_final.md) | APP-1252 | 23 Dec 2026 (owner, under the factory's Decisions rule) | Local HTML: [`shot-detection_final.html`](play/shot-detection_final.html) |
 | Play | [Offline scoring with one outbox](play/offline-scoring_final.md) | APP-1244 | 24 Dec 2026 | Local HTML: [`offline-scoring_final.html`](play/offline-scoring_final.html) |
 | Play | [Pin position and lay-ups](play/targets_final.md) | APP-2213 | 25 Dec 2026 | [Local HTML](play/targets_final.html) |
 | Watch | [Fairway Watch: play a round](watch/play_final.md) | APP-1106 | 4 Dec 2026 | Local HTML: [`play_final.html`](watch/play_final.html) |
