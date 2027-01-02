@@ -218,14 +218,15 @@ describe("one entry per slot (APP-2160)", () => {
 });
 
 describe("a write the server ran once already (APP-2160)", () => {
-	it("answers saved when the server holds the write under another reading", async () => {
-		const { saveHole, reportRejected, handle } = setup(async () => {
+	it("answers saved, with no revision, when the server holds the write under another reading", async () => {
+		const { saveHole, reportRejected, answer } = setup(async () => {
 			throw Object.assign(new Error("used"), {
 				name: "ConvexError",
 				data: { code: "operationConflict" },
 			});
 		});
-		expect(await handle(score)).toBe("saved");
+		// No revision: a later phone edit in the context must win over it.
+		expect(await answer(score)).toEqual({ result: "saved" });
 		expect(saveHole).toHaveBeenCalledTimes(1);
 		expect(reportRejected).not.toHaveBeenCalled();
 	});

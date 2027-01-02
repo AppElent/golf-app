@@ -87,8 +87,8 @@ Project decisions below select implementations and explain deviations from share
   row's revision and `operationId` as the Watch showed it (APP-2160) and
   is checked the same way; it goes over only that write or an earlier entry
   of its own it replaced (`replaces`). An older Watch build sends none (last
-  write wins). After a conflict only the queued saves that read the refused
-  write are dropped. Before a finish is admitted, the Watch entries the
+  write wins). After a conflict the later queued saves of that row that
+  carry a revision are dropped, a Watch score's too. Before a finish is admitted, the Watch entries the
   phone answered "retry" or still runs are queued first, or the finish
   fails (`before-finish.ts`). The export leaves it out. A hole
   save the disk would not hold goes live with its revision all the same,

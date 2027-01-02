@@ -214,9 +214,10 @@ export function createWatchEntryRunner(
 		const attempt = run(plan, id ?? undefined, options).catch(
 			(error: unknown): WatchAnswer =>
 				// The server ran this entry's write once already, with the row
-				// read then (its answer lost): it is saved.
+				// read then (its answer lost): it is saved. No revision: a later
+				// phone edit may be in the context already, and it wins.
 				id && receiptTaken(error)
-					? saved()
+					? { result: "saved" }
 					: { result: afterFailure(id, entry, plan, error) },
 		);
 		if (id && entry) {

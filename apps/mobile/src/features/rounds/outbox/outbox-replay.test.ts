@@ -123,12 +123,7 @@ it("drops a later queued correction of a row that kept the server's value", asyn
 		args: {
 			holeIndex: 0,
 			scores: [
-				{
-					playerIndex: 0,
-					strokes: 3,
-					revision: 3,
-					readOperationId: "phone:a",
-				},
+				{ playerIndex: 0, strokes: 3, revision: 3 },
 				{ playerIndex: 1, strokes: 5, revision: 1 },
 			],
 			advanceTo: 1,
@@ -138,9 +133,7 @@ it("drops a later queued correction of a row that kept the server's value", asyn
 		...save("c"),
 		args: {
 			holeIndex: 0,
-			scores: [
-				{ playerIndex: 0, strokes: 2, revision: 4, readOperationId: "phone:b" },
-			],
+			scores: [{ playerIndex: 0, strokes: 2, revision: 4 }],
 		},
 	};
 	const sent: OutboxEntry[] = [];
@@ -173,54 +166,12 @@ it("still sends a later Watch save of that row: it read no revision", async () =
 	expect(sent.map((e) => e.id)).toEqual(["a", "watch-1"]);
 });
 
-it("drops only the saves that read the refused write, and saves that read those (APP-2160)", async () => {
-	const based = (
-		id: string,
-		readOperationId: string,
-		strokes: number,
-	): OutboxEntry => ({
-		...save(id),
-		args: {
-			holeIndex: 0,
-			scores: [{ playerIndex: 0, strokes, revision: 3, readOperationId }],
-		},
-	});
-	// "b" read the refused Watch save, "c" read "b"; "d" read the stored row
-	// while the Watch save was still on its way, "e" a stored row with no
-	// write id: the server checks those.
-	const entries = [
-		save("watch-1"),
-		based("b", "phone:watch-1", 5),
-		based("c", "phone:b", 6),
-		based("d", "phone:p9", 7),
-		{
-			...save("e"),
-			args: {
-				holeIndex: 0,
-				scores: [{ playerIndex: 0, strokes: 8, revision: 3 }],
-			},
-		},
-	];
-	const sent: OutboxEntry[] = [];
-	const { deps, left } = setup(entries, async (entry) => {
-		sent.push(entry);
-		return entry.id === "watch-1"
-			? { conflicts: [{ holeIndex: 0, playerIndex: 0 }] }
-			: {};
-	});
-	expect(await replayOutbox(deps)).toBe("drained");
-	expect(left()).toEqual([]);
-	expect(sent.map((e) => e.id)).toEqual(["watch-1", "d", "e"]);
-});
-
 it("keeps only the hole move of a correction left with no score", async () => {
 	const correction: OutboxEntry = {
 		...save("b"),
 		args: {
 			holeIndex: 0,
-			scores: [
-				{ playerIndex: 0, strokes: 3, revision: 3, readOperationId: "phone:a" },
-			],
+			scores: [{ playerIndex: 0, strokes: 3, revision: 3 }],
 			advanceTo: 1,
 		},
 	};
