@@ -77,6 +77,71 @@ final class OutboxTests: XCTestCase {
     XCTAssertEqual(pending.last?.holeIndex, 3)
   }
 
+  /// APP-2160: a score entered over a waiting one (shown with that one's
+  /// own base) takes its base and names it once it was sent: it may be
+  /// stored by now, its answer lost.
+  func testAScoreEnteredOverAWaitingOneTakesItsBaseAndNamesIt() async throws {
+    let outbox = Outbox(file: file)
+    let first = try await outbox.enqueueScore(
+      roundId: "r1", holeIndex: 6,
+      score: ScoreEntry(strokes: 5, putts: nil, pickedUp: false, baseRevision: 2, baseOp: "phone:x"))
+    let round = WatchRound(
+      id: "r1", course: "", holeIndex: 6, distances: nil,
+      holes: Array(
+        repeating: WatchHole(label: "1", par: 4, si: 1, strokes: 4, revision: 2, op: "phone:x"),
+        count: 9))
+    // Sent, its answer lost.
+    _ = await outbox.flush { _ in throw URLError(.timedOut) }
+    let shown = round.applying(await outbox.pending).holes[6]
+    XCTAssertEqual(shown.revision, 3)
+    XCTAssertEqual(shown.op, "phone:watch-\(first.id)")
+    var draft = ScoreDraft(hole: shown)
+    draft.step(1)
+    let second = try await outbox.enqueueScore(roundId: "r1", holeIndex: 6, score: draft.entry)
+    XCTAssertEqual(second.score?.baseRevision, 2)
+    XCTAssertEqual(second.score?.baseOp, "phone:x")
+    XCTAssertEqual(second.score?.replaces, [first.id])
+    XCTAssertEqual(second.message["replaces"] as? [String], [first.id])
+    // Out of reach: replacements never sent are never named, so many keep
+    // the first in the chain.
+    var last = second
+    for strokes in 1...15 {
+      last = try await outbox.enqueueScore(
+        roundId: "r1", holeIndex: 6,
+        score: ScoreEntry(
+          strokes: strokes, putts: nil, pickedUp: false, baseRevision: 3,
+          baseOp: RoundOverlay.op(last.id)))
+    }
+    XCTAssertEqual(last.score?.baseRevision, 2)
+    XCTAssertEqual(last.score?.baseOp, "phone:x")
+    XCTAssertEqual(last.score?.replaces, [first.id])
+    let pending = await outbox.pending
+    XCTAssertEqual(pending.map(\.id), [last.id])
+  }
+
+  /// A score shown from a saved entry not yet back from the phone carries
+  /// that entry's write; one shown from an entry with no base carries none.
+  func testAShownScoreCarriesItsOwnEntrysWrite() {
+    let round = WatchRound(
+      id: "r1", course: "", holeIndex: 0, distances: nil,
+      holes: [
+        WatchHole(label: "1", par: 4, si: 1, strokes: 7, revision: 5, op: "phone:y"),
+        WatchHole(label: "2", par: 4, si: 2, strokes: 7, revision: 5, op: "phone:y"),
+      ])
+    let shown = round.applying([
+      Outbox.Entry(
+        id: "c", kind: .score, roundId: "r1", holeIndex: 0,
+        score: ScoreEntry(strokes: 5, putts: nil, pickedUp: false, baseRevision: 1, baseOp: "phone:z"),
+        enteredAt: Date()),
+      Outbox.Entry(id: "d", kind: .score, roundId: "r1", holeIndex: 1, score: five, enteredAt: Date()),
+    ])
+    XCTAssertEqual(shown.holes[0].strokes, 5)
+    XCTAssertEqual(shown.holes[0].revision, 2)
+    XCTAssertEqual(shown.holes[0].op, "phone:watch-c")
+    XCTAssertNil(shown.holes[1].revision)
+    XCTAssertNil(ScoreDraft(hole: shown.holes[1]).entry.baseRevision)
+  }
+
   func testMessageAsThePhoneReadsIt() throws {
     let entry = Outbox.Entry(
       id: "e1", kind: .score, roundId: "r1", holeIndex: 6, score: five,
@@ -93,6 +158,36 @@ final class OutboxTests: XCTestCase {
       score: ScoreEntry(strokes: nil, putts: nil, pickedUp: true), enteredAt: Date())
     XCTAssertEqual(picked.message["pickedUp"] as? Bool, true)
     XCTAssertNil(picked.message["strokes"])
+    // An entry kept from an older build has no base: the phone saves it as before.
+    XCTAssertNil(message["baseRevision"])
+    XCTAssertNil(message["baseOp"])
+  }
+
+  /// APP-2160: the row the score was entered over goes with it.
+  func testMessageCarriesTheBaseRow() {
+    let based = Outbox.Entry(
+      id: "e3", kind: .score, roundId: "r1", holeIndex: 2,
+      score: ScoreEntry(strokes: 4, putts: nil, pickedUp: false, baseRevision: 2, baseOp: "phone:x"),
+      enteredAt: Date())
+    XCTAssertEqual(based.message["baseRevision"] as? Int, 2)
+    XCTAssertEqual(based.message["baseOp"] as? String, "phone:x")
+    let fresh = Outbox.Entry(
+      id: "e4", kind: .score, roundId: "r1", holeIndex: 3,
+      score: ScoreEntry(strokes: 4, putts: nil, pickedUp: false, baseRevision: 0), enteredAt: Date())
+    XCTAssertEqual(fresh.message["baseRevision"] as? Int, 0)
+    XCTAssertNil(fresh.message["baseOp"])
+  }
+
+  /// An outbox written by an older build, without a base, still loads.
+  func testOlderOutboxFileStillLoads() async throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let old = """
+      [{"id":"e1","kind":"score","roundId":"r1","holeIndex":0,\
+      "score":{"strokes":5,"putts":2,"pickedUp":false},"enteredAt":0}]
+      """
+    try Data(old.utf8).write(to: file)
+    let pending = await Outbox(file: file).pending
+    XCTAssertEqual(pending.first?.score, ScoreEntry(strokes: 5, putts: 2, pickedUp: false))
   }
 
   func testWaitingScoresShowOnTheRound() {

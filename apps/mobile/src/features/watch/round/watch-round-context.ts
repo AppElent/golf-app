@@ -25,6 +25,14 @@ export type WatchHole = {
 	strokes?: number;
 	putts?: number;
 	pickedUp?: true;
+	/**
+	 * The owner's row: its revision and the write that made it (APP-2160).
+	 * A score entered on the watch sends them back, so a value stored since
+	 * on another device is never overwritten. The revision is 0 without a
+	 * row; both are absent in a context from an older phone.
+	 */
+	revision?: number;
+	op?: string;
 };
 
 export type WatchRound = {
@@ -72,7 +80,10 @@ export type WatchRoundSource = {
 	};
 	course: { name: string };
 	holes: ReadonlyArray<{ ref: string; par: number; strokeIndex: number }>;
-	scores: readonly HoleScore[];
+	/** With the revision fields the server keeps on each row (APP-2160). */
+	scores: ReadonlyArray<
+		HoleScore & { revision?: number; operationId?: string }
+	>;
 };
 
 /** The phone's GPS on the hole being played, from the play screen. */
@@ -154,6 +165,10 @@ export function watchRound(
 								: {}),
 							...(score?.putts !== undefined ? { putts: score.putts } : {}),
 						}),
+				// Always sent, 0 for no row as on the server: a watch reads an
+				// absent one as a context from an older phone (no base).
+				revision: score?.revision ?? 0,
+				...(score?.operationId !== undefined ? { op: score.operationId } : {}),
 			};
 		}),
 	};

@@ -2,6 +2,7 @@
 import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import type { Id } from "../../../convex/api";
+import { addBeforeFinish } from "./before-finish";
 import { type OutboxApi, OutboxContext } from "./outbox-context";
 import { HANDOFF_MS, useRoundWrites } from "./use-round-writes";
 
@@ -140,6 +141,66 @@ it("sends a Watch entry under the Watch's own id", async () => {
 	expect(outbox.admit).toHaveBeenCalledWith(
 		expect.objectContaining({ id: "watch-1" }),
 	);
+});
+
+it("queues a Watch entry asked to queue, never live (APP-2160)", async () => {
+	const { outbox, wrapper } = setup(false);
+	outbox.admit.mockImplementation((entry: { id?: string }) => ({
+		live: false,
+		id: entry.id ?? "q1",
+	}));
+	const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+	await expect(
+		result.current.saveHole(round, args, { id: "watch-1", queue: true }),
+	).resolves.toEqual({ queued: true });
+	expect(outbox.admit).toHaveBeenCalledWith(
+		expect.objectContaining({ id: "watch-1" }),
+		{ queue: true },
+	);
+	expect(mockSaveHole).not.toHaveBeenCalled();
+});
+
+it("admits a finish only after the Watch's waiting entries (APP-2160)", async () => {
+	const { outbox, wrapper } = setup(true);
+	const order: string[] = [];
+	let release: () => void = () => {};
+	const remove = addBeforeFinish(async (roundId) => {
+		order.push(`gate:${roundId}`);
+		await new Promise<void>((resolve) => (release = resolve));
+		order.push("watch entry queued");
+	});
+	outbox.admit.mockImplementation((entry: { id?: string; kind?: string }) => {
+		order.push(`admit:${entry.kind}`);
+		return { live: false, id: entry.id ?? "q1" };
+	});
+	try {
+		const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+		const finishing = result.current.finish(round);
+		await act(async () => {});
+		expect(order).toEqual(["gate:r1"]);
+		release();
+		await expect(finishing).resolves.toEqual({ queued: true });
+		expect(order).toEqual(["gate:r1", "watch entry queued", "admit:finish"]);
+	} finally {
+		remove();
+	}
+});
+
+it("admits no finish when a Watch entry could not go ahead of it (APP-2160)", async () => {
+	const { outbox, wrapper } = setup(true);
+	const remove = addBeforeFinish(async () => {
+		throw new Error("Watch entry not queued.");
+	});
+	try {
+		const { result } = await renderHook(() => useRoundWrites(), { wrapper });
+		await expect(result.current.finish(round)).rejects.toThrow(
+			"Watch entry not queued.",
+		);
+		expect(outbox.admit).not.toHaveBeenCalled();
+		expect(mockFinish).not.toHaveBeenCalled();
+	} finally {
+		remove();
+	}
 });
 
 it("refuses to answer for a write the outbox did not keep", async () => {

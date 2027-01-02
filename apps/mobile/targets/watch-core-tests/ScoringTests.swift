@@ -17,6 +17,31 @@ final class ScoringTests: XCTestCase {
     XCTAssertEqual(draft.entry, ScoreEntry(strokes: 6, putts: 3, pickedUp: false))
   }
 
+  /// APP-2160: the phone checks the score is entered over the stored row.
+  func testTheEntryCarriesTheRowItWasEnteredOver() {
+    var draft = ScoreDraft(
+      hole: WatchHole(
+        label: "7", par: 4, si: 3, strokes: 6, putts: 3, revision: 4, op: "phone:abc"))
+    draft.step(-1)
+    XCTAssertEqual(
+      draft.entry,
+      ScoreEntry(strokes: 5, putts: 3, pickedUp: false, baseRevision: 4, baseOp: "phone:abc"))
+    draft.pickUp()
+    XCTAssertEqual(
+      draft.entry,
+      ScoreEntry(strokes: nil, putts: nil, pickedUp: true, baseRevision: 4, baseOp: "phone:abc"))
+  }
+
+  /// APP-2160: no row is revision 0 from the phone; a context from an older
+  /// phone has none, and the score then goes without a base.
+  func testNoRowIsRevisionZeroAndAnOlderPhoneGivesNoBase() {
+    let fresh = ScoreDraft(hole: WatchHole(label: "7", par: 4, si: 3, revision: 0))
+    XCTAssertEqual(fresh.entry, ScoreEntry(strokes: 4, putts: nil, pickedUp: false, baseRevision: 0))
+    let older = ScoreDraft(hole: WatchHole(label: "7", par: 4, si: 3, strokes: 5))
+    XCTAssertNil(older.entry.baseRevision)
+    XCTAssertNil(older.entry.baseOp)
+  }
+
   func testFirstPuttChangeGivesTwoAndNeverMoreThanStrokes() {
     var draft = ScoreDraft(hole: par4)
     draft.focus = .putts

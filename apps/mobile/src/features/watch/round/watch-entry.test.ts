@@ -146,3 +146,115 @@ describe("planWatchEntry edge cases", () => {
 		).toEqual({ action: "reject" });
 	});
 });
+
+describe("the row a watch score was entered over (APP-2160)", () => {
+	const score = (fields: Record<string, unknown>) =>
+		readWatchEntry({
+			kind: "score",
+			roundId: "r1",
+			holeIndex: 1,
+			strokes: 4,
+			...fields,
+		});
+	const withRow = (row: Record<string, unknown>) => ({
+		...active,
+		scores: [{ holeIndex: 1, playerIndex: 0, ...row }],
+	});
+	const owner = (plan: ReturnType<typeof planWatchEntry>) =>
+		plan.action === "saveHole" ? plan.args.scores[0] : undefined;
+
+	it("reads the base, and drops a malformed one without the score", () => {
+		expect(score({ baseRevision: 2, baseOp: "phone:p1" })).toMatchObject({
+			base: { revision: 2, operationId: "phone:p1" },
+		});
+		expect(score({ baseRevision: 0 })).toMatchObject({
+			base: { revision: 0 },
+		});
+		expect(score({ pickedUp: true, baseRevision: 1 })).toMatchObject({
+			pickedUp: true,
+			base: { revision: 1 },
+		});
+		for (const bad of [-1, 1.5, "2", null]) {
+			const entry = score({ baseRevision: bad });
+			expect(entry).toMatchObject({ strokes: 4 });
+			expect(entry).not.toHaveProperty("base");
+		}
+		const long = score({ baseRevision: 2, baseOp: "x".repeat(201) });
+		expect(long).toMatchObject({ base: { revision: 2 } });
+		expect(long).not.toHaveProperty("base.operationId");
+	});
+
+	it("checks the save against the revision the watch showed", () => {
+		const plan = planWatchEntry(
+			score({ baseRevision: 2, baseOp: "phone:p1" }),
+			withRow({ revision: 3, operationId: "phone:p9" }),
+		);
+		expect(owner(plan)).toMatchObject({
+			revision: 2,
+			readOperationId: "phone:p1",
+		});
+	});
+
+	it("reads the replaces ids and the entry id", () => {
+		expect(
+			score({ id: "e2", baseRevision: 2, replaces: ["e0", 7, "", "e1"] }),
+		).toMatchObject({
+			id: "e2",
+			base: { revision: 2, replaces: ["e0", "e1"] },
+		});
+		expect(score({ baseRevision: 2, replaces: "e0" })).not.toHaveProperty(
+			"base.replaces",
+		);
+	});
+
+	it("reads the row as stored when it is the write the watch showed", () => {
+		const plan = planWatchEntry(
+			score({ baseRevision: 3, baseOp: "phone:watch-e0" }),
+			withRow({ revision: 3, operationId: "phone:watch-e0" }),
+		);
+		expect(owner(plan)).toMatchObject({
+			revision: 3,
+			readOperationId: "phone:watch-e0",
+		});
+	});
+
+	it("goes over an earlier entry of its own it replaced, stored meanwhile", () => {
+		const plan = planWatchEntry(
+			score({ baseRevision: 2, baseOp: "phone:p1", replaces: ["e0"] }),
+			withRow({ revision: 3, operationId: "phone:watch-e0" }),
+		);
+		expect(owner(plan)).toMatchObject({
+			revision: 3,
+			readOperationId: "phone:watch-e0",
+		});
+	});
+
+	it("never goes over a later watch entry it did not see (review: a retried entry at Finish)", () => {
+		const plan = planWatchEntry(
+			score({ id: "e0", baseRevision: 2, baseOp: "phone:p1" }),
+			withRow({ revision: 3, operationId: "phone:watch-e1" }),
+		);
+		expect(owner(plan)).toMatchObject({
+			revision: 2,
+			readOperationId: "phone:p1",
+		});
+	});
+
+	it("answers a resend of a score the server holds as stored, its replay unchanged", () => {
+		expect(
+			planWatchEntry(
+				score({ id: "e1", baseRevision: 2, replaces: ["e0"] }),
+				withRow({ revision: 4, operationId: "phone:watch-e1" }),
+			),
+		).toEqual({ action: "stored" });
+	});
+
+	it("sends no revision for an older watch build: last write wins", () => {
+		const plan = planWatchEntry(
+			score({}),
+			withRow({ revision: 3, operationId: "phone:p9" }),
+		);
+		expect(owner(plan)).not.toHaveProperty("revision");
+		expect(owner(plan)).not.toHaveProperty("readOperationId");
+	});
+});

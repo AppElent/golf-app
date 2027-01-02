@@ -85,7 +85,14 @@ Project decisions below select implementations and explain deviations from share
   (`readOperationId`), so a queued save that lost makes it a conflict too,
   and the overlay never lays a save the row shows stored over the round
   again, nor (for a phone save, sent in order) anything queued before it; a
-  resent Watch save proves only itself. The export leaves it out. A hole
+  resent Watch save proves only itself. A Watch score carries the owner
+  row's revision and `operationId` as the Watch showed it (APP-2160) and
+  is checked the same way; it goes over only that write or an earlier entry
+  of its own it replaced (`replaces`). An older Watch build sends none (last
+  write wins). After a conflict the later queued saves of that row that
+  carry a revision are dropped, a Watch score's too. Before a finish is admitted, the Watch entries the
+  phone answered "retry" or still runs are queued first, or the finish
+  fails (`before-finish.ts`). The export leaves it out. A hole
   save the disk would not hold goes live with its revision all the same,
   its conflict told like the replay's. Writes go through
   `useRoundWrites`: the outbox admits each one at the moment of the write,

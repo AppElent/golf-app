@@ -11,10 +11,16 @@ public struct WatchHole: Equatable, Codable, Sendable {
   public var strokes: Int?
   public var putts: Int?
   public var pickedUp: Bool
+  /// The owner's row on the phone: its revision and the write that made it
+  /// (APP-2160). A score entered over it sends them back, so a value stored
+  /// since on another device is never overwritten. The revision is 0
+  /// without a row; both are nil from an older phone build.
+  public var revision: Int?
+  public var op: String?
 
   public init(
     label: String, par: Int, si: Int, received: Int = 0, strokes: Int? = nil, putts: Int? = nil,
-    pickedUp: Bool = false
+    pickedUp: Bool = false, revision: Int? = nil, op: String? = nil
   ) {
     self.label = label
     self.par = par
@@ -23,6 +29,8 @@ public struct WatchHole: Equatable, Codable, Sendable {
     self.strokes = strokes
     self.putts = putts
     self.pickedUp = pickedUp
+    self.revision = revision
+    self.op = op
   }
 
   /// Scored or picked up.
@@ -166,7 +174,9 @@ public enum PhoneState: Equatable, Sendable {
       received: int(raw["received"]) ?? 0,
       strokes: int(raw["strokes"]),
       putts: int(raw["putts"]),
-      pickedUp: raw["pickedUp"] as? Bool ?? false)
+      pickedUp: raw["pickedUp"] as? Bool ?? false,
+      revision: int(raw["revision"]),
+      op: raw["op"] as? String)
   }
 
   /// A number of any size as a Double: a revision is past `Int` on a 32-bit

@@ -17,6 +17,7 @@
  */
 import { useMutation } from "convex/react";
 import { api, type Id } from "../../../convex/api";
+import { beforeFinish } from "./before-finish";
 import { type NewEntry, useOptionalOutbox } from "./outbox-context";
 import { type MarkArgs, operationId, type SaveHoleArgs } from "./outbox-model";
 import type { SendResult } from "./outbox-replay";
@@ -54,13 +55,16 @@ export function useRoundWrites() {
 		target: Target,
 		entry: NewEntry,
 		send: (operationId: string) => Promise<R>,
+		options?: { queue?: true },
 	): Promise<
 		| { kind: "plain" }
 		| { kind: "queued"; id: string }
 		| { kind: "live"; result: R }
 	> {
 		if (!outbox || target.simulated) return { kind: "plain" };
-		const { live, id } = outbox.admit(entry);
+		const { live, id } = options
+			? outbox.admit(entry, options)
+			: outbox.admit(entry);
 		if (id === null) {
 			if (live) return { kind: "plain" };
 			throw new Error("Outbox not kept.");
@@ -98,18 +102,20 @@ export function useRoundWrites() {
 
 	/**
 	 * `id`: the write's own id when it has one (a Watch entry's), so a resend
-	 * after a restart stores once.
+	 * after a restart stores once. `queue`: into the outbox, never live (a
+	 * Watch entry ahead of a finish, APP-2160).
 	 */
 	async function saveHole(
 		target: Target,
 		args: SaveHoleArgs,
-		{ id }: { id?: string } = {},
+		{ id, queue }: { id?: string; queue?: true } = {},
 	): Promise<WriteResult> {
 		const roundId = target._id;
 		const sent = await dispatch(
 			target,
 			{ id, kind: "saveHole", roundId, args },
 			(operationId) => saveHoleLive({ roundId, ...args, operationId }),
+			queue && { queue },
 		);
 		if (sent.kind !== "plain") return { queued: sent.kind === "queued" };
 		if (outbox && !target.simulated) {
@@ -134,13 +140,14 @@ export function useRoundWrites() {
 	async function setCurrentHole(
 		target: Target,
 		holeIndex: number,
-		{ id }: { id?: string } = {},
+		{ id, queue }: { id?: string; queue?: true } = {},
 	): Promise<WriteResult> {
 		const roundId = target._id;
 		const sent = await dispatch(
 			target,
 			{ id, kind: "setCurrentHole", roundId, args: { holeIndex } },
 			(operationId) => setCurrentHoleLive({ roundId, holeIndex, operationId }),
+			queue && { queue },
 		);
 		if (sent.kind !== "plain") return { queued: sent.kind === "queued" };
 		await setCurrentHoleLive({ roundId, holeIndex });
@@ -184,6 +191,9 @@ export function useRoundWrites() {
 
 	async function finish(target: Target): Promise<WriteResult> {
 		const roundId = target._id;
+		// A Watch score sent before this tap goes first (APP-2160).
+		const gate = beforeFinish(roundId);
+		if (gate) await gate;
 		const sent = await dispatch(
 			target,
 			{ kind: "finish", roundId, args: {} },

@@ -22,6 +22,11 @@ public actor Outbox {
         "enteredAt": enteredAt.timeIntervalSince1970 * 1000,
       ]
       if let score {
+        if let base = score.baseRevision {
+          message["baseRevision"] = base
+          if let op = score.baseOp { message["baseOp"] = op }
+          if let replaces = score.replaces, !replaces.isEmpty { message["replaces"] = replaces }
+        }
         if score.pickedUp {
           message["pickedUp"] = true
         } else {
@@ -72,16 +77,23 @@ public actor Outbox {
   private let now: @Sendable () -> Date
   private var entries: [Entry]
   private var flushing = false
+  /// Entries that may have reached the phone: sent here, or kept from before
+  /// the app started. Only these can be stored with their answer lost.
+  private var maybeSent: Set<String>
 
   public init(file: URL, now: @escaping @Sendable () -> Date = { Date() }) {
     self.file = file
     self.now = now
     // An unreadable file is a lost outbox, not a broken app.
     entries = LocalFile.read(file).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+    maybeSent = Set(entries.map(\.id))
   }
 
   /// Queues a score. A score still waiting for the same hole is replaced:
-  /// only the last one entered matters.
+  /// only the last one entered matters. It may be on its way to the phone
+  /// or stored already, so the new one names it when it was ever sent
+  /// (`ScoreEntry.replaces`).
+  /// Entered over it as the watch showed it, the new one takes its base.
   @discardableResult
   public func enqueueScore(roundId: String, holeIndex: Int, score: ScoreEntry) throws -> Entry {
     try enqueue(kind: .score, roundId: roundId, holeIndex: holeIndex, score: score)
@@ -94,16 +106,33 @@ public actor Outbox {
   }
 
   private func enqueue(kind: Entry.Kind, roundId: String, holeIndex: Int, score: ScoreEntry?) throws -> Entry {
+    let replaced = entries.filter {
+      $0.kind == kind && $0.roundId == roundId && (kind == .hole || $0.holeIndex == holeIndex)
+    }
+    var score = score
+    if var next = score, let earlier = replaced.last, let prior = earlier.score {
+      if next.baseRevision != nil, next.baseOp == RoundOverlay.op(earlier.id) {
+        next.baseRevision = prior.baseRevision
+        next.baseOp = prior.baseOp
+      }
+      if next.baseRevision != nil {
+        let chain = (prior.replaces ?? []) + (maybeSent.contains(earlier.id) ? [earlier.id] : [])
+        next.replaces = chain.isEmpty ? nil : Array(chain.suffix(Self.replacesKept))
+      }
+      score = next
+    }
     let entry = Entry(
       id: UUID().uuidString, kind: kind, roundId: roundId, holeIndex: holeIndex, score: score,
       enteredAt: now())
-    entries.removeAll {
-      $0.kind == kind && $0.roundId == roundId && (kind == .hole || $0.holeIndex == holeIndex)
-    }
+    entries.removeAll { candidate in replaced.contains { $0.id == candidate.id } }
     entries.append(entry)
     try save()
     return entry
   }
+
+  /// The most replaced entries one names, as many as the phone reads. Each
+  /// one was sent: the phone out of reach adds none.
+  static let replacesKept = 20
 
   public var pending: [Entry] { entries }
   public var count: Int { entries.count }
@@ -127,6 +156,7 @@ public actor Outbox {
     while let entry = entries.first(where: { !sent.contains($0.id) }) {
       guard await ready() else { break }
       sent.insert(entry.id)
+      maybeSent.insert(entry.id)
       let answer: Answer
       do {
         answer = try await send(entry)
@@ -136,6 +166,7 @@ public actor Outbox {
       if answer.reply == .retry { break }
       // Replaced or removed while it was out: only this one goes.
       entries.removeAll { $0.id == entry.id }
+      maybeSent.remove(entry.id)
       try? save()
       if answer.reply == .saved {
         outcome.saved.append(entry)
